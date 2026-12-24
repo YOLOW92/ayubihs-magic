@@ -18,7 +18,7 @@ function noiseTex() {
 }
 
 export const U = {
-  uNow: u(0), uPass: u(0), uFrame: u(0), uWet: u(1), uEmis: u(new THREE.Vector4(8, 6, 7, 5)),
+  uNow: u(0), uPass: u(0), uFrame: u(0), uWet: u(1), uEmis: u(new THREE.Vector4(8, 6, 7, 3.4)),
   tAlb: u<THREE.Texture | null>(null), tNrm: u<THREE.Texture | null>(null), tHgt: u<THREE.Texture | null>(null), tSign: u<THREE.Texture>(blank), tScreen: u<THREE.Texture>(blank), tRoom: u<THREE.Texture>(blank), tNoise: u<THREE.Texture>(noiseTex()), tDecalA: u<THREE.Texture | null>(null),
   uLay: u(Array.from({ length: 32 }, () => new THREE.Vector4(1, 0, 1, .5))), tPal: u<THREE.Texture>(blank),
   tLights: u(lightTex), tDecals: u(decalTex), tGrid: u(gridTex),

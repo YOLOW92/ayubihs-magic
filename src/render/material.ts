@@ -141,12 +141,12 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
   float s=dot(wP,T), y=wP.y-.15; float fl=y<3.8?0.:1.+floor((y-3.8)/3.2), y0=fl<.5?0.:3.8+(fl-1.)*3.2, Hh=fl<.5?3.8:3.2; float side=floor(dot(wP,gW)*.2+.5); float Wd=4.2; float sh=h21(vec2(fl,side))*Wd; float rm=floor((s+sh)/Wd);
   vec3 rnd=h33(vec3(rm,fl,side+3.)); vec3 rd=vec3(-dot(Vw,T),-Vw.y,dot(Vw,gW)); rd.z=max(rd.z,.06); // 房间坐标：x 沿墙，y 上，z 往里
   vec2 p=vec2((s+sh)/Wd-rm,(y-y0)/Hh)*2.-1.; vec3 r=vec3(rd.x/(Wd*.5),rd.y/(Hh*.5),rd.z/3.8); // 归一化盒子 x,y∈[-1,1] z∈[0,1]
-  vec3 t3=vec3((sign(r.x)-p.x)/(abs(r.x)<1e-4?1e-4:r.x),(sign(r.y)-p.y)/(abs(r.y)<1e-4?1e-4:r.y),1./r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 hp=vec3(p,0.)+r*t; float pz=1./(1.+hp.z*1.0); vec2 q=clamp(hp.xy*pz*.5+.5,.004,.996); q.y=1.-q.y; // 透视投回房间正视图（后墙占一半）
-  float id=floor(rnd.x*16.); if(fl<.5) id=mod(id,4.); vec2 cell=vec2(mod(id,4.),floor(id*.25)); vec2 lq=(cell+q)*.25; float lod=log2(max(dist*.0011/Wd*512.,1.)); vec3 room=textureLod(tRoom,lq,lod).rgb;
-  float lit=step(1.-(fl<.5?.85:.52),rnd.y); lit*=pw>.995?1.:step(rnd.z*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),rm))); vec3 warm=mix(vec3(1.,.80,.58),vec3(.86,.95,1.),step(.45,fract(rnd.z*7.3))); float lv=fract(rnd.z*13.7); inside=room*warm*uEmis.w*lit*mix(.28,1.25,lv*lv)+room*.03;
+  vec3 t3=vec3((sign(r.x)-p.x)/(abs(r.x)<1e-4?1e-4:r.x),(sign(r.y)-p.y)/(abs(r.y)<1e-4?1e-4:r.y),1./r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 hp=vec3(p,0.)+r*t; float pz=1./(1.+hp.z*1.0); vec2 q=clamp(hp.xy*pz*.5+.5,.004,.996); if(fl<.5&&t3.x<=min(t3.y,t3.z)) q=vec2(.26+.48*hp.z,hp.y*.25+.5); q.y=1.-q.y; // 店铺侧墙也贴后墙的货架； 透视投回房间正视图（后墙占一半）
+  float fh=h21(vec2(fl*3.1+7.,side*1.7)); float id=fl<.5?floor(rnd.x*4.):4.+floor((rnd.y*17.-floor(rnd.y*17.)<.62?fh:rnd.x)*11.999); /* 同层多半是同一家 */ vec2 cell=vec2(mod(id,4.),floor(id*.25)); vec2 lq=(cell+q)*.25; float lod=log2(max(dist*.0011/Wd*512.,1.)); vec3 room=textureLod(tRoom,lq,lod).rgb;
+  float lit=step(1.-(fl<.5?.86:mix(.22,.80,fract(fh*5.7))),rnd.y); lit*=pw>.995?1.:step(rnd.z*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),rm))); vec3 warm=mix(vec3(1.05,.93,.78),vec3(.92,.98,1.06),step(.45,fract(rnd.z*7.3))); float lv=fract(rnd.z*13.7); inside=room*warm*uEmis.w*lit*mix(.34,1.2,lv)+room*.03;
   float bl=fract(rnd.y*31.7); if(fl>.5&&bl>.64){ // 帘子：百叶（透光条）或布帘（竖褶），只放下一部分
    float yy=1.-(y-y0)/Hh, u=(s+sh)/Wd-rm; float isB, sl; vec3 cur; if(bl>.82){ isB=step(yy,.24+.5*fract(rnd.x*9.1)); float c=fract(yy*Hh*20.); float aa=clamp(dist*.0011*20.*3.,0.,1.); sl=mix(.55+.45*smoothstep(.15,.45,abs(c-.5)),.8,aa); cur=vec3(.60,.61,.60); } else { float e=.16+.2*fract(rnd.x*7.7); isB=step(min(u,1.-u),e); sl=.72+.28*sin(u*170.+sin(yy*5.)*1.5); cur=mix(vec3(.62,.56,.47),vec3(.42,.46,.5),fract(rnd.x*5.)); }
-   inside=mix(inside,cur*sl*(warm*uEmis.w*.22*lit+.035),isB*.92); }
+   inside=mix(inside,cur*sl*(warm*uEmis.w*.20*lit*(.5+lv)+.035),isB*.92); }
   tint=vec3(.004,.005,.005); cF0=.13;
  }
  // 玻璃本身：每块板角度略有差，雨痕稍糊，表面一层薄灰
