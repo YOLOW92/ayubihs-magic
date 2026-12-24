@@ -74,10 +74,11 @@ for f, (a, b) in {1: ('film_vintage', 'film_vintage'), 2: ('film_seitai', None),
 y0 = F[0]; HS = 3.45 - y0 - .0; SWD = 5.35; z = FR - .06
 A.proto('pier_1f', 'wall', 'tile', [box(-.35, .35, 0, 3.64, ZF, FR, TILE_BR, .006, {'-z': IWALL, '+x': TILE_BR, '-x': TILE_BR}, seed=TS).split('y', [.4, 2.])], 1.3, 'box', 4, [((x, .03, FR - .08), (x, HS - .03, FR - .08)) for x in (-.22, .22)], bar_r=.008)
 q = dict(lay=PAINT, seed=sd(7), bev=.004); sw = SWD / 4; sf_, sg = [], []
-for i in range(4):
+for i in range(1, 4):  # 最左一格是通电梯厅的门洞
     a, b = i * sw, (i + 1) * sw; o = .05 if i in (1, 2) else 0
     sf_ += [box(a, a + .05, 0, 2.5, z - .05 - o, z - o, **q), box(b - .05, b, 0, 2.5, z - .05 - o, z - o, **q), box(a + .05, b - .05, 0, .09, z - .05 - o, z - o, **q), box(a + .05, b - .05, 2.42, 2.5, z - .05 - o, z - o, **q)]; sg += pane(a + .05, b - .05, .09, 2.42, z - .025 - o)
-sf_ += [box(0, SWD, 2.5, 2.62, z - .09, z + .06, **q), box(0, SWD, 2.62, HS, z - .05, z + .02, PANEL, .006, seed=sd(6)), box(0, .56, HS, 3.64, ZF, FR, TILE_BR, 0, seed=TS), box(sw * 1.7, sw * 2.3, 2.52, 2.6, z + .06, z + .1, PLASTIC, .008, seed=sd(2)), box(sw + .1, sw * 2 - .1, 1.0, 1.25, z - .072, z - .07, PLASTIC, 0, {'+z': sub('f_drug', .02, .16, .52, .84, .3)}, seed=sd(0))]
+EN = [box(.02, .12, 0, 2.5, z - .12, z, **q), box(sw - .10, sw, 0, 2.5, z - .12, z, **q), box(.12, sw - .10, 2.38, 2.5, z - .12, z, **q), box(.12, sw - .10, -.0, .014, z - .10, z + .55, RUBBER, 0), box(.35, sw - .32, 2.34, 2.38, z - .09, z - .02, PAINT, .004, {'-y': S(None, 1., BLANK, [0, 0, .6, .1])}, seed=sd(0)), box(.13, .16, .0, 2.36, z - 1.12, z - .12, CAR, .004, seed=sd(2)), box(.155, .175, .95, 1.25, z - .92, z - .86, CAR, .006, seed=sd(2))]
+sf_ += EN + [box(0, SWD, 2.5, 2.62, z - .09, z + .06, **q), box(0, SWD, 2.62, HS, z - .05, z + .02, PANEL, .006, seed=sd(6)), box(0, .56, HS, 3.64, ZF, FR, TILE_BR, 0, seed=TS), box(sw * 1.7, sw * 2.3, 2.52, 2.6, z + .06, z + .1, PLASTIC, .008, seed=sd(2)), box(sw + .1, sw * 2 - .1, 1.0, 1.25, z - .072, z - .07, PLASTIC, 0, {'+z': sub('f_drug', .02, .16, .52, .84, .3)}, seed=sd(0))]
 A.proto('shopfront', 'wall', 'steel', sf_, .5, 'box', 0, mass=210); A.proto('glass_shop', 'glass', 'glass', sg, .1, 'none')
 A.proto('fascia', 'sign', 'plastic', signbox(5.3, .66, .2, 'f_drug', 1., seed=sd(6)), .3, mass=75)
 A.proto('soffit', 'slab', 'steel', [box(0, 4.85, 0, .05, ZF, BZ - .02, PANEL, .006, flat='+x', seed=sd(6))] + [k.xf(t=(-BX, 0, 0)) for k in fan(0, .05, PANEL, sd(6))] + [cyl((x, -.012, ZF + .35), (x, 0, ZF + .35), .07, 10, PAINT, seed=sd(0), em=0.) for x in (.6, 1.9, 3.2, 4.5)] + [cyl((x, -.014, ZF + .35), (x, -.0121, ZF + .35), .055, 10, BLANK, em=1.) for x in (.6, 1.9, 3.2, 4.5)], .5, 'box', 0, mass=85)
@@ -88,7 +89,7 @@ for y in (.14, .47, .80):
     x = -.57
     while x < .5: w = r.uniform(.09, .22); rk.append(box(x, x + w, y, y + r.uniform(.14, .27), -.17, .17, PLASTIC, .01, {'+z': label(r, .02)}, seed=sd(int(r.choice([0, 3, 4, 5, 6]))))); x += w + .01
 A.proto('rack', 'prop', 'plastic', rk, .3, mass=26)
-for x in (-2.0, 1.75): A.put('rack', (x, y0, FR + .35))
+for x in (-.62, 1.75): A.put('rack', (x, y0, FR + .35))
 
 # ---- 袖看板：左侧砖墙一溜到顶 ----
 for i, k in enumerate(('drug', 'hair', 'billiard', 'manga', 'yakiniku')): A.proto('sode_' + k, 'sign', 'plastic', signbox(.86, 3.44, .26, 'v_' + k, 1., seed=sd(i % 2 * 6), ax='x', flick=k == 'billiard'), .35, mass=120); A.put('sode_' + k, (-2.95, 6.4 + 3.56 * i, FR + .62), 0, 1 + int((6.4 + 3.56 * i - F[1]) / H))
@@ -120,12 +121,16 @@ wd = sd(4); pt = [box(-2.68, 1.2, 0, 2.5, -.05, .05, IWALL, .004, seed=sd(3)).sp
 A.proto('part', 'wall', 'wood', pt, .35, 'box', 4, mass=190)
 cw = [box(0, 2.0, 0, 3.04, -.1, .1, IWALL, .01, seed=sd(6)).split('y', [.3, 2.4])]; cd = [box(0, .5, 0, 3.04, -.1, .1, IWALL, .01, flat='+x', seed=sd(6)).split('y', [2.1]), box(1.5, 2.0, 0, 3.04, -.1, .1, IWALL, .01, flat='-x', seed=sd(6)).split('y', [2.1]), box(.5, 1.5, 2.1, 3.04, -.1, .1, IWALL, .0, seed=sd(6)), box(.5, 1.5, 0, 2.1, .02, .05, GALV, .004), box(.995, 1.005, .01, 2.09, .05, .052, RUBBER, 0), box(1.62, 1.72, 1., 1.2, .1, .115, GALV, .003)]
 A.proto('core', 'core', 'concrete', cw, 2.2, 'box', 5, grid_bars(2., 3.04, 0, 6, 6)); A.proto('core_d', 'core', 'concrete', cd, 2., 'box', 5, grid_bars(2., 3.04, 0, 6, 0)[:1])
-for f in range(1, n):
+# 一层电梯厅：从门洞一直通到电梯门，左墙一排信箱
+hw = [box(-.05, .05, 0, 3.07, -2.05, 2.05, IWALL, .006, flat='+z -z', seed=sd(6)).split('y', [.3, 2.4]).split('z', [0]), box(-.062, .062, 0, .10, -2.05, 2.05, PLASTIC, 0, seed=sd(2))]; A.proto('hall', 'wall', 'wood', hw, .35, 'box', 4, mass=160, cap=IWALL)
+for z_ in (3.30, -.80): A.put('hall', (-2.6 + sw + .03, F[0], z_), 0, 0)
+mb = [box(0, .06, .85 + (i // 2) * .17, 1.01 + (i // 2) * .17, (i % 2) * .30 - .30, (i % 2) * .30 - .01, CAR, .003, seed=sd(2)) for i in range(8)] + [box(.06, .063, .95 + (i // 2) * .17, .965 + (i // 2) * .17, (i % 2) * .30 - .24, (i % 2) * .30 - .07, PLASTIC, 0, seed=sd(2)) for i in range(8)] + [box(0, .012, 1.65, 2.2, -.30, .06, PLASTIC, 0, {'+x': S('p_live', .10)}, seed=sd(0))]; A.proto('mail', 'prop', 'steel', mb, .3, 'box', 2, mass=14); A.put('mail', (-3.28, F[0], 3.4), 0, 0)
+for f in range(n):
     A.put('core_d', (-2.68, F[f], -3.0), 0, f); A.put('core', (-.58, F[f], -2.9), 90, f)
-for f in range(n): A.put('part', (0, F[f], -1.7), 0, f)
+for f in range(1, n): A.put('part', (0, F[f], -1.7), 0, f)
 furniture(A, ('f_table', 'f_desk', 'f_shelf', 'f_counter')); T = lambda p, x, z, f, yaw=0: A.put(p, (x, F[f], z), yaw, f)
-for x in (-1.6, 0, 1.6): T('f_shelf', x, 1.0, 0); T('f_shelf', x, 3.4, 0)
-T('f_counter', .6, -.6, 0)
+for x in (-.45, .85, 2.15): T('f_shelf', x, 1.0, 0); T('f_shelf', x, 3.2, 0)
+T('f_shelf', -.2, -1.2, 0); T('f_shelf', 1.1, -1.2, 0); T('f_desk', 2.2, -.4, 0, 180)
 for f, L_ in {1: (('f_shelf', -2.4, 1.6, 90), ('f_shelf', 0, -1.4, 0), ('f_table', 1.2, 3.4, 0)), 2: (('f_table', -1.5, 3.6, 0), ('f_table', 1.4, 3.6, 0)), 3: (('f_table', -1.4, 3.2, 0), ('f_table', 1.4, 1.0, 0)), 4: (('f_shelf', -2.4, 2.2, 90), ('f_shelf', -.4, 1.6, 90), ('f_shelf', 1.6, 2.2, 90)), 5: (('f_counter', 0, 1.6, 0), ('f_table', 1.6, 4.0, 0)), 6: (('f_desk', -1.4, 3.8, 0), ('f_desk', 1.2, 3.8, 0)), 7: (('f_desk', -1.4, 2.8, 0), ('f_table', 1.2, 3.4, 0))}.items():
     for k in L_: T(k[0], k[1], k[2], f, k[3])
 
