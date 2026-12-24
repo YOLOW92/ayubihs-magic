@@ -85,8 +85,8 @@ def order(P, n):
 
 class Comp:
     """convex=True 时是闭合凸体，可以切；否则是整体归属的细节"""
-    def __init__(s, faces, convex=True, body=True): s.f, s.convex, s.body, s.up = faces, convex, body, None
-    def copy(s): c = Comp([f.copy() for f in s.f], s.convex, s.body); return c
+    def __init__(s, faces, convex=True, body=True): s.f, s.convex, s.body, s.thin = faces, convex, body, False  # thin：贴在表面的薄片，碎的时候跟着裂缝切开
+    def copy(s): c = Comp([f.copy() for f in s.f], s.convex, s.body); c.thin = s.thin; return c
     def pts(s): return np.concatenate([f.A[:, :3] for f in s.f])
     def cut(s, n, o, lay=None, seed=.5, tag=None):
         """切掉 p·n > o 的一侧，补上盖面"""
@@ -259,7 +259,7 @@ def card(P, lay, uv=None, seed=.5, em=0., both=False):
     else: A[:, 6:8] = uv
     fs = [Face(A, lay, seed)]
     if both: B = A[::-1].copy(); B[:, 3:6] *= -1; fs.append(Face(B, lay, seed))
-    return Comp(fs, False, False)
+    c = Comp(fs, False, False); c.thin = True; return c
 
 def rot(axis, deg):
     a = math.radians(deg); c, s = math.cos(a), math.sin(a)
@@ -318,6 +318,16 @@ def fracture(p, r):
     grp = np.array([int(np.argmin([((sites[i] - sites[h]) ** 2).sum() for h in heads])) for i in range(m)])
     out = [[] for _ in range(n)]; caps = {}
     for ci, c in enumerate(p.comps):
+        if c.thin:
+            for f in c.f:
+                for i in range(m):
+                    A = f.A
+                    for j in range(m):
+                        if j == i: continue
+                        nrm = sites[j] - sites[i]; A, _ = clip(A, nrm, nrm @ (sites[i] + sites[j]) / 2)
+                        if A is None: break
+                    if A is not None: out[grp[i]].append(Face(A.copy(), f.lay, f.seed, f.tag))
+            continue
         if not c.convex:
             g = grp[int(np.argmin(((sites - c.pts().mean(0)) ** 2).sum(1)))]; out[g] += [f.copy() for f in c.f if not f.hide and f.lay != REBAR]; continue
         Q = c.pts(); a, b = Q.min(0), Q.max(0); ctr = (a + b) / 2; rad = np.linalg.norm(b - a) / 2

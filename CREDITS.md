@@ -1,7 +1,8 @@
 # 素材来源
 - 3D都市モデル（Project PLATEAU）渋谷区 2025年度（建築物 LOD1/LOD2、道路 LOD3、橋梁 LOD2）。著作権：渋谷区／東京都ほか整備地方公共団体、公開：国土交通省。https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025 ，瓦片取自 PLATEAU VIEW 分发地址。许可：公共データ利用規約（第1.0版）（与 CC BY 4.0 兼容，https://www.mlit.go.jp/plateau/site-policy/ ）。出典：国土交通省 PLATEAUウェブサイト（https://www.mlit.go.jp/plateau/ ）；「3D都市モデル（Project PLATEAU）渋谷区」（国土交通省）を加工して作成。加工内容：截取路口周边、平移到局部坐标、简化、立面和标线为程序生成，与实际景观不同。用于 public/assets/skyline。
 
-## 声音（来自 FSD50K 数据集，doi 10.5281/zenodo.4060432，只取其中许可为 CC0 1.0 的片段；切片、变调、叠层后使用）
+## 声音（来自 FSD50K 数据集，只取其中许可为 CC0 1.0 的片段；切片、变调、叠层后使用）
+- FSD50K: an Open Dataset of Human-Labeled Sound Events — Eduardo Fonseca、Xavier Favory、Jordi Pons、Frederic Font、Xavier Serra（Universitat Pompeu Fabra, Music Technology Group）— https://doi.org/10.5281/zenodo.4060432 — 数据集整体 CC BY 4.0，各片段按各自许可；下面只用 CC0 的片段。说明里写着混了别人素材的一律不用（assets-src/audio/pick.py 逐条把关）。
 - th_loud.wav — Pingel — https://freesound.org/s/2689/ — CC0 1.0
 - Metal Door Slam_SoundSmith.wav — Lunardrive — https://freesound.org/s/48980/ — CC0 1.0
 - Swoosh 15 Windy — qubodup — https://freesound.org/s/60002/ — CC0 1.0
@@ -9,16 +10,16 @@
 - swosh windy 36.flac — qubodup — https://freesound.org/s/60023/ — CC0 1.0
 - This_is_explosive.WAV — Snipperbes — https://freesound.org/s/73538/ — CC0 1.0
 - lightning strike.wav — parnellij — https://freesound.org/s/74892/ — CC0 1.0
+- Dumpster_Diving.wav — 1sticky8 — https://freesound.org/s/78484/ — CC0 1.0
 - Skinnjacka.wav — Ryding — https://freesound.org/s/97167/ — CC0 1.0
-- lblast.wav — kovrov — https://freesound.org/s/105301/ — CC0 1.0
 - wood breaking.aiff — SoundCollectah — https://freesound.org/s/109359/ — CC0 1.0
 - Windshield_Hit_02.wav — thefsoundman — https://freesound.org/s/118515/ — CC0 1.0
-- CarStartSkidCrash.wav — musicmasta1 — https://freesound.org/s/131385/ — CC0 1.0
 - Distant Explosion.wav — ecfike — https://freesound.org/s/132861/ — CC0 1.0
-- Explosion and Rubble/Debris — CkSned — https://freesound.org/s/132929/ — CC0 1.0
 - Crack_of_branch_2.wav — Adam_N — https://freesound.org/s/144945/ — CC0 1.0
 - Muffled Distant Explosion — NenadSimic — https://freesound.org/s/149966/ — CC0 1.0
 - caralarm.wav — soundingoffagain — https://freesound.org/s/150981/ — CC0 1.0
+- Railgun - Extremely LOUD Cannon — qubodup — https://freesound.org/s/162260/ — CC0 1.0
+- Explosion of mine-clearing line charge (MCLC) — qubodup — https://freesound.org/s/162261/ — CC0 1.0
 - Jet Plane Wind Noise Loop of a KC-135 Stratotanker 1.flac — qubodup — https://freesound.org/s/162417/ — CC0 1.0
 - F-35B Jet Vertical Landing.flac — qubodup — https://freesound.org/s/162439/ — CC0 1.0
 - Crack of branch 3.wav — Adam_N — https://freesound.org/s/164472/ — CC0 1.0
@@ -38,14 +39,15 @@
 - 015.wav — gevaroy — https://freesound.org/s/173608/ — CC0 1.0
 - 013.wav — gevaroy — https://freesound.org/s/173611/ — CC0 1.0
 - Ice Crack 8.wav — ecfike — https://freesound.org/s/177214/ — CC0 1.0
-- massive explosion — Hugofski — https://freesound.org/s/177556/ — CC0 1.0
 - CrashingMetalAndGlass.wav — Sclolex — https://freesound.org/s/177959/ — CC0 1.0
 - Wood Crack 5 — corkscr3w — https://freesound.org/s/183450/ — CC0 1.0
 - Wood Crack 4 — corkscr3w — https://freesound.org/s/183451/ — CC0 1.0
 - Wood Crack 1 — corkscr3w — https://freesound.org/s/183453/ — CC0 1.0
+- Distant Tank Shots.flac — qubodup — https://freesound.org/s/184275/ — CC0 1.0
 - Lightning_direct_hit-Rowy101.wav — Rowy101 — https://freesound.org/s/186907/ — CC0 1.0
-- woosh.wav — ReadeOnly — https://freesound.org/s/186956/ — CC0 1.0
 - Jet Plane Flyby.flac — qubodup — https://freesound.org/s/189446/ — CC0 1.0
+- Explosive.flac — qubodup — https://freesound.org/s/189778/ — CC0 1.0
+- thunderclap_unprocessed.flac — Theon144 — https://freesound.org/s/195738/ — CC0 1.0
 - glass-shattering_04.ogg — C_Rogers — https://freesound.org/s/203372/ — CC0 1.0
 - glass-shattering_03.ogg — C_Rogers — https://freesound.org/s/203373/ — CC0 1.0
 - glass-shattering_02.ogg — C_Rogers — https://freesound.org/s/203374/ — CC0 1.0
@@ -59,6 +61,7 @@
 - Ripping Clothing — CraigSnedeker — https://freesound.org/s/221678/ — CC0 1.0
 - Bonfire 2 — Electroviolence — https://freesound.org/s/234550/ — CC0 1.0
 - Large Rocket Engine — Zovex — https://freesound.org/s/237974/ — CC0 1.0
+- Thunder Powerful (mono) — Samulis — https://freesound.org/s/242013/ — CC0 1.0
 - peal of thunder close — bastipictures — https://freesound.org/s/243778/ — CC0 1.0
 - HQ Explosion — Quaker540 — https://freesound.org/s/245372/ — CC0 1.0
 - Pebbles On The Beach 01.aif — TicAshfield — https://freesound.org/s/245674/ — CC0 1.0
@@ -76,7 +79,6 @@
 - Explosion_004.mp3 — cydon — https://freesound.org/s/268554/ — CC0 1.0
 - Explosion_002.mp3 — cydon — https://freesound.org/s/268556/ — CC0 1.0
 - Downtown Palm Springs Street (Cars Passing By) — magnesium1 — https://freesound.org/s/274563/ — CC0 1.0
-- MetalScrapeLoop2.wav — warrenXG — https://freesound.org/s/278138/ — CC0 1.0
 - traffic.wav — jjjeahh — https://freesound.org/s/319184/ — CC0 1.0
 - Concrete and Glass breaking in dumpster — rodincoil — https://freesound.org/s/321143/ — CC0 1.0
 - Twig Snap 06.wav — Glitchedtones — https://freesound.org/s/322415/ — CC0 1.0
@@ -88,22 +90,19 @@
 - painful_squeek_rust.wav — j1987 — https://freesound.org/s/335752/ — CC0 1.0
 - wet_rubber_footsteps.wav — j1987 — https://freesound.org/s/335760/ — CC0 1.0
 - Glass Shattering and Falling — 221Beimesche — https://freesound.org/s/336425/ — CC0 1.0
-- Gate-Heavy-OpenClose-WAV.wav — Omnisis — https://freesound.org/s/336888/ — CC0 1.0
 - tinfoil 04.wav — Anthousai — https://freesound.org/s/337520/ — CC0 1.0
 - Steel_Sheet_Hitting.wav — mickyman5000 — https://freesound.org/s/340494/ — CC0 1.0
 - Metallic_Smash.wav — mickyman5000 — https://freesound.org/s/340566/ — CC0 1.0
 - Steel_Disk_Bang_Multiple.wav — mickyman5000 — https://freesound.org/s/340583/ — CC0 1.0
 - Factory_Crane_Bang.wav — mickyman5000 — https://freesound.org/s/340632/ — CC0 1.0
 - Factory_Crane_Roll.wav — mickyman5000 — https://freesound.org/s/340634/ — CC0 1.0
+- Thunder Storm  24 seconds.wav — Qwirkie — https://freesound.org/s/341331/ — CC0 1.0
 - Car Crash_EXT.wav — PauliusI — https://freesound.org/s/346299/ — CC0 1.0
 - Clatter wood_07.wav — Adam_N — https://freesound.org/s/349268/ — CC0 1.0
 - Clatter wood_11.wav — Adam_N — https://freesound.org/s/349273/ — CC0 1.0
 - Water Drops.wav — ReiyaManor — https://freesound.org/s/351623/ — CC0 1.0
 - 2016-10-06 Thunder Crack.wav — kingsrow — https://freesound.org/s/361772/ — CC0 1.0
 - Walk Gravel — alegemaate — https://freesound.org/s/364702/ — CC0 1.0
-- Huge Explosion Part 3 - Long Crash — benjaminharveydesign — https://freesound.org/s/366086/ — CC0 1.0
-- Huge Explosion Part 2 - Impact — benjaminharveydesign — https://freesound.org/s/366088/ — CC0 1.0
-- Tectonic Plates Collide — benjaminharveydesign — https://freesound.org/s/366090/ — CC0 1.0
 - Explosion with Debris.wav — FxKid2 — https://freesound.org/s/367622/ — CC0 1.0
 - glass break 4.wav — mccormick_iain — https://freesound.org/s/371091/ — CC0 1.0
 - glass break 3.wav — mccormick_iain — https://freesound.org/s/371092/ — CC0 1.0
@@ -116,12 +115,14 @@
 - Fire -massive no cracking.wav — Aegersum — https://freesound.org/s/387924/ — CC0 1.0
 - Explosion.wav — morganpurkis — https://freesound.org/s/388329/ — CC0 1.0
 - Tiny Hammer on Stone.wav — meggiepie — https://freesound.org/s/389692/ — CC0 1.0
+- Waves and Rocks — brentsimpson — https://freesound.org/s/391974/ — CC0 1.0
 - Explosion principal.wav — josecruz98 — https://freesound.org/s/392997/ — CC0 1.0
 - Scary old rusty gate squeaking — ihitokage — https://freesound.org/s/394673/ — CC0 1.0
 - Welding_Electric Sparks.wav — weaveofkev — https://freesound.org/s/396240/ — CC0 1.0
 - ClothingEquip.mp3 — SoundEffEcks — https://freesound.org/s/396429/ — CC0 1.0
 - Cars driving on a wet road (2).MP3 — macdaddyno1 — https://freesound.org/s/396489/ — CC0 1.0
 - Thunder Clap And Rumble — Kinoton — https://freesound.org/s/397952/ — CC0 1.0
+- cemeterygate16.aif — celadon_noise — https://freesound.org/s/399449/ — CC0 1.0
 - cemeterygate3.aif — celadon_noise — https://freesound.org/s/399453/ — CC0 1.0
 - metallic thumps.wav — eardeer — https://freesound.org/s/400866/ — CC0 1.0
 - Deep Thumps.wav — eardeer — https://freesound.org/s/400997/ — CC0 1.0
@@ -134,7 +135,6 @@
 - walking on wet road.wav — Ethanred1 — https://freesound.org/s/404472/ — CC0 1.0
 - Wind_Arctic_Storm_Breeze-013.wav — erothebest — https://freesound.org/s/407024/ — CC0 1.0
 - Wind_Arctic_Storm_Breeze-021.wav — erothebest — https://freesound.org/s/407029/ — CC0 1.0
-- Thunder big — s-light — https://freesound.org/s/414050/ — CC0 1.0
 - metal bang.mp3 — Link-Boy — https://freesound.org/s/414848/ — CC0 1.0
 - Fire_Wood_Crackle_Dry.WAV — 29chaza — https://freesound.org/s/418274/ — CC0 1.0
 - Running on concrete.WAV — 14FPanskaBubik_Lukas — https://freesound.org/s/418545/ — CC0 1.0
@@ -148,6 +148,7 @@
 - Footsteps_Stone_4.wav — KieranKeegan — https://freesound.org/s/422762/ — CC0 1.0
 - BIG THUNDER recorded in stereo with rain fall and lightning — rcroller — https://freesound.org/s/424136/ — CC0 1.0
 - Car Accident with Squeal and Crash — HoBoTrails — https://freesound.org/s/426021/ — CC0 1.0
+- Spring Loaded Metal Door Creak Open Close 02 — leonelmail — https://freesound.org/s/429130/ — CC0 1.0
 - Big impact.wav — AudioPapkin — https://freesound.org/s/430977/ — CC0 1.0
 - Short Increasing Rumble — epicdude959 — https://freesound.org/s/431390/ — CC0 1.0
 - Thunder.wav — goinon — https://freesound.org/s/434126/ — CC0 1.0
@@ -169,3 +170,4 @@
 - 角色人体、皮肤贴图：MakeHuman 底模、变形目标、权重和系统素材，MakeHuman Community，https://github.com/makehumancommunity/makehuman ，素材 CC0 1.0
 - 角色走、快走、小跑、跑、跳的动作：CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu，可自由使用），BVH 转换 Bruce Hahne（cgspeed），https://github.com/una-dinosauria/cmu-mocap ，用了 07_01 07_12 35_18 16_45 16_07
 - 角色站立动作：100STYLE Dataset（Neutral_ID），Ian Mason、Sebastian Starke、Taku Komura，https://zenodo.org/records/8127870 ，CC BY 4.0
+- 招牌、大屏图集里的字：Noto Sans CJK JP、Noto Serif CJK JP，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用来画图，没有分发字体文件）

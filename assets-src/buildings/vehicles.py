@@ -214,7 +214,8 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
     openings = {}
     for s_, pk, sd_ in ((1, right, 'l'), (-1, left, 'r')):
         for k, dp in doors.items():
-            poly = rpoly(dp, [.05] * len(dp)); a, low, f1, f2 = carve(low, poly, 'side', pk, .006, .022); b, cabA, f3, f4 = carve(cabA, poly, 'side', pk, .006, .022); c, lin, _, _ = carve(lin, poly, 'side', lambda A, s_=s_: A[:, 3].mean() * s_ < -.3, .006); D = [soup(c, PLASTIC, sd(2))]
+            # 内衬切成互相搭接，门缝不透光
+            poly = rpoly(dp, [.05] * len(dp)); a, low, f1, f2 = carve(low, poly, 'side', pk, .006, .022); b, cabA, f3, f4 = carve(cabA, poly, 'side', pk, .006, .022); c, lin, _, _ = carve(lin, poly, 'side', lambda A, s_=s_: A[:, 3].mean() * s_ < -.3, -.03); D = [soup(c, PLASTIC, sd(2))]
             tone(D, a, paint, P2, yt); tone(D, b, paint, P2, yt); D.append(soup(f1 + f3, RUBBER)); body.append(soup(f2 + f4, RUBBER)); parts['door_' + k + sd_] = D
     for v, s_, k, fr0, fo in seals:
         sd_ = 'l' if s_ > 0 else 'r'; (parts['door_' + k + sd_] if k in doors else body).extend([soup(fr0, RUBBER, .5), soup(fo, RUBBER, .5)])

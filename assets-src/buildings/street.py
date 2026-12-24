@@ -45,7 +45,7 @@ def tiger(r, y0=.6, y1=1.8, m=4):
     for k in range(m):
         a, b = y0 + (y1 - y0) * k / m, y0 + (y1 - y0) * (k + 1) / m; c = lathe([(r(a) + .005, a), (r(b) + .005, b)], n=14, lay=SIGN)
         for i, f in enumerate(c.f): u0, u1 = (i % 7) / 7, (i % 7 + 1) / 7; f.A[:, 6] = [q[0] + (q[2] - q[0]) * u for u in (u0, u1, u1, u0)]; f.A[:, 7] = [q[3], q[3], q[1], q[1]]
-        out.append(c.detail())
+        c.thin = True; out.append(c.detail())
     return out
 def utility_pole():
     A = Asset('utility_pole'); foot(A, 0, 0, .3, d=.6); H_ = [0.015, 4.2, 8.4, 12.4]; r = lambda y: .175 - .0062 * y
@@ -62,7 +62,7 @@ def utility_pole():
     A.proto('box', 'prop', 'plastic', [box(-.6, .6, 6.6, 6.82, -.32, -.18, RUBBER, .03), tube([(-1.4, 6.7, -.25), (1.4, 6.72, -.25)], .03, 6, RUBBER), tube([(-.4, 6.78, -.25), (0, 7.1, -.2), (.5, 6.75, -.25)], .012, 4, RUBBER), box(-.04, .04, 6.66, 6.74, -.19, -.1, GALV, 0)], .3, mass=12); A.put('box')
     A.extra['wires'] = [[.13, 11.92, z] for z in (-.855, -.095, .7125)] + [[.13, 10.82, z] for z in (-.72, -.08, .6)] + [[0, 6.71, -.25]]; return A
 
-def drink(x, y, z, bottle, r, em=.42, n=9):
+def drink(x, y, z, bottle, r, em=.5, n=9):
     """样品饮料：铝罐或塑料瓶，标签从图集裁一块绕一圈"""
     k = label(r, em).rect; R_, h = (.0325, .205) if bottle else (.033, r.choice([.122, .168])); cap = sd(int(r.choice([0, 3, 4, 6]))); liq = sd(int(r.choice([0, 5, 7, 2, 6])))
     P = [(0, 0), (.028, 0), (R_, .006), (R_, h * .30), (R_, h * .72), (.0135, h * .90), (.0135, h * .93), (.0155, h * .93), (.0155, h), (0, h)] if bottle else [(0, 0), (.028, 0), (R_, .008), (R_, h - .012), (.027, h), (.027, h + .003), (.025, h - .003), (0, h - .003)]
@@ -76,7 +76,7 @@ def drink(x, y, z, bottle, r, em=.42, n=9):
 def vending(name='vending', c=sd(3), face='p_vend_a', rs=5):
     A = Asset(name); w, h, d = .5, 1.83, .36; g = dict(seed=c); r = np.random.default_rng(rs)
     A.proto('body', 'prop', 'steel', [box(-w, w, .08, h, -d, .20, PAINT, .02, **g).split('y', [.4, 1.4]), box(-.47, .47, .0, .08, -.3, .28, PAINT, 0, seed=DG)] + [box(x - .02, x + .02, .3, 1.5, -d - .01, -d, RUBBER, 0) for x in (-.3, -.1, .1, .3)] + [box(s_ * (w - .02), s_ * (w + .002), .5 + i * .05, .515 + i * .05, -.2, .02, RUBBER, 0) for s_ in (-1, 1) for i in range(5)], .8, 'box', mass=230)
-    fz = .36; y0, y1 = .76, 1.73; Dm = [box(-w, w, .69, y0, .20, fz, PAINT, .008, **g), box(-w, w, y1, h, .20, fz, PAINT, .015, {'+z': sub('h_vend', 0, 0, 1, .5, .55)}, **g), box(-w, -w + .05, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(w - .05, w, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(-w + .05, w - .05, y0, y1, .20, .215, PLASTIC, 0, em=.62, seed=WH_)]
+    fz = .36; y0, y1 = .76, 1.73; Dm = [box(-w, w, .69, y0, .20, fz, PAINT, .008, **g), box(-w, w, y1, h, .20, fz, PAINT, .015, {'+z': sub('h_vend', 0, 0, 1, .5, .55)}, **g), box(-w, -w + .05, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(w - .05, w, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(-w + .05, w - .05, y0, y1, .20, .215, BLANK, 0, em=.8)]
     for k in range(3):  # 三层样品：搁板、价签条、按钮
         yy = y0 + .055 + k * .315; Dm += [box(-w + .05, w - .05, yy - .055, yy, .215, .325, PLASTIC, .003, {'+z': PLASTIC}, seed=sd(1), em=.12), card([(-w + .06, yy - .024, .3255), (w - .06, yy - .024, .3255), (w - .06, yy - .003, .3255), (-w + .06, yy - .003, .3255)], sub(face, .02, .035 + .24 * k + .196, .98, .035 + .24 * k + .216, .55))]
         n = 9; pairs = 0; bt = None
