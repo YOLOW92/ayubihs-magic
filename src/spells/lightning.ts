@@ -67,6 +67,9 @@ export const lightning: Make = (ctx, core) => {
     const N = 8; for (let k = 0; k < N; k++) run(0, 0, (k + R() * .8) / N * 6.283, 9 + Math.floor(13 * R()), .012, .01 + .05 * R(), 34, 0); for (let k = 0; k < 4; k++) run(0, 0, R() * 6.283, 7 + Math.floor(8 * R()), .008, .14 + .12 * R(), 20, 1);
   }
 
+  /** 预热：开场头几十帧（在加载画面后面）把找路、射线、撒电弧的代码各跑几遍，第一次施法时主线程不顿 */
+  let warm = 24; const warmUp = () => { warm--; if (strikes.length || arcs.ring.live(ctx.time.now)) return; const s = (warm + .5) / 25, p: V3 = [40 * Math.cos(warm), .05, 40 * Math.sin(warm)], n: V3 = [0, 1, 0], a: V3 = [p[0] + 9, 84, p[2] - 7]; if (warm % 3 === 0) leader(a, p, s, -50); else if (warm % 3 === 1) streamers(p, n, a, s, -50); else crawl(p, n, s, -50);
+    for (let i = 0; i < 4; i++) ctx.destruction.raycast(O3.set(p[0], 1.2, p[2]), D3.set(Math.cos(i * 1.57 + warm), 0, Math.sin(i * 1.57 + warm)), 12); arcs.ring.purge(-1e9); };
   return {
     id: 'lightning', name: '落雷', cooldown: .75,
     press() {
@@ -81,22 +84,25 @@ export const lightning: Make = (ctx, core) => {
         [T, () => {
           const now = ctx.time.now, dx = from[0] - p[0], dy = from[1] - p[1], dz = from[2] - p[2]; ctx.bus.emit('spell', { id: 'lightning', phase: 'release', pos: up }); ctx.bus.emit('spell', { id: 'lightning', phase: 'end', pos: up });
           ctx.fx.spawn('lightningBolt', { pos: from, to: p, radius: 1, intensity: Math.min(1.3, .4 + .3 * k), seed }); ctx.bus.emit('lightning', { from, to: p, strength: k }); // 先放再发事件，只出一次，路径和先导对得上
-          ctx.lights.skyFlash(1.25, .85, [dx, dy, dz]); crawl(p, n, seed, now); ctx.bus.emit('shake', { pos: p, amount: 1.15 * Math.cbrt(k), duration: .7 });
+          ctx.lights.skyFlash(1.25, .85, [dx, dy, dz]); ctx.bus.emit('shake', { pos: p, amount: 1.15 * Math.cbrt(k), duration: .7 });
           ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 3.6 * Math.cbrt(k), amount: 3.4 * k, kind: 'blast', impulse: (car ? 5 : 11) * Math.sqrt(k), upBias: .45 }); ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 14 * Math.cbrt(k), amount: .22, kind: 'blast', impulse: 1.6, upBias: .1 });
-          ctx.fx.spawn('shockwave', { pos: p, radius: 9, intensity: .7 }); ctx.fx.spawn('debrisSpray', { pos: p, dir: out, radius: 1.7, intensity: 2.2 }); ctx.fx.spawn('sparks', { pos: p, dir: out, radius: 1.6, intensity: elec ? 3.4 : 1.8 });
-          ctx.fx.spawn('scorch', { pos: p, dir: n, radius: 1.9 * Math.cbrt(k), duration: 5, seed }); if (n[1] > .6) { ctx.render.decal({ pos: p, normal: n, radius: 2.4, kind: 'crack', birth: now, grow: .08, seed }); if (kind === 'ground') ctx.fx.spawn('waterSplash', { pos: p, radius: 1.7, intensity: 1.3 }); }
-          ctx.fx.spawn('steam', { pos: p, radius: 1.1, duration: 6, intensity: .8 }); if (elec && !car) ctx.bus.emit('glass', { pos: [p[0] + n[0] * .3, p[1], p[2] + n[2] * .3], normal: out, area: 5, vel: [n[0] * 3, 0, n[2] * 3] });
+          ctx.fx.spawn('sparks', { pos: p, dir: out, radius: 1.6, intensity: elec ? 3.4 : 1.8 });
         }],
-        [T + .05, () => { const s = ctx.tuning['停电秒数'].value; if (s > 0) ctx.bus.emit('blackout', { pos: p, radius: 64, duration: s }); }],
+        // 余下的拆到后面两三帧放：街上正白着，看不出先后，主线程不会挤在一帧里
+        [T + .012, () => { crawl(p, n, seed, ctx.time.now); ctx.fx.spawn('scorch', { pos: p, dir: n, radius: 1.9 * Math.cbrt(k), duration: 5, seed }); if (n[1] > .6) ctx.render.decal({ pos: p, normal: n, radius: 2.4, kind: 'crack', birth: ctx.time.now, grow: .08, seed }); }],
+        [T + .028, () => { ctx.fx.spawn('debrisSpray', { pos: p, dir: out, radius: 1.7, intensity: 2.2 }); if (elec && !car) ctx.bus.emit('glass', { pos: [p[0] + n[0] * .3, p[1], p[2] + n[2] * .3], normal: out, area: 5, vel: [n[0] * 3, 0, n[2] * 3] }); }],
+        [T + .044, () => { ctx.fx.spawn('shockwave', { pos: p, radius: 9, intensity: .7 }); if (kind === 'ground' && n[1] > .6) ctx.fx.spawn('waterSplash', { pos: p, radius: 1.7, intensity: 1.3 }); ctx.fx.spawn('steam', { pos: p, radius: 1.1, duration: 6, intensity: .8 }); }],
+        [T + .06, () => { const s = ctx.tuning['停电秒数'].value; if (s > 0) ctx.bus.emit('blackout', { pos: p, radius: 64, duration: s }); }],
       ];
       // 通电的东西断断续续地冒火花，越来越稀
       if (elec) for (const t of [.22, .41, .55, .93, 1.4, 1.52, 2.4, 3.7]) cues.push([T + t + .1 * ((seed * 97 * t) % 1), () => { const j = (x: number) => ((seed * 311 * t * x) % 1 - .5) * 1.6; ctx.bus.emit('spark', { pos: [p[0] + n[0] * .15 + j(3), p[1] + j(5), p[2] + n[2] * .15 + j(7)], dir: [n[0] * .6, -.25, n[2] * .6], count: 70 / (1 + t) }); }]);
-      if (car) { const where = (): V3 => { const q = ctx.destruction.bodyPos(car.id, at) ? at : null; return q ? [q.x, q.y + .7, q.z] : p; };
-        cues.push([T + .28, () => { const q = where(); fire.f = ctx.fx.spawn('fire', { pos: q, radius: 1.15, duration: 24 }); fire.s = ctx.fx.spawn('smokeColumn', { pos: [q[0], q[1] + 1.2, q[2]], radius: .75, duration: 27, intensity: .85 }); ctx.bus.emit('ignite', { pos: q, radius: 1.15, duration: 24 }); }]); }
+      // 车身打烂的话 blast.ts 会让它殉爆、接着烧，这里只先冒一口火；威力调小、车还整着，就一直烧，火跟着车走
+      const whole = 3.4 * k < 2.3, burn = whole ? 24 : .9; if (car) cues.push([T + .14, () => { const q: V3 = ctx.destruction.bodyPos(car.id, at) ? [at.x, at.y + .7, at.z] : p; fire.f = ctx.fx.spawn('fire', { pos: q, radius: 1.15, duration: burn }); if (whole) fire.s = ctx.fx.spawn('smokeColumn', { pos: [q[0], q[1] + 1.2, q[2]], radius: .75, duration: burn + 3, intensity: .85 }); ctx.bus.emit('ignite', { pos: q, radius: 1.15, duration: burn }); }]);
       cues.sort((a, b) => a[0] - b[0]);
-      const act = core.play({ id: 'lightning', dur: car ? 28 : 6, cues, tick: car ? () => { if (!fire.f?.alive || !ctx.destruction.bodyPos(car.id, at)) return; fire.f.set({ pos: [at.x, at.y + .7, at.z] }); fire.s?.set({ pos: [at.x, at.y + 1.9, at.z] }); } : undefined }); strikes.push({ act, p }); if (strikes.length > 40) strikes.shift();
+      const act = core.play({ id: 'lightning', dur: car && whole ? 28 : 6, cues, tick: car && whole ? () => { if (!fire.f?.alive || !ctx.destruction.bodyPos(car.id, at)) return; fire.f.set({ pos: [at.x, at.y + .7, at.z] }); fire.s?.set({ pos: [at.x, at.y + 1.9, at.z] }); } : undefined }); strikes.push({ act, p }); if (strikes.length > 40) strikes.shift();
     },
     update() {
+      if (warm > 0 && !ctx.time.rewinding) warmUp();
       const now = ctx.time.now, cam = ctx.render.camera; arcs.u.uNow.value = now; arcs.mesh.visible = arcs.ring.live(now); arcs.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(ctx.render.renderer.domElement.height * ctx.quality.scale, 270);
       // 先兆：附近的招牌电压不稳
       let s: Strike | null = null; for (let i = strikes.length - 1; i >= 0; i--) { const a = now - strikes[i].act.birth; if (a >= 0 && a < T) { s = strikes[i]; break; } }
