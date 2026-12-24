@@ -267,7 +267,15 @@ def bus_stop():
     for q in p: q.body = True
     A.proto('post', 'prop', 'steel', p, .8, 'box', mass=19); A.put('post'); r = .28
     A.proto('disc', 'sign', 'steel', [cyl((0, 2.42, -.0), (0, 2.42, .03), r, 24, PAINT, seed=WH_), disc(0, 2.42, .031, r, S('s_busstop', .25), 24), disc(0, 2.42, .031, r, S('s_busstop', .25), 24).xf(rot('y', 180), (0, 0, .03))], .3, 'box', mass=5); A.put('disc')
-    A.proto('bench', 'prop', 'plastic', [box(.6 + i * .52, 1.08 + i * .52, .4, .44, -.2, .2, PLASTIC, .015, seed=sd(4)) for i in range(3)] + [box(.6 + i * .52, 1.08 + i * .52, .46, .8, -.24, -.2, PLASTIC, .015, seed=sd(4)).xf(t=(0, 0, 0)) for i in range(3)] + [box(.55, 2.18, .34, .4, -.03, .03, PAINT, .006, seed=DG)] + [box(x, x + .05, 0, .34, z, z + .05, PAINT, 0, seed=DG) for x in (.75, 1.95) for z in (-.2, .15)] + [box(x, x + .05, .3, .34, -.2, .2, PAINT, 0, seed=DG) for x in (.75, 1.95)], .5, 'box', mass=38); A.put('bench'); return A
+    pf = spl([(.215, .395), (.19, .425), (.08, .412), (-.08, .408), (-.165, .440), (-.205, .54), (-.225, .68), (-.245, .82)], 2); bn = []  # 一次压出来的塑料座壳，中间略凹、边上翻
+    for i in range(3):
+        x0 = .60 + i * .52; us = np.linspace(0, 1, 7); tg = np.gradient(pf, axis=0); nm = np.stack([-tg[:, 1], tg[:, 0]], 1) / np.linalg.norm(tg, axis=1)[:, None]; nm = nm * np.sign(nm[len(pf) // 3, 1] or 1); pt = lambda u, k, t: (lambda o: np.array([x0 + .48 * u, pf[k][1] + nm[k][1] * o, pf[k][0] + nm[k][0] * o]))(.035 * (2 * u - 1) ** 4 - t); Q = []
+        for k in range(len(pf) - 1):
+            for u, v in zip(us[:-1], us[1:]): Q += [np.array([pt(u, k, 0), pt(v, k, 0), pt(v, k + 1, 0), pt(u, k + 1, 0)]), np.array([pt(u, k + 1, .012), pt(v, k + 1, .012), pt(v, k, .012), pt(u, k, .012)])]
+        ed = [(u, 0) for u in us] + [(1, k) for k in range(1, len(pf))] + [(u, len(pf) - 1) for u in us[::-1][1:]] + [(0, k) for k in range(len(pf) - 1)[::-1]]; Q += [np.array([pt(*a_, .012), pt(*b_, .012), pt(*b_, 0), pt(*a_, 0)]) for a_, b_ in zip(ed[:-1], ed[1:])]
+        bn += [soup(smooth(Q, 45), PLASTIC, sd(4)), box(x0 + .14, x0 + .34, .37, .40, -.10, .10, PAINT, .004, seed=DG)] + [cyl((x0 + .24 + q, .411, .0), (x0 + .24 + q, .417, .0), .011, 6, CAR, seed=sd(2)).detail() for q in (-.07, .07)]
+    leg = [k for x in (.80, 2.00) for k in (tube(spl([(x, .02, .20), (x, .10, .13), (x, .35, .02)], 4), .020, 7, PAINT, DG), tube(spl([(x, .02, -.24), (x, .10, -.15), (x, .35, -.02)], 4), .020, 7, PAINT, DG), box(x - .03, x + .03, 0, .02, .17, .24, RUBBER, .004), box(x - .03, x + .03, 0, .02, -.28, -.21, RUBBER, .004))]
+    A.proto('bench', 'prop', 'plastic', bn + [box(.55, 2.18, .33, .37, -.03, .03, PAINT, .006, seed=DG)] + leg, .5, 'box', 3, mass=38); A.put('bench'); return A
 
 def road_sign():
     A = Asset('road_sign'); foot(A, 0, 0, .13); p = [tube([(0, .015, 0), (0, 3.2, 0)], .03, 8, PAINT, WH_)]
