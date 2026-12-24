@@ -5,6 +5,7 @@ import { Sim } from './sim/sim';
 import { warmUp } from './sim/warm';
 
 let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false, said = 0, /** 这台机器带一个活动块大约几毫秒 */ unit = 0.012; const syncs: number[] = [];
+/** 只有两三个核的机器：物理线程和主线程、显卡进程抢核，预热时量的数字到真画面里要翻几倍 */ const weak = (navigator.hardwareConcurrency || 8) <= 4;
 const port = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const chan = new MessageChannel(); chan.port1.onmessage = () => { queued = false; pump(); };
 const later = () => { if (!queued) { queued = true; chan.port2.postMessage(0); } };
@@ -27,7 +28,7 @@ function pump() {
   for (const id of syncs.splice(0)) port.postMessage({ k: 'sync', id });
 }
 /** 预热只为了快，出错也不能挡住正事。顺便量出这台机器带一个活动块要多久，定同时在动的上限：高峰时一步控制在 11 毫秒左右 */
-function warm(def: AssetDef) { let r = { per: 0, ms: 0 }; try { r = warmUp(RAPIER, def); if (r.per) unit = r.per * 1.3; if (r.per > 0 && sim) { sim.s.budget = sim.budget0 = Math.max(160, Math.min(sim.s.maxBodies * 0.55, 11 / r.per)); if (r.per * 300 > 14) h = 1 / 30; } } catch (e) { console.warn('物理预热没跑完：' + String(e)); } port.postMessage({ k: 'warm', per: r.per, ms: r.ms }); }
+function warm(def: AssetDef) { let r = { per: 0, ms: 0 }; try { r = warmUp(RAPIER, def); if (weak) r.per *= 3; if (r.per) unit = r.per * 1.3; if (r.per > 0 && sim) { sim.s.budget = sim.budget0 = Math.max(160, Math.min(sim.s.maxBodies * 0.55, 11 / r.per)); if (r.per * 300 > 14) h = 1 / 30; } } catch (e) { console.warn('物理预热没跑完：' + String(e)); } port.postMessage({ k: 'warm', per: r.per, ms: r.ms }); }
 const wait: ToWorker[] = [];
 function on(m: ToWorker) {
   if (!sim) { if (m.k !== 'init') wait.push(m); return; }

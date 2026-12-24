@@ -26,7 +26,7 @@ export function create(ctx: Ctx): Destruction {
   const ashes = (e: GameEvents['collapse'], t: number) => { if (e.size[1] >= 4 && e.mass >= 60) view.ash(e.pos[0], e.pos[2], t + 0.8, Math.min(34, 10 + Math.max(e.size[0], e.size[2]) * 0.6 + e.size[1] * 0.5)); };
   const D: Destruction = {
     name: 'destruction',
-    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass')); q = new Query(view); heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); await up; },
+    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass'), ctx.render.camera, ctx.render.renderer); q = new Query(view); heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); await up; },
     async spawn(name, pos, yaw = 0, opts) {
       const L = await loadAsset(name), id = nInst++; let a = nAsset.get(L); if (a === undefined) { nAsset.set(L, a = nAsset.size); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'asset', id: a, def: L.def }] }); }
       const i = view.add(L, id, pos, yaw, !!opts?.static); q.index(i); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200) { warmed = true; view.warm(i); grit.warm(); heap.warm(pos[0], pos[2]); } if (i.nP > 200) heap.ready(pos[0], pos[2], 15); if (i.nP > 200) await hotP; return id;
@@ -58,7 +58,7 @@ export function create(ctx: Ctx): Destruction {
     sync() { asked = true; if (err && !queue.length) return Promise.resolve(); const id = ++syncId; return new Promise(r => { syncs.set(id, r); send({ k: 'sync', id }); }); },
     update(c) { const t0 = performance.now(); evFrame = 0; step(c); const ms = performance.now() - t0 - evFrame; evSum += evFrame; if (evFrame > evMax) evMax = evFrame; if (ms > mainMax) mainMax = ms; mainSum += ms; mainN++; if (lastStats.last_ms > workMax) workMax = lastStats.last_ms; },
     stats() {
-      const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), /** 事件派给特效、声音等别的模块花的，不算本模块 */ ev_avg: +(evSum / Math.max(1, mainN)).toFixed(2), ev_max: +evMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, warm_ms: hotInfo.ms, per_body: +hotInfo.per.toFixed(4), shown: view.batch.opaque.shown + view.batch.glass.shown, draws: Math.round((view.batch.opaque.draws + view.batch.glass.draws) / Math.max(1, mainN)), grit: grit.count(), heaps: heap.count(), depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; mainMax = mainSum = mainN = workMax = underrun = evSum = evMax = 0; view.batch.opaque.draws = view.batch.glass.draws = 0; return o;
+      const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), /** 事件派给特效、声音等别的模块花的，不算本模块 */ ev_avg: +(evSum / Math.max(1, mainN)).toFixed(2), ev_max: +evMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, warm_ms: hotInfo.ms, per_body: +hotInfo.per.toFixed(4), shown: view.batch.opaque.shown + view.batch.glass.shown, draws: Math.round((view.batch.opaque.draws + view.batch.glass.draws) / Math.max(1, mainN)), ktris: Math.round((view.batch.opaque.tris + view.batch.glass.tris) / 1000 / Math.max(1, mainN)), grit: grit.count(), heaps: heap.count(), depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; mainMax = mainSum = mainN = workMax = underrun = evSum = evMax = 0; view.batch.opaque.draws = view.batch.glass.draws = view.batch.opaque.tris = view.batch.glass.tris = 0; return o;
     },
   };
   /** 测试时打印特别慢的帧花在哪 */
@@ -76,7 +76,7 @@ export function create(ctx: Ctx): Destruction {
     if (log && mk[5] - mk[0] - evFrame > 12 && t.frame > 60 && said++ < 20) console.log(`@慢帧 ${t.now.toFixed(2)} 伤痕 石堆 碎石 收快照(${n}，其中事件 ${evFrame.toFixed(0)}) 摆放 = ${[1, 2, 3, 4, 5].map(k => (mk[k] - mk[k - 1]).toFixed(0)).join(' ')}`);
   }
   // 自动检查要看里面：每块离原位多远、归谁
-  (window as unknown as Record<string, unknown>).__destr = { rehearse, get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
+  (window as unknown as Record<string, unknown>).__destr = { rehearse, get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, get last() { return lastStats; }, set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
   return D;
 }
 /** 加载收尾时把第一栋楼真塌一遍再重来：脚本、特效、声音、画面一起跑热。不做这个，低核数的机器上第一次塌楼会一顿一顿的。

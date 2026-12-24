@@ -20,7 +20,7 @@ async function read(name: string): Promise<Loaded> {
     } catch (e) { console.warn(`资产 ${name} 读不到，先用测试件顶上：${String(e)}`); made = /car|taxi|bus|truck|van|vend|rail|sign|light|pole|bag|bin/.test(name) ? testCar() : testBuilding(); }
   }
   const { asset, meshes } = made, geo = new Map<string, THREE.BufferGeometry>(), get = (n: string) => meshes.get(n) ?? meshes.get(THREE.PropertyBinding.sanitizeNodeName(n));
-  for (const p of Object.values(asset.protos)) for (const n of [p.mesh, ...p.chunks.map(c => c.mesh)]) { if (geo.has(n)) continue; const g = get(n); if (!g) { console.warn(`${asset.name}: GLB 里没有网格 ${n}`); geo.set(n, normalize(new THREE.BoxGeometry(...(p.half.map(h => h * 2) as [number, number, number])))); } else geo.set(n, normalize(g)); }
+  for (const p of Object.values(asset.protos)) for (const n of [p.mesh, ...(p.lod && get(p.lod) ? [p.lod] : []), ...p.chunks.map(c => c.mesh)]) { if (geo.has(n)) continue; const g = get(n); if (!g) { console.warn(`${asset.name}: GLB 里没有网格 ${n}`); geo.set(n, normalize(new THREE.BoxGeometry(...(p.half.map(h => h * 2) as [number, number, number])))); } else geo.set(n, normalize(g)); }
   return { json: asset, def: toDef(asset, geo), geo };
 }
 

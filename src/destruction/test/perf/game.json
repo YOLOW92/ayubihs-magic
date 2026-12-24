@@ -1,0 +1,10 @@
+{"query":"seed=7&q=high","size":[1920,1080],"ready_ms":240000,"steps":[{"wait":2},{"probe":1},
+{"run":"idle","tail":4,"top":4},
+{"eval":"__probe.face('zakkyo_a',[0,1.6],14);1"},{"wait":1.5},
+{"run":"facing","tail":3,"top":4},{"shot":"before"},
+{"run":"first_blast","js":"await p.wreck('zakkyo_a',[-3],1.6)","tail":2,"top":10},
+{"run":"collapse1","js":"await p.wreck('zakkyo_a',[5,0,-5,3,-3,1])","tail":9,"top":24},{"shot":"after1"},
+{"run":"rewind","js":"g=__game;g.key('KeyR',true);await p.wait(5);g.key('KeyR',false)","tail":2,"top":10},{"shot":"rewound"},
+{"eval":"__probe.face('zakkyo_c',[0,1.6],14);1"},{"wait":1},
+{"run":"collapse2","js":"await p.wreck('zakkyo_c',[5,0,-5,3,-3,1])","tail":9,"top":16},{"shot":"after2"},
+{"bench":"end","seconds":2}]}

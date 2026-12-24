@@ -56,7 +56,7 @@ export class Sim {
     s.eps = 0;
     // 出生、醒来的那一刻先记一帧：静止段在倒流里才真的静止
     if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) s.keys.add(b, s.t, s.pose, b * 7, s.lv, s.av, b * 3); s.extraKeys.clear(); }
-    const t1 = performance.now(); mk?.push(t1); s.world.timestep = h; s.world.step(s.q); s.t += h; this.step++; this.walked += h; this.last = performance.now() - t1; this.solve += (this.last - this.solve) * 0.1;
+    const t1 = performance.now(); mk?.push(t1); s.world.timestep = h; this.solveStep(s.world, s.q); s.t += h; this.step++; this.walked += h; this.last = performance.now() - t1; this.solve += (this.last - this.solve) * 0.1;
     mk?.push(performance.now()); const T = s.pose, a = s.act;
     for (let n = 0; n < a.length; n++) {
       const b = a[n], r = s.rb[b]; if (!r) continue; const i = b * 7, j = b * 3; r.translation(X); T[i] = X.x; T[i + 1] = X.y; T[i + 2] = X.z; r.rotation(Q); T[i + 3] = Q.x; T[i + 4] = Q.y; T[i + 5] = Q.z; T[i + 6] = Q.w; r.linvel(X); s.lv[j] = X.x; s.lv[j + 1] = X.y; s.lv[j + 2] = X.z; r.angvel(X); s.av[j] = X.x; s.av[j + 1] = X.y; s.av[j + 2] = X.z;
@@ -73,6 +73,10 @@ export class Sim {
     else if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
     s.extraKeys.clear(); if (this.step % 30 === 0) { this.gone = Math.max(this.gone, s.t - KEEP); s.keys.evict(s.t - KEEP); s.jr.evict(s.t - KEEP, (k, i) => s.evicted(k, i)); s.heap.evict(s.t - KEEP); }
     mk?.push(performance.now()); flushEvents(s); const c = performance.now() - t0; this.cost += (c - this.cost) * 0.1; this.took = Math.max(this.took, c); return c;
+  }
+  /** world.step 末尾为软体把全部刚体、碰撞体的包装逐个过一遍，几千个时比不少步的解算还贵。这里没有软体，隔一阵过一遍就行 */
+  private solveStep(w: RAPIER.World, q: RAPIER.EventQueue) {
+    if (this.step % 24 === 0) { w.step(q); return; } w.physicsPipeline.step(w.gravity as RAPIER.Vector3, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, q);
   }
   private run(c: Cmd) {
     const s = this.s; if (c.c === 'damage') applyDamage(s, c.q); else if (c.c === 'field') { if (c.f) s.fields.set(c.id, c.f); else s.fields.delete(c.id); }

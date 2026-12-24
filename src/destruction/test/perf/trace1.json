@@ -1,0 +1,4 @@
+{"query":"seed=7&q=high","size":[1920,1080],"ready_ms":240000,"steps":[{"wait":3},{"probe":1},{"eval":"__probe.face('zakkyo_a',[0,1.6],14);1"},{"wait":3},
+{"trace":"facing","seconds":2},{"run":"facing","tail":3,"top":3},
+{"run":"collapse1","js":"await p.wreck('zakkyo_a',[5,0,-5,3])","tail":1.5,"top":10},
+{"trace":"falling","seconds":4},{"run":"settling","tail":5,"top":5},{"trace":"ruin","seconds":2}]}
