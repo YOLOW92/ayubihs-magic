@@ -9,9 +9,9 @@ import type { View } from './view';
 
 const FLY = 3.2;
 /** 不规则的小石块、薄片：方块随机削几刀，断面平直带棱角，像真的碎混凝土。几种形状轮着用，再靠缩放和朝向拉开差别 */
-function lump(seed: number, flat: number, layer: number, sharp: number) {
+function lump(seed: number, flat: number, layer: number, sharp: number, cuts = 3) {
   const r = mulberry(seed), pos: number[] = []; let F = boxFaces([0.55 + r() * 0.45, flat, 0.45 + r() * 0.4]);
-  for (let k = 0; k < (sharp ? 3 : 6); k++) { const a = r() * 6.283, b = sharp ? 0 : (r() - 0.5) * 2.2, n: V3 = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)]; let far = 0; for (const f of F) for (const v of f.v) far = Math.max(far, v[0] * n[0] + v[1] * n[1] + v[2] * n[2]); F = clip(F, n, far * (sharp ? 0.45 + 0.3 * r() : 0.62 + 0.25 * r())); }
+  for (let k = 0; k < cuts; k++) { const a = r() * 6.283, b = sharp ? 0 : (r() - 0.5) * 2.2, n: V3 = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)]; let far = 0; for (const f of F) for (const v of f.v) far = Math.max(far, v[0] * n[0] + v[1] * n[1] + v[2] * n[2]); F = clip(F, n, far * (sharp ? 0.45 + 0.3 * r() : 0.62 + 0.25 * r())); }
   for (const f of F) for (let i = 2; i < f.v.length; i++) pos.push(...f.v[0], ...f.v[i - 1], ...f.v[i]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const p = g.attributes.position, n = p.count; g.computeVertexNormals(); const uv = new Float32Array(n * 2), u1 = new Float32Array(n * 2), c = new Uint8Array(n * 4), s = r(); for (let i = 0; i < n; i++) { uv[i * 2] = (p.getX(i) + p.getY(i) * 0.6) * 0.3 + s; uv[i * 2 + 1] = (p.getZ(i) - p.getY(i) * 0.6) * 0.3 + s * 3; // 贴图放大一些，小块上才看得出粗糙
      u1[i * 2] = layer; u1[i * 2 + 1] = s; c[i * 4] = 225; c[i * 4 + 1] = 70; c[i * 4 + 2] = 0; c[i * 4 + 3] = 150; }
@@ -19,17 +19,25 @@ function lump(seed: number, flat: number, layer: number, sharp: number) {
 }
 class Pile {
   mesh: THREE.InstancedMesh; private cap: number; private t: Float64Array; private p: Float32Array; private v: Float32Array; private y: Float32Array; private s: Float32Array; private q: Float32Array; private w: Float32Array;
-  /** 环形：head 是下一颗的绝对序号 */ private head = 0; private tail = 0; private lo = 0; private end: Float32Array; private was = 0;
-  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, shadow: boolean) { this.cap = cap; this.end = new Float32Array(cap); this.t = new Float64Array(cap); [this.p, this.v, this.w] = [3, 3, 3].map(k => new Float32Array(cap * k)); this.y = new Float32Array(cap); this.s = new Float32Array(cap); this.q = new Float32Array(cap * 4); const m = this.mesh = new THREE.InstancedMesh(geo, mat, cap); m.frustumCulled = false; m.count = 0; m.receiveShadow = true; m.castShadow = shadow; (m.instanceMatrix.array as Float32Array).fill(0); scene.add(m); }
+  /** 环形：head 是下一颗的绝对序号 */ private head = 0; private tail = 0; private lo = 0; private end: Float32Array; private was = 0; private seen = 0; /** 半埋在细料里多深，按自身大小算 */ private sink: Float32Array;
+  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, shadow: boolean) { this.cap = cap; this.end = new Float32Array(cap); this.sink = new Float32Array(cap); this.t = new Float64Array(cap); [this.p, this.v, this.w] = [3, 3, 3].map(k => new Float32Array(cap * k)); this.y = new Float32Array(cap); this.s = new Float32Array(cap); this.q = new Float32Array(cap * 4); const m = this.mesh = new THREE.InstancedMesh(geo, mat, cap); m.frustumCulled = false; m.count = 1; m.receiveShadow = true; m.castShadow = shadow; m.userData.reflect = false; // 倒影里看不清，不进反射
+    (m.instanceMatrix.array as Float32Array).fill(0); scene.add(m); }
   add(now: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, ground: number, size: number, r: () => number) {
-    const i = this.head % this.cap; if (this.head - this.tail >= this.cap) { this.tail++; if (this.lo < this.tail) this.lo = this.tail; } this.head++; this.t[i] = now; this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.y[i] = ground + size * 0.3; this.s[i] = size; this.end[i] = 0;
+    const i = this.head % this.cap; if (this.head - this.tail >= this.cap) { this.tail++; if (this.lo < this.tail) this.lo = this.tail; } this.head++; this.t[i] = now; this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.y[i] = ground + size * 0.3; this.s[i] = size; this.end[i] = 0; this.sink[i] = -0.15 + 0.5 * r();
     const a = r() * 6.283, b = r() * 6.283, c = Math.sqrt(1 - r()), d = Math.sqrt(1 - c * c); this.q.set([d * Math.sin(a), d * Math.cos(a), c * Math.sin(b), c * Math.cos(b)], i * 4); this.w.set([(r() - 0.5) * 18, (r() - 0.5) * 18, (r() - 0.5) * 18], i * 3);
   }
   at(now: number) {
-    const m = this.mesh.instanceMatrix, A = m.array as Float32Array; let ch = false; const zero = (i: number) => { for (let k = 0; k < 15; k++) A[i * 16 + k] = 0; ch = true; };
+    const m = this.mesh.instanceMatrix, A = m.array as Float32Array; let ch = false, i0 = 1e9, i1 = -1; const mark = (i: number) => { ch = true; if (i < i0) i0 = i; if (i > i1) i1 = i; }, zero = (i: number) => { for (let k = 0; k < 15; k++) A[i * 16 + k] = 0; mark(i); };
     while (this.head > this.tail && this.t[(this.head - 1) % this.cap] > now) { this.head--; zero(this.head % this.cap); } if (this.lo > this.head) this.lo = this.head; while (this.lo > this.tail && this.t[(this.lo - 1) % this.cap] + FLY > now) this.lo--;
-    const fwd = now >= this.was, w = this.was; this.was = now; for (let n = this.lo; n < this.head; n++) { const i = n % this.cap; if (fwd && this.end[i] && w - this.t[i] > this.end[i]) continue; this.place(i, Math.min(FLY, now - this.t[i]), A); ch = true; } while (this.lo < this.head && this.t[this.lo % this.cap] + FLY <= now) this.lo++;
-    this.mesh.count = Math.min(this.head, this.cap); this.mesh.visible = this.head > this.tail; if (ch) m.needsUpdate = true;
+    const fwd = now >= this.was, w = this.was; this.was = now; for (let n = this.lo; n < this.head; n++) { const i = n % this.cap; if (fwd && this.end[i] && w - this.t[i] > this.end[i]) continue; this.place(i, Math.min(FLY, now - this.t[i]), A); mark(i); } while (this.lo < this.head && this.t[this.lo % this.cap] + FLY <= now) this.lo++;
+    // 开头几秒一直留一个看不见的实例：渲染预热时才会把这种画法的着色器编译好，不留到第一次爆炸
+    this.mesh.count = Math.max(1, Math.min(this.head, this.cap)); this.mesh.visible = this.head > this.tail || ++this.seen < 900; if (ch) { if (i1 - i0 < this.cap * 0.6) m.addUpdateRange(i0 * 16, (i1 - i0 + 1) * 16); m.needsUpdate = true; }
+  }
+  private next = 0;
+  /** 石堆涨了或退了：已经落稳的碎石跟着抬，一次看一部分 */
+  seat(h: (x: number, z: number) => number, n: number) {
+    const m = this.mesh.instanceMatrix, A = m.array as Float32Array, len = this.head - this.tail; if (!len) return; let a = 1e9, b = -1; for (let k = 0; k < Math.min(n, len); k++) { const i = (this.tail + this.next++ % len) % this.cap, o = i * 16 + 12; if (!this.end[i] || this.was - this.t[i] < this.end[i]) continue; const y = h(A[o], A[o + 2]) + this.s[i] * this.sink[i]; if (Math.abs(y - A[o + 1]) > 0.012) { A[o + 1] = this.y[i] = y; if (i < a) a = i; if (i > b) b = i; } }
+    if (b >= 0) { m.addUpdateRange(a * 16, (b - a + 1) * 16); m.needsUpdate = true; }
   }
   private place(i: number, a: number, A: Float32Array) {
     const j = i * 3, g = 9.81, h = Math.max(0, this.p[j + 1] - this.y[i]), v = this.v[j + 1], T = (v + Math.sqrt(v * v + 2 * g * h)) / g, up = Math.min(2.2, (g * T - v) * 0.24), T2 = 2 * up / g, dragX = a < T ? a : T + Math.min(a - T, T2) * 0.45 + Math.max(0, Math.min(0.35, a - T - T2)) * 0.12;
@@ -39,12 +47,13 @@ class Pile {
     this.end[i] = T + T2 + 0.4; const X = bx * qw + bw * qx + by * qz - bz * qy, Y = by * qw + bw * qy + bz * qx - bx * qz, Z = bz * qw + bw * qz + bx * qy - by * qx, W = bw * qw - bx * qx - by * qy - bz * qz, s = this.s[i], o = i * 16;
     A[o] = (1 - 2 * (Y * Y + Z * Z)) * s; A[o + 1] = 2 * (X * Y + Z * W) * s; A[o + 2] = 2 * (X * Z - Y * W) * s; A[o + 4] = 2 * (X * Y - Z * W) * s; A[o + 5] = (1 - 2 * (X * X + Z * Z)) * s; A[o + 6] = 2 * (Y * Z + X * W) * s; A[o + 8] = 2 * (X * Z + Y * W) * s; A[o + 9] = 2 * (Y * Z - X * W) * s; A[o + 10] = (1 - 2 * (X * X + Y * Y)) * s; A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
   }
-  clear() { this.head = this.tail = this.lo = 0; (this.mesh.instanceMatrix.array as Float32Array).fill(0); this.mesh.count = 0; this.mesh.instanceMatrix.needsUpdate = true; }
+  clear() { this.head = this.tail = this.lo = 0; (this.mesh.instanceMatrix.array as Float32Array).fill(0); this.mesh.count = 1; this.mesh.instanceMatrix.needsUpdate = true; }
 }
 
 export function createGrit(ctx: Ctx, view: View, q: Query) {
   const hi = ctx.quality.level === 'high' ? 1 : ctx.quality.level === 'medium' ? 0.6 : 0.3, S = ctx.render.scene, M = ctx.render.cityMaterial('opaque'), G = ctx.render.cityMaterial('glass'), r = mulberry(99);
-  const rock = [new Pile(S, lump(1, 0.75, 2, 0), M, Math.round(1500 * hi), true), new Pile(S, lump(2, 0.6, 2, 0), M, Math.round(1500 * hi), false), new Pile(S, lump(3, 0.9, 1, 0), M, Math.round(1000 * hi), false)], tile = new Pile(S, lump(4, 0.13, 3, 0), M, Math.round(700 * hi), false), brick = new Pile(S, lump(5, 0.7, 6, 0), M, Math.round(500 * hi), false), shard = new Pile(S, lump(6, 0.07, 31, 1), G, Math.round(1800 * hi), false), all = [...rock, tile, brick, shard]; let budget = 0, frame = -1;
+  const rock = [new Pile(S, lump(1, 0.75, 2, 0), M, Math.round(1500 * hi), false), new Pile(S, lump(2, 0.6, 2, 0), M, Math.round(1500 * hi), false), new Pile(S, lump(3, 0.9, 1, 0), M, Math.round(1000 * hi), false)],
+    /** 石堆面上的碎石，5 到 40 厘米：填在大块和细料之间的那一档 */ stone = [new Pile(S, lump(11, 0.8, 2, 0, 5), M, Math.round(2200 * hi), false), new Pile(S, lump(12, 0.42, 2, 0, 4), M, Math.round(2200 * hi), false), new Pile(S, lump(13, 0.65, 1, 0, 4), M, Math.round(1500 * hi), false), new Pile(S, lump(14, 0.3, 2, 0, 4), M, Math.round(1500 * hi), false)], tile = new Pile(S, lump(4, 0.13, 3, 0), M, Math.round(700 * hi), false), brick = new Pile(S, lump(5, 0.7, 6, 0), M, Math.round(500 * hi), false), shard = new Pile(S, lump(6, 0.07, 31, 1), G, Math.round(1800 * hi), false), all = [...rock, tile, brick, shard, ...stone]; let budget = 0, frame = -1;
   const throwOut = (P: (i: number) => Pile, n: number, pos: V3, vel: V3, spread: number, speed: number, size: number) => {
     if (ctx.time.frame !== frame) { frame = ctx.time.frame; budget = 110; } n = Math.min(Math.round(n * hi), budget); budget -= n;
     for (let i = 0; i < n; i++) {
@@ -59,5 +68,13 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
   on('impact', e => { if (e.energy > 2e4 && (e.mat === 'concrete' || e.mat === 'tile' || e.mat === 'brick')) throwOut(i => rock[i % 3], Math.min(9, 2 + Math.log10(e.energy / 2e4) * 3), e.pos, [0, 1, 0], 0.7, 3, 0.035); });
   /** 加载时空跑一遍，免得第一次爆炸才编译 */
   const warm = () => { for (let k = 0; k < 30; k++) { frame = -1; throwOut(i => all[i % all.length], 60, [0, 5, 0], [1, 1, 1], 2, 3, 0.05); for (let j = 0; j < 4; j++) for (const p of all) p.at(ctx.time.now + j * 0.3); for (const p of all) p.at(-1); } for (const p of all) { p.clear(); p.at(ctx.time.now); } };
-  return { warm, at(now: number) { for (const p of all) p.at(now); }, clear() { for (const p of all) p.clear(); }, count: () => all.reduce((s, p) => s + p.mesh.count, 0) };
+  /** 一笔细料落地：在石堆面上撒几块看得清形状的碎石，靠边的滚远一点 */
+  const spill = (x: number, z: number, f: number, R: number) => {
+    const n = Math.min(10, Math.round((0.8 + f * 20) * hi + r() * 0.9)); for (let i = 0; i < n; i++) {
+      const a = r() * 6.283, d = R * (0.2 + 1.15 * r()), px = x + Math.cos(a) * d * 0.5, pz = z + Math.sin(a) * d * 0.5, s = 0.04 + 0.21 * r() ** 2.3, far = r() < 0.18 ? 2.5 : 1, vx = Math.cos(a) * d * 0.9 * far, vz = Math.sin(a) * d * 0.9 * far, g0 = q.height(px, pz), lx = px + vx * 0.75, lz = pz + vz * 0.75;
+      stone[(r() * 4) | 0].add(ctx.time.now, px, g0 + 0.35, pz, vx, 0.8 + r(), vz, q.height(lx, lz) - s * 0.25, s, r);
+    }
+  };
+  const seat = () => { for (const p of stone) p.seat((x, z) => q.height(x, z), 260); };
+  return { warm, spill, seat, at(now: number) { for (const p of all) p.at(now); }, clear() { for (const p of all) p.clear(); }, count: () => all.reduce((s, p) => s + p.mesh.count, 0) };
 }

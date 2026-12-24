@@ -7,10 +7,11 @@ const F = new THREE.Frustum(), PV = new THREE.Matrix4(), S = new THREE.Sphere();
 
 export class PartBatch extends THREE.BatchedMesh {
   private geo: Int32Array; private vis: Uint8Array; private sph: Float32Array; private free: number[] = []; private hw = 0; private rows: Uint8Array; private rowLen: number; private gs: number[] = [];
+  /** 每实例四个纹素（见 skin.ts）：原位位置+断电时刻、原位朝向、挨过的四下、备用 */ inst: THREE.DataTexture; private instData: Float32Array; private instRow = new Set<number>(); private iw: number;
   /** 正在显示的实例数 */ shown = 0; shadowMin = 0.2; /** 上次 stats 以来提交的绘制条数 */ draws = 0;
   constructor(max: number, verts: number, idx: number, mat: THREE.Material) {
     super(max, verts, idx, mat); this.sortObjects = false; this.perObjectFrustumCulled = true; this.frustumCulled = false; this.matrixAutoUpdate = false;
-    this.geo = new Int32Array(max); this.vis = new Uint8Array(max); this.sph = new Float32Array(max * 4); this.inner._initColorsTexture(); const w = this.inner._matricesTexture.image.width; this.rowLen = w / 4; this.rows = new Uint8Array(Math.ceil(max / this.rowLen) + 1);
+    this.geo = new Int32Array(max); this.vis = new Uint8Array(max); this.sph = new Float32Array(max * 4); this.inner._initColorsTexture(); this.iw = 64; const ih = Math.ceil(max / this.iw); this.instData = new Float32Array(this.iw * 4 * ih * 4); this.inst = new THREE.DataTexture(this.instData, this.iw * 4, ih, THREE.RGBAFormat, THREE.FloatType); this.inst.needsUpdate = true; const w = this.inner._matricesTexture.image.width; this.rowLen = w / 4; this.rows = new Uint8Array(Math.ceil(max / this.rowLen) + 1);
   }
   get inner() { return this as unknown as Inner; }
   /** 需要时扩容，再加几何 */
@@ -21,6 +22,8 @@ export class PartBatch extends THREE.BatchedMesh {
   }
   /** 借一个槽位；没有了返回 -1 */
   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.shown++; } return s; }
+  /** 原位位姿、断电时刻（没断电给 1e9）、挨过哪几下。只在换东西画、挨打、断电时写 */
+  origin(s: number, p: ArrayLike<number>, i: number, off: number, hits: ArrayLike<number> | null, h: number) { const d = this.instData, o = s * 16; for (let k = 0; k < 3; k++) d[o + k] = p[i + k]; d[o + 3] = off; for (let k = 0; k < 4; k++) { d[o + 4 + k] = p[i + 3 + k]; d[o + 8 + k] = hits ? hits[h + k] : -1; } this.instRow.add((s / this.iw) | 0); }
   drop(s: number) { if (s < 0 || !this.vis[s]) return; this.vis[s] = 0; this.free.push(s); this.shown--; }
   /** 写矩阵：位置、四元数、统一缩放 */
   place(s: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, k: number) {
@@ -32,6 +35,7 @@ export class PartBatch extends THREE.BatchedMesh {
   scar(s: number, burn: number, frost: number, dust: number, heat: number) { const c = this.inner._colorsTexture.image.data as unknown as Float32Array, i = s * 4; if (c[i] === 1 - burn && c[i + 1] === 1 - frost && c[i + 2] === 1 - dust && c[i + 3] === 1 - heat) return; c[i] = 1 - burn; c[i + 1] = 1 - frost; c[i + 2] = 1 - dust; c[i + 3] = 1 - heat; this.inner._colorsTexture.needsUpdate = true; }
   /** 每帧画之前调一次：只上传动过的行 */
   upload() {
+    if (this.instRow.size) { const T = this.inst, w = this.iw * 16; if (this.instRow.size < T.image.height * 0.5) for (const r of this.instRow) T.addUpdateRange(r * w, w); this.instRow.clear(); T.needsUpdate = true; }
     const t = this.inner._matricesTexture, w = t.image.width * 4; let n = 0; const used = Math.ceil(this.hw / this.rowLen); for (let r = 0; r < used; r++) n += this.rows[r]; if (!n) return;
     if (n < used * 0.6 || used < this.rows.length * 0.5) for (let r = 0; r < used; r++) if (this.rows[r]) t.addUpdateRange(r * w, w); this.rows.fill(0); t.needsUpdate = true;
   }

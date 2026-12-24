@@ -1,10 +1,17 @@
 import type RAPIER from '@dimforge/rapier3d-simd-compat';
 import type { AssetDef } from '../defs';
 import { Sim } from './sim';
-/** 第一次倒楼会撞上脚本和 wasm 的即时编译，单步要几百毫秒。加载时拿第一栋楼在另一个世界里先塌一遍再倒回去，把代码跑热。必须在正式的世界开动之前跑（事件队列是共用的） */
-export function warmUp(R: typeof RAPIER, def: AssetDef) {
-  const w = new Sim(R, 900, 3), t0 = performance.now(); w.push({ c: 'asset', id: 0, def }); w.push({ c: 'spawn', asset: 0, id: 0, base: 0, pos: [0, 0, 0], yaw: 0, fixed: false }); w.start(0);
-  const b = w.s.blds[0], y = b.storeys.length ? b.storeys[0].y * 0.6 : 2, hit = (z: number) => w.push({ c: 'damage', q: { shape: 'capsule', pos: [b.min[0], y, z], to: [b.max[0], y, z], radius: 1.6, amount: 12, kind: 'blast', impulse: 6 } });
-  const go = (n: number) => { for (let i = 0; i < n && performance.now() - t0 < 4000; i++) { w.advance(1 / 60); w.give(w.snapshot().buf); } };
-  hit(b.max[2]); go(4); hit((b.min[2] + b.max[2]) / 2); hit(b.min[2]); go(130); w.push({ c: 'field', id: 1, f: { type: 'attract', pos: [0, 8, b.max[2] + 6], radius: 16, strength: 30 } }); go(20); for (let t = w.s.t; t > 0.05; t -= 0.1) { w.rewindTo(t); w.give(w.snapshot().buf); } go(3); w.free();
+/** 第一次倒楼会撞上脚本和 wasm 的即时编译，单步要几百毫秒。加载时在另一个世界里把整栋楼真的塌完、抓一把、再倒回去，
+ *  反复到单步时间不再变快为止（最多 limit 毫秒）。返回这台机器带一个活动块要几毫秒，据此定同时在动的上限。
+ *  事件队列和正式世界共用，但两边都是一步一清，只要不夹在一步中间跑就没事 */
+export function warmUp(R: typeof RAPIER, def: AssetDef, limit = 7000) {
+  const t0 = performance.now(); let last = 1e9, per = 0, rounds = 0;
+  while (rounds < 5 && performance.now() - t0 < limit * 0.7) {
+    const w = new Sim(R, 1400, 3 + rounds); w.push({ c: 'asset', id: 0, def }); w.push({ c: 'spawn', asset: 0, id: 0, base: 0, pos: [0, 0, 0], yaw: 0, fixed: false }); w.start(0);
+    const b = w.s.blds[0], y = b.storeys.length ? b.storeys[0].y * 0.6 : 2, hit = (z: number) => w.push({ c: 'damage', q: { shape: 'capsule', pos: [b.min[0], y, z], to: [b.max[0], y, z], radius: 1.6, amount: 12, kind: 'blast', impulse: 6 } }); let sum = 0, act = 0, n = 0;
+    const go = (k: number, count = false) => { for (let i = 0; i < k && performance.now() - t0 < limit; i++) { const c = w.advance(1 / 60); w.give(w.snapshot().buf); if (count && w.s.act.length > 150) { sum += c; act += w.s.act.length; n++; } } };
+    hit(b.max[2]); go(4); if (rounds % 2 === 0) { hit((b.min[2] + b.max[2]) / 2); hit(b.min[2]); } go(170, true); w.push({ c: 'field', id: 1, f: { type: 'attract', pos: [0, 8, b.max[2] + 6], radius: 16, strength: 30 } }); go(16); for (let t = w.s.t; t > 0.05 && performance.now() - t0 < limit; t -= 0.1) { w.rewindTo(t); w.give(w.snapshot().buf); } go(3); w.free(); rounds++;
+    if (n) { const p = sum / act; per = p; if (p > last * 0.9) break; last = p; }
+  }
+  return { per, rounds, ms: Math.round(performance.now() - t0) };
 }

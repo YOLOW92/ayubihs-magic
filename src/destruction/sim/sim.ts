@@ -1,8 +1,9 @@
 // 物理核心，不依赖浏览器：Worker 里跑，node 里也能跑测试
 import type RAPIER from '@dimforge/rapier3d-simd-compat';
-import { STRIDE, type AssetDef, type Cmd, type Snap } from '../defs';
+import { MAX_BODIES, STRIDE, type AssetDef, type Cmd, type Snap } from '../defs';
 import { applyDamage, room } from './damage';
 import { clearEvents, flushEvents } from './events';
+import { rewindFalls, stepFalls } from './fall';
 import { stepFields } from './fields';
 import { clearImpacts, handleContacts, takeShots } from './impact';
 import { ACTIVE, FROZEN, State, phys } from './state';
@@ -12,9 +13,9 @@ import { carve, footOf, type SBox } from '../carve';
 
 const KEEP = 95, FADE = 0.6, WIN = 0.3;
 export class Sim {
-  s: State; step = 0; private cmds: Cmd[] = []; private log: Cmd[] = []; private pop: ArrayBuffer[] = []; private kb!: Int32Array; private rewinding = false; private started = 0; cost = 0; solve = 0; /** 最近一步解算花的毫秒 */ last = 0; took = 0;
+  s: State; step = 0; private cmds: Cmd[] = []; private log: Cmd[] = []; private pop: ArrayBuffer[] = []; private kb!: Int32Array; private rewinding = false; private started = 0; cost = 0; solve = 0; /** 最近一步解算花的毫秒 */ last = 0; took = 0; /** 预热量出来的活动块上限，重来时接着用 */ budget0 = 0; /** 真正算过的秒数：跟不上时会跳过一些时间，拿它除以真实时间才知道慢了多少 */ walked = 0;
   constructor(private R: typeof RAPIER, private maxBodies: number, private seed: number) { this.s = new State(R, maxBodies, seed); this.kb = new Int32Array(this.s.alive.length).fill(-1); this.flat(); }
-  private flat() { this.s.world.createCollider(this.R.ColliderDesc.cuboid(400, 5, 400).setTranslation(0, -5, 0).setFriction(0.85)); }
+  private flat() { this.s.world.createCollider(this.R.ColliderDesc.cuboid(400, 5, 400).setTranslation(0, -5, 0).setFriction(0.85).setCollisionGroups(GROUND)); }
   give(b: ArrayBuffer) { if (this.pop.length < 6) this.pop.push(b); }
   /** 摆放类命令立刻做，其余等下一步开头 */
   push(c: Cmd) {
@@ -25,55 +26,56 @@ export class Sim {
     if (c.c === 'asset') s.assets[c.id] = c.def as AssetDef;
     else if (c.c === 'spawn') { initStructure(s, s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed)); if (footOf(s.assets[c.asset], c.pos, c.yaw)) this.staticDirty = true; }
     else if (c.c === 'static') { this.statics.push(...c.boxes); this.staticDirty = true; }
-    else if (c.c === 'ground') { const G = groundBoxes(c); if (G.length) s.world.createCollider(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85)); }
+    else if (c.c === 'ground') { const G = groundBoxes(c); if (G.length) s.world.createCollider(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85).setCollisionGroups(GROUND)); }
   }
   private statics: SBox[] = []; private staticDirty = false; private staticCol: RAPIER.Collider | null = null;
   /** 不可破坏的盒子：挖掉楼的占地后并成一个复合碰撞体 */
   private buildStatics() {
     this.staticDirty = false; const s = this.s, R = this.R; if (this.staticCol) s.world.removeCollider(this.staticCol, false); this.staticCol = null; const B = carve(this.statics, s.blds.filter(b => b).map(b => footOf(b.def, [b.pose[0], b.pose[1], b.pose[2]], 2 * Math.atan2(b.pose[4], b.pose[6]))).filter(f => f !== null)); if (!B.length) return;
-    this.staticCol = s.world.createCollider(R.ColliderDesc.compound(B.map(b => new R.Cuboid(b.half[0], b.half[1], b.half[2])), B.map(b => ({ x: b.pos[0], y: b.pos[1], z: b.pos[2] })), B.map(b => ({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }))).setFriction(0.8));
+    this.staticCol = s.world.createCollider(R.ColliderDesc.compound(B.map(b => new R.Cuboid(b.half[0], b.half[1], b.half[2])), B.map(b => ({ x: b.pos[0], y: b.pos[1], z: b.pos[2] })), B.map(b => ({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }))).setFriction(0.8).setCollisionGroups(0x0040_ffff));
   }
   free() { this.s.world.free(); this.s.q.free(); clearEvents(); clearImpacts(); }
-  wasReset = false;
+  /** 测试用：给个数组就记下每一段的时刻（命令 结构 分体 同步 解算 读回 撞击 收尾） */ marks: number[] | null = null; wasReset = false;
   private reset() {
-    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.statics.length = 0; this.staticCol = null; this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1);
+    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; if (this.budget0) this.s.budget = this.budget0; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.statics.length = 0; this.staticCol = null; this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1); this.gone = -Infinity;
   }
-  get oldest() { return Math.max(this.started, this.s.t - KEEP + 5, this.s.keys.lost); }
+  /** 历史已经淘汰到哪一刻，只增不减：倒流时不会跟着往前滑 */ private gone = -Infinity;
+  get oldest() { return Math.max(this.started, this.gone, this.s.keys.lost); }
   start(t: number) { if (!this.begun) { this.begun = true; this.s.t = t; this.started = t; } } private begun = false;
 
   /** 往前走一步。返回花的毫秒 */
   advance(h: number) {
-    const t0 = performance.now(), s = this.s; s.h = h; if (this.rewinding) this.release(); if (this.staticDirty) this.buildStatics();
+    const t0 = performance.now(), s = this.s, mk = this.marks; if (mk) { mk.length = 0; mk.push(t0); } s.h = h; if (this.rewinding) this.release(); if (this.staticDirty) this.buildStatics();
     s.eps = 1e-6; for (const c of this.cmds) this.run(c); this.cmds.length = 0;
     for (const b of takeShots()) this.shoot(b);
-    stepStructure(s); if (s.fields.size) stepFields(s, this.step);
-    for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); s.settleDisturbed(); if (this.step % 3 === 0 || s.wokeAny) { s.wakeCells(); s.wokeAny = false; }
-    s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b);
+    mk?.push(performance.now()); stepStructure(s); stepFalls(s); if (s.fields.size) stepFields(s, this.step);
+    mk?.push(performance.now()); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); s.settleDisturbed(); if (this.step % 3 === 0 || s.wokeAny) { s.wakeCells(); s.wokeAny = false; }
+    mk?.push(performance.now()); s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b);
     s.lv2.set(s.lv1.subarray(0, s.nb * 3)); s.av2.set(s.av1.subarray(0, s.nb * 3)); s.lv1.set(s.lv.subarray(0, s.nb * 3)); s.av1.set(s.av.subarray(0, s.nb * 3));
     s.eps = 0;
     // 出生、醒来的那一刻先记一帧：静止段在倒流里才真的静止
     if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) s.keys.add(b, s.t, s.pose, b * 7, s.lv, s.av, b * 3); s.extraKeys.clear(); }
-    const t1 = performance.now(); s.world.timestep = h; s.world.step(s.q); s.t += h; this.step++; this.last = performance.now() - t1; this.solve += (this.last - this.solve) * 0.1;
-    const T = s.pose, a = s.act;
+    const t1 = performance.now(); mk?.push(t1); s.world.timestep = h; s.world.step(s.q); s.t += h; this.step++; this.walked += h; this.last = performance.now() - t1; this.solve += (this.last - this.solve) * 0.1;
+    mk?.push(performance.now()); const T = s.pose, a = s.act;
     for (let n = 0; n < a.length; n++) {
       const b = a[n], r = s.rb[b]; if (!r) continue; const i = b * 7, j = b * 3; r.translation(X); T[i] = X.x; T[i + 1] = X.y; T[i + 2] = X.z; r.rotation(Q); T[i + 3] = Q.x; T[i + 4] = Q.y; T[i + 5] = Q.z; T[i + 6] = Q.w; r.linvel(X); s.lv[j] = X.x; s.lv[j + 1] = X.y; s.lv[j + 2] = X.z; r.angvel(X); s.av[j] = X.x; s.av[j + 1] = X.y; s.av[j + 2] = X.z;
       // 一步里凭空快了很多，是解算器在把夹住的块往外挤：压住，不然碎块会像子弹一样飞出石堆。慢下来的小块多给点阻尼，免得一直抖
       const u = Math.hypot(s.lv1[j], s.lv1[j + 1], s.lv1[j + 2]), sp = Math.hypot(s.lv[j], s.lv[j + 1], s.lv[j + 2]), lim = u + 1.6; if (sp > lim && s.parts[b].length === 1) { const k = lim / sp; for (let c = 0; c < 3; c++) s.lv[j + c] *= k; s.velDirty[b] = 1; s.touchBody(b); }
-      else if (s.t > s.lively[b] && sp < 2.5 && s.parts[b].length > 1 && s.bmass[b] > 15000 && !s.fields.size) { for (let c = 0; c < 3; c++) { s.lv[j + c] *= 0.97; s.av[j + c] *= 0.95; } s.velDirty[b] = 1; s.touchBody(b); } // 大块垮完以后，压碎、摩擦会很快耗掉余下的晃动
+      else if (s.t > s.lively[b] && sp < 2.5 && s.parts[b].length > 1 && s.bmass[b] > 15000 && !s.falling[b] && !s.fields.size) { for (let c = 0; c < 3; c++) { s.lv[j + c] *= 0.97; s.av[j + c] *= 0.95; } s.velDirty[b] = 1; s.touchBody(b); } // 大块垮完以后，压碎、摩擦会很快耗掉余下的晃动
       else if (sp < 0.6 && s.parts[b].length === 1 && !s.fields.size) { for (let c = 0; c < 3; c++) { s.lv[j + c] *= 0.93; s.av[j + c] *= 0.9; } s.velDirty[b] = 1; s.touchBody(b); }
       const v = Math.hypot(s.lv[j], s.lv[j + 1], s.lv[j + 2]), w = Math.hypot(s.av[j], s.av[j + 1], s.av[j + 2]); if (v > 60 || w > 22 || !(v >= 0)) { if (!(v >= 0) || !(T[i] === T[i])) { s.kill(b); continue; } const k = Math.min(1, 60 / v), l = Math.min(1, 22 / w); for (let c = 0; c < 3; c++) { s.lv[j + c] *= k; s.av[j + c] *= l; } s.velDirty[b] = 1; s.touchBody(b); }
     }
     for (const b of s.remass) { const m = s.alive[b] && s.bst[b] === ACTIVE && s.rb[b]?.mass(); if (m) s.pmass[b] = m; } s.remass.length = 0;
-    handleContacts(s); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); this.settle(h);
+    mk?.push(performance.now()); handleContacts(s); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); this.settle(h);
     // 倒流关键帧：一秒约 30 次，出生、醒、停的那一刻另记
     const tick = h > 0.02 || this.step % 2 === 0; if (tick && a.length) { s.keys.frame(s.t); for (const b of a) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); for (const b of s.extraKeys) if (!s.alive[b] || s.bst[b] === FROZEN) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
     else if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
-    s.extraKeys.clear(); if (this.step % 30 === 0) { s.keys.evict(s.t - KEEP); s.jr.evict(s.t - KEEP, (k, i) => s.evicted(k, i)); }
-    flushEvents(s); const c = performance.now() - t0; this.cost += (c - this.cost) * 0.1; this.took = Math.max(this.took, c); return c;
+    s.extraKeys.clear(); if (this.step % 30 === 0) { this.gone = Math.max(this.gone, s.t - KEEP); s.keys.evict(s.t - KEEP); s.jr.evict(s.t - KEEP, (k, i) => s.evicted(k, i)); s.heap.evict(s.t - KEEP); }
+    mk?.push(performance.now()); flushEvents(s); const c = performance.now() - t0; this.cost += (c - this.cost) * 0.1; this.took = Math.max(this.took, c); return c;
   }
   private run(c: Cmd) {
     const s = this.s; if (c.c === 'damage') applyDamage(s, c.q); else if (c.c === 'field') { if (c.f) s.fields.set(c.id, c.f); else s.fields.delete(c.id); }
-    else if (c.c === 'launch') { room(s, 1); const b = s.newBody(0, false, [c.pos[0], c.pos[1], c.pos[2], 0, 0, 0, 1], 0, [c.vel[0], c.vel[1], c.vel[2], 0.6, 0.3, 0.9]); if (b < 0) return; s.shot.set(b, { radius: c.radius, density: c.density, hit: c.hit, done: false, ext: c.ext }); s.extOf.set(b, c.ext); s.extOps.push([c.ext, b]); s.recalc(b); }
+    else if (c.c === 'launch') { room(s, 1); const b = s.newBody(0, false, [c.pos[0], c.pos[1], c.pos[2], 0, 0, 0, 1], 0, [c.vel[0], c.vel[1], c.vel[2], 0.6, 0.3, 0.9]); if (b < 0) return; s.shot.set(b, { radius: c.radius, density: c.density, hit: c.hit, doneAt: Infinity, ext: c.ext }); s.extOf.set(b, c.ext); s.extOps.push([c.ext, b]); s.recalc(b); }
     else if (c.c === 'kill') { for (const [b, e] of s.extOf) if (e === c.ext && s.alive[b]) s.kill(b); }
   }
   private shoot(b: number) { const s = this.s, o = s.shot.get(b); if (!o?.hit || !s.alive[b]) return; const p = b * 7, h = o.hit; applyDamage(s, { shape: 'sphere', radius: 6, amount: 2, kind: 'blast', impulse: 14, ...h, pos: [s.pose[p], s.pose[p + 1] - o.radius * 0.5, s.pose[p + 2]] });
@@ -83,14 +85,14 @@ export class Sim {
   /** 停稳的定住，淡出完的清掉，掉出世界的清掉 */
   private settle(h: number) {
     const s = this.s; for (let n = s.act.length - 1; n >= 0; n--) {
-      const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; }
-      const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -12) { s.kill(b); continue; }
+      const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; } if (s.falling[b]) continue;
+      const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -3) { s.worldCom(b, W3); if (W3[1] < -3) { s.kill(b); continue; } } // 连着几件的体，位姿是整栋原点的，掉十几米是正常的，要看质心
       // 停过的体醒来又真的挪开了：压在它原来位置上的那些要醒一次。没停过的不用管，因为谁也不许停在动着的东西上
       if (s.moved[b] === 0) { const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b]; if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.05) { s.moved[b] = 1; s.disturbed.push(...s.aabb.subarray(b * 6, b * 6 + 6)); } }
       // 看一小段时间里净挪了多少，不看瞬时速度：石堆里的块总在微微抖，按速度永远停不下来
       if ((s.still[b] += h) < WIN) { if (s.ready[b] && this.step % 3 === 0 && v < 0.4 && this.resting(b)) s.setBst(b, FROZEN); continue; } s.ready[b] = 0; const big = s.parts[b].length > 1, R = s.ref, k = b * 7, dq = Math.abs(R[k + 3] * s.pose[i + 3] + R[k + 4] * s.pose[i + 4] + R[k + 5] * s.pose[i + 5] + R[k + 6] * s.pose[i + 6]), dp = Math.hypot(s.pose[i] - R[k], s.pose[i + 1] - R[k + 1], s.pose[i + 2] - R[k + 2]);
       // 大块要安静得久一点才算停；垮塌期过了就放宽，慢慢蠕动的也让它停住，否则压在下面的几百块永远跟着醒
-      const done = s.t > s.lively[b], heavy = big && s.bmass[b] > 60000, lp = !big ? 0.045 : done ? 0.035 : 0.02, lq = !big ? 0.9995 : done ? 0.9999 : 0.99997, lv = !big ? 0.35 : done ? 0.16 : 0.03, lw = !big ? 2.5 : done ? 0.04 : 0.01, calm = dp < lp && dq > lq && v < lv && w < lw; s.quiet[b] = calm ? s.quiet[b] + WIN : 0;
+      const done = s.t > s.lively[b], heavy = big && s.bmass[b] > 60000, busy = s.act.length > s.budget * 0.5, lp = !big ? (busy ? 0.07 : 0.045) : done ? 0.035 : 0.02, lq = !big ? (busy ? 0.999 : 0.9995) : done ? 0.9999 : 0.99997, lv = !big ? 0.35 : done ? 0.16 : 0.03, lw = !big ? 2.5 : done ? 0.04 : 0.01, calm = dp < lp && dq > lq && v < lv && w < lw; s.quiet[b] = calm ? s.quiet[b] + WIN : 0;
       if (calm && s.quiet[b] >= (heavy ? 0.85 : 0)) { if (this.resting(b)) { s.setBst(b, FROZEN); continue; } s.ready[b] = 1; } s.still[b] = 0; for (let c = 0; c < 7; c++) R[k + c] = s.pose[i + c];
     }
     for (let b = 0; b < s.nb && this.step % 4 === 0; b++) if (s.alive[b] && s.fade[b] < Infinity && s.t - s.fade[b] >= FADE) s.kill(b);
@@ -119,8 +121,8 @@ export class Sim {
   private vel(b: number, a: number, n: number, f: number) { const s = this.s, k = s.keys, j = b * 3; for (let c = 0; c < 3; c++) { s.lv[j + c] = k.vel(a, c) * (1 - f) + k.vel(n, c) * f; s.av[j + c] = k.vel(a, 3 + c) * (1 - f) + k.vel(n, 3 + c) * f; } }
   /** 松手：从这一刻的位姿和速度接着走 */
   private release() {
-    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear();
-    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; s.mark(b); s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); s.nearT[b] = s.t; }
+    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear(); s.heap.undo(s.t); s.dep.length = 0; rewindFalls(s); for (const [b, o] of s.shot) if (o.doneAt > s.t && s.alive[b]) { o.doneAt = Infinity; s.rb[b]?.setLinearDamping(0.02); s.rb[b]?.setAngularDamping(0.15); }
+    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; s.mark(b); if (s.bst[b] === ACTIVE) s.solid[b] = 1; if (s.falling[b] || s.parts[b].length > 1) s.regroup(b); s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); s.nearT[b] = s.t; }
     for (const b of s.blds) if (b) { for (const c of b.cells) if (c.near >= 0) c.near = s.t; b.pending = 0; b.push.n = 0; b.dirty = !b.car; b.hot = s.t + 0.5; }
     s.flush();
   }
@@ -130,10 +132,11 @@ export class Sim {
     const s = this.s; let n = 0; const list = LIST; if (this.rewinding) { for (let b = 0; b < s.nb; b++) if (s.alive[b] && s.sendFlag[b]) list[n++] = b; s.sendFlag.fill(0, 0, s.nb); } else { for (const b of s.act) list[n++] = b; for (const b of s.sendOnce) if (s.alive[b] && s.actAt[b] < 0) list[n++] = b; for (let b = 0; b < s.nb; b++) if (s.alive[b] && s.fade[b] < Infinity && s.actAt[b] < 0) list[n++] = b; } s.sendOnce.clear();
     const bytes = n * STRIDE * 4; let buf = this.pop.pop(); if (!buf || buf.byteLength < bytes || buf.byteLength > bytes * 8 + 65536) buf = new ArrayBuffer(Math.max(4096, Math.ceil(bytes * 1.4 / 4) * 4)); const f = new Float32Array(buf);
     for (let i = 0; i < n; i++) { const b = list[i], o = i * STRIDE; f[o] = b; for (let k = 0; k < 7; k++) f[o + 1 + k] = s.pose[b * 7 + k]; f[o + 8] = s.fade[b] < Infinity ? Math.max(0, 1 - (s.t - s.fade[b]) / FADE) : 1; }
+    const dep = this.rewinding ? [] : s.dep.splice(0); if (this.rewinding) s.dep.length = 0;
     const ops = new Int32Array(s.ops); s.ops.length = 0; const ev = this.rewinding ? [] : s.ev.splice(0); if (this.rewinding) s.ev.length = 0; const ext = s.extOps.splice(0), reset = this.wasReset; this.wasReset = false; const trem: number[] = []; for (const b of s.blds) if (b && b.trem > 0) trem.push(b.id, b.trem); let hot = false; for (const b of s.blds) if (b && !b.fixed && !b.car && (b.dirty || b.pending)) hot = true;
-    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, trem, stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len() } };
+    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, dep, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, trem, stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len(), walked: +this.walked.toFixed(2), budget: Math.round(s.budget) } };
     this.took = 0; return out;
   }
 }
-const X = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0, w: 1 }, KA = new Float64Array(7), KB = new Float64Array(7), LIST = new Int32Array(8192);
+const X = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0, w: 1 }, W3 = new Float64Array(3), KA = new Float64Array(7), KB = new Float64Array(7), LIST = new Int32Array(MAX_BODIES), GROUND = 0x0020_ffff;
 export { ACTIVE, phys };

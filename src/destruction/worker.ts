@@ -1,10 +1,10 @@
 // 物理线程：收命令、按游戏时间补步、把活动体的位姿传回去。算不过来就降到 30Hz，再不行就让物理时间变慢，绝不堆积
 import RAPIER from '@dimforge/rapier3d-simd-compat';
-import { K, type AssetDef, type FromWorker, type ToWorker } from './defs';
+import { type AssetDef, type FromWorker, type ToWorker } from './defs';
 import { Sim } from './sim/sim';
 import { warmUp } from './sim/warm';
 
-let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false; const syncs: number[] = [];
+let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false, said = 0; const syncs: number[] = [];
 const port = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const chan = new MessageChannel(); chan.port1.onmessage = () => { queued = false; pump(); };
 const later = () => { if (!queued) { queued = true; chan.port2.postMessage(0); } };
@@ -17,23 +17,23 @@ function pump() {
     else if (det) { let n = 0; while (s.s.t < target - 1e-4 && n++ < 600) { s.advance(1 / 60); send(); } }
     else if (s.s.t < target - h * 0.5) {
       if (s.s.t < target - 0.12) s.s.t = target - 0.12; // 跟不上：跳过欠的时间，看着像慢动作，但不卡
-      const ms = s.advance(h); send(); if (s.s.act.length > 60) { const want = s.s.act.length * (h < 0.02 ? 12 : 22) / Math.max(1, s.cost), B = s.s; B.budget += (Math.max(220, Math.min(B.maxBodies * 0.6, want)) - B.budget) * 0.02; }
+      const ms = s.advance(h); send(); if (s.marks && ms > 70 && said++ < 24) { const M = s.marks; console.log(`@慢步 ${s.s.t.toFixed(2)} ${ms.toFixed(0)}ms 动${s.s.act.length} 命令 结构 分体 同步 解算 读回 撞击 = ${M.slice(1).map((v, i) => (v - M[i]).toFixed(0)).join(' ')}`); } if (s.s.act.length > 60) { const want = s.s.act.length * (h < 0.02 ? 12 : 22) / Math.max(1, s.cost), B = s.s; B.budget += (Math.max(220, Math.min(B.maxBodies * 0.6, want)) - B.budget) * 0.02; }
       if (h < 0.02) { slow = ms > 14.5 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 8) { h = 1 / 30; slow = fast = 0; } } else { fast = ms < 8 ? fast + 1 : 0; if (fast > 45) { h = 1 / 60; fast = slow = 0; } }
       if (s.s.t < target - h * 0.5) later();
     }
   } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); }
   for (const id of syncs.splice(0)) port.postMessage({ k: 'sync', id });
 }
-let warmed = false;
-/** 预热只为了快，出错也不能挡住正事 */
-function warm(def: AssetDef) { if (warmed || def.pieces.length < 9 * 200 || !def.protos.some(p => p.kind === K.column)) return; warmed = true; try { warmUp(RAPIER, def); } catch (e) { console.warn('物理预热没跑完：' + String(e)); } }
+/** 预热只为了快，出错也不能挡住正事。顺便量出这台机器带一个活动块要多久，定同时在动的上限：高峰时一步控制在 11 毫秒左右 */
+function warm(def: AssetDef) { let r = { per: 0, ms: 0 }; try { r = warmUp(RAPIER, def); if (r.per > 0 && sim) { sim.s.budget = sim.budget0 = Math.max(220, Math.min(sim.s.maxBodies * 0.55, 11 / r.per)); if (r.per * 300 > 14) h = 1 / 30; } } catch (e) { console.warn('物理预热没跑完：' + String(e)); } port.postMessage({ k: 'warm', per: r.per, ms: r.ms }); }
 const wait: ToWorker[] = [];
 function on(m: ToWorker) {
   if (!sim) { if (m.k !== 'init') wait.push(m); return; }
   if (m.k === 'buf') sim.give(m.b);
-  else if (m.k === 'frame') { sim.start(m.now); sim.s.eye[0] = m.eye[0]; sim.s.eye[1] = m.eye[1]; sim.s.eye[2] = m.eye[2]; target = m.now; rew = m.rewinding; det = m.det; try { for (const c of m.cmds) { if (c.c === 'asset') warm(c.def); sim.push(c); } } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); } if (det) pump(); else later(); }
+  else if (m.k === 'frame') { sim.start(m.now); sim.s.eye[0] = m.eye[0]; sim.s.eye[1] = m.eye[1]; sim.s.eye[2] = m.eye[2]; if (m.look) sim.s.look = m.look; target = m.now; rew = m.rewinding; det = m.det; try { for (const c of m.cmds) sim.push(c); } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); } if (det) pump(); else later(); }
+  else if (m.k === 'warm') warm(m.def);
   else if (m.k === 'sync') { syncs.push(m.id); det = true; pump(); }
 }
 port.onmessage = async e => {
-  if (e.data.k === 'init') { const m = e.data; await RAPIER.init(); sim = new Sim(RAPIER, m.maxBodies, m.seed); port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);
+  if (e.data.k === 'init') { const m = e.data; await RAPIER.init(); sim = new Sim(RAPIER, m.maxBodies, m.seed); if (m.log) sim.marks = []; port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);
 };

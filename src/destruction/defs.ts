@@ -12,7 +12,7 @@ export const REST = -1, HIDDEN = -2;
 export const SINGLE = 1 << 20;
 /** 每个活动体在快照里占几个数：体号、位置 3、四元数 4、缩放（淡出用） */
 export const STRIDE = 9;
-export const MAX_BODIES = 8192;
+export const MAX_BODIES = 16384;
 
 export interface ProtoDef {
   kind: number; mat: number; half: V3; mass: number; toughness: number;
@@ -37,9 +37,10 @@ export type Cmd =
   | { c: 'reset' };
 
 export type ToWorker =
-  | { k: 'init'; maxBodies: number; seed: number }
-  | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3 }
+  | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean }
+  | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3; /** 镜头朝向 */ look?: V3 }
   | { k: 'sync'; id: number }
+  | { k: 'warm'; def: AssetDef }
   | { k: 'buf'; b: ArrayBuffer };
 
 /** 事件：种类和 GameEvents 同名，字段也一致 */
@@ -49,9 +50,10 @@ export interface Snap {
   k: 'snap'; t: number; h: number; n: number; buf: ArrayBuffer;
   /** 成对：[块号, 归属编码] */ ops: Int32Array;
   ev: SimEvent[];
+  /** 落成石堆的细料：每笔 5 个数，落地时刻、x、z、立方米、摊开半径 */ dep: number[];
   /** 投射物外部号 → 体号，-1 表示没了 */ ext: [number, number][];
   oldest: number; rew: boolean; settled: boolean; /** 整个世界重来：画面先回到初始再套 ops */ reset: boolean;
   /** 成对：[楼号, 发抖程度] */ trem: number[];
   stats: Record<string, number>;
 }
-export type FromWorker = Snap | { k: 'ready' } | { k: 'sync'; id: number } | { k: 'error'; msg: string };
+export type FromWorker = Snap | { k: 'ready' } | { k: 'warm'; per: number; ms: number } | { k: 'sync'; id: number } | { k: 'error'; msg: string };

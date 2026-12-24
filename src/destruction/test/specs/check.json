@@ -1,9 +1,87 @@
-{"query":"scene=destlab&b=zakkyo_a","ready_ms":180000,"steps":[
-{"eval":"window.__game.cam={pos:[24,10,30],look:[0,6,3],fov:55};window.__top=__lab.state().top;1"},{"step":0.4},
-{"eval":"__lab.must(__lab.state().away===0&&__lab.state().mm<1,'开局没有东西自己动',__lab.state())"},
-{"eval":"__lab.one();1"},{"step":5},{"eval":"__lab.must(__lab.state().top>__top-0.3,'断一根角柱不倒',__lab.state())"},
-{"eval":"__game.key('KeyR',true)"},{"step":3.5},{"eval":"__game.key('KeyR',false)"},{"step":0.2},{"eval":"__lab.must(__lab.state().away===0&&__lab.state().mm<1,'倒回原位小于 1 毫米',__lab.state())"},
-{"eval":"__lab.half();1"},{"step":11},{"shot":"collapsed"},{"eval":"__lab.must(__lab.state().top<__top*0.85&&__lab.state().away>300,'断前半底柱会塌',__lab.state())"},{"eval":"(s=>__lab.must(s.bodies<=1400&&s.active<120&&!s.error,'刚体不超上限而且停稳',s))(__lab.stats())"},
-{"eval":"__game.key('KeyR',true)"},{"step":6},{"eval":"__game.key('KeyR',false)"},{"step":0.2},{"shot":"restored"},{"eval":"__lab.must(__lab.state().away===0&&__lab.state().mm<1,'整栋倒流归位小于 1 毫米',__lab.state())"},
-{"eval":"(async()=>{const g=__game,b0=__lab.stats().bodies,o=[];for(let k=0;k<10;k++){(k%3===2?__lab.wall:k%2?__lab.half:__lab.all)();await g.step(90);g.key('KeyR',true);await g.step(70);g.key('KeyR',false);await g.step(6);const s=__lab.state();o.push(s.mm);if(s.away||s.mm>=1)throw new Error('第'+k+'次没归位 '+JSON.stringify(s))}const s=__lab.stats();return __lab.must(s.bodies===b0&&!s.error,'十次倒放不漏',{b0,bodies:s.bodies,rb:s.rb,slots:s.slots,hist_mb:s.hist_mb,最大毫米:Math.max(...o)})})()"}
-]}
+{
+"query": "scene=destlab&b=zakkyo_a",
+"ready_ms": 180000,
+"steps": [
+{
+"eval": "window.__game.cam={pos:[24,10,30],look:[0,6,3],fov:55};window.__top=__lab.state().top;1"
+},
+{
+"step": 0.4
+},
+{
+"eval": "__lab.must(__lab.state().away===0&&__lab.state().mm<1,'开局没有东西自己动',__lab.state())"
+},
+{
+"eval": "__lab.one();1"
+},
+{
+"step": 5
+},
+{
+"eval": "__lab.must(__lab.state().top>__top-0.3,'断一根角柱不倒',__lab.state())"
+},
+{
+"eval": "__game.key('KeyR',true)"
+},
+{
+"step": 3.5
+},
+{
+"eval": "__game.key('KeyR',false)"
+},
+{
+"step": 0.2
+},
+{
+"eval": "__lab.must(__lab.state().away===0&&__lab.state().mm<1,'倒回原位小于 1 毫米',__lab.state())"
+},
+{
+"eval": "__lab.half();1"
+},
+{
+"step": 11
+},
+{
+"shot": "collapsed"
+},
+{
+"eval": "__lab.must(__lab.state().top<__top*0.85&&__lab.state().away>300,'断前半底柱会塌',__lab.state())"
+},
+{
+"eval": "(s=>__lab.must(s.bodies<=1400&&s.active<120&&!s.error,'刚体不超上限而且停稳',s))(__lab.stats())"
+},
+{
+"eval": "__game.key('KeyR',true)"
+},
+{
+"step": 6
+},
+{
+"eval": "__game.key('KeyR',false)"
+},
+{
+"step": 0.2
+},
+{
+"shot": "restored"
+},
+{
+"eval": "__lab.must(__lab.state().away===0&&__lab.state().mm<1,'整栋倒流归位小于 1 毫米',__lab.state())"
+},
+{
+"eval": "(async()=>{const g=__game,b0=__lab.stats().bodies,o=[];for(let k=0;k<10;k++){(k%3===2?__lab.wall:k%2?__lab.half:__lab.all)();await g.step(90);g.key('KeyR',true);await g.step(70);g.key('KeyR',false);await g.step(6);const s=__lab.state();o.push(s.mm);if(s.away||s.mm>=1)throw new Error('第'+k+'次没归位 '+JSON.stringify(s))}const s=__lab.stats();return __lab.must(s.bodies===b0&&!s.error,'十次倒放不漏',{b0,bodies:s.bodies,rb:s.rb,slots:s.slots,hist_mb:s.hist_mb,最大毫米:Math.max(...o)})})()"
+},
+{
+"eval": "(async()=>{const D=__game.ctx.destruction,g=__game;await g.step(30);D.damage({shape:'sphere',pos:[-3,0.6,14],radius:16,amount:1,kind:'frost',impulse:0});D.damage({shape:'sphere',pos:[4,0.6,14],radius:9,amount:1,kind:'heat',impulse:0});await g.step(60);const a=__destr.view.audit();g.key('KeyR',true);await g.step(80);g.key('KeyR',false);await g.step(4);const b=__destr.view.audit();return [__lab.must(a.mm<1&&!a.lost,'睡着的车上霜上焦以后零件都在原位',a),__lab.must(b.mm<1&&!b.lost,'倒流回去也都在',b)]})()"
+},
+{
+"eval": "__lab.half();1"
+},
+{
+"step": 9
+},
+{
+"eval": "(async()=>{const D=__game.ctx.destruction;D.damage({shape:'sphere',pos:[0,1,4],radius:12,amount:1,kind:'frost',impulse:0});await __game.step(20);const a=__destr.view.audit();return __lab.must(a.mm<1&&!a.lost,'停稳的废墟上霜以后没有错位',a)})()"
+}
+]
+}

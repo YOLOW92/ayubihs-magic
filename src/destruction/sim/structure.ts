@@ -6,6 +6,7 @@
 import { HIDDEN, K, M, REST } from '../defs';
 import { ACTIVE, FROZEN, GONE, PARTIAL, type Bld, type State } from './state';
 import { dust, collapseEvent, fracture, impact } from './events';
+import { startFall, type Hinge } from './fall';
 import { breakPiece, gone } from './damage';
 import { pmul, qrot } from './math';
 
@@ -65,7 +66,7 @@ export function toBody(s: State, b: Bld, L: number[], from: number | null, state
   if (L.every(p => s.shape[p] === 2 && s.mat[p] === M.glass)) { for (const p of L) breakPiece(s, p, {}); return -1; } // 只剩玻璃，没有碰撞体也没有质量：直接碎
   VEL.fill(0); if (from !== null) { s.velAt(from, c[0], c[1], c[2], VEL); for (let k = 0; k < 3; k++) VEL[3 + k] = s.av[from * 3 + k]; } kick?.(c, VEL);
   if (single) s.partPose(p0, PP); const n = s.newBody(b.id, single, single ? PP : fr, single ? 0 : fi, VEL); if (n < 0) { for (const p of L) s.setNode(p, HIDDEN); return -1; }
-  if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; s.lively[n] = s.lively[from]; }
+  if (from === null && L.length > 60) s.disturb(n, L); else if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; s.lively[n] = s.lively[from]; }
   for (const p of L) s.setNode(p, n); if (state !== ACTIVE) { s.recalc(n); s.setBst(n, state); } return n;
 }
 const NOV = [0, -0.5, 0], C = new Float64Array(3), VEL = new Float64Array(6), PP = new Float64Array(7);
@@ -110,13 +111,15 @@ export function stepStructure(s: State) {
     }
     if (b.pending && s.t >= b.pending) b.dirty = true; let tre = 0;
     for (let f = 0; f < b.storeys.length; f++) {
-      const st = b.storeys[f], N = loads(s, b, st); if (N.w < b.storeyMass * 0.05) continue; let broke = 0, worst = 0, alive = 0;
+      const st = b.storeys[f], N = loads(s, b, st); if (N.w < b.storeyMass * 0.05) continue; let worst = 0, alive = 0; const fail: number[] = [];
       if (N.lean < 90) for (let i = 0; i < st.cols.length; i++) {
-        const p = st.cols[i]; if (!up(s, p)) continue; alive++; const cap = st.cap[i] * (1 - 0.8 * Math.min(1, s.wear[p])) * (s.brittle[p] < 1 ? 0.6 : 1), r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
+        const p = st.cols[i]; if (!up(s, p)) continue; alive++; const cap = st.cap[i] * (1 - 0.8 * Math.min(1, s.wear[p])) * (0.65 + 0.35 * s.brittle[p]), r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
         worst = Math.max(worst, r); if (r <= 1) continue; const o = s.over[p] + s.h * Math.min(9, Math.max(0.6, (r - 1) * 4.5)); s.setOver(p, o); b.hot = s.t + 0.5;
-        tre = Math.max(tre, 0.25 + 0.75 * Math.min(1, o)); if (s.rand() < s.h * 7) crack(s, p); if (o >= 1) { breakPiece(s, p, { crush: true }); broke++; b.dirty = true; }
+        tre = Math.max(tre, 0.25 + 0.75 * Math.min(1, o)); if (s.rand() < s.h * 7) crack(s, p); if (o >= 1) fail.push(p);
       }
-      if (N.lean > st.lean + 1.1 || alive === 0 || (broke && worst > 6)) { weaken(s, b, s.floor[st.cols[0]]); release(s, b, above(s, b, st.y), true, N.lx, N.lz); b.dirty = true; b.hot = s.t + 0.5; tre = 0; break; }
+      // 明显偏心：第一根要断的时候整层就算完了，剩下的一排当铰链。不偏心：断几根算几根，断光为止
+      const tip = N.lean > st.lean + 1.1 || alive === 0 || (fail.length > 0 && (worst > 6 || Math.hypot(N.lx, N.lz) > 0.5)); if (!tip) for (const p of fail) { breakPiece(s, p, { crush: true }); b.dirty = true; }
+      if (tip) { topple(s, b, st, N.lean < 90 ? N.lx : 0, N.lean < 90 ? N.lz : 0); b.dirty = true; b.hot = s.t + 0.5; tre = 0; break; }
     }
     s.setTrem(b, tre); if (tre > 0.3 && s.rand() < s.h * 4) s.ev.push({ k: 'shake', e: { pos: [(b.min[0] + b.max[0]) / 2, b.min[1] + 2, (b.min[2] + b.max[2]) / 2], amount: 0.06 + 0.1 * tre, duration: 0.35 } });
   }
@@ -128,14 +131,24 @@ function crack(s: State, p: number) {
   if (s.rand() < 0.25) { const b = s.blds[s.bldOf[p]]; for (let t = 0; t < 30; t++) { const q = b.base + Math.floor(s.rand() * b.nP); if (s.kind[q] === K.glass && s.owner[q] === REST && s.st[q] === 0 && s.floor[q] === s.floor[p]) { breakPiece(s, q, { crush: true }); break; } } }
   dust(s, PP[0], PP[1] + s.half[p * 3 + 1] * 0.8, PP[2], 0.5, 0.35, 0, -1, 0); }
 
-/** 柱子没了，这层的墙和玻璃扛不住上面：一半当场崩，其余一压就碎 */
-function weaken(s: State, b: Bld, f: number) {
-  for (let i = 0; i < b.nP; i++) { const p = b.base + i, k = s.kind[p]; if (s.floor[p] !== f || s.owner[p] !== REST || s.st[p] === GONE || bearing(k) || k === K.slab || k === K.beam) continue; if (k === K.glass || (k === K.wall && s.rand() < 0.5)) { if (s.st[p] === PARTIAL) gone(s, p, true); else breakPiece(s, p, { crush: true }); } else s.setWear(p, Math.max(s.wear[p], 0.95)); }
+/** 这一层撑不住了。偏心的：离缺口最远的一排柱子先不断，当铰链，上部绕着它朝缺口歪过去；正中的：直着往下坐 */
+function topple(s: State, b: Bld, st: Bld['storeys'][number], lx: number, lz: number) {
+  const e = Math.hypot(lx, lz), left = st.cols.filter(p => up(s, p)), f = s.floor[st.cols[0]]; let hinge: Hinge | null = null;
+  if (left.length && e > 0.3) {
+    const dx = lx / e, dz = lz / e, at = (p: number) => s.loc[p * 7] * dx + s.loc[p * 7 + 2] * dz, lo = Math.min(...left.map(at)), cols = left.filter(p => at(p) < lo + 1.2); let x = 0, z = 0; for (const p of cols) { x += s.loc[p * 7] / cols.length; z += s.loc[p * 7 + 2] / cols.length; }
+    qrot(C, 0, b.pose, 3, x, st.y, z); const px = C[0] + b.pose[0], py = C[1] + b.pose[1], pz = C[2] + b.pose[2]; qrot(C, 0, b.pose, 3, dx, 0, dz); hinge = { x: px, y: py, z: pz, dx: C[0], dz: C[2], cols, max: 0.2 + 0.07 * s.rand() };
+    for (const p of left) if (!cols.includes(p)) breakPiece(s, p, { crush: true, grind: 0.35 }); weaken(s, b, f, dx, dz, lo + 1.6);
+  } else { for (const p of left) breakPiece(s, p, { crush: true, grind: 0.35 }); weaken(s, b, f, 0, 0, 0); }
+  release(s, b, above(s, b, st.y), true, lx, lz, hinge);
 }
-function release(s: State, b: Bld, set: Set<number>, big: boolean, lx = 0, lz = 0) {
+/** 柱子没了，这层的墙和玻璃扛不住上面。有缺口方向的：缺口一侧全崩掉，不许托住前沿 */
+function weaken(s: State, b: Bld, f: number, dx: number, dz: number, from: number) {
+  for (let i = 0; i < b.nP; i++) { const p = b.base + i, k = s.kind[p]; if (s.floor[p] !== f || s.owner[p] !== REST || s.st[p] === GONE || bearing(k) || k === K.slab || k === K.beam) continue; const near = dx || dz ? s.loc[p * 7] * dx + s.loc[p * 7 + 2] * dz > from : s.rand() < 0.5; if (k === K.glass || (k === K.wall && near)) { if (s.st[p] === PARTIAL) gone(s, p, true); else breakPiece(s, p, { crush: true, grind: 0.35 }); } else s.setWear(p, Math.max(s.wear[p], 0.95)); }
+}
+function release(s: State, b: Bld, set: Set<number>, big: boolean, lx = 0, lz = 0, hinge: Hinge | null = null) {
   if (!set.size) return; for (const L of components(s, b, REST, set)) {
     let m = 0; for (const p of L) m += s.mass[p]; const n = toBody(s, b, L, null); if (n < 0) continue;
-    if (big && m > b.storeyMass * 0.25) { b.releasedAt = s.t; collapseEvent(s, b, L, m); s.recalc(n); // 给一点朝偏心方向的初始倾斜，不然正好压着平衡点会僵住
+    if (big && m > b.storeyMass * 0.25) { b.releasedAt = s.t; collapseEvent(s, b, L, m); s.recalc(n); if (L.length > 80 && b.nP > 200) { startFall(s, b, n, hinge); if (!hinge) for (let k = 0; k < 3; k += 2) s.av[n * 3 + k] += (s.rand() - 0.5) * 0.07; continue; } // 给一点朝偏心方向的初始倾斜，不然正好压着平衡点会僵住
       const e = Math.hypot(lx, lz); if (e > 0.2 && lx * lx < 1e4) { qrot(C, 0, b.pose, 3, lz / e, 0, -lx / e); for (let k = 0; k < 3; k++) s.av[n * 3 + k] += C[k] * 0.02; } }
   }
 }

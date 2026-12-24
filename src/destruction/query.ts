@@ -13,13 +13,15 @@ export class Query {
   ground: { x0: number; z0: number; step: number; nx: number; nz: number; y: ArrayLike<number>; scale: number } | null = null; boxes: Box[] = [];
   /** 静止构件的平面网格，4 米一格，只在摆放时建一次；查的时候跳过已经离开原位的 */
   private cells: (number[] | undefined)[] = new Array(4096); private stamp = new Int32Array(0); private tick = 0;
-  constructor(private v: View) {}
+  constructor(private v: View) {} /** 碎石堆高多少，算进脚下的高度 */ pile: ((x: number, z: number) => number) | null = null;
   index(n: { base: number; nP: number }) { const A = this.v.aabb; for (let p = n.base; p < n.base + n.nP; p++) { const i = p * 6, x0 = cl(A[i]), x1 = cl(A[i + 3]), z0 = cl(A[i + 2]), z1 = cl(A[i + 5]); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) (this.cells[z * 64 + x] ??= []).push(p); } if (this.stamp.length < this.v.owner.length) this.stamp = new Int32Array(this.v.owner.length); if (n.nP > 200 && this.raw.length) this.rebuild(); }
   private raw: SBox[] = [];
   addStatic(b: SBox[]) { this.raw.push(...b); this.rebuild(); }
   /** 楼摆好以后再挖一次盒子（见 carve.ts） */
   rebuild() { this.boxes.length = 0; const F = this.v.insts.filter(i => i).map(i => footOf(i.L.def, [i.pose[0], i.pose[1], i.pose[2]], 2 * Math.atan2(i.pose[4], i.pose[6]))).filter(f => f !== null); for (const o of carve(this.raw, F)) { const p = new Float64Array([...o.pos, 0, Math.sin((o.yaw ?? 0) / 2), 0, Math.cos((o.yaw ?? 0) / 2)]), e = new Float64Array(3); obbExt(e, p, 3, o.half[0], o.half[1], o.half[2]); this.boxes.push({ p, h: new Float32Array(o.half), e: [...e], mat: o.mat ?? 'concrete' }); } }
-  height(x: number, z: number) {
+  height(x: number, z: number) { return this.land(x, z) + (this.pile ? this.pile(x, z) * 0.95 : 0); }
+  /** 路面本身的高度 */
+  land(x: number, z: number) {
     const g = this.ground; if (!g) return 0; const u = (x - g.x0) / g.step, w = (z - g.z0) / g.step, i = Math.floor(u), j = Math.floor(w); if (i < 0 || j < 0 || i >= g.nx - 1 || j >= g.nz - 1) return 0; const a = u - i, b = w - j, k = j * g.nx + i;
     return ((g.y[k] * (1 - a) + g.y[k + 1] * a) * (1 - b) + (g.y[k + g.nx] * (1 - a) + g.y[k + g.nx + 1] * a) * b) * g.scale;
   }
