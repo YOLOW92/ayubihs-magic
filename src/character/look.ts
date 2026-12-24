@@ -27,8 +27,8 @@ function base(s: S) {
 }
 const mark = <T extends THREE.Material>(m: T, key: string) => { m.customProgramCacheKey = () => 'char-' + key; return m; };
 
-export function coatMaterial(nrm: THREE.Texture, orm: THREE.Texture, fold: THREE.Texture) {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, normalMap: nrm, roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1, side: THREE.DoubleSide, sheen: 1, sheenColor: new THREE.Color(.060, .061, .063), sheenRoughness: .55, specularIntensity: .38 }); m.shadowSide = THREE.FrontSide;
+export function coatMaterial(nrm: THREE.Texture, orm: THREE.Texture, fold: THREE.Texture, low = false) {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, normalMap: nrm, roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1, side: THREE.DoubleSide, sheen: low ? 0 : 1, sheenColor: new THREE.Color(.060, .061, .063), sheenRoughness: .55, specularIntensity: .38 }); m.shadowSide = THREE.FrontSide;
   m.onBeforeCompile = s => {
     base(s as S); s.uniforms.tFold = { value: fold };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 metre; attribute vec4 aux; attribute vec4 fold; uniform vec4 uFold; uniform float uWaist; varying vec2 vMe; varying vec4 vAx; varying float vFold;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMe=metre; vAx=aux; vFold=min(1.,fold.x*mix(uFold.y,uFold.x,fold.w)+fold.y*mix(uFold.w,uFold.z,fold.w)+fold.z*uWaist);');

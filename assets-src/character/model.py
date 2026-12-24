@@ -197,6 +197,8 @@ _l = np.array([-.45, -.55, .70]); Image.fromarray(np.uint8(np.clip(np.concatenat
 
 # 渲染网格：每片独立顶点（位置法线焊接一致），加折边
 BO = lambda k, x: .335 - .05 * (np.abs(x) / .25) ** 2
+wetv = sm((xl[:, 1] - .95) / .5) * .5 + .5 * sm(nl[:, 1] * 1.5 + .35)
+for _ in range(45): wetv = wetv * .4 + (Al @ wetv) * .6      # 抹匀，胸口下面不出一条直线
 V_, base = {}, 0; acc = {k: [] for k in ('x', 'n', 't', 'uv', 'w', 'q', 'aux', 'fold')}; tri = []; side_ = lambda k, n: np.full((n, 1), 1. if k[-1] == 'L' else 0.)
 def push(x, n, t, uv, w_, q, aux, tr, fold=None):
     global base
@@ -207,7 +209,7 @@ for pi, (k, p) in enumerate(lo.pan.items()):
     i = lo.map[p[0]]; T = p[2]
     if p[3] == 'back': c = p[1][T].mean(1); rd_ = cKDTree(np.vstack([resample(dict(lo.raw['back'])['rag'], 300)] * 2) * np.r_[np.ones((301, 2)), np.tile([-1, 1], (301, 1))]).query(c)[0]; T = T[(c[:, 1] > BO(k, c[:, 0]) - .15) | (rd_ < .03)]
     u = np.unique(T); re = -np.ones(len(i), int); re[u] = np.arange(len(u)); T = re[T]; j = i[u]
-    fq = lay(k, p[1][u]); fq = np.stack([np.abs(fq[:, 0]) if p[3] in ('back', 'front') else fq[:, 0], fq[:, 1]], 1); fw3 = creases.weights(p[3], fq); up_ = nl[j][:, 1]; wet = sm((xl[j][:, 1] - .95) / .5) * .5 + .5 * sm(up_ * 1.5 + .35); aux = np.stack([wet, np.zeros(len(j)), np.zeros(len(j)), np.full(len(j), pi / 12)], 1); push(xl[j], nl[j], TAN[k][u], lo_uv[k][u], w[j], lay(k, p[1][u]), aux, T, np.hstack([fw3, side_(k, len(j))]))
+    fq = lay(k, p[1][u]); fq = np.stack([np.abs(fq[:, 0]) if p[3] in ('back', 'front') else fq[:, 0], fq[:, 1]], 1); fw3 = creases.weights(p[3], fq); up_ = nl[j][:, 1]; wet = wetv[j]; aux = np.stack([wet, np.zeros(len(j)), np.zeros(len(j)), np.full(len(j), pi / 12)], 1); push(xl[j], nl[j], TAN[k][u], lo_uv[k][u], w[j], lay(k, p[1][u]), aux, T, np.hstack([fw3, side_(k, len(j))]))
     # 折边：自由边向内翻
     e = {}
     for t in p[2]:

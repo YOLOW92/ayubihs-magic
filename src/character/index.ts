@@ -33,13 +33,13 @@ export function create(ctx: Ctx): P2 {
     const [mj, mb, cj, cb, nrm, orm, fold, skin] = await Promise.all([get('model.json').then(r => r.json() as Promise<ModelJson>), get('model.bin').then(r => r.arrayBuffer()), get('clips.json').then(r => r.json() as Promise<ClipsJson>), get('clips.bin').then(r => r.arrayBuffer()), tex('coat_n.webp'), tex('coat_orm.webp'), tex('coat_f.webp'), tex('skin.webp', true)]);
     rig = new Rig(mj, cj, cb); iHood = rig.nB; iYoke = iHood + 1; skirt = new Skirt(mj, rig, iHood + 2); hoodPv = mj.hoodPivot; yokePv = mj.yokePivot;
     skel = new THREE.Skeleton(mj.bones.map(() => new THREE.Bone())); skel.computeBoneTexture(); mats = skel.boneMatrices as Float32Array; skel.update = () => { skel.boneTexture!.needsUpdate = true; };
-    const M: Record<string, THREE.Material> = { coat: coatMaterial(nrm, orm, fold), gear: gearMaterial(), skin: skinMaterial(skin) }, I = new THREE.Matrix4();
+    const M: Record<string, THREE.Material> = { coat: coatMaterial(nrm, orm, fold, ctx.quality?.level === 'low'), gear: gearMaterial(), skin: skinMaterial(skin) }, I = new THREE.Matrix4();
     for (const [k, m] of Object.entries(mj.meshes)) {
       const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(m.attr)) { const [K] = T[a.type], arr = new K(mb, a.off, a.n) as never, at = new THREE.BufferAttribute(arr, a.size, a.norm); if (n === 'index') g.setIndex(at); else g.setAttribute(n === 'color' ? 'gcol' : n, at); }
       const o = new THREE.SkinnedMesh(g, M[k]); o.bindMode = THREE.DetachedBindMode; o.bind(skel, I); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.reflect = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5); o.name = 'char_' + k; group.add(o);
       if (k === 'gear') { const at = g.attributes; legs = new Legs(rig, at.position.array, at.skinIndex.array, at.skinWeight.array, at.position.count); }
     }
-    ['L', 'R'].forEach((s, h) => FN.forEach((f, i) => { for (let j = 1; j < 4; j++) fid[h * 15 + i * 3 + j - 1] = rig.id[f + j + s]; }));
+    ['L', 'R'].forEach((s, h) => FN.forEach((f, i) => { for (let j = 1; j < 4; j++) fid[h * 15 + i * 3 + j - 1] = rig.id[f + j + s]; for (let j = 0; j < 3; j++) { const c = rig.id[f + Math.min(j + 2, 3) + s] * 3, x = rig.off[c], z = rig.off[c + 2], l = Math.hypot(x, z) || 1, g = x > 0 ? 1 : -1, o = (h * 15 + i * 3 + j) * 3; fax[o] = -z / l * g; fax[o + 2] = x / l * g; } /* 每节手指绕垂直于自己的轴弯，不往旁边歪 */ }));
     group.name = 'player'; ctx.render.scene.add(group, contact.mesh); rig.sample(rig.clips.idle, 0, idle0); fall.set(idle0); for (const [i, a] of [[10, -.34], [11, .50], [12, .30], [18, -.12], [19, .34], [20, .38]] as const) rx(fall, i, a); fall[1] = .93; fall[0] = fall[2] = 0; place(); ready = true;
   }
   /** 姿势里某根骨绕自己父骨的 X 轴转：大腿负 = 抬，小腿正 = 屈膝，脚正 = 绷脚尖 */
@@ -83,14 +83,16 @@ export function create(ctx: Ctx): P2 {
   }
   const SP = ['spine1', 'spine2', 'chest'], SK = [.3, .33, .37], NK = ['neck', 'head'], LAND = 27;
   function add(b: string, x: number, y: number, z: number, rad: number) { if (Math.abs(rad) < 1e-5) return; qaxis(t, 40, x, y, z, rad); rig.pre(rig.id[b], t, 40); }
-  const FN = ['thumb', 'index', 'middle', 'ring', 'pinky'], fid = new Int16Array(30), last = new Float32Array(6).fill(-9);
+  const FN = ['thumb', 'index', 'middle', 'ring', 'pinky'], fid = new Int16Array(30), last = new Float32Array(6).fill(-9), fax = new Float32Array(90);
+  /** 握拳时拇指横压在食指中指外侧：右手第一节的四元数，二三节的屈角。由 check.ts 的 thumb 求出来 */
+  const THUMB = [-.0581, -.4693, .1779, .863, .268, 1.12];
   /** 手指：th 拇指、cu 四指弯曲、sp 张开，都是 0..1；h 0 左 1 右。握紧时四指并拢，拇指横压在食指中指外侧 */
   function fingers(h: number, th: number, cu: number, sp: number) {
     const q = h * 3; if (Math.abs(last[q] - th) + Math.abs(last[q + 1] - cu) + Math.abs(last[q + 2] - sp) < .002) return; last[q] = th; last[q + 1] = cu; last[q + 2] = sp; const k = h ? -1 : 1, L = rig.L, tk = smooth(.55, 1, th);
     for (let f = 0; f < 5; f++) for (let j = 1; j < 4; j++) {
       const i = fid[h * 15 + f * 3 + j - 1] * 4;
-      if (f === 0) { if (j === 1) { qaxis(t, 40, 0, 0, 1, -k * (.10 + th * .50 + tk * .42)); qaxis(t, 44, 0, 1, 0, k * (.10 + th * .55 - tk * .10 - sp * .15)); qmul(t, 48, t, 44, t, 40); qaxis(t, 40, 1, 0, 0, tk * .55); qmul(t, 44, t, 48, t, 40); for (let z = 0; z < 4; z++) t[48 + z] = t[44 + z]; } else qaxis(t, 48, .25, .97, 0, k * (.10 + th * (j === 2 ? .72 : .95))); }
-      else { const c = clamp(cu + (f - 2.5) * .05 * (1 - cu), 0, 1), ang = j === 1 ? c * 1.42 : j === 2 ? c * 1.80 : c * 1.10; qaxis(t, 40, 0, 0, 1, -k * ang); if (j === 1) { qaxis(t, 44, 0, 1, 0, k * (2.5 - f) * (.12 * sp * (1 - cu) - .075 * cu)); qmul(t, 48, t, 44, t, 40); } else for (let z = 0; z < 4; z++) t[48 + z] = t[40 + z]; }
+      if (f === 0) { if (j === 1) { qaxis(t, 40, 0, 0, 1, -k * (.10 + th * .50)); qaxis(t, 44, 0, 1, 0, k * (.10 + th * .55 - sp * .15)); qmul(t, 48, t, 44, t, 40); if (tk > 0) { t[56] = THUMB[0]; t[57] = -k * THUMB[1]; t[58] = -k * THUMB[2]; t[59] = THUMB[3]; qnlerp(t, 48, t, 48, t, 56, tk); } } else { const a = .10 + th * (j === 2 ? .72 : .95); qaxis(t, 48, .25, .97, 0, k * (a + (THUMB[j + 2] - a) * tk)); } }
+      else { const c = clamp(cu + (f - 2.5) * .05 * (1 - cu), 0, 1) * (f === 4 ? .84 : f === 3 ? .95 : 1), ang = j === 1 ? c * 1.42 : j === 2 ? c * 1.72 : c * .72; { const q = (h * 15 + f * 3 + j - 1) * 3; qaxis(t, 40, fax[q], fax[q + 1], fax[q + 2], -k * ang); } if (j === 1) { qaxis(t, 44, 0, 1, 0, k * (2.5 - f) * .12 * sp * (1 - cu)); qmul(t, 48, t, 44, t, 40); qaxis(t, 44, 1, 0, 0, cu * cu * (f === 1 ? .20 : f === 2 ? .02 : f === 3 ? -.16 : -.34)); qmul(t, 56, t, 44, t, 48); for (let z = 0; z < 4; z++) t[48 + z] = t[56 + z]; } else for (let z = 0; z < 4; z++) t[48 + z] = t[40 + z]; }
       for (let z = 0; z < 4; z++) L[i + z] = t[48 + z];
     }
   }
@@ -120,10 +122,10 @@ export function create(ctx: Ctx): P2 {
     // 根：朝向 × 动捕的胯，再加前倾（手势、浮空、水平飞行）
     qaxis(t, 40, 0, 1, 0, heading); qmul(t, 44, t, 40, C, 3); { const m = gest.mix, tf = G[33] + hoverW * (.20 * (1 - m) - .07 * m) + clamp((vel.x * sh + vel.z * ch) * .034, -.2, .26) * hoverW, ts = clamp((vel.x * ch - vel.z * sh) * .034, -.24, .24) * hoverW; if (Math.abs(tf) + Math.abs(ts) > 1e-4) { qaxis(t, 48, ch, 0, -sh, tf); qmul(t, 52, t, 48, t, 44); qaxis(t, 48, sh, 0, ch, -ts); qmul(t, 44, t, 48, t, 52); } } for (let z = 0; z < 4; z++) rig.G[z] = rig.L[z] = t[44 + z];
     const cr = Math.max(-.02, G[22]) + crouchJ + dk * .16; P[0] = C[0] * ch + C[2] * sh; P[1] = C[1] + legs.pelvis - cr; P[2] = -C[0] * sh + C[2] * ch; const kn = G[32]; if (cr > .2 && kn < .5) { const k = (cr - .2) * .35 * (1 - kn * 2); P[0] -= sh * k; P[2] -= ch * k; } rig.fk();
-    env.px = pos.x; env.py = pos.y; env.pz = pos.z; env.vx = vel.x; env.vz = vel.z; env.sp = sp; env.grounded = grounded; env.heading = heading; env.drop = cr; env.resid = resid; env.warp = warp; env.phase = phase; env.kneel = grounded ? kn : 0; legs.step(dt, env); if (grounded) lastFoot = legs.feet[0].cw > legs.feet[1].cw ? 0 : 1; arms(dt);
+    env.px = pos.x; env.py = visY; env.pz = pos.z; env.vx = vel.x; env.vz = vel.z; env.sp = sp; env.grounded = grounded; env.heading = heading; env.drop = cr; env.resid = resid; env.warp = warp; env.phase = phase; env.kneel = grounded ? kn : 0; legs.step(dt, env); if (grounded) lastFoot = legs.feet[0].cw > legs.feet[1].cw ? 0 : 1; arms(dt);
     slamT = gest.name === 'slam' && !gest.wait && gest.age > .29 ? gest.age - .29 : -1;
     // 接触阴影
-    for (let i = 0; i < 2; i++) { const f = legs.feet[i], c = f.c * 3, gy = grounded ? pos.y + f.g : groundY(P[c] + pos.x, P[c + 2] + pos.z), hgt = Math.max(0, P[c + 1] + pos.y - gy - rig.ankle); qrot(t, 0, rig.G, f.c * 4, 0, 0, 1); contact.put(i, P[c] + pos.x + t[0] * .055, gy, P[c + 2] + pos.z + t[2] * .055, Math.atan2(t[0], t[2]), .30 + hgt * .8, .52 + hgt * .8, .80 * Math.exp(-hgt * 9)); }
+    for (let i = 0; i < 2; i++) { const f = legs.feet[i], c = f.c * 3, gy = grounded ? f.gw : groundY(P[c] + pos.x, P[c + 2] + pos.z), hgt = Math.max(0, P[c + 1] + visY - gy - rig.ankle); qrot(t, 0, rig.G, f.c * 4, 0, 0, 1); contact.put(i, P[c] + pos.x + t[0] * .055, gy, P[c + 2] + pos.z + t[2] * .055, Math.atan2(t[0], t[2]), .30 + hgt * .8, .52 + hgt * .8, .80 * Math.exp(-hgt * 9)); }
     const gy = grounded ? pos.y : groundY(pos.x, pos.z), hg = Math.max(0, pos.y - gy); contact.put(2, pos.x + P[0], gy, pos.z + P[2], heading, 1.15 + kn * .3, 1.0 + kn * .5, (.42 + kn * .2) * Math.exp(-hg * 1.4));
   }
   // 地面：位置没怎么变就用上次的射线结果，每 8 步重查一次
@@ -138,7 +140,7 @@ export function create(ctx: Ctx): P2 {
     const G = gest.x, P = rig.P; if (G[9] < .01 && G[19] < .01) return; const free = gest.name === 'hover' || gest.name === 'guard' || (gest.name === 'idle' && (hoverW > .2 || aimW < .3)); armFree = damp(armFree, free ? 1 : 0, 14, dt);
     const a = api.yaw + wrap(heading + Math.PI + (gest.name === 'guard' ? guardA : 0) - api.yaw) * armFree, sy = Math.sin(a), cy = Math.cos(a), pt = api.pitch * G[30] * .85, cp = Math.cos(pt), sp = Math.sin(pt), uL = rig.id.uparmL * 3, uR = rig.id.uparmR * 3;
     const ox = (P[uL] + P[uR]) / 2, oy = (P[uL + 1] + P[uR + 1]) / 2 + .015, oz = (P[uL + 2] + P[uR + 2]) / 2, V = (i: number, o: number, tilt: boolean) => { const r = G[i], u0 = G[i + 1], f0 = G[i + 2], u = tilt ? u0 * cp + f0 * sp : u0, f = tilt ? f0 * cp - u0 * sp : f0; tw[o] = cy * r - sy * f; tw[o + 1] = u; tw[o + 2] = -sy * r - cy * f; };
-    for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9]; if (w < .01) continue; V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (s === 0 && G[31] > .01) { const g = groundY(pos.x + tw[0], pos.z + tw[2]) - pos.y + .048; tw[1] += (g - tw[1]) * G[31]; }
+    for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9]; if (w < .01) continue; V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (s === 0 && G[31] > .01) { const g = groundY(pos.x + tw[0], pos.z + tw[2]) - visY + .048; tw[1] = Math.max(g, tw[1] + (g - tw[1]) * G[31]); }
       // 肘朝外下；手举过肩时肘朝外
       const k = s === 0 ? 1 : -1, hi = smooth(.15, .5, G[i + 1]), ot = .75 + hi * .5 - .45 * smooth(-.1, -.35, G[i + 1]); tw[9] = cy * ot * k + sy * .35; tw[10] = -.85 + hi * .75; tw[11] = -sy * ot * k + cy * .35; rig.arm(rig.id[s === 0 ? 'uparmR' : 'uparmL'], s === 0 ? -1 : 1, tw, 0, tw, 9, tw, 3, tw, 6, smooth(0, 1, w)); }
   }

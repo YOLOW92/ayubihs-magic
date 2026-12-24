@@ -3,7 +3,7 @@
 import { clamp, damp, qaxis, qarc, qmul, qnlerp, qrot, smooth, wrap, type F32 } from './qmath';
 import type { Rig } from './rig';
 
-export interface Foot { k: 1 | -1; a: number; b: number; c: number; toe: number; /** 锁住的脚掌位置和朝向 */ x: number; z: number; yaw: number; on: boolean; w: number; skip: boolean; /** 小步进度 */ st: number; fx: number; fz: number; fyaw: number; /** 脚下地面相对角色脚底、坡度、靴底离地 */ g: number; sx: number; sz: number; h: number; cw: number; air: boolean; /** 脚掌世界位置（上一帧结果） */ ox: number; oz: number; lag: number }
+export interface Foot { k: 1 | -1; a: number; b: number; c: number; toe: number; /** 锁住的脚掌位置和朝向 */ x: number; z: number; yaw: number; on: boolean; w: number; skip: boolean; /** 小步进度 */ st: number; fx: number; fz: number; fyaw: number; /** 脚下地面相对角色脚底、坡度、靴底离地 */ g: number; sx: number; sz: number; h: number; cw: number; air: boolean; /** 脚掌世界位置（上一帧结果） */ ox: number; oz: number; lag: number; /** 脚下地面的世界高度（平滑过） */ gw: number; gok: boolean }
 export interface Ground { y: number; sx: number; sz: number }
 export interface LegEnv {
   px: number; py: number; pz: number; vx: number; vz: number; sp: number; grounded: boolean; heading: number;
@@ -15,7 +15,7 @@ export interface LegEnv {
 export class Legs {
   readonly feet: Foot[] = []; pelvis = 0; private sole: F32[] = []; private t = new Float32Array(48); private gr: Ground = { y: 0, sx: 0, sz: 0 };
   constructor(private rig: Rig, pos: ArrayLike<number>, idx: ArrayLike<number>, wt: ArrayLike<number>, n: number) {
-    for (const s of ['L', 'R']) { const f = rig.id['foot' + s], t = rig.id['toe' + s]; this.feet.push({ k: s === 'L' ? 1 : -1, a: rig.id['thigh' + s], b: rig.id['calf' + s], c: f, toe: t, x: 0, z: 0, yaw: 0, on: false, w: 0, skip: false, st: 1, fx: 0, fz: 0, fyaw: 0, g: 0, sx: 0, sz: 0, h: 0, cw: 0, air: false, ox: 0, oz: 0, lag: 0 }); this.sole.push(this.pick(f, t, pos, idx, wt, n)); }
+    for (const s of ['L', 'R']) { const f = rig.id['foot' + s], t = rig.id['toe' + s]; this.feet.push({ k: s === 'L' ? 1 : -1, a: rig.id['thigh' + s], b: rig.id['calf' + s], c: f, toe: t, x: 0, z: 0, yaw: 0, on: false, w: 0, skip: false, st: 1, fx: 0, fz: 0, fyaw: 0, g: 0, sx: 0, sz: 0, h: 0, cw: 0, air: false, ox: 0, oz: 0, lag: 0, gw: 0, gok: false }); this.sole.push(this.pick(f, t, pos, idx, wt, n)); }
   }
   /** 靴底挑 22 个点：脚骨局部坐标 3、趾骨局部坐标 3、趾骨权重 1 */
   private pick(f: number, toe: number, pos: ArrayLike<number>, idx: ArrayLike<number>, wt: ArrayLike<number>, n: number): F32 {
@@ -31,7 +31,7 @@ export class Legs {
     for (let i = 0; i < s.length; i += 7) { qrot(t, 40, G, f.c * 4, s[i], s[i + 1], s[i + 2]); qrot(t, 43, G, f.toe * 4, s[i + 3], s[i + 4], s[i + 5]); const w = s[i + 6], x = t[40] + (t[43] + o[0] - t[40]) * w, y = t[41] + (t[44] + o[1] - t[41]) * w, z = t[42] + (t[45] + o[2] - t[42]) * w, d = y - sx * (x - o[0]) - sz * (z - o[2]); if (d < m) m = d; }
     return m;
   }
-  reset() { for (const f of this.feet) { f.on = false; f.st = 1; f.w = f.h = f.cw = 0; f.skip = false; } this.pelvis = 0; }
+  reset() { for (const f of this.feet) { f.on = false; f.st = 1; f.w = f.h = f.cw = 0; f.skip = f.gok = false; } this.pelvis = 0; }
   step(dt: number, e: LegEnv) {
     const { rig, t } = this, { P, G, L } = rig, still = e.sp < .3 && e.grounded, cs = Math.cos(e.resid), sn = Math.sin(e.resid), ux = e.sp > .1 ? e.vx / e.sp : 0, uz = e.sp > .1 ? e.vz / e.sp : 0, sh = Math.sin(e.heading), ch = Math.cos(e.heading), K = clamp(e.kneel, 0, 1), Ks = K * K * (3 - 2 * K); let low = 0, need = 0; const ball = this.bl;
     for (let i = 0; i < 2; i++) {
@@ -55,7 +55,8 @@ export class Legs {
       let tx = wx + (f.x - wx) * f.w, tz = wz + (f.z - wz) * f.w, yaw = fy + wrap(f.yaw - fy) * f.w, pitch = 0, h = f.h;
       if (Ks > .001) { const s = f.k > 0 ? .17 : -.11, d = f.k > 0 ? .43 : -.40, kx = e.px + ch * s + sh * d, kz = e.pz - sh * s + ch * d; tx += (kx - tx) * Ks; tz += (kz - tz) * Ks; yaw += wrap(e.heading + (f.k > 0 ? .22 : -.12) - yaw) * Ks; h += Math.sin(Ks * Math.PI) * .07; if (f.k < 0) pitch = .98 * Ks; }
       f.ox = tx; f.oz = tz;
-      if (e.grounded) { e.ground(tx, tz, this.gr); const r = 26; f.g = damp(f.g, clamp(this.gr.y - e.py, -.42, .42), r, dt); f.sx = damp(f.sx, clamp(this.gr.sx, -.5, .5), 14, dt); f.sz = damp(f.sz, clamp(this.gr.sz, -.5, .5), 14, dt); low = Math.min(low, f.g); } else { f.g = damp(f.g, 0, 8, dt); f.sx = damp(f.sx, 0, 8, dt); f.sz = damp(f.sz, 0, 8, dt); }
+      // 地面高度按世界坐标平滑：上坡上台阶时角色在升，锁住的脚不能跟着浮。摆动的脚看前面 0.15 秒的落点，抬得快、落得慢，不擦台阶沿
+      if (e.grounded) { const sw = !still && !f.on ? .15 : 0; e.ground(tx + e.vx * sw, tz + e.vz * sw, this.gr); const y = clamp(this.gr.y, e.py - .42, e.py + .42); if (!f.gok) { f.gw = y; f.gok = true; } f.gw = damp(f.gw, y, y > f.gw ? 34 : sw ? 9 : 30, dt); f.g = f.gw - e.py; f.sx = damp(f.sx, clamp(this.gr.sx, -.5, .5), 14, dt); f.sz = damp(f.sz, clamp(this.gr.sz, -.5, .5), 14, dt); low = Math.min(low, f.g); } else { f.gok = false; f.g = damp(f.g, 0, 8, dt); f.sx = damp(f.sx, 0, 8, dt); f.sz = damp(f.sz, 0, 8, dt); }
       // 朝向：保留动捕的俯仰，校正水平朝向，贴地时再按坡面倾斜
       for (let q = 0; q < 4; q++) t[8 + q] = G[f.toe * 4 + q]; qaxis(t, 12, 0, 1, 0, yaw - fy0); qmul(t, 16, t, 12, G, f.c * 4); qmul(t, 20, t, 12, t, 8); if (pitch) { qaxis(t, 24, Math.cos(yaw), 0, -Math.sin(yaw), pitch); qmul(t, 28, t, 24, t, 16); for (let q = 0; q < 4; q++) t[16 + q] = t[28 + q]; }
       const tilt = e.grounded ? Math.max(f.cw, Ks) : 0; if (tilt > .01 && Math.abs(f.sx) + Math.abs(f.sz) > .004) { const sx = f.sx * tilt, sz = f.sz * tilt, l = 1 / Math.hypot(sx, 1, sz); qarc(t, 24, 0, 1, 0, -sx * l, l, -sz * l); qmul(t, 28, t, 24, t, 16); for (let q = 0; q < 4; q++) t[16 + q] = t[28 + q]; qmul(t, 28, t, 24, t, 20); for (let q = 0; q < 4; q++) t[20 + q] = t[28 + q]; }
