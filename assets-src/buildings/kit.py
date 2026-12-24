@@ -649,7 +649,7 @@ class Asset:
                     m = ~bad & (V[:, 3:6] @ f.A[0, 3:6] > .9)
                     if m.any(): v[:] = acc[m].mean(0)
                 ins = np.clip(1.15 - v[:, 3] / .3, 0, 1); lit = len(Lp) and (f.lay not in LAMPY or f.lay == SIGN and f.A[:, 10].max() < .15) and f.tag != 'gap' and ins.max() > .1 and v[:, 2].mean() > .012  # 灯照得到、淋不着雨的面，不分层，按各层反光写进自发光
-                f.A[:, 8] = np.clip(v[:, 0], .22 if lit else .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1] * (.35 if lit else 1)) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1) * (.15 if f.tag == 'dry' else 1)
+                f.A[:, 8] = np.clip(v[:, 0], .22 if lit else getattr(s, 'aofab', .04) if f.lay == FABRIC else .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1] * (.35 if lit else 1)) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1) * (.15 if f.tag == 'dry' else 1)
                 if f.tag == 'gap': f.A[:, 8] = .04; f.A[:, 9] = .6; f.A[:, 11] = 0  # 缝里：黑、不湿、不反光
                 if f.lay in INDOOR or f.tag == 'in' or lit: f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light * LITK.get(f.lay, .8) * (ins if f.tag != 'in' else 1)), 0, s.cap)
     def finish(s, seed=5, out=None):

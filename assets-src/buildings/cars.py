@@ -142,7 +142,7 @@ def seamline(sf, pts, view, sg, wd=.004, up=.0012, lay=RUBBER):
     return Q
 
 def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
-    A = Asset(name); A.dirt = .45; L2 = g['L'] / 2; W2 = g['W'] / 2; wb = g['wb'] / 2; wr = g['wr']; H = g['H']; q = g['cab']; P2 = paint if P2 is None else P2; yt = g.get('two')
+    A = Asset(name); A.dirt = .45; A.aofab = .34; L2 = g['L'] / 2; W2 = g['W'] / 2; wb = g['wb'] / 2; wr = g['wr']; H = g['H']; q = g['cab']; P2 = paint if P2 is None else P2; yt = g.get('two')
     ys = PchipInterpolator(*g['belt']); yb = PchipInterpolator([-L2 - .3, -L2, -wb - .5, wb + .45, L2, L2 + .3], [.33, .32, .20, .19, .24, .25]); cz = lambda z: np.clip(z, -L2, L2)
     body, G, parts = [], {}, {}; plast = lambda As, s_=BLK, **k: soup(As, PLASTIC, s_, **k)
     # 下车身：门槛内收、门板微凹、肩线一道硬棱、上沿收圆
@@ -272,8 +272,8 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
     body += [tube([(.3, .17, wb - .2), (.28, .15, 0), (.32, .17, -wb + .3), (-.4, .2, -L2 + .5), (-.48, .235, -L2 + .30)], .024, 6, RUST), box(-.55, -.15, .14, .24, -L2 + .28, -L2 + .52, RUST, .03)]
     dz = zf - .02; yd = float(ys(dz)); dash = [(dz + .06, yd + .005), (dz - .20, yd + .02), (dz - .30, yd - .03), (dz - .31, yd - .16), (dz - .22, yd - .30), (dz + .06, yd - .32)]
     body += [prism(dash, 'x', -xs_ + (.0 if zf < zn else 0), xs_, PLASTIC, seed=BLK, bev=.015), pillow(-.36, yd + .02, dz - .20, .17, .045, .10, PLASTIC, BLK, .5, 12, 4), box(-.48, -.24, yd - .055, yd + .025, dz - .312, dz - .30, BLANK, 0, {'-z': S(None, .10, BLANK, [0, 0, .24, .1])}, seed=.5), box(-.10, .16, yd - .13, yd - .005, dz - .325, dz - .30, PLASTIC, .006, seed=BLK), card([(.15, yd - .12, dz - .3262), (-.09, yd - .12, dz - .3262), (-.09, yd - .02, dz - .3262), (.15, yd - .02, dz - .3262)], S(None, .22, SIGN, sub('p_map', .05, .1, .95, .5).rect)), box(-.08, .08, fl, fl + .22, zf - .95, dz - .20, PLASTIC, .02, seed=BLK), tube([(0, fl + .2, zf - .52), (0, fl + .33, zf - .55)], .010, 6, PLASTIC, BLK), pillow(0, fl + .34, zf - .55, .024, .032, .024, PLASTIC, BLK, .8, 8, 4)] + [box(x - .055, x + .055, yd - .075, yd - .03, dz - .322, dz - .30, PLASTIC, .004, seed=sd(1)) for x in (.34, .52, -.56)] + steering(-.36, yd - .06, dz - .42)
-    for x in (-.36, .36): body += chair(x, g['seats'][0], fl)
-    body += bench(g['seats'][1], fl + g.get('ry', .02), a_ - .06, high=True, hr=g.get('rh', .66)) + ([box(-.03, .03, yd + .25, yd + .30, zf - .22, zf - .2, PLASTIC, .01, seed=BLK)] if False else [])
+    for x in (-.36, .36): body += chair(x, g['seats'][0], fl, g.get('seatc', sd(7)))
+    body += bench(g['seats'][1], fl + g.get('ry', .02), a_ - .06, g.get('seatc', sd(7)), high=True, hr=g.get('rh', .66)) + ([box(-.03, .03, yd + .25, yd + .30, zf - .22, zf - .2, PLASTIC, .01, seed=BLK)] if False else [])
     if extra: extra(A, g, body, parts, cab)
     # ---- 登记 ----
     lk = {}; belt = lambda z: float(ys(cz(z))); add = lambda n, kind, mat, cs, t, m, col='hull', **k: (A.proto(n, kind, mat, cs, t, col, k.pop('chunks', 0), mass=m, **k), lk.__setitem__(n, A.put(n)))
@@ -351,7 +351,7 @@ TAXI = dict(L=4.40, W=1.70, H=1.76, wb=2.75, wr=.315, ww=.185, rf=.38, rr=.26, b
   doors=dict(f=[(.965, .26), (1.03, .90), (.98, 1.055), (.44, 1.645), (-.02, 1.668), (-.02, .26)], b=[(-.027, .26), (-.027, 1.668), (-1.08, 1.668), (-1.08, .80), (-.93, .42), (-.80, .26)]),
   hl=[(.45, .668), (.83, .692), (.84, .826), (.50, .800)], tl=[(.61, .77), (.82, .77), (.82, 1.02), (.665, 1.02)], tzone=(.845, .895), bulb=[(.59, .738, .034), (.71, .756, .027)], drl=[(.52, .81, .692, .712)], tll=[(.69, .79, .925, .99)],
   grille=[([(-.37, .640), (.37, .640), (.41, .768), (-.41, .768)], 5, True), ([(-.55, .30), (.55, .30), (.51, .425), (-.51, .425)], 3, False)], fog=[(.67, .37, .034)], badge=.704, hoodz=(1.475, 2.035, .69, .58, .09),
-  bump=.60, bumpr=.645, pf=.51, pr=.87, handles=dict(f=(.13, .92), b=(-.93, .92)), mirror=(.98, 1.04), mx=.775, seats=(.36, -1.0), two=.80, lidz=(-1.75, .92), lampat=(0, 1.752, .12), hand=sd(1))
+  bump=.60, bumpr=.645, pf=.51, pr=.87, handles=dict(f=(.13, .92), b=(-.93, .92)), mirror=(.98, 1.04), mx=.775, seats=(.36, -1.0), two=.80, seatc=sd(3), lidz=(-1.75, .92), lampat=(0, 1.752, .12), hand=sd(1))
 def scaled(g, sx, sy, sz, **kw):
     """按三个方向缩放尺寸表，派生轻自动车、厢式车"""
     f = lambda P, a, b: [(p[0] * a, p[1] * b) for p in P]; o = dict(g)
@@ -363,9 +363,9 @@ def scaled(g, sx, sy, sz, **kw):
     o['handles'] = {k: (z * sz, y * sy) for k, (z, y) in g['handles'].items()}; o['mirror'] = (g['mirror'][0] * sz, g['mirror'][1] * sy); o['lidz'] = (g['lidz'][0] * sz, g['lidz'][1] * sy); o['tzone'] = tuple(y * sy for y in g['tzone']); o['seats'] = tuple(z * sz for z in g['seats']); h = g['hoodz']; o['hoodz'] = (h[0] * sz, h[1] * sz, h[2] * sx, h[3] * sx, h[4] * sz)
     for k, a in dict(L=sz, W=sx, H=sy, wb=sz, bump=sy, bumpr=sy, pf=sy, pr=sy, rf=sx, rr=sx, bf=sz, br=sz, mx=sx, badge=sy, shelf=sz).items(): o[k] = g[k] * a
     o['mass'] = g['mass'] * sx * sy * sz; o.update(kw); return o
-KEI = scaled(TAXI, .868, .95, .768, wr=.278, ww=.155, rim=.62, steelw=True, floor=.26); KEI.pop('two'); KEI.pop('lampat'); KEI['hand'] = None
+KEI = scaled(TAXI, .868, .95, .768, wr=.278, ww=.155, rim=.62, steelw=True, floor=.26); KEI.pop('two'); KEI.pop('lampat'); KEI['seatc'] = sd(4); KEI['hand'] = None
 KEI['grille'] = [([(-.33, .620), (.33, .620), (.35, .690), (-.35, .690)], 2, False), ([(-.46, .285), (.46, .285), (.42, .40), (-.42, .40)], 3, False)]
-MINI = scaled(TAXI, 1.02, 1.05, 1.075, wr=.335, ww=.21, rim=.68); MINI.pop('two'); MINI.pop('lampat'); MINI['hand'] = SILV; MINI['fin'] = True
+MINI = scaled(TAXI, 1.02, 1.05, 1.075, wr=.335, ww=.21, rim=.68); MINI.pop('two'); MINI.pop('lampat'); MINI['seatc'] = sd(7); MINI['hand'] = SILV; MINI['fin'] = True
 def taxi_extra(A, g, body, parts, cab):
     A.proto('rooflamp', 'sign', 'plastic', [box(-.23, .23, .015, .2, -.08, .08, PLASTIC, .035, {'+z': sub('h_taxi', .01, .04, .49, .96, 1.), '-z': sub('h_taxi', .01, .04, .49, .96, 1.)}, seed=sd(0)), box(-.27, .27, -.02, .018, -.1, .1, PLASTIC, .008, seed=BLK)], .2, 'box', 2, mass=3)
     for sg, k in ((1, 'l'), (-1, 'r')): D = parts['door_b' + k]; D += decal([f.A for c in list(D) for f in c.f if f.lay == CAR and not c.convex and f.A[0, 3] * sg > .3], (-.86, -.22, .60, .73), 'side', sg, sub('h_taxi', .52, .05, .98, .45, 0))
