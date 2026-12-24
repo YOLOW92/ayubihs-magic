@@ -23,12 +23,12 @@ cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
    // 磨砂膜：看得见里面的光和模糊的影子，店面只贴到一人高
    float fr=step(.75,sd)*(shop>.5?smoothstep(.42,.44,m.y)*smoothstep(2.02,2.0,m.y):1.); float lod=max(log2(max(px*(1.+t/max(dist,1.)),1.)),fr*5.2);
    vec3 room=textureLod(tRoom,(cell+q)*.25,lod).rgb; room=mix(room,dot(room,vec3(.33))*vec3(.92,.96,.95)*(.75+.5*m.y/3.2)+.05,fr*.8);
-   inside=room*warm*uEmis.w*lit+room*.03;
+   inside=room*warm*uEmis.w*lit+mix(vec3(dot(room,vec3(.3,.5,.2))),room,.35)*vec3(.014,.016,.020); // 关了灯只剩窗外漫进来的一点天光
    if(shop<.5){ // 楼上：百叶（透光条）或布帘，每扇放下的长短不一
     float pn=floor(m.x/1.55), ph=h21(vec2(pn,sd*211.)), yy=1.-m.y/3.2; vec3 cur; float on=0.,sl=1.;
     if(h>.72){ on=step(yy,.16+.62*fract(h*17.+ph*.35)*step(.25,ph)); float c=abs(fract(yy*64.)-.5), aa=clamp(dist*.0011*64.,0.,1.); sl=mix(.5+.5*smoothstep(.12,.42,c),.8,aa); cur=vec3(.60,.61,.60); }
     else if(h>.5){ float e=.10+.24*fract(h*31.), x=fract(m.x/1.55*.5+.25); on=step(min(x,1.-x),e); sl=.7+.3*sin(m.x*62.+sin(yy*5.)*1.5); cur=mix(vec3(.62,.56,.47),vec3(.42,.46,.5),h2); }
-    inside=mix(inside,cur*sl*(warm*uEmis.w*.18*lit+.035),on*.92); }
+    inside=mix(inside,cur*sl*(warm*uEmis.w*.18*lit+.022),on*.92); }
   }
   tint=vec3(.004,.005,.005); cF0=.13;
  }

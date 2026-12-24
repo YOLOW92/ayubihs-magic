@@ -104,7 +104,7 @@ def rect(b): w_, h_, d_ = b['want']; f = np.array(b['front']); n = np.array([mat
 RS = [rect(b) for b in build]; FT = [f.simplify(.3) for f in fronts()]; SL = [q for q in FT if any(q.intersection(r).area > 30 for r in RS)]; FT = [q for q in FT if q not in SL]+RS; allf = unary_union(FT); rg = np.random.default_rng(77)
 have = [(i['p'][0], i['p'][2]) for i in items]
 def free(x, z, r_=1.0): return P['walk'].contains(Point(x, z)) and not road.buffer(1.0).contains(Point(x, z)) and allf.distance(Point(x, z)) > .28 and cross.distance(Point(x, z)) > 2.2 and all(math.hypot(x-a, z-b) > r_ for a, b in have)
-KIND = [('stand_sign', .17), ('trash', .04), ('bike', .05), ('vending', .05), ('dist_box', .07), ('planter', .05), ('cone', .06), ('nobori', .07), ('pots', .04), ('crates', .04), ('scooter', .08), ('postbox', .02), ('recycle_bin', .03)]; cnt = {}
+KIND = [('stand_sign', .19), ('trash', .04), ('bike', .07), ('vending', .025), ('dist_box', .10), ('planter', .05), ('cone', .06), ('nobori', .07), ('pots', .04), ('crates', .04), ('scooter', .10), ('postbox', .02), ('recycle_bin', .06)]; cnt = {}
 for f in FT:
     c = np.array(f.exterior.coords)
     for a, b in zip(c[:-1], c[1:]):
@@ -119,6 +119,7 @@ for f in FT:
             for kind, pr in KIND:
                 acc += pr
                 if k < acc: break
+            else: t += .8; continue
             y_ = yaw(*n); off = {'stand_sign': rg.uniform(.7, 1.5), 'trash': 1.05, 'bike': 1.0, 'vending': .45, 'dist_box': .4, 'planter': .5, 'cone': .6, 'nobori': rg.uniform(.6, 1.2), 'pots': .42, 'crates': .5, 'scooter': 1.25, 'postbox': .5, 'recycle_bin': .45}[kind]; x, z = a+u*t+n*off
             if any(q_ is f for q_ in RS) and (kind not in ('stand_sign', 'cone', 'nobori') or rg.random() < .5): t += 2; continue   # 可拆楼的门面自己带店铺，别堵门
             if free(x, z, 1.5):

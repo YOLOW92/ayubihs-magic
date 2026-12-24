@@ -335,7 +335,7 @@ import hashlib
 for tag, poly, H, b, real in todo:
     c = poly.representative_point(); r = np.random.default_rng(int(hashlib.sha1((b['id']+tag+str(round(c.x))).encode()).hexdigest()[:8], 16)); st = style(r, b['use'], H, poly.area)
     if tag == 'slot_N': st['poster'] = False
-    if tag in KEY: st.update(kind=KEY[tag][0], lay=KEY[tag][1], seed=sd(0, r), signs=KEY[tag][2], dark=.12, bay=KEY[tag][3], low=3)
+    if tag in KEY: st.update(kind=KEY[tag][0], lay=KEY[tag][1], seed=sd(0, r), signs=KEY[tag][2], dark=.12, bay=KEY[tag][3], low=3, use='商业')
     key = tag if tag != 'near' else f"near_{int((c.x+160)//64)}{int((c.y+160)//64)}"
     building(key, poly, max(H, 3.9), r, st, [o for o in occ if o not in SR.get(tag[5:], [])] if tag.startswith('slot') else occ, topper=H > 6); used_ids.append(b['id'])
     if tag == 'slot_N':   # 正式大楼没到位之前，路口正北的顶替楼也挂一块大屏

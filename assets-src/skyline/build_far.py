@@ -44,8 +44,8 @@ for i, o in b1.items():
     if i in used: continue
     c = C[i]; d = math.hypot(c[0], c[2]); H = max(np.ptp(o['tri'][..., 1]), np.ptp(b2[i]['tri'][..., 1]) if i in b2 else 0)
     if d < 112 and H < 25: continue
-    if d > 1450 or d > 900 and H < 45 or d > 650 and H < 24 or d > 420 and H < 10 or RAIL(c) and H < 20: continue
-    l2 = i in b2 and (H > 58 or d < 270); add(i, b2[i] if l2 else o, l2)
+    if d > 1450 or d > 900 and H < 45 or d > 650 and H < 30 or d > 420 and H < 15 or d > 270 and H < 9 or RAIL(c) and H < 20: continue
+    l2 = i in b2 and (H > 58 or d < 215); add(i, b2[i] if l2 else o, l2)
 b_n = cnt
 # 高架桥和天桥的真实网格（可拆高架段以外的部分）
 for o in F:
