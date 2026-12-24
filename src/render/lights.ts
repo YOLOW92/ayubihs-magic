@@ -11,7 +11,7 @@ interface L { pos: V3; intensity: number; color: V3; range: number; birth: numbe
 interface F { birth: number; duration: number; amount: number; dir: V3 }
 const list: L[] = [], flashes: F[] = [], weight = new Float32Array(GRID * GRID * 8);
 export const hero = new THREE.PointLight(0xffffff, 0, 60, 2);
-hero.castShadow = true; hero.shadow.mapSize.set(512, 512); hero.shadow.camera.near = .15; hero.shadow.bias = -.004; hero.shadow.normalBias = .05; hero.shadow.radius = 2.5; hero.shadow.autoUpdate = false; hero.name = 'hero';
+hero.castShadow = true; hero.shadow.mapSize.set(1024, 1024); hero.shadow.camera.near = .15; hero.shadow.bias = -.004; hero.shadow.normalBias = .05; hero.shadow.radius = 2.5; hero.shadow.autoUpdate = false; hero.name = 'hero';
 let heroOn: L | null = null, active = 0;
 /** 投影灯的六个面：valid 是画好了的面，todo 是这一帧要画的面。换灯后先用低精度阴影顶着，每帧补两面，三帧补齐 */
 export const cube = { valid: 0, todo: 0, next: 0, tick: 0, /** 有刚亮起来的灯，低精度阴影要当帧画 */ fresh: false };
@@ -65,8 +65,8 @@ export function create(ctx: Ctx): Lights {
   const T = ctx.time;
   ctx.bus.on('rewind', e => { if (!e.active) cut(T.now); });
   ctx.bus.on('reset', () => { for (let i = list.length - 1; i >= 0; i--) if (list[i].duration !== Infinity || list[i].end <= T.now) drop(i); flashes.length = 0; U.uFlash.value.w = 0; });
-  return {
-    name: 'lights',
+  const self = {
+    name: 'lights', list /* 测试台用 */,
     flash(o) {
       const dir = o.dir ? (() => { const n = Math.hypot(...o.dir!) || 1; return o.dir!.map(v => v / n) as V3; })() : null, inf = o.duration === Infinity, size = dir ? .2 : inf ? Math.min(4, Math.max(.12, o.range * .09)) : Math.min(3, Math.cbrt(o.intensity) / 8);
       const l: L = { pos: o.pos, intensity: o.intensity, color: o.color, range: o.range, birth: T.now, duration: o.duration, end: Infinity, curve: o.curve ?? null, shadow: !!o.shadow, dir, cos: Math.cos(o.angle ?? .5), cur: o.intensity, key: NaN, size, sl: -1, ready: false, gv: 1, gt: 1, stop() { l.end = Math.min(l.end, T.now); } };
@@ -77,5 +77,5 @@ export function create(ctx: Ctx): Lights {
     /** 隔一阵清掉太旧、倒流也够不着的 */
     late() { if (T.frame % 30) return; const old = T.now - 90; for (let i = list.length - 1; i >= 0; i--) if (Math.min(list[i].birth + list[i].duration, list[i].end) < old) drop(i); for (let i = flashes.length - 1; i >= 0; i--) if (flashes[i].birth + flashes[i].duration < old) flashes.splice(i, 1); },
     stats: () => ({ total: list.length, active, shadow: heroOn ? 1 : 0 }),
-  };
+  } as Lights & { list: L[] }; return self;
 }

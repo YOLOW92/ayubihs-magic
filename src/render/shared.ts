@@ -63,7 +63,7 @@ float lightVis(float sl, vec3 L, float len, float R){
  vec2 m=textureLod(tLightVis,(vec2(mod(sl,${OCOLS}.),floor(sl/${OCOLS}.))*${OCT}.+1.+(p*.5+.5)*${OCT - 2}.)/vec2(${OCT * OCOLS}.,${OCT * OROWS}.),0.).rg; float k=(len-1.1-.035*len)/R-m.x; if(k<=0.) return 1.; float v=max(m.y-m.x*m.x,1.5e-4); return smoothstep(.25,.95,v/(v+k*k)); }
 #endif
 float lightFall(float d2, float R){ float w=d2/(R*R); w=1.-w*w; return w*w/(d2+.12); }
-float coneFall(vec3 n, vec3 dir, float c){ float q=clamp((-dot(n,dir)-c)/(1.-c),0.,1.); q=q*q*(3.-2.*q); if(abs(dir.y)<.5) q*=q*q; return q; } // 平射的车灯：光收在轴线附近，近处地面不会被照出一道硬弧
+float coneFall(vec3 n, vec3 dir, float c){ float x=-dot(n,dir); if(abs(dir.y)<.5) return x<0.?0.:exp(-(1.-x)*3.4/(1.-c)); /* 平射的车灯：高斯状散开，没有边界。湿路面的高光会把任何边界放大成一道硬弧 */ float q=clamp((x-c)/(1.-c),0.,1.); return q*q*(3.-2.*q); }
 #ifdef SURFACE_LIGHTS
 /** 表面用：n 是指向灯的单位向量。col 已含距离和束角衰减，不含阴影；ex = 阴影格号, 光源半径, 是否常亮 */
 bool lightCol(int id, vec3 n, float d2, float R, out vec3 col, out vec3 ex){ vec4 c=texelFetch(tLights2,ivec2(id,0),0); if(c.w<-2.5) return false; /* 投影的那盏由 three 的点光画 */ float k=lightFall(d2,R); vec4 e=texelFetch(tLights2,ivec2(id,1),0); ex=vec3(abs(e.z)-2.,abs(e.w),step(e.w,0.));

@@ -25,7 +25,7 @@ const CLUSTER = /* glsl */`
 #ifndef OFF_LIGHTS
 { ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix), Vv=normalize(cameraPosition-wP), F0=material.specularColorBlended, dC=material.diffuseContribution*.31831, sD=vec3(0.), sS=vec3(0.); float r0=material.roughness, a0=r0*r0; bool shiny=r0<.72||F0.g>.1;
  float eye=dot(vViewPosition,vViewPosition), tier=1.; for(int t=0;t<2;t++){ if(t==1){ if(eye>3000.) break; tier=smoothstep(3000.,1600.,eye); } /* 五十米外只算本格最亮的四盏 */ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } int id=int(q[k]); vec4 la=texelFetch(tLights,ivec2(id,0),0); vec3 L=la.xyz-wP; float d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=la.w*la.w) continue; // 先用一次读取把照不到的筛掉
-  vec3 col,ex; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(id,L,d2,la.w,col,ex)||cLit<.5&&ex.z>.5) continue; float mc=max(col.r,max(col.g,col.b))*nl; if(mc<.002) continue; nl*=smoothstep(.002,.008,mc); /* 太弱的不算；慢慢淡掉，湿路面的高光会把硬切放大成一道弧 */ float lv=lightVis(ex.x,L*len,len,la.w)*tier; if(lv<=.01) continue;
+  vec3 col,ex; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(id,L,d2,la.w,col,ex)||cLit<.5&&ex.z>.5) continue; float mc=max(col.r,max(col.g,col.b))*nl*(shiny?16.:1.); if(mc<.002) continue; nl*=smoothstep(.002,.008,mc); /* 太弱的不算；慢慢淡掉，湿路面的高光会把硬切放大成一道弧 */ float lv=lightVis(ex.x,L*len,len,la.w)*tier; if(lv<=.01) continue;
   col*=nl*lv; sD+=col; if(shiny){ float a1=min(1.,a0+ex.y*.5/(len+.3)), a2=a1*a1; /* 光源不是点：高光按半径/距离放宽 */ vec3 H=normalize(L+Vv); float nh=max(dot(Nw,H),0.), lh=max(dot(L,H),.0), d=(nh*a2-nh)*nh+1.; float sp=a2/(12.566*d*d*max(.1,lh*lh)*(sqrt(a1)+.5)); sS+=col*sp*(F0+(1.-F0)*exp2(-9.28*lh)); } } if(fin) break; }
  reflectedLight.directDiffuse+=sD*dC; reflectedLight.directSpecular+=sS; } }
 #endif
@@ -121,10 +121,10 @@ void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3
   vec4 a=texelFetch(tDecals,ivec2(id,0),0); vec3 d=P-a.xyz; if(dot(d,d)>a.w*a.w*2.) continue; vec4 b=texelFetch(tDecals,ivec2(id,1),0); float fc=dot(gn,b.xyz); if(fc<.25) continue; vec4 e=texelFetch(tDecals,ivec2(id,2),0);
   float kd=floor(b.w), h=dot(d,b.xyz); vec3 T=normalize(abs(b.y)>.9?vec3(1.,0.,0.)-b.xyz*b.x:cross(vec3(0.,1.,0.),b.xyz)),B=cross(b.xyz,T); vec2 g=vec2(dot(d,T),dot(d,B))/a.w; float cs=cos(e.z*6.2831853),sn=sin(e.z*6.2831853); vec2 g2=mat2(cs,sn,-sn,cs)*g; float r=length(g); if(r>=1.) continue;
   float age=e.y>0.?clamp((uNow-e.x)/e.y,0.,1.):1.; age=1.-(1.-age)*(1.-age); vec3 m=textureLod(tDecalA,vec3(g2*.5+.5,kd),max(0.,log2(px*256./a.w))).rgb; float f=smoothstep(.25,.6,fc)*smoothstep(a.w*.5+.4,a.w*.25,abs(h));
-  if(kd<.5){ float s=smoothstep(1.-age,1.12-age,m.r)*f; al=mix(al,vec3(.012,.011,.010)*(1.+m.g*2.),s*.93); al=mix(al,vec3(.16,.15,.14),m.b*f*.5*(1.-s)*age); ro=mix(ro,.92,s*.8); wet*=1.-s*.75; em+=vec3(3.,.55,.08)*smoothstep(.75,1.,m.r)*smoothstep(.62,.8,m.g)*exp(-(uNow-e.x)*.7)*f*3.; }
+  if(kd<.5){ float s=smoothstep(1.-age,1.62-age,m.r+(m.g-.5)*.35)*f; /* 烟熏的边是渐淡的，不是剪纸 */ al=mix(al,vec3(.012,.011,.010)*(1.+m.g*2.),s*.93); al=mix(al,vec3(.16,.15,.14),m.b*f*.5*(1.-s)*age); ro=mix(ro,.92,s*.8); wet*=1.-s*.75; em+=vec3(3.,.55,.08)*smoothstep(.75,1.,m.r)*smoothstep(.62,.8,m.g)*exp(-(uNow-e.x)*.7)*f*3.; }
   else if(kd<1.5){ float s=smoothstep(1.-age,1.22-age,m.r)*f; float ice=smoothstep(.25,.85,m.g)*s; float gr=.7+.6*m.b; al=mix(al,vec3(.66,.76,.85)*gr,s*(.60+.18*ice+.15*m.b)); ro=mix(ro,mix(.34,.62,m.b),s); nw=normalize(nw+vec3(m.b-.5,0.,m.g-.5)*s*.5); wet*=1.-s; }
   else if(kd<2.5){ float s=smoothstep(1.-age,1.05-age,m.r)*f; float cr=smoothstep(.15,.6,m.b)*s, pl=s*(1.-cr); al=mix(al,vec3(.15,.145,.135)*(.75+.5*m.g),pl*m.r*.55); al=mix(al,vec3(.006),cr*.96); ro=mix(ro,.9,max(cr,pl*.7)); nw=normalize(nw+vec3(m.g-.5,0.,fract(m.g*7.3)-.5)*pl*.45); wet*=1.-max(cr,pl*m.r*.9); }
-  else if(kd<3.5){ float s=smoothstep(1.-age,1.5-age,m.r)*f; al=mix(al,vec3(.34,.32,.29)*(.85+.3*m.g),s*.85); ro=mix(ro,.95,s); wet*=1.-s*.85; }
+  else if(kd<3.5){ float s=smoothstep(1.-age,1.5-age,m.r)*f; s*=.45+.55*smoothstep(.30,.62,m.g*.6+m.r*.5); /* 边缘和中间都有薄厚 */ vec3 dc=mix(vec3(.33,.31,.28),vec3(.15,.143,.13),clamp(wet,0.,1.)*.8); /* 落在湿地上的灰吸了水，发暗，不是一片雪 */ al=mix(al,dc*(.8+.4*m.g),s*.85); ro=mix(ro,.92,s); wet*=1.-s*.7; }
   else { float s=smoothstep(1.-age,1.08-age,m.r)*f; wet=max(wet,s); cPud2=max(cPud2,s*smoothstep(.5,.8,m.r)); } } } }
 `;
 const SURF = /* glsl */`
@@ -153,7 +153,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
   vec2 gx=dFdx(vM)*LP.x,gy=dFdy(vM)*LP.x; vec4 a=vec4(0.); nm=vec2(0.); hh=0.;
   if(k<1.){ a=textureGrad(tAlb,vec3(uv,vLS.x),gx,gy)*(1.-k); nm=(textureGrad(tNrm,vec3(uv,vLS.x),gx,gy).rg*2.-1.)*(1.-k); hh=textureGrad(tHgt,vec3(uv,vLS.x),gx,gy).r*(1.-k); }
   if(k>0.){ mat2 M=mat2(.8,.6,-.6,.8); vec2 u2=M*uv*.93+vec2(.37,.71); gx=M*gx*.93; gy=M*gy*.93; a+=textureGrad(tAlb,vec3(u2,vLS.x),gx,gy)*k; vec2 m2=textureGrad(tNrm,vec3(u2,vLS.x),gx,gy).rg*2.-1.; nm+=vec2(m2.x*.8-m2.y*.6,m2.x*.6+m2.y*.8)*k; hh+=textureGrad(tHgt,vec3(u2,vLS.x),gx,gy).r*k; }
-  al=a.rgb*pal*(1.+fr*.18); ro=clamp(a.a*LP.z,.04,1.); cMet=LP.y; al*=.82+.36*n1.r; cE=al*vC.b*uEmis.z*pw;
+  al=a.rgb*pal*(1.+fr*.18); ro=clamp(a.a*LP.z,.04,1.); cMet=LP.y; al*=.82+.36*n1.r; cE=al*vC.b*uEmis.z*(li==31&&abs(fr+.25)<.1?1.:pw); /* 种子小数落在四分之一处 = 自带电瓶（车灯），停电不灭 */
   if(li==21){ ro=.055+.10*vC.g*n1.r; cMet=0.; nm*=.35; } /* 车漆：清漆层决定高光，底色只管漫射 */ }
  float por=LP.w, ex=vC.a*uWet;
  // 脏污：流挂 + 角落积灰
