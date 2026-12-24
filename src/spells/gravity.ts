@@ -13,14 +13,20 @@ export const gravity: Make = (ctx, core) => {
     const c = ctx.render.camera, pl = ctx.player.pos; c.getWorldDirection(d); const s = Math.max(0, (pl.x - c.position.x) * d.x + (pl.y + 1.2 - c.position.y) * d.y + (pl.z - c.position.z) * d.z) + .45; o.copy(c.position).addScaledVector(d, s);
     const h = ctx.destruction.raycast(o, d, far + 3); let m = far; if (h && h.kind !== 'body') m = Math.min(far, Math.max(5, h.distance - (Math.abs(h.normal.y) < .5 ? 3.2 : 0))); out.copy(o).addScaledVector(d, m); const g = ctx.destruction.groundHeight(out.x, out.z); if (out.y < g + 3.4) out.y = g + 3.4; return out;
   }
+  /** 浮着的那一团的重心；没抓到东西返回 false */
+  function centre(c: THREE.Vector3, out: THREE.Vector3) {
+    let w = 0; const D = ctx.destruction; out.set(0, 0, 0); for (const b of D.nearbyBodies(v3(c), 13, 200)) { if (b.pos[1] < D.groundHeight(b.pos[0], b.pos[2]) + 1) continue; const m = Math.min(3, b.size) ** 3; w += m; out.x += b.pos[0] * m; out.y += b.pos[1] * m; out.z += b.pos[2] * m; }
+    if (w < .5) return false; out.multiplyScalar(1 / w); return true;
+  }
   function hold() {
     const a0 = core.aim(60), far = clamp(a0.hit ? ctx.player.pos.distanceTo(a0.point) : 24, 9, 38), at = spot(far, new THREE.Vector3()).clone(), vel = new THREE.Vector3(), hum: V3 = v3(at), track = new Track(), R = 13 * core.tune('引力范围'), A = 33 * core.tune('引力强度');
-    let field = 0, lens: FxHandle | null = null, ripT = 0, grit = 0, shook = 0; const D = ctx.destruction, now = () => ctx.time.now;
+    const mid = new THREE.Vector3(); let field = 0, lens: FxHandle | null = null, lookAt = 0, gap = 0, ripT = 0, grit = 0, shook = 0; const D = ctx.destruction, now = () => ctx.time.now;
     const a: Act & { throw?(): void } = core.play({ id: 'gravity', dur: 40, held: true, cues: [[.02, () => { const g = D.groundHeight(at.x, at.z); lens = ctx.fx.spawn('lens', { pos: v3(at), radius: 5, intensity: .01, duration: 60 }); ctx.fx.spawn('groundDust', { pos: [at.x, g, at.z], radius: 5, intensity: .35 }); }]],
       start() { field = D.addField({ type: 'attract', pos: v3(at), radius: R, strength: 0, maxMass: 9500, hold: 1.6 }); ctx.bus.emit('spell', { id: 'gravity', phase: 'charge', pos: hum }); },
       stop() { D.removeField(field); field = 0; lens?.stop(.35); ctx.bus.emit('spell', { id: 'gravity', phase: 'end', pos: hum }); },
       tick(age, dt) {
-        spot(far, q); q.sub(at); vel.multiplyScalar(Math.exp(-9 * dt)).addScaledVector(q, 42 * dt); const sp = vel.length(); if (sp > 11) vel.multiplyScalar(11 / sp); /* 再快，重的就跟不上了 */ at.addScaledVector(vel, dt); hum[0] = at.x; hum[1] = at.y; hum[2] = at.z;
+        spot(far, q); q.sub(at); vel.multiplyScalar(Math.exp(-9 * dt)).addScaledVector(q, 42 * dt); const sp = vel.length(); // 跟着准星走，但牵着绳子：团落后太多就等它
+        if (age > lookAt) { lookAt = age + .1; gap = age > 1 && centre(at, mid) ? mid.distanceTo(at) : 0; } const cap = clamp(15 - (gap - 4) * 3.5, 3.5, 15); if (sp > cap) vel.multiplyScalar(cap / sp); at.addScaledVector(vel, dt); hum[0] = at.x; hum[1] = at.y; hum[2] = at.z;
         // 先颤：力一下有一下没有，东西在原地哆嗦；再越来越稳地往上提
         const up = ss(SHAKE, RISE, age), jit = Math.sin(age * 58) + .6 * Math.sin(age * 91 + 1) > .1 ? 1 : 0, on = age < SHAKE ? jit * ss(0, .3, age) * .8 : 1; D.updateField(field, { pos: v3(at), radius: on ? R * (.55 + .45 * up) : .1, strength: A * (age < SHAKE ? .42 : .38 + .62 * up) });
         ctx.player.pose('hold', ss(.1, 2, age)); lens?.set({ pos: v3(at), radius: 4.6 + 3.4 * up, intensity: .22 * ss(0, .4, age) + (.40 + .05 * Math.sin(age * 2.3)) * up });
@@ -36,7 +42,7 @@ export const gravity: Make = (ctx, core) => {
   function fling(c: THREE.Vector3, held: number) {
     const k = core.tune('砸出力度'), pw = .55 + .45 * ss(.4, 1.8, held); ctx.render.camera.getWorldDirection(d); const dir = d.clone(), D = ctx.destruction;
     // 甩准星时团会落在后面：从团真正的重心发力
-    { let w = 0; q.set(0, 0, 0); for (const b of D.nearbyBodies(v3(c), 13, 300)) { if (b.pos[1] < D.groundHeight(b.pos[0], b.pos[2]) + 1) continue; const m = Math.min(3, b.size) ** 3; w += m; q.x += b.pos[0] * m; q.y += b.pos[1] * m; q.z += b.pos[2] * m; } if (w > .5) c.copy(q).multiplyScalar(1 / w); }
+    if (centre(c, q)) c.copy(q);
     let to: V3 | null = null, T = 9; const from = v3(c), I = 66 * k * pw, V = I * .55; // V：碎块和车实测平均飞多快
     // 准星指着哪就砸哪：从团的外沿往前找落点，把方向从团心重新对过去。飞的时候有一团失重跟着，走直线，不散
     let h = D.raycast(o.copy(c).addScaledVector(dir, 2), dir, 90); for (let i = 0; i < 12 && h && h.kind === 'body' && c.distanceTo(h.point) < 9; i++) h = D.raycast(o.copy(h.point).addScaledVector(dir, .7), dir, 90); /* 跳过团里自己的东西 */ if (h) { to = v3(h.point); T = c.distanceTo(h.point) / V; dir.set(to[0] - c.x, to[1] - c.y, to[2] - c.z).normalize(); } else T = 1.2; const n: V3 = h ? v3(h.normal) : [0, 1, 0], wall = !!h && h.kind === 'piece'; let hitAt = Infinity, carry = 0; const along = (age: number): V3 => { const q = Math.min(age, T) * V; return [from[0] + dir.x * q, from[1] + dir.y * q, from[2] + dir.z * q]; };
