@@ -11,7 +11,7 @@ import { Skirt } from './skirt';
 const T: Record<string, [new (b: ArrayBuffer, o: number, n: number) => ArrayLike<number>, number]> = { f4: [Float32Array, 4], i2: [Int16Array, 2], u2: [Uint16Array, 2], u1: [Uint8Array, 1], u4: [Uint32Array, 4] };
 interface Foot { s: 'L' | 'R'; k: number; a: number; b: number; c: number; toe: number; x: number; y: number; z: number; yaw: number; on: boolean; w: number; st: number; fx: number; fz: number; fyaw: number; lz: number; g: number; gy: number; air: number; dx: number; dz: number; lf: number }
 
-export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: boolean; hover: boolean }; warp(p: V3, yaw?: number, pitch?: number): void } {
+export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: boolean; hover: boolean; energy: number }; warp(p: V3, yaw?: number, pitch?: number): void } {
   const pos = new THREE.Vector3(0, 0, 40), vel = new THREE.Vector3(), group = new THREE.Group(), gest = new Gestures(), cam = new CameraRig(ctx), contact = new Contact(), D = () => ctx.destruction;
   let rig: Rig, skirt: Skirt, skel: THREE.Skeleton, mats: F32, ready = false, iHood = 0, iYoke = 0, hoodPv: number[] = [], yokePv: number[] = [];
   const A = newPose(), B = newPose(), C = newPose(), idle0 = newPose(), t = new Float32Array(64), v3 = new THREE.Vector3(), dl = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
@@ -19,7 +19,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
   const flinch = { x: 0, z: 0, vx: 0, vz: 0 }, hoodS = { x: 0, z: 0, vx: 0, vz: 0, px: 0, py: 0, pz: 0, ux: 0, uz: 0, uy: 0 }, yokeS = { x: 0, z: 0, vx: 0, vz: 0 };
   const blasts: { x: number; y: number; z: number; t: number; s: number }[] = []; const winds: { id: string; pos: V3; r: number; s: number }[] = [];
   const feet: Foot[] = [];
-  const tm = { move: 0, pose: 0, cloth: 0, cam: 0 }; const gait = { speed: 0, grounded: true, hover: false };
+  const tm = { move: 0, pose: 0, cloth: 0, cam: 0 }; const gait = { speed: 0, grounded: true, hover: false, energy: 1 };
   ctx.bus.on('explosion', e => { if (ctx.time.rewinding) return; if (blasts.length > 12) blasts.shift(); const d = Math.hypot(e.pos[0] - pos.x, e.pos[1] - pos.y - 1, e.pos[2] - pos.z); if (d < 90) blasts.push({ x: e.pos[0], y: e.pos[1], z: e.pos[2], t: clock + d / 340, s: e.strength }); });
   ctx.bus.on('spell', e => { if (e.id !== 'wind' && e.id !== 'firestorm') return; const i = winds.findIndex(w => w.id === e.id); if (e.phase === 'end') { if (i >= 0) winds.splice(i, 1); } else if (i < 0) winds.push({ id: e.id, pos: e.pos, r: 22, s: e.phase === 'charge' ? .4 : 1 }); else { winds[i].pos = e.pos; winds[i].s = 1; } });
   ctx.bus.on('reset', () => { blasts.length = winds.length = 0; });
@@ -165,7 +165,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
     if (c.time.rewinding !== wasRewind) { wasRewind = c.time.rewinding; if (wasRewind) gest.set('rewind'); else if (gest.name === 'rewind') gest.set('idle'); }
     if (!ready) { cam.update(real, pos, me.yaw, me.pitch, { speed: 0, cast: 0, air: 0, crouch: 0, moved: false, enabled: true }); return; }
     let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; }; const n = dt > .034 ? Math.ceil(dt / .034) : 1, h = dt / n; for (let k = 0; k < n; k++) { clock += h; move(h, me.enabled); lap('move'); if (hovering && gest.name === 'idle') gest.set('hover'); else if (!hovering && gest.name === 'hover') gest.set('idle'); gest.update(h); visY = grounded ? damp(visY, pos.y, 17, h) : pos.y; if (Math.abs(visY - pos.y) > .6) visY = pos.y; pose(h); lap('pose'); } // 掉帧时分段算，动作不跳
-    rig.write(mats); cloth(dt); lap('cloth'); group.position.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = grounded; gait.hover = hovering;
+    rig.write(mats); cloth(dt); lap('cloth'); group.position.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = grounded; gait.hover = hovering; gait.energy = energy;
     if (me.enabled) cam.update(real, v3.set(pos.x, visY, pos.z), me.yaw, me.pitch, { speed: gait.speed, cast: gest.name === 'hover' ? 0 : gest.active, air: airW, crouch: Math.max(0, gest.x[22]) + crouchJ, moved: moved > 0, enabled: true }); lap('cam'); CU.uClock.value = clock;
     const f = cam.fade(pos); CU.uFade.value = f; group.visible = f > .01 && !group.userData.off; contact.mesh.visible = true; while (blasts.length && clock - blasts[0].t > 1) blasts.shift();
   }

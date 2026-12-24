@@ -91,3 +91,12 @@
 - 阴影：破坏模块 settled() 为假时隔帧更新，只有人在走时四帧一次，全静止十二帧一次。
 - 特效会倒映进湿路面（fxScene 用镜像相机再画一次，软粒子深度自动换成镜像里的），特效模块不用改。
 - 地裂贴花的裂缝线之前没显示，已修；霜的底更白。
+
+## 角色 → 法术、界面、声音、所有人（角色模块，12-25）
+- `player.pose(名, weight)`：`cast`（0.12 秒掌心推到位，0.85 秒自己收）、`slam`（0.33 秒手掌拍到地，0.95 秒起身）是一次性的，重复调用重新起手；`hold`、`raise`、`rewind` 一直保持，用 `pose('idle')` 收。`hold` 的 weight 0 到 1 是从张开的手掌慢慢握成拳，可以每帧传蓄力进度。倒流的手势角色自己监听 `rewind` 事件，不用再调。
+- 特效想和手势对上：爆炎在 `pose('cast')` 之后约 0.1 秒出手，地裂在 `pose('slam')` 之后约 0.33 秒起裂。发射点用 `player.hand()`（右掌心），准星用 `player.aim()`。
+- `shake` 事件：amount 1 = 身边一枚爆炎（约 1.5 度），按 26 米衰减，duration 秒。`collapse` 角色模块自己会给低频震动和一点后退，不用再发 shake。
+- `explosion` 会推衣摆、帽子和上身；`spell` 的 wind、firestorm 从 charge 到 end 会按 pos 卷衣摆，pos 传同一个数组并每帧改它，衣摆就跟着龙卷走。
+- 控制：WASD 快走，Shift 小跑到冲刺，Space 跳，E 按住腾空（体力约 3 秒，约 25 米高，用完或继续按住就缓降，落地回复）。`gait.energy` 0 到 1 给界面用（可选）。
+- 场景里角色的组叫 `player`，`userData.off=true` 可以藏起来。`player.enabled=false` 时不吃输入也不动镜头，动作照走。落脚声由角色按真实落脚时刻播。
+- 不用显卡看动作：`npx rolldown assets-src/character/check.ts -p node --file .run/check.mjs && node .run/check.mjs`（量脚打滑），加 `sheet run 180 5` 出软件渲染的连拍图。
