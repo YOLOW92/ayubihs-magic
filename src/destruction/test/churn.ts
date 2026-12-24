@@ -1,7 +1,0 @@
-// 谁在把停下的块弄醒
-import { make, run, cut } from './harness';
-import { ACTIVE, FROZEN } from '../sim/state';
-const sim = await make(), s = sim.s, C: Record<string, number> = {}, orig = s.setBst.bind(s); let from = ''; const od = s.settleDisturbed.bind(s); s.settleDisturbed = () => { from = 'disturb'; od(); from = ''; };
-s.setBst = (b, st, q = false) => { if (st === ACTIVE && s.bst[b] === FROZEN) { const k = from || (new Error().stack ?? '').split('\n')[2].trim().slice(0, 40); C[k] = (C[k] ?? 0) + 1; } if (st === FROZEN) C.freeze = (C.freeze ?? 0) + 1; orig(b, st, q); };
-const dis = s.disturb.bind(s); let why = new Map<number, number>(); s.disturb = b => { why.set(b, (why.get(b) ?? 0) + 1); dis(b); }; const dp = s.disturbPart.bind(s); s.disturbPart = p => { C.disturbPart = (C.disturbPart ?? 0) + 1; dp(p); };
-run(sim, 0.5); cut(sim, (_x, z, f) => f === 0 && z > 0); run(sim, 8); for (let i = 0; i < 5; i++) { for (const k in C) delete C[k]; why = new Map(); run(sim, 1.5); console.log(s.t.toFixed(1), 'act', s.act.length, JSON.stringify(C), 'disturb', [...why.values()].reduce((a, b) => a + b, 0), '最多', [...why].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([b, n]) => `${b}:${n}次 件${s.parts[b]?.length} v${Math.hypot(...s.lv.subarray(b * 3, b * 3 + 3)).toFixed(2)} w${Math.hypot(...s.av.subarray(b * 3, b * 3 + 3)).toFixed(2)} r${s.rad[b].toFixed(1)} m${s.bmass[b] | 0} alive${s.alive[b]}`).join(' | ')); }

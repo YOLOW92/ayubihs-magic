@@ -19,9 +19,9 @@ export class Journal {
     }
     const n = this.n++; this.t[n] = time; this.k[n] = kind; this.i[n] = index; this.o[n] = old;
   }
-  /** 撤销 time 及以后的所有改动 */
+  /** 撤销晚于 time 的所有改动 */
   undo(time: number, f: (kind: number, index: number, old: number) => void) {
-    while (this.n > this.a && this.t[this.n - 1] >= time) { const n = --this.n; f(this.k[n], this.i[n], this.o[n]); }
+    while (this.n > this.a && this.t[this.n - 1] > time + 1e-7) { const n = --this.n; f(this.k[n], this.i[n], this.o[n]); }
   }
   /** 淘汰 time 以前的；f 让调用方回收只剩历史里才用得到的东西 */
   evict(time: number, f: (kind: number, index: number) => void) { while (this.a < this.n && this.t[this.a] < time) { f(this.k[this.a], this.i[this.a]); this.a++; } }

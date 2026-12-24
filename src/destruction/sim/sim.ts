@@ -44,12 +44,13 @@ export class Sim {
   /** 往前走一步。返回花的毫秒 */
   advance(h: number) {
     const t0 = performance.now(), s = this.s; s.h = h; if (this.rewinding) this.release(); if (this.staticDirty) this.buildStatics();
-    for (const c of this.cmds) this.run(c); this.cmds.length = 0;
+    s.eps = 1e-6; for (const c of this.cmds) this.run(c); this.cmds.length = 0;
     for (const b of takeShots()) this.shoot(b);
     stepStructure(s); if (s.fields.size) stepFields(s, this.step);
     for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); s.settleDisturbed(); if (this.step % 3 === 0 || s.wokeAny) { s.wakeCells(); s.wokeAny = false; }
     s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b);
     s.lv2.set(s.lv1.subarray(0, s.nb * 3)); s.av2.set(s.av1.subarray(0, s.nb * 3)); s.lv1.set(s.lv.subarray(0, s.nb * 3)); s.av1.set(s.av.subarray(0, s.nb * 3));
+    s.eps = 0;
     // 出生、醒来的那一刻先记一帧：静止段在倒流里才真的静止
     if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) s.keys.add(b, s.t, s.pose, b * 7, s.lv, s.av, b * 3); s.extraKeys.clear(); }
     const t1 = performance.now(); s.world.timestep = h; s.world.step(s.q); s.t += h; this.step++; this.last = performance.now() - t1; this.solve += (this.last - this.solve) * 0.1;
