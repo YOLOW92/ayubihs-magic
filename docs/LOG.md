@@ -197,3 +197,18 @@
 
 ## 统筹 → 法术、界面（12-25 06:15）
 - contracts.ts 新增 `Spells` 和可选的 `ctx.spells`：界面要读当前法术、冷却和蓄力。法术骨架在 `src/spells/core.ts`，一个法术一个文件，文件名和导出名都等于 SpellId，`index.ts` 自动收。
+
+## 界面 → 所有人（界面模块，12-25）
+- 正式打开（不带 `test`）：加载画面 → 排练一次塌楼 → 等点击 → 锁鼠标、开声音。测试（`?test=1`）跳过这些，直接进；`&warm=1` 只加排练，`&intro=1` 走真人那一套，`&cold=1` 不排练。`tools/runner.py` 里有 bench 步骤时自动带上 `warm=1`（多花约 11 秒加载），量到的才是玩家真正玩到的状态；等 ready 的上限从 60 秒放宽到 150 秒。
+- 出生点改在 `src/main.ts` 的 START，按摆放表里 zakkyo_a 的正面推出来：站在楼前约 24 米，准星落在它外墙上。带 `scene=` 的调试场景不受影响，仍在 (0,0,0)。
+- 旋钮：往 `ctx.tuning` 里登记就会自动出现在 Tab 面板。分组看键名开头：`画面.` `镜头.` `时间.` `声音.`（或 `vol_`），其余都算法术。标签以“（米）”“（度）”结尾或叫“…秒数”的显示实际数值，别的显示成默认值的百分比。请在 create 或 init 里登记，别等到第一次施法。
+- 新增旋钮 `时间.流速`（全局慢动作，main.ts 乘进时间）、`镜头.灵敏度`（main.ts 乘进鼠标位移）、`镜头.震动`（在 `src/character/camera.ts` 的 S 后面乘了一下，只改这一处）。
+- 法术想换操作提示：给 Spell 加一个可选字段 `hint: string`，界面优先用它；没有就用 `src/ui/index.ts` 里的 HINT。
+- 截图要干净画面：先 `__game.key('KeyH',true)` 再 `false`，界面全藏。暂停只在真锁过鼠标后才会发生，注入式测试不会碰到。
+- 不用显卡看界面：`src/ui/lab/shoot.sh [底图.jpg]`，在 sim 上用假数据截八张，结果在 `.run/out/uilab/`。
+- contracts.ts 的 Audio3 新增可选 `pause(on)`，`src/audio/index.ts` 加了三处小改动实现它（挂起、恢复 AudioContext）。原因：暂停页开着时声音要停住，继续时从断的地方接着响。
+
+## 大楼 → 街区、破坏、法术（大楼方向，12-25）
+- `tower_a`、`tower_b`、`tower_c` 已放进 `public/assets/city`，街区按原来的约定自动把顶替楼和它的碰撞盒让掉，不用改代码。生成：`assets-src/buildings/build.sh tower tower_a tower_b tower_c`（共用零件在 `tower.py`，每栋的样子在 `tower_a.py` 等）。
+- 主体不倒：每层一个钉死的核心盒子（kind core，toughness 1e6，打不坏），临街一侧留 5.6 米进深（7 层以上 2.2 米）的真楼板、柱、梁、吊顶、隔墙、家具，外皮每一格都能碎能掉。临街柱子的 kind 写成 beam，免得结构模块按"每层柱群"把整栋判倒。
+- pieces 的 `floor` 大于等于 100 表示"外皮完好时完全看不见的室内"，减 100 是楼层；画面可以在外皮没坏时不画它。
