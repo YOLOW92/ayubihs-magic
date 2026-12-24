@@ -1,3 +1,3 @@
-import { cut, make, run } from './harness';
-const sim = await make(), s = sim.s, b = s.blds[0]; run(sim, 0.4); console.log(b.storeys[0].cols.map((p, i) => `${p}k${s.kind[p]}(${s.loc[p * 7].toFixed(1)},${s.loc[p * 7 + 2].toFixed(1)}) k${b.storeys[0].k[i].toFixed(2)} cap${(b.storeys[0].cap[i] / 1000).toFixed(0)}`).join('\n'), 'lean0', b.storeys[0].lean);
-cut(sim, (x, z, f) => f === 0 && x > b.max[0] * 0.55 && z > b.max[2] * 0.6); let n = 0; run(sim, 3, i => { if (s.falls.length && !n++) console.log('塌', s.t.toFixed(2), JSON.stringify(s.falls[0].hinge && { x: s.falls[0].hinge.dx, z: s.falls[0].hinge.dz })); if (i % 8 === 0 && i < 60) console.log(s.t.toFixed(2), b.storeys[0].cols.map(p => `${s.owner[p] === -1 && s.st[p] === 0 ? '' : 'X'}${s.over[p].toFixed(2)}/${s.wear[p].toFixed(2)}`).join(' ')); });
+import { make, run } from './harness';
+const sim = await make(), s = sim.s, b = s.blds[0]; run(sim, 0.5); const st = (n: string) => { let gone = 0, off = 0; const m = s.owner[b.base]; for (let p = b.base; p < b.base + b.nP; p++) { if (s.st[p]) gone++; else if (s.owner[p] !== m) off++; } console.log(n, s.t.toFixed(2), '碎', gone, '脱落', off, '动', s.act.length, 'bst', s.bst[Math.max(0, m)]); };
+st('前'); sim.push({ c: 'damage', q: { shape: 'sphere', pos: [0, 0.5, 0], radius: 9, amount: 1, kind: 'frost', impulse: 0 } }); run(sim, 0.1); st('霜'); run(sim, 3); st('三秒后');

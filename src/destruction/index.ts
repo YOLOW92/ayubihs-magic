@@ -76,6 +76,13 @@ export function create(ctx: Ctx): Destruction {
     if (log && mk[5] - mk[0] - evFrame > 12 && t.frame > 60 && said++ < 20) console.log(`@慢帧 ${t.now.toFixed(2)} 伤痕 石堆 碎石 收快照(${n}，其中事件 ${evFrame.toFixed(0)}) 摆放 = ${[1, 2, 3, 4, 5].map(k => (mk[k] - mk[k - 1]).toFixed(0)).join(' ')}`);
   }
   // 自动检查要看里面：每块离原位多远、归谁
-  (window as unknown as Record<string, unknown>).__destr = { get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
+  (window as unknown as Record<string, unknown>).__destr = { rehearse, get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
   return D;
+}
+/** 加载收尾时把第一栋楼真塌一遍再重来：脚本、特效、声音、画面一起跑热。不做这个，低核数的机器上第一次塌楼会一顿一顿的。
+ *  main.ts 在置 ready 之前加一行：await rehearse(ctx, game.step)。没有大楼的场景直接跳过 */
+export async function rehearse(ctx: Ctx, step: (n: number, dt: number) => Promise<void>, frames = 100) {
+  const v = (window as unknown as { __destr: { view: View } }).__destr.view, n = v.insts.find(i => i && i.nP > 200 && !i.fixed); if (!n) return false; const J = n.L.json;
+  J.pieces.forEach((p, i) => { if (J.protos[p.p].kind === 'column' && p.floor === 0) ctx.destruction.damage({ shape: 'sphere', pos: [...v.rest.subarray((n.base + i) * 7, (n.base + i) * 7 + 3)] as V3, radius: 0.7, amount: 30, kind: 'blast', impulse: 4 }); });
+  for (let k = 0; k < frames; k++) await step(1, 1 / 30); ctx.destruction.reset(); ctx.bus.emit('reset', {}); await step(3, 1 / 60); return true;
 }
