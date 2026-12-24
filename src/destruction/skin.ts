@@ -33,19 +33,25 @@ vec4 scarHere(){
 const WRECK = /* glsl */`
 in vec3 vLoc; flat in vec4 vBox;
 vec2 crackAt(vec2 p){ vec2 n=floor(p), f=fract(p), mr=vec2(0.); float md=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,5.)).xy-f; float d=dot(r,r); if(d<md){ md=d; mr=r; } } float m2=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,5.)).xy-f; vec2 q=r-mr; if(dot(q,q)>1e-4) m2=min(m2,dot(.5*(mr+r),normalize(q))); } return vec2(m2,h33(vec3(n+floor(f+mr),9.)).x); }
+/** 散着的小石子：每格一颗，多边形轮廓，向光面亮、背面和底下暗 */
+void grains(vec2 q, float dens, float px, float k, inout vec3 al, inout vec3 nw){
+ if(px>.6) return; vec2 c=floor(q); for(int j=0;j<=1;j++) for(int i=0;i<=1;i++){ vec2 g=c+vec2(i,j)-step(fract(q),vec2(.5)); vec3 h=h33(vec3(g,2.7)); if(h.x>dens) continue; vec2 d=q-g-.5-(h.yz-.5)*.7; float r=.13+.27*fract(h.z*7.3)*fract(h.y*5.1), a=h.y*6.28, l=max(max(abs(d.x*cos(a)+d.y*sin(a)),abs(d.y*cos(a)-d.x*sin(a))*1.25),abs(d.x*cos(a+.8)+d.y*sin(a+.8))*1.1)/r;
+  float m=smoothstep(1.,1.-max(.12,px/r),l)*k, sh=smoothstep(1.5,1.,l)*(1.-m)*k; al*=1.-.55*sh; vec3 t=vec3(.33,.32,.30)*(.45+.9*fract(h.x*91.)); al=mix(al,t,m); vec2 e=vec2(cos(a),sin(a)); float s=dot(d,e)>0.?1.:-1.; nw=normalize(mix(nw,normalize(nw+vec3(e.x*s,0.,e.y*s)*.55),m)); } }
 void wreck(int li, float fr, vec3 gW, vec3 P, inout vec3 al, inout vec3 nw, inout float ro, inout vec3 em, inout float met){
- vec2 gx=dFdx(vM), gy=dFdy(vM); if(vBox.w<.01||!(li<8||li==22||li==24)) return; float k=vBox.w, px=max(length(gx),length(gy));
+ vec2 gx=dFdx(vM), gy=dFdy(vM); if(vBox.w<.01||!(li<8||li==17||li==22||li==23||li==24)) return; float k=vBox.w, hard=li==17||li==23?0.:1.;
+ if(li==2){ al=mix(al,vec3(dot(al,vec3(.36)))*vec3(1.42,1.36,1.27),.75*k); } // 断面：新露出来的水泥是灰白的，不是土黄
+ float px=max(length(gx),length(gy));
  vec4 a1=textureGrad(tNoise,vM*.62+fr*3.,gx*.62,gy*.62), a2=textureGrad(tNoise,vM*.17+fr*5.,gx*.17,gy*.17), a3=textureGrad(tNoise,vM*2.7+fr,gx*2.7,gy*2.7);
  // 到件边缘多远：三个方向里居中的那个（最小的是自己所在的面）
  float chip=0., lip=0.; if(vBox.x>0.){ vec3 e=vBox.xyz-abs(vLoc); float mn=min(e.x,min(e.y,e.z)), mx=max(e.x,max(e.y,e.z)), md=e.x+e.y+e.z-mn-mx, w=max(0.,a1.r*.55+a2.g*.75-.50)*.62+.018+.03*a3.r; chip=smoothstep(w+.006+px,w-.006-px,md); lip=smoothstep(w+.05,w,md)*(1.-chip); }
- chip=max(chip,smoothstep(.735,.75,a1.g*.55+a2.r*.5)*step(.0,k)); // 板面中间也有剥落的坑
- vec2 cu=vM*1.05+(a1.rg-.5)*.55+fr*7.; vec2 c=crackAt(cu); float cw=(.0035+.012*a2.b*a2.b)*1.4, cr=smoothstep(cw+px*1.2,cw*.3,c.x)*smoothstep(.30,.55,a2.b*.6+c.y*.45); c=crackAt(cu*2.9+3.7); cr=max(cr,smoothstep(.02+px*3.,.004,c.x)*smoothstep(.55,.75,a2.r*.7+c.y*.4)*.8);
+ chip=max(chip,smoothstep(.745,.76,a1.g*.55+a2.r*.5)*hard); // 板面中间也有剥落的坑
+ vec2 cu=vM*1.05+(a1.rg-.5)*.55+fr*7.; vec2 c=crackAt(cu); float cw=.0022+.0085*a2.b*a2.b, cr=smoothstep(cw+px*1.2,cw*.3,c.x)*smoothstep(.36,.62,a2.b*.6+c.y*.45)*hard; c=crackAt(cu*2.9+3.7); cr=max(cr,smoothstep(.014+px*3.,.003,c.x)*smoothstep(.60,.80,a2.r*.7+c.y*.4)*.7*hard);
  vec2 u=vM*uLay[2].x+fr; vec3 bc=textureGrad(tAlb,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).rgb*vec3(1.05,1.02,.97); float bh=textureGrad(tHgt,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).r; vec2 bn=textureGrad(tNrm,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).rg*2.-1.;
  chip*=k; cr*=k; al=mix(al,bc*(.55+.8*bh),chip); al*=1.-.35*lip*k; al*=1.-.93*cr; ro=mix(ro,.95,max(chip,cr)); met*=1.-chip; em*=1.-max(chip,cr);
  vec3 T=normalize(abs(gW.y)>.8?cross(gW,vec3(1.,0.,0.)):cross(vec3(0.,1.,0.),gW)), B=cross(gW,T); nw=normalize(nw+(T*bn.x+B*bn.y)*chip*1.1);
- // 朝上的面：碎渣和灰，一颗颗的，低处厚
- float up=smoothstep(.35,.8,gW.y)*k; if(up>.01){ vec2 q=P.xz*9.+a1.rg; vec3 h=h33(vec3(floor(q),2.)); vec2 d=fract(q)-.5-(h.xy-.5)*.55; float r=.10+.26*h.z*h.z, g=smoothstep(r,r*.7,length(d*vec2(1.,.7+.6*h.x)))*step(.42,a1.b*.6+a2.r*.5+(h.y-.5)*.3)*smoothstep(.05,.02,px); float ds=smoothstep(.38,.72,a1.b*.45+a2.r*.4+a3.g*.25);
-  al=mix(al,vec3(.30,.285,.26)*(.75+.5*a3.r),up*ds*.55); al=mix(al,vec3(.33,.32,.30)*(.5+.8*h.x),up*g); nw=normalize(nw+(T*0.+vec3(d.x,0.,d.y)/max(r,.05))*g*up*.9); ro=mix(ro,.96,up*max(g,ds)); }
+ // 朝上的面：灰铺底，上面散着碎渣，大小两档，成片聚着
+ float up=smoothstep(.35,.8,gW.y)*k; if(up>.01){ float ds=smoothstep(.34,.70,a1.b*.45+a2.r*.4+a3.g*.25); al=mix(al,vec3(.31,.295,.27)*(.72+.56*a3.r),up*(.35+.45*ds)); ro=mix(ro,.96,up*.8);
+  grains(P.xz*6.5+a1.rg*.8,.40+.22*ds,px*6.5,up,al,nw); grains(P.xz*19.+a1.gb*.6,.30+.40*ds,px*19.,up,al,nw); }
 }
 `;
 const ROOM = /* glsl */`
@@ -64,4 +70,14 @@ export function wrap(base: THREE.Material, lamp: boolean): { mat: THREE.Material
     let v = sh.vertexShader.replace(V0, 'vec4 vScar;' + VERT.replace('uniform float uNow;', sh.vertexShader.includes('uniform float uNow') ? '' : 'uniform float uNow;')); if (lamp) v = '#define DESTR_LAMP\n' + v; if (/out vec3 vShift;/.test(v)) v = '#define DESTR_SHIFT\n' + v; sh.vertexShader = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n vScar0=vScar;\n${VMAIN}`);
     sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();'); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, WRECK + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }
   }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-destr'; return { mat: m, use(t) { u.value = t; } };
+}
+/** 碎石堆的面：在城市材质上把"一片起伏的泥"改成一颗颗石头。每颗有自己的明暗和朝向，缝里发黑 */
+export function pileMaterial(base: THREE.Material) {
+  const m = (base as THREE.MeshStandardMaterial).clone(); m.name = base.name; const F = /* glsl */`
+vec4 cobble(vec2 p){ vec2 n=floor(p), f=fract(p), mr=vec2(0.), mc=vec2(0.); float md=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,8.)).xy-f; float d=dot(r,r); if(d<md){ md=d; mr=r; mc=n+g; } } float m2=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,8.)).xy-f; vec2 q=r-mr; if(dot(q,q)>1e-4) m2=min(m2,dot(.5*(mr+r),normalize(q))); } return vec4(-mr,m2,h33(vec3(mc,4.)).x); }
+void stones(vec3 P, float px, inout vec3 al, inout vec3 nw, inout float ro){
+ vec4 z=texture(tNoise,P.xz*.23), y=texture(tNoise,P.xz*1.9); vec2 w=(y.rg-.5)*.16; for(int k=0;k<3;k++){ float s=k==0?3.1:k==1?8.7:24.; float q=px*s; if(q>.7) break; vec4 c=cobble((P.xz+w)*s+float(k)*17.3); float fade=smoothstep(.7,.25,q), big=k==0?smoothstep(.30,.55,z.r+.35*(c.w-.5)):k==1?smoothstep(.25,.5,z.g+.5*(c.w-.5)):1.;
+  float in_=smoothstep(.02+q*.5,.10+q,c.z); vec3 h=h33(vec3(c.w*97.,float(k),3.)); vec3 tn=normalize(vec3((h.xy-.5)*1.25+c.xy*.5,1.).xzy); float a=fade*big*(k==0?1.:k==1?.8:.55);
+  al=mix(al,al*(.42+1.05*h.z)*mix(.22,1.,in_)*mix(vec3(1.),vec3(1.10,1.0,.88),step(.8,h.x)),a); nw=normalize(mix(nw,normalize(nw+tn-vec3(0.,1.,0.)*.2),a*in_*.75)); } ro=mix(ro,.95,.7); }
+`; m.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); const sh = s as unknown as Shader, S0 = ' // 伤痕\n'; if (!sh.fragmentShader.includes(S0)) { console.warn('破坏：城市材质的写法变了，碎石堆的石头没接上'); return; } sh.fragmentShader = sh.fragmentShader.replace(S0, ' if(li==2) stones(wP,px,al,nw,ro);\n' + S0).replace(/void main\(\)\s*\{/, F + 'void main() {'); }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-pile'; return m;
 }

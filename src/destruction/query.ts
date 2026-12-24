@@ -1,19 +1,19 @@
 // 主线程自己的射线和角色碰撞。只用盒子：按楼的包围盒粗筛，再逐块精算，几千块也就几十微秒，不用等物理线程
 import * as THREE from 'three';
 import type { Hit, MatKind, V3 } from '../core/contracts';
-import { HIDDEN, MATS, REST, SINGLE } from './defs';
+import { HIDDEN, MATS, MAX_BODIES, REST, SINGLE } from './defs';
 import { carve, footOf, type SBox } from './carve';
 import { obbExt, pmul, qrot, qrotInv } from './sim/math';
 import type { View } from './view';
 
 const L = new Float64Array(3), D = new Float64Array(3), P = new Float64Array(7), N = new Float64Array(3), E = new Float64Array(3), best = { t: 0, part: -1, body: -1, nx: 0, ny: 1, nz: 0 };
-const LO = new THREE.Vector3(), LD = new THREE.Vector3();
+const TO = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), LO = new THREE.Vector3(), LD = new THREE.Vector3();
 const cl = (v: number) => { const i = Math.floor(v / 4) + 32; return i < 0 ? 0 : i > 63 ? 63 : i; };
 interface Box { p: Float64Array; h: Float32Array; e: number[]; mat: MatKind }
 export class Query {
   ground: { x0: number; z0: number; step: number; nx: number; nz: number; y: ArrayLike<number>; scale: number } | null = null; boxes: Box[] = [];
   /** 静止构件的平面网格，4 米一格，只在摆放时建一次；查的时候跳过已经离开原位的 */
-  private cells: (number[] | undefined)[] = new Array(4096); private stamp = new Int32Array(0); private tick = 0;
+  private cells: (number[] | undefined)[] = new Array(4096); private stamp = new Int32Array(0); private tick = 0; private stampB = new Int32Array(MAX_BODIES); private tickB = 0;
   constructor(private v: View) {} /** 碎石堆高多少，算进脚下的高度 */ pile: ((x: number, z: number) => number) | null = null;
   index(n: { base: number; nP: number }) { const A = this.v.aabb; for (let p = n.base; p < n.base + n.nP; p++) { const i = p * 6, x0 = cl(A[i]), x1 = cl(A[i + 3]), z0 = cl(A[i + 2]), z1 = cl(A[i + 5]); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) (this.cells[z * 64 + x] ??= []).push(p); } if (this.stamp.length < this.v.owner.length) this.stamp = new Int32Array(this.v.owner.length); if (n.nP > 200 && this.raw.length) this.rebuild(); }
   private raw: SBox[] = [];
@@ -37,23 +37,27 @@ export class Query {
     if (d.y < -1e-6) { let t = -o.y / d.y; for (let k = 0; k < 3; k++) t = (this.height(o.x + d.x * t, o.z + d.z * t) - o.y) / d.y; if (t >= 0 && t < best.t) { best.t = t; best.nx = 0; best.ny = 1; best.nz = 0; best.part = -2; } }
     const ix = 1 / (d.x || 1e-12), iy = 1 / (d.y || 1e-12), iz = 1 / (d.z || 1e-12), slab = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => { const a = (x0 - o.x) * ix, b = (x1 - o.x) * ix, c = (y0 - o.y) * iy, e = (y1 - o.y) * iy, f = (z0 - o.z) * iz, g = (z1 - o.z) * iz, n = Math.max(Math.min(a, b), Math.min(c, e), Math.min(f, g)), m = Math.min(Math.max(a, b), Math.max(c, e), Math.max(f, g)); return m >= Math.max(0, n) && n < best.t; };
     for (const b of this.boxes) { const q = b.p, t = best.t; if (!slab(q[0] - b.e[0], q[1] - b.e[1], q[2] - b.e[2], q[0] + b.e[0], q[1] + b.e[1], q[2] + b.e[2])) continue; this.ray(q, 0, b.h, 0, o, d, -1, -1); if (best.t < t) { what = 'static'; mat = b.mat; } }
+    const body = (b: number) => { const j = b * 8, x = v.now[j] - o.x, y = v.now[j + 1] - o.y, z = v.now[j + 2] - o.z, t = x * d.x + y * d.y + z * d.z, r = v.rad[b]; if (t < -r || t - r > best.t || x * x + y * y + z * z - t * t > r * r) return; const L = v.parts[b]!;
+      if (L.length < 4) { for (const p of L) { v.partPose(p, P); this.ray(P, 0, v.half, p * 3, o, d, p, b); } return; }
+      // 几百件连着的大块：把射线换到它的坐标里，按包围球先筛，不逐件算世界位姿
+      qrotInv(P, 0, v.now, j + 3, o.x - v.now[j], o.y - v.now[j + 1], o.z - v.now[j + 2]); qrotInv(P, 3, v.now, j + 3, d.x, d.y, d.z); LO.set(P[0], P[1], P[2]); LD.set(P[3], P[4], P[5]); const hit0 = best.part, l = v.loc, h = v.half;
+      for (const p of L) { if (v.owner[p] & SINGLE) { v.partPose(p, P); this.ray(P, 0, h, p * 3, o, d, p, b); continue; } const i = p * 7, q = p * 3, a = l[i] - LO.x, c = l[i + 1] - LO.y, e = l[i + 2] - LO.z, u = a * LD.x + c * LD.y + e * LD.z, R2 = h[q] * h[q] + h[q + 1] * h[q + 1] + h[q + 2] * h[q + 2]; if (a * a + c * c + e * e - u * u > R2 || u * u > (best.t + 4) * (best.t + 4) + R2) continue; this.ray(l, i, h, q, LO, LD, p, b); }
+      if (best.part !== hit0 && best.body === b) { qrot(N, 0, v.now, j + 3, best.nx, best.ny, best.nz); best.nx = N[0]; best.ny = N[1]; best.nz = N[2]; } };
+    if (dynamic) for (const b of v.wide) body(b); const TB = ++this.tickB, SB = this.stampB; let nx = -9, nz = -9;
     // 沿射线走平面网格（DDA），碰到更近的就不再往远走
     const A = v.aabb, T = ++this.tick; let gx = Math.floor(o.x / 4) + 32, gz = Math.floor(o.z / 4) + 32; const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, tdx = Math.abs(4 * ix), tdz = Math.abs(4 * iz); let tx = ((gx - 32 + (sx > 0 ? 1 : 0)) * 4 - o.x) * ix, tz = ((gz - 32 + (sz > 0 ? 1 : 0)) * 4 - o.z) * iz, t = 0;
     for (let k = 0; k < 160 && t < best.t; k++) {
+      if (dynamic && gx > -2 && gx < 65 && gz > -2 && gz < 65) for (let v0 = Math.max(0, gz - 1), v1 = Math.min(63, gz + 1); v0 <= v1; v0++) for (let u = Math.max(0, gx - 1), u1 = Math.min(63, gx + 1); u <= u1; u++) { if (Math.abs(u - nx) < 2 && Math.abs(v0 - nz) < 2) continue; const G = v.grid[v0 * 64 + u]; if (G) for (const b of G) if (SB[b] !== TB) { SB[b] = TB; body(b); } } nx = gx; nz = gz;
       if (gx >= 0 && gx < 64 && gz >= 0 && gz < 64) { const C = this.cells[gz * 64 + gx]; if (C) for (const p of C) { if (this.stamp[p] === T) continue; this.stamp[p] = T; if (v.owner[p] === REST) { const i = p * 6; if (slab(A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) this.ray(v.rest, p * 7, v.half, p * 3, o, d, p, -1); } else for (let c = v.chunk0[p]; c < v.chunk0[p] + v.chunkN[p]; c++) if (v.owner[c] === REST) { const i = c * 6; if (slab(A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) this.ray(v.rest, c * 7, v.half, c * 3, o, d, c, -1); } } }
       else if ((gx < 0 && sx < 0) || (gx > 63 && sx > 0) || (gz < 0 && sz < 0) || (gz > 63 && sz > 0)) break;
       if (tx < tz) { t = tx; tx += tdx; gx += sx; } else { t = tz; tz += tdz; gz += sz; }
     }
-    if (dynamic) for (const b of v.live) { const j = b * 8, x = v.now[j] - o.x, y = v.now[j + 1] - o.y, z = v.now[j + 2] - o.z, t = x * d.x + y * d.y + z * d.z, r = v.rad[b]; if (t < -r || t - r > best.t || x * x + y * y + z * z - t * t > r * r) continue; const L = v.parts[b]!;
-      if (L.length < 4) { for (const p of L) { v.partPose(p, P); this.ray(P, 0, v.half, p * 3, o, d, p, b); } continue; }
-      // 几百件连着的大块：把射线换到它的坐标里，按包围球先筛，不逐件算世界位姿
-      qrotInv(P, 0, v.now, j + 3, o.x - v.now[j], o.y - v.now[j + 1], o.z - v.now[j + 2]); qrotInv(P, 3, v.now, j + 3, d.x, d.y, d.z); LO.set(P[0], P[1], P[2]); LD.set(P[3], P[4], P[5]); const hit0 = best.part, l = v.loc, h = v.half;
-      for (const p of L) { if (v.owner[p] & SINGLE) { v.partPose(p, P); this.ray(P, 0, h, p * 3, o, d, p, b); continue; } const i = p * 7, q = p * 3, a = l[i] - LO.x, c = l[i + 1] - LO.y, e = l[i + 2] - LO.z, u = a * LD.x + c * LD.y + e * LD.z, R2 = h[q] * h[q] + h[q + 1] * h[q + 1] + h[q + 2] * h[q + 2]; if (a * a + c * c + e * e - u * u > R2 || u * u > (best.t + 4) * (best.t + 4) + R2) continue; this.ray(l, i, h, q, LO, LD, p, b); }
-      if (best.part !== hit0 && best.body === b) { qrot(N, 0, v.now, j + 3, best.nx, best.ny, best.nz); best.nx = N[0]; best.ny = N[1]; best.nz = N[2]; } }
     if (best.part === -1 && what === 'ground') return null; if (best.part >= 0) { what = best.body >= 0 ? 'body' : 'piece'; mat = MATS[v.mat[best.part]]; }
     return { point: o.clone().addScaledVector(d, best.t), normal: new THREE.Vector3(best.nx, best.ny, best.nz), distance: best.t, mat, kind: what, id: best.body >= 0 ? best.body : best.part >= 0 ? best.part : -1 };
   }
 
+  /** 从天上往下看 (x,z)：最上面是哪块、落点和法线。没碰到构件（是路面、碎料堆）返回 -1 */
+  top(x: number, z: number, from: number, at: THREE.Vector3, n: THREE.Vector3) { const h = this.cast(TO.set(x, from, z), DOWN, from + 4); if (!h) return -2; at.copy(h.point); n.copy(h.normal); return h.kind === 'ground' ? -1 : h.kind === 'static' ? -2 : best.part; }
   /** (x,z) 处从 y 往下，还站着的楼有没有挡着（给散落的碎渣找落点，只看完整的板） */
   inside(x: number, z: number) { for (const n of this.v.insts) if (n && n.nP > 200 && x > n.min[0] && x < n.max[0] && z > n.min[2] && z < n.max[2]) return n; return null; }
 
@@ -64,8 +68,9 @@ export class Query {
     const v = this.v, A = v.aabb; this.n = 0; const x0 = x - r, x1 = x + r, y0 = y - 0.6, y1 = y + hgt, z0 = z - r, z1 = z + r, hit = (i: number) => A[i] < x1 && A[i + 3] > x0 && A[i + 1] < y1 && A[i + 4] > y0 && A[i + 2] < z1 && A[i + 5] > z0;
     for (const b of this.boxes) if (Math.abs(b.p[0] - x) < b.e[0] + r && Math.abs(b.p[2] - z) < b.e[2] + r && b.p[1] - b.e[1] < y1 && b.p[1] + b.e[1] > y0) this.addC(b.p, 0, b.h, 0);
     const T = ++this.tick; for (let cz = cl(z0), ez = cl(z1); cz <= ez; cz++) for (let cx = cl(x0), ex = cl(x1); cx <= ex; cx++) { const C = this.cells[cz * 64 + cx]; if (C) for (const p of C) { if (this.stamp[p] === T) continue; this.stamp[p] = T; const w = v.owner[p]; if (w === REST) { if (hit(p * 6)) this.addC(v.rest, p * 7, v.half, p * 3); } else if (v.chunkN[p]) for (let c = v.chunk0[p]; c < v.chunk0[p] + v.chunkN[p]; c++) if (v.owner[c] === REST && hit(c * 6)) this.addC(v.rest, c * 7, v.half, c * 3); } }
-    for (const b of v.live) { const j = b * 8, R = v.rad[b] + r; if (Math.abs(v.now[j] - x) > R || Math.abs(v.now[j + 2] - z) > R || v.now[j + 1] - R > y1 || v.now[j + 1] + R < y0) continue; const L = v.parts[b]!, big = L.length > 8, l = v.loc, h = v.half; if (big) qrotInv(E, 0, v.now, j + 3, x - v.now[j], (y0 + y1) / 2 - v.now[j + 1], z - v.now[j + 2]); const ex = E[0], ey = E[1], ez = E[2], reach = r + (y1 - y0) / 2;
-      for (const p of L) { if (big && !(v.owner[p] & SINGLE)) { const i = p * 7, q = p * 3, k = reach + h[q] + h[q + 1] + h[q + 2]; if ((l[i] - ex) ** 2 + (l[i + 1] - ey) ** 2 + (l[i + 2] - ez) ** 2 > k * k) continue; } v.partPose(p, P); obbExt(E, P, 3, v.half[p * 3], v.half[p * 3 + 1], v.half[p * 3 + 2]); if (Math.abs(P[0] - x) < E[0] + r && Math.abs(P[2] - z) < E[2] + r && P[1] - E[1] < y1 && P[1] + E[1] > y0) this.addC(P, 0, v.half, p * 3); } }
+    const near = (b: number) => { const j = b * 8, R = v.rad[b] + r; if (Math.abs(v.now[j] - x) > R || Math.abs(v.now[j + 2] - z) > R || v.now[j + 1] - R > y1 || v.now[j + 1] + R < y0) return; const L = v.parts[b]!, big = L.length > 8, l = v.loc, h = v.half; if (big) qrotInv(E, 0, v.now, j + 3, x - v.now[j], (y0 + y1) / 2 - v.now[j + 1], z - v.now[j + 2]); const ex = E[0], ey = E[1], ez = E[2], reach = r + (y1 - y0) / 2;
+      for (const p of L) { if (big && !(v.owner[p] & SINGLE)) { const i = p * 7, q = p * 3, k = reach + h[q] + h[q + 1] + h[q + 2]; if ((l[i] - ex) ** 2 + (l[i + 1] - ey) ** 2 + (l[i + 2] - ez) ** 2 > k * k) continue; } v.partPose(p, P); obbExt(E, P, 3, v.half[p * 3], v.half[p * 3 + 1], v.half[p * 3 + 2]); if (Math.abs(P[0] - x) < E[0] + r && Math.abs(P[2] - z) < E[2] + r && P[1] - E[1] < y1 && P[1] + E[1] > y0) this.addC(P, 0, v.half, p * 3); } };
+    for (const b of v.wide) near(b); for (let cz = cl(z0 - 4), ez = cl(z1 + 4); cz <= ez; cz++) for (let cx = cl(x0 - 4), ex = cl(x1 + 4); cx <= ex; cx++) { const G = v.grid[cz * 64 + cx]; if (G) for (const b of G) near(b); }
   }
   /** (x,z) 处从 top 往下看到的最高支撑面，不低于 low */
   private floor(x: number, z: number, top: number, low: number) {

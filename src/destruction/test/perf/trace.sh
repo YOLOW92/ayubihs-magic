@@ -2,7 +2,7 @@
 # 整个浏览器按线程算真 CPU 时间：主线程、物理线程、显卡进程各占多少。用法：trace.sh <标签> <make.py 的场景.json>
 # 场景里 {"trace":"名字","js":"...","seconds":秒} 期间录 chrome trace（含 CPU 采样），在云机器上汇总成文字
 set -e; cd "$(dirname "$0")/../../../.."; L=$1; H=src/destruction/test/perf; B=$(cat .run/bench_host 2>/dev/null || echo bench); F="-F .run/ssh_config"
-python3 $H/make.py $2 > .run/$L.json; NOPUBLIC=1 OUT=$PWD/.run/dist/$L npx vite build --logLevel error
+python3 $H/make.py $2 > .run/$L.json; NOPUBLIC=1 OUT=$PWD/.run/dist/$L npx vite build --bypass-lock --logLevel error
 python3 - <<P
 s=open('tools/runner.py').read()
 s=s.replace("            elif 'sheet' in s:","            elif 'trace' in s:\n                import tracesum; tracesum.go(b,g,s,out,res)\n            elif 'sheet' in s:",1).replace("bench=any('bench' in s","bench=any('bench' in s or 'trace' in s")

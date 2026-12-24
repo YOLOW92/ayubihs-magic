@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/../../../.."; L=$1; H=src/destruction/test/perf; F="-F .run/ssh_config"; R=/content/destrsw
 python3 $H/make.py $2 | python3 -c "
 import json,sys; s=json.load(sys.stdin); s['size']=s.get('swsize',[1280,720]); s['ready_ms']=900000; json.dump(s,sys.stdout,ensure_ascii=False)" > .run/$L.json
-for i in 1 2 3 4 5 6; do NOPUBLIC=1 OUT=$PWD/.run/dist/$L npx vite build --logLevel error > .run/$L.build 2>&1 && break; tail -3 .run/$L.build; sleep 15; done
+for i in 1 2 3 4 5 6; do NOPUBLIC=1 OUT=$PWD/.run/dist/$L npx vite build --bypass-lock --logLevel error > .run/$L.build 2>&1 && break; tail -3 .run/$L.build; sleep 15; done
 python3 - <<P
 s=open('tools/runner.py').read()
 s=s.replace("alt='/content/public'","alt='$R/public'").replace("'--enable-gpu','--use-gl=angle','--use-angle=gl-egl'","'--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'").replace("quality=90)","quality=90,timeout=600000)").replace("quality=85)","quality=85,timeout=600000)").replace("/tmp/gpu","/tmp/destrsw")

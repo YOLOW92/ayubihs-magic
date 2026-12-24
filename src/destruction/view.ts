@@ -72,6 +72,12 @@ export class View {
   /** 全部回到初始 */
   reset() { this.scar.fill(0); this.hits.fill(-1); this.off.fill(1e9); this.plug.clear(); this.dark.length = 0; this.marks.clear(); for (let c = 0; c < this.cells.length; c++) this.dirtyCells.add(c); for (const i of this.insts) if (i) for (let p = i.base; p < i.base + i.nParts; p++) this.setOwner(p, p < i.base + i.nP ? REST : HIDDEN); this.seen.fill(-9); this.last.length = this.movers.length = 0; this.refresh(); }
 
+  /** 动体按中心放进 4 米一格的平面网格，半径大于 4 米的另列：射线、角色碰撞只看路过的格子，不用每次把一两千块废墟全翻一遍 */
+  readonly grid: (number[] | undefined)[] = new Array(4096); readonly wide: number[] = []; private home = new Int32Array(MAX_BODIES).fill(-1);
+  private hop(b: number) {
+    const j = b * 8, N = this.now, c = !this.parts[b]?.length ? -1 : this.rad[b] > 4 ? 4096 : Math.max(0, Math.min(63, Math.floor(N[j + 2] / 4) + 32)) * 64 + Math.max(0, Math.min(63, Math.floor(N[j] / 4) + 32)), h = this.home[b]; if (c === h) return;
+    if (h >= 0) { const L = h === 4096 ? this.wide : this.grid[h]!, i = L.indexOf(b); if (i >= 0) { L[i] = L[L.length - 1]; L.pop(); } } if (c >= 0) (c === 4096 ? this.wide : this.grid[c] ??= []).push(b); this.home[b] = c;
+  }
   private setOwner(p: number, o: number) {
     const old = this.owner[p]; if (old === o) return; if (old >= 0) { const L = this.parts[old & ~SINGLE]!, i = L.indexOf(p); if (i >= 0) { L[i] = L[L.length - 1]; L.pop(); } if (!L.length) this.live.delete(old & ~SINGLE); this.dirtyBodies.add(old & ~SINGLE); }
     if (this.parentOf[p] < 0 && (old === REST || o === REST)) { const n = this.insts[this.instOf[p]], f = n.L.json.pieces[p - n.base].floor; n.still += o === REST ? 1 : -1; if (f < 100) { const was = n.open[f] > 0; n.open[f] += o === REST ? -1 : 1; if (was !== n.open[f] > 0 && !this.filling) this.peek(n, f); } } this.owner[p] = o; if (o >= 0) { const b = o & ~SINGLE; (this.parts[b] ??= []).push(p); this.live.add(b); this.dirtyBodies.add(b); }
@@ -100,7 +106,7 @@ export class View {
       if (same) { for (const p of C.parts) this.showPart(p, false); const B = this.of(C.parts[0]); if (C.slot < 0) C.slot = B.take(C.geo); B.scar(C.slot, 0, 0, 0, 0); C.owner = o; B.origin(C.slot, this.insts[C.inst].pose, 0, this.off[C.parts[0]], null, 0); if (o >= 0) this.dirtyBodies.add(o & ~SINGLE); else { const q = this.insts[C.inst].pose; B.place(C.slot, q[0], q[1], q[2], q[3], q[4], q[5], q[6], 1); } }
       else { if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; for (const p of C.parts) { const w = this.owner[p]; this.showPart(p, w !== HIDDEN); if (w >= 0) this.dirtyBodies.add(w & ~SINGLE); } } // 睡着的体不在每帧更新的名单里，换了槽位要补画一次
     } this.dirtyCells.clear();
-    for (const b of this.dirtyBodies) { let r = 0; const L = this.parts[b]; if (L) for (const p of L) { const h = Math.hypot(this.half[p * 3], this.half[p * 3 + 1], this.half[p * 3 + 2]); r = Math.max(r, this.owner[p] & SINGLE ? h : h + Math.hypot(this.loc[p * 7], this.loc[p * 7 + 1], this.loc[p * 7 + 2])); } this.rad[b] = r; if (L?.length) this.drawBody(b); } this.dirtyBodies.clear();
+    for (const b of this.dirtyBodies) { let r = 0; const L = this.parts[b]; if (L) for (const p of L) { const h = Math.hypot(this.half[p * 3], this.half[p * 3 + 1], this.half[p * 3 + 2]); r = Math.max(r, this.owner[p] & SINGLE ? h : h + Math.hypot(this.loc[p * 7], this.loc[p * 7 + 1], this.loc[p * 7 + 2])); } this.rad[b] = r; if (L?.length) this.drawBody(b); this.hop(b); } this.dirtyBodies.clear();
   }
 
   /** 收下一个快照 */
@@ -158,7 +164,7 @@ export class View {
     // 一帧里连收了几个快照时，中间那些已经停下的体也要画到最终位置
     if (this.carry.length) { for (const b of this.carry) { const j = b * 8; for (let k = 0; k < 8; k++) N[j + k] = B[j + k]; this.dirtyBodies.add(b); } this.carry.length = 0; }
     for (const b of this.movers) {
-      const j = b * 8; for (let k = 0; k < 3; k++) N[j + k] = A[j + k] * u + B[j + k] * alpha; const s = A[j + 3] * B[j + 3] + A[j + 4] * B[j + 4] + A[j + 5] * B[j + 5] + A[j + 6] * B[j + 6] < 0 ? -alpha : alpha; let l = 0; for (let k = 3; k < 7; k++) { const v = A[j + k] * u + B[j + k] * s; N[j + k] = v; l += v * v; } l = 1 / Math.sqrt(l || 1); for (let k = 3; k < 7; k++) N[j + k] *= l; N[j + 7] = A[j + 7] * u + B[j + 7] * alpha; this.drawBody(b);
+      const j = b * 8; for (let k = 0; k < 3; k++) N[j + k] = A[j + k] * u + B[j + k] * alpha; const s = A[j + 3] * B[j + 3] + A[j + 4] * B[j + 4] + A[j + 5] * B[j + 5] + A[j + 6] * B[j + 6] < 0 ? -alpha : alpha; let l = 0; for (let k = 3; k < 7; k++) { const v = A[j + k] * u + B[j + k] * s; N[j + k] = v; l += v * v; } l = 1 / Math.sqrt(l || 1); for (let k = 3; k < 7; k++) N[j + k] *= l; N[j + 7] = A[j + 7] * u + B[j + 7] * alpha; this.drawBody(b); this.hop(b);
     } this.refresh(); if (this.shake.size || this.shaken.size) this.tremble(this.tA + (this.tB - this.tA) * alpha); this.batch.opaque.upload(); this.batch.glass.upload();
   }
   private drawBody(b: number) {

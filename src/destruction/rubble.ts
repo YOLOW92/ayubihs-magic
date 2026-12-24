@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/contracts';
 import { Heap } from './sim/heap';
+import { pileMaterial } from './skin';
 
 const N = 32, C = 0.5, POOL = 44, SIDE = N * C;
 /** 世界坐标上的固定噪声：同一处每次都长一样 */
@@ -12,7 +13,7 @@ interface Tile { mesh: THREE.Mesh; i: number; j: number; y: Float32Array; n: Int
 interface Row { /** 落地 */ t: number; /** 记账 */ t0: number; x: number; z: number; f: number; r: number }
 export type Rubble = ReturnType<typeof createRubble>;
 export function createRubble(ctx: Ctx, ground: (x: number, z: number) => number) {
-  const heap = new Heap(C), tiles = new Map<number, Tile>(), free: Tile[] = [], dirty = new Set<number>(), rows: Row[] = []; let head = 0; const mat = ctx.render.cityMaterial('opaque'), M = (N + 1) * (N + 1);
+  const heap = new Heap(C), tiles = new Map<number, Tile>(), free: Tile[] = [], dirty = new Set<number>(), rows: Row[] = []; let head = 0; const mat = pileMaterial(ctx.render.cityMaterial('opaque')), M = (N + 1) * (N + 1);
   const idx = new Uint16Array(N * N * 6); for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.set((i + j) & 1 ? [a, c, b, b, c, d] : [a, c, d, a, d, b], k); k += 6; } const ix = new THREE.BufferAttribute(idx, 1);
   for (let k = 0; k < POOL; k++) { const g = new THREE.BufferGeometry(), pos = new Float32Array(M * 3), nor = new Int8Array(M * 4), uv = new Float32Array(M * 2), uv1 = new Float32Array(M * 2), col = new Uint8Array(M * 4); for (let v = 0; v < M; v++) { uv1[v * 2] = 2; uv1[v * 2 + 1] = 0.9375; nor[v * 4 + 1] = 127; pos[v * 3 + 1] = -1; }
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 14);

@@ -47,7 +47,8 @@ export function create(ctx: Ctx): Destruction {
     },
     raycast(o, d, max) { return q.cast(o, d, max); }, moveCapsule(p, d, r, h) { return q.move(p, d, r, h); }, groundHeight(x, z) { return q.height(x, z); },
     nearbyBodies(pos, radius, max) {
-      const out: { pos: V3; vel: V3; size: number; mat: MatKind }[] = [], n = view.now, dt = Math.max(1e-3, view.tB - view.tA); for (const b of view.live) { if (out.length >= max) break; const j = b * 8, L = view.parts[b]!; if ((n[j] - pos[0]) ** 2 + (n[j + 1] - pos[1]) ** 2 + (n[j + 2] - pos[2]) ** 2 > radius * radius) continue; out.push({ pos: [n[j], n[j + 1], n[j + 2]], vel: [0, 1, 2].map(k => (view.b[j + k] - view.a[j + k]) / dt) as V3, size: view.rad[b], mat: mats[view.mat[L[0]]] }); } return out;
+      const out: { pos: V3; vel: V3; size: number; mat: MatKind }[] = [], n = view.now, dt = Math.max(1e-3, view.tB - view.tA); const one = (b: number) => { if (out.length >= max) return; const j = b * 8, L = view.parts[b]!; if ((n[j] - pos[0]) ** 2 + (n[j + 1] - pos[1]) ** 2 + (n[j + 2] - pos[2]) ** 2 > radius * radius) return; out.push({ pos: [n[j], n[j + 1], n[j + 2]], vel: [0, 1, 2].map(k => (view.b[j + k] - view.a[j + k]) / dt) as V3, size: view.rad[b], mat: mats[view.mat[L[0]]] }); };
+      const cl = (v: number) => Math.max(0, Math.min(63, Math.floor(v / 4) + 32)); view.wide.forEach(one); for (let z = cl(pos[2] - radius), z1 = cl(pos[2] + radius); z <= z1; z++) for (let x = cl(pos[0] - radius), x1 = cl(pos[0] + radius); x <= x1; x++) view.grid[z * 64 + x]?.forEach(one); return out;
     },
     settled: () => settled && !cmds.length && !queue.length,
     reset() { cmds = [{ c: 'reset' }]; grit.clear(); heap.clear(); fields.clear(); ext.clear(); },
@@ -58,21 +59,21 @@ export function create(ctx: Ctx): Destruction {
     sync() { asked = true; if (err && !queue.length) return Promise.resolve(); const id = ++syncId; return new Promise(r => { syncs.set(id, r); send({ k: 'sync', id }); }); },
     update(c) { const t0 = performance.now(); evFrame = 0; step(c); const ms = performance.now() - t0 - evFrame; evSum += evFrame; if (evFrame > evMax) evMax = evFrame; if (ms > mainMax) mainMax = ms; mainSum += ms; mainN++; if (lastStats.last_ms > workMax) workMax = lastStats.last_ms; },
     stats() {
-      const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), /** 事件派给特效、声音等别的模块花的，不算本模块 */ ev_avg: +(evSum / Math.max(1, mainN)).toFixed(2), ev_max: +evMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, warm_ms: hotInfo.ms, per_body: +hotInfo.per.toFixed(4), shown: view.batch.opaque.shown + view.batch.glass.shown, draws: Math.round((view.batch.opaque.draws + view.batch.glass.draws) / Math.max(1, mainN)), ktris: Math.round((view.batch.opaque.tris + view.batch.glass.tris) / 1000 / Math.max(1, mainN)), mverts: [view.batch.opaque, view.batch.glass].map(b => (b.inner._nextVertexStart / 1e6).toFixed(2) + '/' + (b.inner._nextIndexStart / 1e6).toFixed(2)).join(' ') as never, grit: grit.count(), heaps: heap.count(), depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; mainMax = mainSum = mainN = workMax = underrun = evSum = evMax = 0; view.batch.opaque.draws = view.batch.glass.draws = view.batch.opaque.tris = view.batch.glass.tris = 0; return o;
+      const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), /** 本模块每帧各段：伤痕 石堆 碎石 收快照 摆放 零碎 */ seg: Array.from(seg, v => (v / Math.max(1, mainN)).toFixed(2)).join(' ') as never, /** 事件派给特效、声音等别的模块花的，不算本模块 */ ev_avg: +(evSum / Math.max(1, mainN)).toFixed(2), ev_max: +evMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, warm_ms: hotInfo.ms, per_body: +hotInfo.per.toFixed(4), shown: view.batch.opaque.shown + view.batch.glass.shown, draws: Math.round((view.batch.opaque.draws + view.batch.glass.draws) / Math.max(1, mainN)), ktris: Math.round((view.batch.opaque.tris + view.batch.glass.tris) / 1000 / Math.max(1, mainN)), mverts: [view.batch.opaque, view.batch.glass].map(b => (b.inner._nextVertexStart / 1e6).toFixed(2) + '/' + (b.inner._nextIndexStart / 1e6).toFixed(2)).join(' ') as never, grit: grit.count(), heaps: heap.count(), depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; seg.fill(0); mainMax = mainSum = mainN = workMax = underrun = evSum = evMax = 0; view.batch.opaque.draws = view.batch.glass.draws = view.batch.opaque.tris = view.batch.glass.tris = 0; return o;
     },
   };
   /** 测试时打印特别慢的帧花在哪 */
-  const log = ctx.params.has('test'), mk = new Float64Array(8); let said = 0;
+  const log = ctx.params.has('test'), mk = new Float64Array(8); let said = 0; const seg = new Float64Array(6);
   function step(c: Ctx) {
     const t = c.time, e = c.render.camera.position; mk[0] = performance.now(); det = asked; asked = false; c.render.camera.getWorldDirection(LOOK); send({ k: 'frame', now: t.now, rewinding: t.rewinding, det, cmds, eye: [e.x, e.y, e.z], look: [LOOK.x, LOOK.y, LOOK.z] }); if (cmds.length) cmds = [];
     view.age(t.now); view.lit(e.x, e.z); mk[1] = performance.now(); heap.at(t.now); mk[2] = performance.now();
     if (!t.rewinding) for (const r of heap.fresh) { grit.spill(r.x, r.z, r.f, r.r); grit.litter(r.x, r.z, r.f, r.r); } grit.at(t.now); if (heap.busy) lift = 60; if (lift > 0) { lift--; grit.seat(); } mk[3] = performance.now();
-    if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) fields.clear(); }
-    if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); return; }
+    if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) { fields.clear(); grit.stop(); } }
+    if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); grit.ride(t.now); return; } grit.topping(t.now);
     // 画面比物理晚一点点：晚多少按最近的到达情况自动定，保证前后两个快照都在手里
     const newest = queue.length ? queue[queue.length - 1].t : view.tB, lag = t.now - newest; if (det) delay = 1 / 60; else { const want = Math.min(0.12, Math.max(lag + 0.004, 0.018)); delay += (want - delay) * (want > delay ? 0.35 : 0.01); }
     const at = t.now - delay; let n = 0; while (queue.length && (view.tB < at - 1e-6 || queue[0].reset || queue[0].rew)) { eat(queue.shift()!); n++; } if (view.tB < at - 0.001 && !settled) underrun++; mk[4] = performance.now();
-    const w = view.tB - view.tA; view.pose(w > 1e-6 ? Math.max(0, Math.min(1, (at - view.tA) / w)) : 1); mk[5] = performance.now();
+    const w = view.tB - view.tA; view.pose(w > 1e-6 ? Math.max(0, Math.min(1, (at - view.tA) / w)) : 1); mk[5] = performance.now(); grit.ride(t.now); mk[6] = performance.now(); for (let k = 0; k < 6; k++) seg[k] += mk[k + 1] - mk[k]; seg[3] -= evFrame;
     if (log && mk[5] - mk[0] - evFrame > 12 && t.frame > 60 && said++ < 20) console.log(`@慢帧 ${t.now.toFixed(2)} 伤痕 石堆 碎石 收快照(${n}，其中事件 ${evFrame.toFixed(0)}) 摆放 = ${[1, 2, 3, 4, 5].map(k => (mk[k] - mk[k - 1]).toFixed(0)).join(' ')}`);
   }
   // 自动检查要看里面：每块离原位多远、归谁
