@@ -39,14 +39,14 @@ def emit(T, F, S, u, v, w, U, H, cx, cy, cz, rx, ry, rz, t, dt, rate, aT, aF, aS
                 e = vkk*m; u[i, j, k] += (vx*H*(1+n)-u[i, j, k])*e; v[i, j, k] += (vy*H*(1+.8*n)-v[i, j, k])*e; w[i, j, k] += (vz*H*(1-n)-w[i, j, k])*e
 
 @njit(parallel=True, fastmath=True, cache=True)
-def swirl(Fo, U, H, vt0, rc, vin, vup, ytop, wob, t, rate):
+def swirl(Fo, U, H, vt0, rc, vin, vup, ytop, wob, t, rate, flare=1.5, out=.22):
     """旋风：三个速度分量都往目标涡场拉（切向兰金涡、近地向心、中心上升），细节留给湍流"""
     nx, ny, nz, _ = Fo.shape
     for i in prange(nx):
         for j in range(ny):
-            y = (j+.5)/H; cx = wob*np.sin(y*5.+t*1.9)*(.15+y); cz = wob*np.cos(y*4.1+t*2.3)*(.15+y); r0 = rc*(1+1.5*y*y)*(1+.16*np.sin(y*9-t*5)); top = so._cl((ytop-y)*6, 0., 1.)
+            y = (j+.5)/H; cx = wob*np.sin(y*5.+t*1.9)*(.15+y); cz = wob*np.cos(y*4.1+t*2.3)*(.15+y); r0 = rc*(1+flare*y*y)*(1+.16*np.sin(y*9-t*5)); top = so._cl((ytop-y)*6, 0., 1.)
             for k in range(nz):
                 x = (i+.5-nx/2)/H-cx; z = (k+.5-nz/2)/H-cz; r = np.sqrt(x*x+z*z)+1e-4; s = r/r0; q = 2*s/(1+s*s)
-                vt = vt0*H*q*top*min(1., .35+y*8); vr = -vin*H*q*np.exp(-y*11.)+.22*H*q*y*y; vy = vup*H*np.exp(-s*s*.55)*min(1., y*7)*top
+                vt = vt0*H*q*top*min(1., .35+y*8); vr = -vin*H*q*np.exp(-y*11.)+out*H*q*y*y; vy = vup*H*np.exp(-s*s*.55)*min(1., y*7)*top
                 a = rate*min(1., 9./(s*s+1e-3)); ur = (x*U[i, j, k, 0]+z*U[i, j, k, 2])/r; ut = (-z*U[i, j, k, 0]+x*U[i, j, k, 2])/r; fr = a*(vr-ur); ft = 1.6*a*(vt-ut)
                 Fo[i, j, k, 0] += (fr*x-ft*z)/r; Fo[i, j, k, 2] += (fr*z+ft*x)/r; Fo[i, j, k, 1] += .8*a*(vy-U[i, j, k, 1])

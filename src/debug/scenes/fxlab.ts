@@ -1,5 +1,5 @@
 // 特效试验场。?scene=fxlab&fx=fireball&r=4.5[&dur=6][&k=1][&every=0 只放一次][&cam=near|mid|far|top|low|crack][&x=&z= 平移场子]，或 fx=chaos 压力测试。
-// 默认是一块地加几面墙；&noground=1&nowalls=1 在真街上放。测试脚本里用 __fx.fire('名字')、__fx.emit(事件, 参数)、__fx.clear()。
+// 默认是一块地加几面墙；&noground=1&nowalls=1 在真街上放。测试脚本里用 __fx.fire('名字')、__fx.emit(事件, 参数)、__fx.clear()、__fx.look(距离, 俯角)、__fx.check() 倒流自查。
 import * as THREE from 'three';
 import type { Ctx, FxKind, V3 } from '../../core/contracts';
 import type { Game } from '../../main';
@@ -27,6 +27,13 @@ export default async function (ctx: Ctx, game: Game) {
     return ctx.fx.spawn(kd, { pos: at, radius: rad, intensity: k, duration: dur });
   };
   const movers: (() => void)[] = [], bus = ctx.bus;
+  /** 倒流自查：同一个特效，"一路推到 T" 和 "推过头、倒回一半、松手、再推到 T" 的面片数据必须一样。会动的和中途改参数的也试 */
+  const check = (kinds?: FxKind[]) => { type Probe = { probe(now: number, back?: boolean): Float32Array; cut(now: number): void }; const F = ctx.fx as unknown as Probe, bad: string[] = [], ok: string[] = [], T = ctx.time, t0 = T.now;
+    for (const kd of kinds ?? (Object.keys(RAD) as FxKind[])) { const run = (detour: boolean) => { T.now = t0; bus.emit('reset', {}); const p: V3 = [X, 0, Zz], h = ctx.fx.spawn(kd, { pos: kd === 'groundCrack' || kd === 'lightningBolt' ? [X - 8, kd === 'lightningBolt' ? 70 : 0, Zz] : p, to: kd === 'groundCrack' || kd === 'lightningBolt' ? [X + 8, 0, Zz + 2] : undefined, radius: RAD[kd] ?? 2, duration: 6, seed: .37 }), step = (a: number, b: number) => { for (let t = a; t <= b + 1e-6; t += .05) { T.now = t0 + t; h.set({ pos: [X + t, 0, Zz + Math.sin(t)], intensity: 1 + .2 * Math.sin(t * 2), radius: (RAD[kd] ?? 2) * (1 + .05 * t) }); F.probe(t0 + t); } };
+        const moves = kd !== 'groundCrack' && kd !== 'lightningBolt', go = moves ? step : (a: number, b: number) => { for (let t = a; t <= b + 1e-6; t += .05) F.probe(t0 + t); };
+        go(0, 1.2); if (detour) { go(1.25, 3.4); for (let t = 3.4; t > 1.2; t -= .1) F.probe(t0 + t, true); T.now = t0 + 1.2 + 1e-4; F.cut(T.now); } go(1.25, 2.6); return F.probe(t0 + 2.6); };
+      const a = run(false), b = run(true); let d = a.length === b.length ? 0 : 1e9; for (let i = 0; i < a.length && d < 1e8; i++) d = Math.max(d, Math.abs(a[i] - b[i])); (d < 2e-3 ? ok : bad).push(kd + (d < 2e-3 ? '' : ` 差 ${d.toFixed(3)}（${a.length} / ${b.length}）`)); }
+    T.now = t0; bus.emit('reset', {}); return { ok: ok.length, bad }; };
   // 最乱的场面：连环爆炸、塌楼、龙卷、几处火、成片碎裂一起来
   const chaos = () => { const R = ctx.rand; let n = 0, next = ctx.time.now; ctx.fx.spawn('fireTornado', { pos: [-6, 0, -4], radius: 2.6, duration: 60 }); bus.emit('collapse', { pos: [9, 6, -10], size: [16, 20, 12], mass: 3000, building: 'x' });
     for (let i = 0; i < 4; i++) bus.emit('ignite', { pos: [-12 + i * 7, 0, -6 + (i % 2) * 5], radius: 1.2, duration: 60 });
@@ -35,5 +42,5 @@ export default async function (ctx: Ctx, game: Game) {
   S.onBeforeRender = () => {}; const sys = ctx.fx, up = sys.update!.bind(sys); sys.update = (c, dt) => { if (!c.time.rewinding) for (const m of movers) m(); up(c, dt); };
   // 带 ?fx=名字 就自动放，每 every 秒一次（默认 7，0 = 只放一次）；fx=chaos 是压力场面
   if (q.has('fx')) { const ev = +(q.get('every') ?? 7); let next = ctx.time.now + .5; if (q.get('fx') === 'chaos') chaos(); else movers.unshift(() => { if (ctx.time.now < next) return; next = ev > 0 ? ctx.time.now + ev : Infinity; fire(); }); }
-  (window as unknown as { __fx: unknown }).__fx = { fire, chaos, views, at: (dx: number, y: number, dz: number): V3 => [X + dx, y, Zz + dz], emit: (a: never, b: never) => bus.emit(a, b), clear: () => { movers.length = 0; bus.emit('reset', {}); }, cam: (n: string) => { game.cam = views[n]; } };
+  (window as unknown as { __fx: unknown }).__fx = { fire, chaos, views, at: (dx: number, y: number, dz: number): V3 => [X + dx, y, Zz + dz], emit: (a: never, b: never) => bus.emit(a, b), clear: () => { movers.length = 0; bus.emit('reset', {}); }, cam: (n: string) => { game.cam = views[n]; }, look: (d: number, deg: number, h = 1.5, fov = 55) => { const a = deg * Math.PI / 180; game.cam = { pos: [X + d * Math.cos(a) * .15, h + d * Math.sin(a), Zz + d * Math.cos(a) + .01], look: [X, h, Zz], fov }; }, check };
 }

@@ -1,7 +1,7 @@
-// 需要专门几何的三样：落雷（分叉折线）、地裂（贴地裂缝 + 翘起的路面块）、冰晶。都是一次写入、按年龄生长。
+// 需要专门几何的四样：落雷（分叉折线）、地裂（贴地裂缝 + 翘起的路面块）、冰晶、地上的碎玻璃渣。都是一次写入、按年龄生长。
 import * as THREE from 'three';
 import { patchStandard } from '../render';
-import { U } from '../render/shared';
+import { U, SKY, SKYVIS, LIGHTS_PARS } from '../render/shared';
 import { mulberry } from '../core/bus';
 import type { V3 } from '../core/contracts';
 
@@ -47,6 +47,21 @@ void main() { float r = abs(vQ.x), c = exp(-r * r / (vI.y * vI.y) * 1.2), g = po
   }
 }
 
+// 路面板的顶点变形：主画面和两种阴影用同一段，影子才对得上
+const SLAB_PARS = /* glsl */`\nattribute vec4 d0, d1, d2, d3; uniform float uNow; ${noise}`;
+const SLAB_BODY = /* glsl */`float t = uNow - d2.w, k = t < 0. ? 0. : 1. - exp(-t * 8.) * cos(t * 13.), sd = d3.x * 97.; vec2 pi = mix(d0.xy, d0.zw, position.x), po = mix(d1.xy, d1.zw, position.x), ac = normalize(po - pi + 1e-5), al = normalize(d0.zw - d0.xy + 1e-5); float W = length(po - pi), j0 = n1(vec2(position.x * 5.3 + sd, 1.)) - .5, j1 = n1(vec2(position.x * 4.1 + sd, 7.)) - .5, j2 = n1(vec2(position.z * 3.7 + sd, step(.5, position.x) * 9.)) - .5;
+vec2 xz = mix(pi + ac * j0 * W * .34, po + ac * j1 * W * .5, position.z) + al * j2 * .16, mi = (d0.xy + d0.zw) * .5, ax = (d1.xy + d1.zw) * .5 - mi; float Wm = max(length(ax), .05); ax /= Wm;
+float up = mix(d2.x, d3.z, clamp(dot(xz - mi, ax) / Wm, -.4, 1.3)) * k + dot(xz - mi, vec2(-ax.y, ax.x)) * (d2.y - d2.x) * .6 * k;
+vec3 transformed = vec3(xz.x, d2.z + .006 + max(up, 0.) - (1. - position.y) * d3.y, xz.y); if (position.y < .5) transformed.xz += ac * W * .10 * (.5 - position.z); if (t < 0.) transformed = vec3(0., -999., 0.);`;
+// 路面上的焦痕、霜、积灰、水渍也要接到翘起的板上：按板块落平时的位置取，数据和渲染模块的贴花是同一份（地裂贴花除外）
+const SLAB_DECAL = /* glsl */`
+uniform sampler2D tDecals; uniform sampler2DArray tDecalA; uniform int uDecN;
+void slabDecals(vec3 P, inout vec3 al, inout float ro) { ivec2 c; if (uDecN < 1 || !gridCell(P, c)) return; for (int t = 2; t < 4; t++) { uvec4 q = texelFetch(tGrid, ivec2(c.x * 4 + t, c.y), 0); for (int k = 0; k < 4; k++) { if (q[k] == 255u) return; int id = int(q[k]);
+  vec4 a = texelFetch(tDecals, ivec2(id, 0), 0), b = texelFetch(tDecals, ivec2(id, 1), 0), e = texelFetch(tDecals, ivec2(id, 2), 0); vec2 d = P.xz - a.xz; float kd = floor(b.w), r = length(d) / a.w; if (r >= 1. || b.y < .5 || abs(P.y - a.y) > 1. + a.w * .3 || (kd > 1.5 && kd < 2.5)) continue;
+  float age = e.y > 0. ? clamp((uNow - e.x) / e.y, 0., 1.) : 1., cs = cos(e.z * 6.2831853), sn = sin(e.z * 6.2831853); age = 1. - (1. - age) * (1. - age); vec3 m = texture(tDecalA, vec3(mat2(cs, sn, -sn, cs) * (vec2(d.x, -d.y) / a.w) * .5 + .5, kd)).rgb;
+  if (kd < .5) { float s = smoothstep(1. - age, 1.12 - age, m.r); al = mix(al, vec3(.012, .011, .010) * (1. + m.g * 2.), s * .93); ro = mix(ro, .92, s * .8); }
+  else if (kd < 1.5) { float s = smoothstep(1. - age, 1.22 - age, m.r), ice = smoothstep(.25, .85, m.g) * s; al = mix(al, vec3(.66, .76, .85) * (.7 + .6 * m.b), s * (.60 + .18 * ice + .15 * m.b)); ro = mix(ro, mix(.34, .62, m.b), s); }
+  else if (kd < 3.5) { float s = smoothstep(1. - age, 1.5 - age, m.r); al = mix(al, vec3(.34, .32, .29) * (.85 + .3 * m.g), s * .85); ro = mix(ro, .95, s); } } } }`;
 const BLANK = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = true;
 /** 地裂 */
 export class Cracks {
@@ -74,16 +89,14 @@ vec3 transformed = c + nr * position.x * w * 1.35 + vec3(0., .014, 0.); if (t < 
     for (let j = 0; j < B; j++) { quad(q(0, j + 1, 0), q(0, j + 1, 1), q(0, j, 1), q(0, j, 0)); quad(q(A, j, 0), q(A, j, 1), q(A, j + 1, 1), q(A, j + 1, 0)); }
     const b = new THREE.InstancedBufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => +(i % 3 === 1)), 3)); this.slab.attrs(b, 'd'); b.instanceCount = this.slab.n;
     const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .75, flatShading: true, side: THREE.DoubleSide }); bm.onBeforeCompile = s => { patchStandard(s as never); Object.assign(s.uniforms, this.u); s.uniforms.tAlb = U.tAlb; // d0 内沿两端xz | d1 外沿两端xz | d2 抬高0,抬高1,地面y,出生 | d3 种子,厚,外沿抬高,-
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 d0, d1, d2, d3; uniform float uNow; varying vec4 vL; varying vec2 vA; ${noise}`)
-        .replace('#include <begin_vertex>', `float t = uNow - d2.w, k = t < 0. ? 0. : 1. - exp(-t * 8.) * cos(t * 13.), sd = d3.x * 97.; vec2 pi = mix(d0.xy, d0.zw, position.x), po = mix(d1.xy, d1.zw, position.x), ac = normalize(po - pi + 1e-5), al = normalize(d0.zw - d0.xy + 1e-5); float W = length(po - pi), j0 = n1(vec2(position.x * 5.3 + sd, 1.)) - .5, j1 = n1(vec2(position.x * 4.1 + sd, 7.)) - .5, j2 = n1(vec2(position.z * 3.7 + sd, step(.5, position.x) * 9.)) - .5;
-vec2 xz = mix(pi + ac * j0 * W * .34, po + ac * j1 * W * .5, position.z) + al * j2 * .16, mi = (d0.xy + d0.zw) * .5, ax = (d1.xy + d1.zw) * .5 - mi; float Wm = max(length(ax), .05); ax /= Wm;
-float up = mix(d2.x, d3.z, clamp(dot(xz - mi, ax) / Wm, -.4, 1.3)) * k + dot(xz - mi, vec2(-ax.y, ax.x)) * (d2.y - d2.x) * .6 * k;
-vec3 transformed = vec3(xz.x, d2.z + .006 + max(up, 0.) - (1. - position.y) * d3.y, xz.y); if (position.y < .5) transformed.xz += ac * W * .10 * (.5 - position.z); if (t < 0.) transformed = vec3(0., -999., 0.); vL = vec4(xz, position.y, d3.x); vA = vec2(position.x * length(d0.zw - d0.xy) + position.z * W, (1. - position.y) * d3.y);`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vL; varying vec2 vA; precision highp sampler2DArray; uniform sampler2DArray tAlb; uniform sampler2D uMark; uniform float uMarkOn; ${noise}`).replace('#include <color_fragment>', `#include <color_fragment>
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec4 vL; varying vec2 vA; varying float vGy; ${SLAB_PARS}`).replace('#include <begin_vertex>', `${SLAB_BODY} vL = vec4(xz, position.y, d3.x); vGy = d2.z; vA = vec2(position.x * length(d0.zw - d0.xy) + position.z * W, (1. - position.y) * d3.y);`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vL; varying vec2 vA; varying float vGy; precision highp sampler2DArray; uniform sampler2DArray tAlb; uniform sampler2D uMark; uniform float uMarkOn; float sRo; ${noise}`).replace('void main() {', `${SLAB_DECAL}\nvoid main() {`).replace('#include <color_fragment>', `#include <color_fragment>
 { float dep = 1. - vL.z, tp = smoothstep(.02, .0, dep); vec3 as = texture(tAlb, vec3(vL.xy / 2.5, 13.)).rgb, br = texture(tAlb, vec3(vA * .6 + vL.w * 7., 2.)).rgb; float f = fb(vL.xy * 2.3);
-  diffuseColor.rgb = mix(mix(as * .8, br * vec3(.62, .55, .47), smoothstep(.05, .09, vA.y + (f - .5) * .03)) * (.55 + .6 * f), as * .62 * (.75 + .5 * f), tp);
-  if (uMarkOn > .5 && tp > .5) { vec3 mk = (texture2D(uMark, vL.xy / 240. + .5).rgb - .5) * .8; float wear = smoothstep(.62, .40, n1(vL.xy * 7.) * .5 + f * .5), ye = smoothstep(-.012, .012, mk.g), pt = max(smoothstep(-.012, .012, mk.r), ye) * mix(.35, 1., wear); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.52, .52, .50), vec3(.48, .27, .05), ye), pt); } }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.95, .42 + .25 * fb(vL.xy * 1.7), step(.98, vL.z));'); };
-    this.blocks = new THREE.Mesh(b, bm); this.blocks.frustumCulled = false; this.blocks.name = 'fx.slabs'; this.blocks.visible = false; this.blocks.castShadow = true; this.blocks.receiveShadow = this.mesh.receiveShadow = true; this.mats = [m, bm];
+  vec3 side = mix(as * .8, br * vec3(.36, .32, .275), smoothstep(.05, .09, vA.y + (f - .5) * .03)) * (.55 + .6 * f), face = as * .50 * (.75 + .5 * f); float ro = .17 + .24 * fb(vL.xy * 1.7);
+  if (uMarkOn > .5 && tp > .5) { vec3 mk = (texture2D(uMark, vL.xy / 240. + .5).rgb - .5) * .8; float wear = smoothstep(.62, .40, n1(vL.xy * 7.) * .5 + f * .5), ye = smoothstep(-.012, .012, mk.g), pt = max(smoothstep(-.012, .012, mk.r), ye) * mix(.35, 1., wear); face = mix(face, mix(vec3(.52, .52, .50), vec3(.48, .27, .05), ye), pt); ro = mix(ro, .34, pt); }
+  if (tp > .5) slabDecals(vec3(vL.x, vGy, vL.y), face, ro); else { vec3 q = side; float r2 = .9; slabDecals(vec3(vL.x, vGy, vL.y), q, r2); side = mix(side, q, .35 * smoothstep(.12, .0, vA.y)); }
+  diffuseColor.rgb = mix(side, face, tp); sRo = mix(.95, ro, step(.5, tp)); }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRo;'); };
+    this.blocks = new THREE.Mesh(b, bm); this.blocks.frustumCulled = false; this.blocks.name = 'fx.slabs'; this.blocks.visible = false; this.blocks.castShadow = true; for (const [k, M] of [['customDepthMaterial', THREE.MeshDepthMaterial], ['customDistanceMaterial', THREE.MeshDistanceMaterial]] as const) { const q = new M(); q.onBeforeCompile = s => { s.uniforms.uNow = this.u.uNow; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SLAB_PARS}`).replace('#include <begin_vertex>', SLAB_BODY); }; q.customProgramCacheKey = () => 'fx-slab-' + k; this.blocks[k] = q; } this.blocks.receiveShadow = this.mesh.receiveShadow = true; this.mats = [m, bm];
   }
   /** 从 a 裂到 b，w 最大半宽（米），speed 裂口推进速度。返回路径点供喷土用 */
   open(a: V3, b: V3, w: number, speed: number, seed: number, birth: number, created: number, ground: (x: number, z: number) => number) {
@@ -116,4 +129,26 @@ export class Crystals {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(.86, .90, .93), vec3(.62, .76, .86), vG.x * .8) * (.8 + .3 * vG.y);'); };
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.name = 'fx.ice'; this.mesh.visible = false; this.mesh.receiveShadow = true;
   }
+}
+
+/** 碎玻璃渣：落点铺一片，着色器里按格子撒细粒，每粒朝向不同，走动时一粒粒闪。大片的碎玻璃在 bits.ts */
+export class Shards {
+  readonly ring = new Ring(72, 8, 3); readonly mesh: THREE.Mesh; readonly u;
+  constructor() {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3)); g.setIndex([0, 2, 1, 0, 3, 2]); this.ring.attrs(g, 'd'); g.instanceCount = this.ring.n;
+    this.u = { uNow: { value: 0 }, tSky: U.tSky, uSkyR: U.uSkyR, uFlash: U.uFlash, tSkyVis: U.tSkyVis, uSkyVisOn: U.uSkyVisOn, tLights: U.tLights, tGrid: U.tGrid };
+    this.mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: /* glsl */`precision highp float; in vec3 position; in vec4 d0, d1; uniform mat4 viewMatrix, projectionMatrix; uniform float uNow; out vec3 vP; out vec2 vQ; flat out vec4 vD; // d0 落点,出生 | d1 半径,多少,种子,化掉的时刻
+void main() { float t = uNow - d0.w; gl_Position = vec4(2., 2., 2., 1.); if (t < 0. || t > d1.w) return; vP = d0.xyz + position * d1.x + vec3(0., .012, 0.); vQ = position.xz; vD = vec4(d1.x, d1.y * smoothstep(0., .25, t) * smoothstep(d1.w, d1.w - 6., t), d1.z, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
+      fragmentShader: /* glsl */`precision highp float; precision highp int; precision highp sampler2D; in vec3 vP; in vec2 vQ; flat in vec4 vD; out vec4 o; uniform vec3 cameraPosition; ${SKY}${SKYVIS}${LIGHTS_PARS}
+vec3 h3(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+void main() { float r = length(vQ); if (r > 1.) discard; vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; float px = dist * .0011 / max(V.y, .15), al = 0.; vec3 c = vec3(0.), amb = skyCol(vec3(0, 1, 0), 7.) * skyVis(vP, vec3(0, 1, 0)), L = min(lightFlux(vP), vec3(40.));
+  for (int k = 0; k < 2; k++) { float s = k == 0 ? .046 : .019; vec2 g = vP.xz / s + float(k) * 17.3, i = floor(g); vec3 h = h3(i + vD.z * 91.); float dens = vD.y * (1. - r * r) * (.35 + .65 * h3(floor(vP.xz * 2.2) + 7.).x), far = clamp(s / (px * 2.2), 0., 1.); if (h.x > dens * (k == 0 ? .55 : .8)) continue;
+    vec2 f = fract(g) - .5 - (h.yz - .5) * .45; vec3 h2 = h3(i + 31.7); float a = h2.x * 6.283, sz = mix(.12, .34, h2.y * h2.y); f = mat2(cos(a), sin(a), -sin(a), cos(a)) * f; float m = max(abs(f.x) * 1.4 + f.y * .8, -f.y * 1.3), e = smoothstep(sz, sz - max(.06, px / s), m); if (e <= 0.) continue;
+    vec3 n = normalize(vec3((h2.z - .5) * .9, 1., (h.z - .5) * .9)), R = reflect(-V, n); float fr = .05 + .95 * pow(1. - max(dot(n, V), 0.), 5.), gl = pow(max(dot(R, normalize(vec3(sin(h.y * 40.), .55, cos(h.y * 40.)))), 0.), 24.);
+    vec3 q = skyCol(normalize(vec3(R.x, max(R.y, .05), R.z)), 4.) * fr * 1.3 + (amb * .5 + L * .16) * (vec3(.05, .075, .07) + gl * vec3(1.5, 1.8, 1.9)); float w = e * mix(.35, 1., far); c = mix(c, q, w * .85); al = max(al, w * .55); }
+  if (al < .004) discard; o = vec4(c, al); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.mesh.name = 'fx.shards'; this.mesh.visible = false;
+  }
+  /** 半径里高低差太大（路缘、台阶）就缩小，免得悬空 */
+  lay(x: number, y: number, z: number, r: number, k: number, birth: number, seed: number, created: number, ground: (x: number, z: number) => number) { const g = ground(x, z) || 0; if (Math.abs(g - y) > 1.2) return; for (let n = 0; n < 3; n++) { let bad = false; for (let i = 0; i < 6; i++) { const a = i * 1.047; if (Math.abs((ground(x + Math.cos(a) * r, z + Math.sin(a) * r) || 0) - g) > .03) bad = true; } if (!bad) break; r *= .6; } this.ring.push([x, g, z, 0, r, k, seed, 60], birth, birth + 60, created); }
 }

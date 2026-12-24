@@ -25,6 +25,9 @@ def render(S, T, F, U, k, ms=(1., .75, .55), flame=0., size=256, cell=None, alb=
     for i in (0, 1): out[..., 8+i] = _fill((U[..., i]*wm).sum(2)/m, m)
     r = np.stack([resize(out[..., i], size) for i in range(10)], -1); r[..., 8] /= S.shape[0]; r[..., 9] /= H  # 速度：格宽(高)/秒
     return r.astype(np.float32)
+def above(a):
+    """换成从正上方看：屏幕右 = +x，屏幕上 = -z，朝镜头 = +y"""
+    return np.ascontiguousarray(np.flip(np.swapaxes(a, 1, 2), 1))
 def resize(a, size):
     return np.asarray(Image.fromarray(a.T[::-1].astype(np.float32), 'F').resize((size, size), Image.BOX if a.shape[0] >= size and a.shape[1] >= size else Image.BICUBIC), np.float32)
 def _fill(c, w):
