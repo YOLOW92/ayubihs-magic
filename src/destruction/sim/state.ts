@@ -198,11 +198,16 @@ export class State {
   disturb(b: number) { this.bodyAabb(b); this.disturbed.push(...this.aabb.subarray(b * 6, b * 6 + 6)); }
   disturbPart(p: number) { this.partPose(p, P7); obbExt(E3, P7, 3, this.half[p * 3], this.half[p * 3 + 1], this.half[p * 3 + 2]); this.disturbed.push(P7[0] - E3[0], P7[1] - E3[1], P7[2] - E3[2], P7[0] + E3[0], P7[1] + E3[1], P7[2] + E3[2]); }
   settleDisturbed() {
-    const D = this.disturbed; if (!D.length) return; const g = 0.06;
-    for (let b = 0; b < this.nb; b++) if (this.alive[b] && this.bst[b] === FROZEN) { const a = this.aabb, i = b * 6; for (let d = 0; d < D.length; d += 6) if (a[i] < D[d + 3] + g && a[i + 3] > D[d] - g && a[i + 1] < D[d + 4] + g && a[i + 4] > (D[d + 1] + D[d + 4]) / 2 - g && a[i + 2] < D[d + 5] + g && a[i + 5] > D[d + 2] - g) { this.setBst(b, ACTIVE); break; } }
-    D.length = 0;
+    const D = this.disturbed, a = this.aabb, g = 0.06; if (!D.length) return; const n = this.nb;
+    for (let b = 0; b < n; b++) {
+      if (!this.alive[b] || this.bst[b] !== FROZEN) continue; const i = b * 6; let hit = false;
+      for (let d = 0; d < D.length; d += 6) if (a[i] < D[d + 3] + g && a[i + 3] > D[d] - g && a[i + 1] < D[d + 4] + g && a[i + 4] > (D[d + 1] + D[d + 4]) / 2 - g && a[i + 2] < D[d + 5] + g && a[i + 5] > D[d + 2] - g) { hit = true; break; }
+      if (!hit) continue;
+      // 底下还有别的东西托着就不醒：石堆里互相咬死的块不会因为少了一个邻居就散，否则会一圈圈传下去没完没了
+      let under = a[i + 1] < 0.25 ? 2 : 0; const my = (a[i + 1] + a[i + 4]) / 2; for (let c = 0; c < n && under < 3; c++) if (c !== b && this.alive[c] && this.bst[c] === FROZEN) { const k = c * 6; if (a[k + 1] + a[k + 4] < 2 * my - 0.05 && a[k + 4] > a[i + 1] - g && a[k] < a[i + 3] && a[k + 3] > a[i] && a[k + 2] < a[i + 5] && a[k + 5] > a[i + 2]) under++; }
+      if (under < (this.parts[b].length > 1 ? 3 : 2)) this.setBst(b, ACTIVE);
+    } D.length = 0;
   }
-
   /** 每隔几步看一次：活动体附近的层放进物理世界，两秒没人靠近就拿出来 */
   wakeCells() {
     const a = this.act, P = this.pose, lo = this.gLo, hi = this.gHi, t = this.t; lo.fill(1e9); hi.fill(-1e9);
