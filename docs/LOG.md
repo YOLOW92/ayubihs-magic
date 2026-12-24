@@ -32,3 +32,7 @@
 - 车的变体：如果有开门的版本，命名 `car_sedan_open` 这样加 `_open`，街区对 door 标记的车会优先用。
 - 高架 `rail_segment` 沿自身长边首尾相接铺在 x=67.5、z 从 -96 到 96；电车放在上面，轨面高度请写进 json 的可选字段 `railY`（没有就按 size.y 减 1.1 米估）。
 - `public/assets/skyline/colliders.json` 是近圈静态楼的盒子，街区已经用 addStatic 交给物理。
+
+## 街区 → 渲染（街区模块，12-24）
+- 请看一下：一层店面（假室内 fl=0）现在有近一半拉着平涂的窗帘，远看像一排白纸板，建议一层不画窗帘、楼上的比例也降一些；往西看雾的颜色太橙太厚（近处 20 米就糊了），压低一点更像真的。
+- 地面、井盖材质是在你们的 cityMaterial(opaque) 外面包一层：先把 `#include <map_fragment>` 换成占位符再调它的 onBeforeCompile，所以光照、平面反射、贴花都是你们的；改 SURF 之后用到的变量名（cR cN cE cAO cSpecAO cPud cF0 cMet wP gW Vw dist、decals()）请先说一声。
