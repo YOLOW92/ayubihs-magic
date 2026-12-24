@@ -17,7 +17,14 @@ with sync_playwright() as p:
         m, i = lufs(y); mono = y.mean(1); P = np.abs(np.fft.rfft(mono)) ** 2; f = np.fft.rfftfreq(len(mono), 1 / SR); d = np.abs(np.diff(y, axis=0)).max(1)
         # 咔哒声：二阶差分的孤立尖峰，和周围 5 毫秒的中位数比
         dd = np.abs(np.diff(mono, 2)); w = 240; q = dd[:len(dd) // w * w].reshape(-1, w); ratio = q.max(1) / (np.median(q, 1) + 2e-4); ck = np.nonzero(ratio > 60)[0]
-        r['info'].update({'瞬时最大LUFS': round(float(m), 1), '积分LUFS': round(float(i), 1), '满幅样本': int((np.abs(x) >= 32700).sum()), '低频占比<100Hz': round(float(P[f < 100].sum() / P.sum()), 2), '疑似咔哒秒': [round(k * w / SR, 2) for k in ck[:12]]}); rep[n] = r['info']; print(json.dumps(r['info'], ensure_ascii=False), flush=True)
+        r['info'].update({'瞬时最大LUFS': round(float(m), 1), '积分LUFS': round(float(i), 1), '满幅样本': int((np.abs(x) >= 32700).sum()), '低频占比<100Hz': round(float(P[f < 100].sum() / P.sum()), 2), '疑似咔哒秒': [round(k * w / SR, 2) for k in ck[:12]]}); rep[n] = r['info']
+        # 起伏：0.4 秒响度；塌落段的标准差、最响一下比前后 1 秒高多少
+        h = 2400; L = np.array([lufs(y[k:k + 19200])[0] for k in range(0, len(y) - 19200, h)]); T = np.arange(len(L)) * h / SR + .2; r['info']['L'] = [round(float(v), 1) for v in L]; J = r['info'].pop('起声')
+        slam = [e for e in J if e[2] == 'collapse_slam' and not e[4]]; j = lambda a, b: (T >= a) & (T < b)
+        if n.startswith('real') and slam: a = 1.3; z = min(11.5, 8 if n == 'real_rew' else 11.5); r['info'].update({'塌落段标准差dB': round(float(L[j(a, z)].std()), 2), '主砸地': [[e[0], round(float(L[j(e[0], e[0] + .5)].max()), 1), '前1秒', round(float(L[j(e[0] - 1.2, e[0] - .2)].mean()), 1), '后1秒', round(float(L[j(e[0] + 1, e[0] + 1.6)].mean()), 1)] for e in slam]})
+        json.dump(J, open(f'{out}/{n}.log.json', 'w'), ensure_ascii=False); c = {}
+        for e in J: c[e[2] + e[4]] = c.get(e[2] + e[4], 0) + 1
+        r['info']['起声次数'] = c; print(json.dumps({k: v for k, v in r['info'].items() if k != 'L'}, ensure_ascii=False), flush=True)
     b.close()
 json.dump(rep, open(f'{out}/report.json', 'w'), ensure_ascii=False, indent=1)
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

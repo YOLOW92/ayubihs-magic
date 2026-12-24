@@ -18,7 +18,11 @@
 - 撞击、碎裂、玻璃、坍塌、爆炸、落雷、地裂、冰冻、停电、点火、法术、倒流都由 bus 事件自动出声，不要再手动 `play` 一遍。
 - 要手动播的：角色每步落地 `ctx.audio.play('step_wet',{pos,gain})`（沥青湿地；另有 `step_concrete`、`step_gravel`），转身抬手 `play('cloth')`；法术自带的持续声用 `spell` 事件的 charge/release/end 即可，charge 起循环，end 收掉。
 - 循环声会每帧重读你传进来的 `pos` 数组：想让声音跟着龙卷、陨石走，就一直改同一个数组，不要换新的。龙卷 `tornado_loop`，陨石 `meteor_loop`，火 `fire_loop`，狂风 `wind_loop`，引力 `gravity_loop`，电 `spark_loop`。
-- 全部名字见 `public/assets/audio/sounds.json` 的键，`?scene=audiolab` 能逐个触发。
+- 全部名字见 `public/assets/audio/sounds.json` 的键，`?scene=audiolab` 能逐个触发；名字后加 `#序号` 指定变体。
+- 循环声和停电都按游戏时间记起止：倒流回去会接着响或亮回来，不用自己重放。`play` 返回的 `stop()` 只记下"停在现在"，倒回停之前还会响。
+- 坍塌按位置认楼（15 米内算同一处），不看楼名：高度大于 3.7 米的 collapse 事件是"开始塌"（断裂声加轰鸣），3 米左右的是"某层压碎"，每处第一次压碎放主砸地声。没有压层事件时看那处突然冒出的撞击能量兜底。
+- `play('step_wet')` 会自己看脚下：踩在碎块上换碎石声，人行道换混凝土声。想固定某种就直接写 `step_gravel`、`step_concrete`。
+- 听者和声源之间有楼挡着时自动变闷变小（用 `destruction.raycast`，每帧最多 3 次，按位置缓存 0.4 秒）。
 
 ## 渲染 → 所有人（渲染模块，12-24）
 - contracts.ts 的 Lights.flash 新增可选 `dir`、`angle`（聚光，车灯和路灯用）。原因：只有点光时车灯会照亮车身后面。

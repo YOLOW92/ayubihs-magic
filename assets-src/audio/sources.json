@@ -34,14 +34,14 @@
 "by": "parnellij",
 "split": "dev"
 },
+"78484": {
+"title": "Dumpster_Diving.wav",
+"by": "1sticky8",
+"split": "eval"
+},
 "97167": {
 "title": "Skinnjacka.wav",
 "by": "Ryding",
-"split": "dev"
-},
-"105301": {
-"title": "lblast.wav",
-"by": "kovrov",
 "split": "dev"
 },
 "109359": {
@@ -54,19 +54,9 @@
 "by": "thefsoundman",
 "split": "dev"
 },
-"131385": {
-"title": "CarStartSkidCrash.wav",
-"by": "musicmasta1",
-"split": "dev"
-},
 "132861": {
 "title": "Distant Explosion.wav",
 "by": "ecfike",
-"split": "dev"
-},
-"132929": {
-"title": "Explosion and Rubble/Debris",
-"by": "CkSned",
 "split": "dev"
 },
 "144945": {
@@ -82,6 +72,16 @@
 "150981": {
 "title": "caralarm.wav",
 "by": "soundingoffagain",
+"split": "dev"
+},
+"162260": {
+"title": "Railgun - Extremely LOUD Cannon",
+"by": "qubodup",
+"split": "dev"
+},
+"162261": {
+"title": "Explosion of mine-clearing line charge (MCLC)",
+"by": "qubodup",
 "split": "dev"
 },
 "162417": {
@@ -179,11 +179,6 @@
 "by": "ecfike",
 "split": "dev"
 },
-"177556": {
-"title": "massive explosion",
-"by": "Hugofski",
-"split": "dev"
-},
 "177959": {
 "title": "CrashingMetalAndGlass.wav",
 "by": "Sclolex",
@@ -204,19 +199,29 @@
 "by": "corkscr3w",
 "split": "dev"
 },
+"184275": {
+"title": "Distant Tank Shots.flac",
+"by": "qubodup",
+"split": "dev"
+},
 "186907": {
 "title": "Lightning_direct_hit-Rowy101.wav",
 "by": "Rowy101",
 "split": "dev"
 },
-"186956": {
-"title": "woosh.wav",
-"by": "ReadeOnly",
-"split": "dev"
-},
 "189446": {
 "title": "Jet Plane Flyby.flac",
 "by": "qubodup",
+"split": "dev"
+},
+"189778": {
+"title": "Explosive.flac",
+"by": "qubodup",
+"split": "dev"
+},
+"195738": {
+"title": "thunderclap_unprocessed.flac",
+"by": "Theon144",
 "split": "dev"
 },
 "203372": {
@@ -282,6 +287,11 @@
 "237974": {
 "title": "Large Rocket Engine",
 "by": "Zovex",
+"split": "dev"
+},
+"242013": {
+"title": "Thunder Powerful (mono)",
+"by": "Samulis",
 "split": "dev"
 },
 "243778": {
@@ -369,11 +379,6 @@
 "by": "magnesium1",
 "split": "dev"
 },
-"278138": {
-"title": "MetalScrapeLoop2.wav",
-"by": "warrenXG",
-"split": "eval"
-},
 "319184": {
 "title": "traffic.wav",
 "by": "jjjeahh",
@@ -429,11 +434,6 @@
 "by": "221Beimesche",
 "split": "eval"
 },
-"336888": {
-"title": "Gate-Heavy-OpenClose-WAV.wav",
-"by": "Omnisis",
-"split": "dev"
-},
 "337520": {
 "title": "tinfoil 04.wav",
 "by": "Anthousai",
@@ -462,6 +462,11 @@
 "340634": {
 "title": "Factory_Crane_Roll.wav",
 "by": "mickyman5000",
+"split": "dev"
+},
+"341331": {
+"title": "Thunder Storm  24 seconds.wav",
+"by": "Qwirkie",
 "split": "dev"
 },
 "346299": {
@@ -493,21 +498,6 @@
 "title": "Walk Gravel",
 "by": "alegemaate",
 "split": "eval"
-},
-"366086": {
-"title": "Huge Explosion Part 3 - Long Crash",
-"by": "benjaminharveydesign",
-"split": "dev"
-},
-"366088": {
-"title": "Huge Explosion Part 2 - Impact",
-"by": "benjaminharveydesign",
-"split": "dev"
-},
-"366090": {
-"title": "Tectonic Plates Collide",
-"by": "benjaminharveydesign",
-"split": "dev"
 },
 "367622": {
 "title": "Explosion with Debris.wav",
@@ -569,6 +559,11 @@
 "by": "meggiepie",
 "split": "dev"
 },
+"391974": {
+"title": "Waves and Rocks",
+"by": "brentsimpson",
+"split": "eval"
+},
 "392997": {
 "title": "Explosion principal.wav",
 "by": "josecruz98",
@@ -598,6 +593,11 @@
 "title": "Thunder Clap And Rumble",
 "by": "Kinoton",
 "split": "eval"
+},
+"399449": {
+"title": "cemeterygate16.aif",
+"by": "celadon_noise",
+"split": "dev"
 },
 "399453": {
 "title": "cemeterygate3.aif",
@@ -657,11 +657,6 @@
 "407029": {
 "title": "Wind_Arctic_Storm_Breeze-021.wav",
 "by": "erothebest",
-"split": "dev"
-},
-"414050": {
-"title": "Thunder big",
-"by": "s-light",
 "split": "dev"
 },
 "414848": {
@@ -727,6 +722,11 @@
 "426021": {
 "title": "Car Accident with Squeal and Crash",
 "by": "HoBoTrails",
+"split": "dev"
+},
+"429130": {
+"title": "Spring Loaded Metal Door Creak Open Close 02",
+"by": "leonelmail",
 "split": "dev"
 },
 "430977": {
