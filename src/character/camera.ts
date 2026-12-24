@@ -4,7 +4,7 @@ import type { Ctx, V3 } from '../core/contracts';
 import { clamp, damp, noise1, smooth } from './qmath';
 interface Shake { pos: V3; amount: number; dur: number; birth: number }
 export class CameraRig {
-  dist = 3.4; readonly pivot = new THREE.Vector3(); private want = 3.4; private fov = 60; private shakes: Shake[] = []; private init = false; private side = .52; private look = { w: 0, x: 0, z: 0, until: -1 }; private lift = 0; private wide = 0; private kick = 0; private kickV = 0;
+  dist = 3.4; readonly pivot = new THREE.Vector3(); private want = 3.4; private fov = 60; private shakes: Shake[] = []; private init = false; private side = .52; private look = { w: 0, x: 0, z: 0, until: -1 }; private lift = 0; private turn = 0; private hits = [1e9, 1e9, 1e9, 1e9, 1e9]; private wide = 0; private kick = 0; private kickV = 0;
   private a = new THREE.Vector3(); private b = new THREE.Vector3(); private d = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private q = new THREE.Quaternion(); private r = new THREE.Vector3(); private u = new THREE.Vector3();
   constructor(private ctx: Ctx) {
     ctx.bus.on('shake', e => this.add(e.pos, e.amount, e.duration)); ctx.bus.on('collapse', e => { const t = ctx.time; if (t.rewinding) return; this.add(e.pos, clamp(e.mass / 900, .12, .6), 4.5); if (e.mass > 80) this.look = { w: 1, x: e.pos[0], z: e.pos[2], until: t.real + 5.5 }; });
@@ -26,7 +26,7 @@ export class CameraRig {
     // 仰视时镜头往上抬一点免得扎进地里，俯视时少一点侧移
     b.copy(pivot).addScaledVector(r, this.side); b.y += .12 - this.wide * .15 + (p > 0 ? p * .25 : 0); let off = this.side; d.negate();
     const D = ctx.destruction, sh = this.a.copy(pivot); sh.y += .1; const sideHit = D.raycast(sh, r, this.side + .25); if (sideHit && sideHit.distance < this.side + .25) { off = Math.max(0, sideHit.distance - .25); b.addScaledVector(r, off - this.side); }
-    let free = this.want; for (let i = 0; i < 5; i++) { const ox = i === 0 ? 0 : i < 3 ? (i === 1 ? .2 : -.2) : 0, oy = i > 2 ? (i === 3 ? .16 : -.16) : 0; u.copy(b).addScaledVector(r, ox); u.y += oy; const hit = D.raycast(u, d, this.want + .3); if (hit) free = Math.min(free, Math.max(.35, hit.distance - (i ? .2 : .28))); }
+    let free = this.want; this.turn = this.turn % 4 + 1; for (let k = 0; k < 2; k++) { const i = k ? this.turn : 0; const ox = i === 0 ? 0 : i < 3 ? (i === 1 ? .2 : -.2) : 0, oy = i > 2 ? (i === 3 ? .16 : -.16) : 0; u.copy(b).addScaledVector(r, ox); u.y += oy; const hit = D.raycast(u, d, this.want + .3); this.hits[i] = hit ? Math.max(.35, hit.distance - (i ? .2 : .28)) : 1e9; } for (let i = 0; i < 5; i++) if (this.hits[i] < free) free = this.hits[i];
     this.dist = free < this.dist ? damp(this.dist, free, 30, dt) : damp(this.dist, free, 4.5, dt); if (free < this.dist - .02) this.dist = Math.min(this.dist, free + .15);
     cam.position.copy(b).addScaledVector(d, this.dist); const g = D.groundHeight(cam.position.x, cam.position.z) + .22; if (cam.position.y < g && foot.y > g - 1.5) cam.position.y = g;
     // 手持：两层很慢的噪声；跑动时随步频多一点

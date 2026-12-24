@@ -21,7 +21,7 @@ export function coatMaterial(nrm: THREE.Texture, orm: THREE.Texture) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 metre; attribute vec4 aux; varying vec2 vMe; varying vec4 vAx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMe=metre; vAx=aux;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMe; varying vec4 vAx;')
       .replace('#include <color_fragment>', /* glsl */`
-      vec2 dG=vec2(0.); float cLens=0.,cSlub=.5,cBead=0.,cWet=0.,cIn=gl_FrontFacing?0.:1.; vec4 cORM=texture2D(roughnessMap,vRoughnessMapUv); float cMetal=cORM.b; vec2 mp=vMe+vAx.w*7.31; float cFp=max(length(dFdx(vMe)),length(dFdy(vMe)));
+      vec2 dG=vec2(0.); float cLens=0.,cSlub=.5,cBead=0.,cWet=0.,cIn=gl_FrontFacing?0.:1.; vec4 cORM=texture2D(roughnessMap,vRoughnessMapUv); float cMetal=smoothstep(.55,.75,cORM.b), cWear=clamp(cORM.b*2.3,0.,1.)*(1.-cMetal); vec2 mp=vMe+vAx.w*7.31; float cFp=max(length(dFdx(vMe)),length(dFdy(vMe)));
       { // 潮湿：肩、帽顶、挡雨片吃水多；顺着布往下流的条痕；下摆溅湿
         float n=chN(mp*7.)*.6+chN(mp*19.)*.28+chN(mp*47.)*.12, st=chN(vec2(mp.x*55.,mp.y*4.2))*.6+chN(vec2(mp.x*120.,mp.y*9.))*.4, hem=smoothstep(.86,1.12,vMe.y+(n-.5)*.22)*step(.02,vAx.x+1.);
         cWet=smoothstep(.40,.74,vAx.x*.62+n*.42+(st-.5)*.34+hem*.35-.02)*uWet*(1.-cIn);
@@ -30,6 +30,8 @@ export function coatMaterial(nrm: THREE.Texture, orm: THREE.Texture) {
         float tw=1.-smoothstep(.00035,.0010,cFp); if(tw>.01){ vec2 q=mp*2.*3.14159/.0019; dG+=vec2(sin(q.x+q.y*1.7),sin(q.x+q.y*1.7)*1.7)*.10*tw*(1.-cBead)*(1.-cMetal); dG+=(vec2(chN(mp*900.),chN(mp*900.+9.))-.5)*.28*tw*(1.-cBead); }
         float mot=chN(mp*3.1)*.5+chN(mp*12.)*.3+chN(mp*31.)*.2; vec3 dry=mix(vec3(.040,.0385,.0365),vec3(.062,.060,.057),mot); // 炭灰蜡布，褶脊磨得发白一点
         dry*=.80+.34*smoothstep(.55,.95,cORM.r); float slub=chN(vec2(mp.x*420.,mp.y*70.))*.5+chN(vec2(mp.x*60.,mp.y*380.))*.5; dry*=.82+.36*slub; cSlub=slub; { float f=chN(mp*26.+5.); dry*=mix(1.,.86+.28*f,1.); } // 纱线粗细不匀、细小磨痕
+        { float w=cWear*smoothstep(.25,.75,chN(mp*38.)*.55+chN(mp*150.)*.45+cWear*.25); dry=mix(dry,dry*1.75+.010,w*.75); } // 折边、缝脊、褶脊磨白
+        { float hz=smoothstep(.80,1.12,vMe.y), s=chN(mp*vec2(75.,60.)); float sp=smoothstep(.72,.80,s*.55+chN(mp*190.)*.30+hz*.22)*hz; dry=mix(dry,vec3(.085,.076,.064),sp*.55*(1.-cIn)); } // 走路溅上来的泥点
         vec3 c=mix(dry,dry*vec3(.44,.45,.48),cWet*.9); c=mix(c,vec3(.020,.019,.018),cIn); c=mix(c,vec3(.42,.41,.39),cMetal); if(vAx.y>.5&&cMetal<.5) c*=.95;
         c*=1.+cBead*(clamp(cLens*1.6,-.55,1.8)); diffuseColor.rgb*=c;
       }`)

@@ -19,7 +19,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
   const flinch = { x: 0, z: 0, vx: 0, vz: 0 }, hoodS = { x: 0, z: 0, vx: 0, vz: 0, px: 0, py: 0, pz: 0, ux: 0, uz: 0, uy: 0 }, yokeS = { x: 0, z: 0, vx: 0, vz: 0 };
   const blasts: { x: number; y: number; z: number; t: number; s: number }[] = []; const winds: { id: string; pos: V3; r: number; s: number }[] = [];
   const feet: Foot[] = [];
-  const gait = { speed: 0, grounded: true, hover: false };
+  const tm = { move: 0, pose: 0, cloth: 0, cam: 0 }; const gait = { speed: 0, grounded: true, hover: false };
   ctx.bus.on('explosion', e => { if (ctx.time.rewinding) return; if (blasts.length > 12) blasts.shift(); const d = Math.hypot(e.pos[0] - pos.x, e.pos[1] - pos.y - 1, e.pos[2] - pos.z); if (d < 90) blasts.push({ x: e.pos[0], y: e.pos[1], z: e.pos[2], t: clock + d / 340, s: e.strength }); });
   ctx.bus.on('spell', e => { if (e.id !== 'wind' && e.id !== 'firestorm') return; const i = winds.findIndex(w => w.id === e.id); if (e.phase === 'end') { if (i >= 0) winds.splice(i, 1); } else if (i < 0) winds.push({ id: e.id, pos: e.pos, r: 22, s: e.phase === 'charge' ? .4 : 1 }); else { winds[i].pos = e.pos; winds[i].s = 1; } });
   ctx.bus.on('reset', () => { blasts.length = winds.length = 0; });
@@ -41,6 +41,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
       const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(m.attr)) { const [K] = T[a.type], arr = new K(mb, a.off, a.n) as never, at = new THREE.BufferAttribute(arr, a.size, a.norm); if (n === 'index') g.setIndex(at); else g.setAttribute(n === 'color' ? 'gcol' : n, at); }
       const o = new THREE.SkinnedMesh(g, M[k]); o.bindMode = THREE.DetachedBindMode; o.bind(skel, I); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.reflect = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5); o.name = 'char_' + k; group.add(o);
     }
+    ['L', 'R'].forEach((s, h) => FN.forEach((f, i) => { for (let j = 1; j < 4; j++) fid[h * 15 + i * 3 + j - 1] = rig.id[f + j + s]; }));
     for (const s of ['L', 'R'] as const) feet.push({ s, k: s === 'L' ? 1 : -1, a: rig.id['thigh' + s], b: rig.id['calf' + s], c: rig.id['foot' + s], toe: rig.id['toe' + s], x: 0, y: 0, z: 0, yaw: 0, on: false, w: 0, st: 1, fx: 0, fz: 0, fyaw: 0, lz: 0, g: 0, gy: 0, air: 0, dx: 0, dz: 0, lf: 0 });
     group.name = 'player'; ctx.render.scene.add(group, contact.mesh); rig.sample(rig.clips.idle, 0, idle0); place(); ready = true;
   }
@@ -75,12 +76,14 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
     phase += dir * sp / stride * dt; phase -= Math.floor(phase);
     const at = (n: string, p: Pose) => n === 'idle' ? rig.sample(c.idle, idleT / c.idle.dur * c.idle.n, p) : rig.sample(c[n], phase * c[n].n, p); at(a[0], A); at(b[0], B); rig.mix(o, A, B, k === 0 ? smooth(0, 1, w) : w);
   }
+  const SP = ['spine1', 'spine2', 'chest'], SK = [.3, .33, .37], NK = ['neck', 'head'];
   const J = { up: 10, top: 19, down: 25.5, land: 27, end: 45 };
   const PX = 1, PY = 2; void PX; void PY;
   function add(b: string, x: number, y: number, z: number, rad: number) { if (Math.abs(rad) < 1e-5) return; qaxis(t, 40, x, y, z, rad); rig.pre(rig.id[b], t, 40); }
-  const FN = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-  function fingers(s: 'L' | 'R', th: number, cu: number, sp: number) {
-    const k = s === 'L' ? 1 : -1, L = rig.L; for (let f = 0; f < 5; f++) for (let j = 1; j < 4; j++) { const i = rig.id[FN[f] + j + s] * 4; if (f === 0) { const a = th; if (j === 1) { qaxis(t, 40, 0, 0, 1, -k * (.10 + a * .55)); qaxis(t, 44, 0, 1, 0, k * (.10 + a * .75 - sp * .15)); qmul(t, 48, t, 44, t, 40); } else { qaxis(t, 48, .25, .97, 0, k * (.10 + a * (j === 2 ? .75 : 1.0))); } } else { const c = clamp(cu + (f - 2.5) * .05 * (1 - cu), 0, 1), ang = j === 1 ? c * 1.32 : j === 2 ? c * 1.72 : c * 1.05; qaxis(t, 40, 0, 0, 1, -k * ang); if (j === 1) { qaxis(t, 44, 0, 1, 0, k * (2.5 - f) * .12 * sp * (1 - cu)); qmul(t, 48, t, 44, t, 40); } else for (let z = 0; z < 4; z++) t[48 + z] = t[40 + z]; } for (let z = 0; z < 4; z++) L[i + z] = t[48 + z]; }
+  const FN = ['thumb', 'index', 'middle', 'ring', 'pinky'], fid = new Int16Array(30), last = new Float32Array(6).fill(-9);
+  function fingers(h: number, th: number, cu: number, sp: number) { // h 0 左 1 右
+    const q = h * 3; if (Math.abs(last[q] - th) + Math.abs(last[q + 1] - cu) + Math.abs(last[q + 2] - sp) < .002) return; last[q] = th; last[q + 1] = cu; last[q + 2] = sp;
+    const k = h ? -1 : 1, L = rig.L; for (let f = 0; f < 5; f++) for (let j = 1; j < 4; j++) { const i = fid[h * 15 + f * 3 + j - 1] * 4; if (f === 0) { const a = th; if (j === 1) { qaxis(t, 40, 0, 0, 1, -k * (.10 + a * .55)); qaxis(t, 44, 0, 1, 0, k * (.10 + a * .75 - sp * .15)); qmul(t, 48, t, 44, t, 40); } else qaxis(t, 48, .25, .97, 0, k * (.10 + a * (j === 2 ? .75 : 1.0))); } else { const c = clamp(cu + (f - 2.5) * .05 * (1 - cu), 0, 1), ang = j === 1 ? c * 1.32 : j === 2 ? c * 1.72 : c * 1.05; qaxis(t, 40, 0, 0, 1, -k * ang); if (j === 1) { qaxis(t, 44, 0, 1, 0, k * (2.5 - f) * .12 * sp * (1 - cu)); qmul(t, 48, t, 44, t, 40); } else for (let z = 0; z < 4; z++) t[48 + z] = t[40 + z]; } for (let z = 0; z < 4; z++) L[i + z] = t[48 + z]; }
   }
   const tw = new Float32Array(24);
   function pose(dt: number) {
@@ -94,18 +97,18 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
     if (airW > .01) { const f = vel.y > 0 ? J.top - (J.top - J.up) * clamp(vel.y / 4.9, 0, 1) : J.top + (J.down - J.top) * clamp(-vel.y / 6, 0, 1); rig.sample(cl, hovering || hoverW > .3 ? 20 + Math.sin(clock * 1.3) * .8 : f, A); const y = A[1]; rig.sample(rig.clips.run, .22 * rig.clips.run.n, B); const rw = clamp((slow - 2.5) / 3, 0, .55) * (1 - hoverW); rig.mix(A, A, B, rw); A[0] = A[2] = 0; A[1] = .955; void y; rig.mix(C, C, A, airW); }
     const lw = landT < .62 ? (1 - smooth(.28, .62, landT)) * clamp((landV - 2.2) / 5, 0, 1) * (sp > 1 ? .55 : 1) : 0; if (lw > .01) { rig.sample(cl, J.land + landT * 27, A); A[0] = A[2] = 0; rig.mix(C, C, A, lw); }
     // 头颈前倾太多的动捕，拉回到站立的角度
-    qnlerp(C, 3 + 4 * 4, C, 3 + 4 * 4, idle0, 3 + 4 * 4, .55); qnlerp(C, 3 + 5 * 4, C, 3 + 5 * 4, idle0, 3 + 5 * 4, .7); rig.apply(C); { const r = smooth(2.3, 4.2, slow) * .42, a = 1 - clamp(G[9], 0, 1), b = 1 - clamp(G[19], 0, 1); fingers('R', G[24] + r * a * .8, G[25] + r * a, G[26]); fingers('L', G[27] + r * b * .8, G[28] + r * b, G[29]); }
+    qnlerp(C, 3 + 4 * 4, C, 3 + 4 * 4, idle0, 3 + 4 * 4, .55); qnlerp(C, 3 + 5 * 4, C, 3 + 5 * 4, idle0, 3 + 5 * 4, .7); rig.apply(C); { const r = smooth(2.3, 4.2, slow) * .42, a = 1 - clamp(G[9], 0, 1), b = 1 - clamp(G[19], 0, 1); fingers(1, G[24] + r * a * .8, G[25] + r * a, G[26]); fingers(0, G[27] + r * b * .8, G[28] + r * b, G[29]); }
     // 惯性：起步前倾、转弯侧倾，被气浪推一下
     const ax = dt > 0 ? (vel.x - pvx) / dt : 0, az = dt > 0 ? (vel.z - pvz) / dt : 0; pvx = vel.x; pvz = vel.z; const sh = Math.sin(heading), ch = Math.cos(heading); leanF = damp(leanF, grounded ? clamp((ax * sh + az * ch) * .014, -.12, .13) : clamp(-(vel.x * sh + vel.z * ch) * .012, -.1, .1) * -1, 7, dt); leanS = damp(leanS, grounded ? clamp((ax * ch - az * sh) * .011 , -.12, .12) : 0, 7, dt);
     gust(pos.x, pos.y + 1.2, pos.z, t); flinch.vx += (t[0] * .55 - flinch.x * 120 - flinch.vx * 13) * dt; flinch.vz += (t[2] * .55 - flinch.z * 120 - flinch.vz * 13) * dt; flinch.x += flinch.vx * dt; flinch.z += flinch.vz * dt; const fl = clamp(flinch.x * sh + flinch.z * ch, -.3, .3), fs = clamp(flinch.x * ch - flinch.z * sh, -.3, .3);
     const pull = Math.max(0, wrap(0)); void pull; crouchJ = damp(crouchJ, launchT >= 0 ? .22 : 0, launchT >= 0 ? 18 : 10, dt); hoverW = damp(hoverW, hovering ? 1 : 0, hovering ? 6 : 4, dt);
     // 上身扭向准星
-    const twist = clamp(wrap(ha - heading), -1.25, 1.25) * aimW + G[20] * Math.max(G[9], .2) * (gest.name === 'hover' ? 0 : 1), lean = G[21] + leanF + fl * .8 + smooth(3.4, 5.6, slow) * .13 * (1 - airW); for (const [b, k] of [['spine1', .3], ['spine2', .33], ['chest', .37]] as const) { add(b, 0, 1, 0, twist * k); add(b, 1, 0, 0, lean * k); add(b, 0, 0, 1, (-leanS * .8 - fs * .8) * k); }
+    const twist = clamp(wrap(ha - heading), -1.25, 1.25) * aimW + G[20] * Math.max(G[9], .2) * (gest.name === 'hover' ? 0 : 1), lean = G[21] + leanF + fl * .8 + smooth(3.4, 5.6, slow) * .13 * (1 - airW); for (let i = 0; i < 3; i++) { const b = SP[i], k = SK[i]; add(b, 0, 1, 0, twist * k); add(b, 1, 0, 0, lean * k); add(b, 0, 0, 1, (-leanS * .8 - fs * .8) * k); }
     // 手臂离雨衣远一点；空中和浮空时张开
     const abd = .05 * (1 - smooth(2.4, 4, slow)) + .035 + airW * .25 * (1 - hoverW); add('uparmL', 0, 0, 1, abd); add('uparmR', 0, 0, 1, -abd);
     if (hoverW > .01) { const b = Math.sin(clock * 1.5) * .06; add('thighR', 1, 0, 0, (-.34 + b) * hoverW); add('calfR', 1, 0, 0, (.62 - b) * hoverW); add('thighL', 1, 0, 0, (.10 - b * .5) * hoverW); add('calfL', 1, 0, 0, .22 * hoverW); add('footL', 1, 0, 0, .55 * hoverW); add('footR', 1, 0, 0, .45 * hoverW); }
     // 头看向准星方向，超过脖子能转的角度就放弃
-    const hy = wrap(ha - heading - twist), okY = Math.abs(hy) < 1.9 ? 1 : 0; headYaw = damp(headYaw, clamp(hy, -1.05, 1.05) * okY * (hovering ? .5 : 1), 6, dt); headPitch = damp(headPitch, (clamp(-api.pitch, -.55, .5) * .8 - .10) * okY + G[23], 7, dt); for (const [b, k] of [['neck', .45], ['head', .55]] as const) { add(b, 1, 0, 0, headPitch * k - lean * k * .6); add(b, 0, 1, 0, headYaw * k); }
+    const hy = wrap(ha - heading - twist), okY = Math.abs(hy) < 1.9 ? 1 : 0; headYaw = damp(headYaw, clamp(hy, -1.05, 1.05) * okY * (hovering ? .5 : 1), 6, dt); headPitch = damp(headPitch, (clamp(-api.pitch, -.55, .5) * .8 - .10) * okY + G[23], 7, dt); for (let i = 0; i < 2; i++) { const b = NK[i], k = i ? .55 : .45; add(b, 1, 0, 0, headPitch * k - lean * k * .6); add(b, 0, 1, 0, headYaw * k); }
     // 根
     qaxis(t, 40, 0, 1, 0, heading); qmul(t, 44, t, 40, C, 3); if (hoverW > .01) { const tilt = clamp(Math.hypot(vel.x, vel.z) * .035, 0, .28) * hoverW, L = Math.hypot(vel.x, vel.z) || 1; qaxis(t, 48, vel.z / L, 0, -vel.x / L, tilt); qmul(t, 52, t, 48, t, 44); for (let z = 0; z < 4; z++) t[44 + z] = t[52 + z]; } for (let z = 0; z < 4; z++) rig.G[z] = rig.L[z] = t[44 + z];
     const cr = Math.max(0, G[22]) + crouchJ; P[0] = C[0] * ch + C[2] * sh; P[1] = C[1] + pelvis - cr; P[2] = -C[0] * sh + C[2] * ch; if (cr > .2) { P[0] -= sh * (cr - .2) * .35; P[2] -= ch * (cr - .2) * .35; } rig.fk();
@@ -161,10 +164,10 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
     if (look && me.enabled) { const s = .0021 * (c.render.camera.fov / 60); if (i.mouse.dx || i.mouse.dy) moved = 1; me.yaw = wrap(me.yaw - i.mouse.dx * s); me.pitch = clamp(me.pitch - i.mouse.dy * s, -1.25, 1.2); }
     if (c.time.rewinding !== wasRewind) { wasRewind = c.time.rewinding; if (wasRewind) gest.set('rewind'); else if (gest.name === 'rewind') gest.set('idle'); }
     if (!ready) { cam.update(real, pos, me.yaw, me.pitch, { speed: 0, cast: 0, air: 0, crouch: 0, moved: false, enabled: true }); return; }
-    const n = dt > .034 ? Math.ceil(dt / .034) : 1, h = dt / n; for (let k = 0; k < n; k++) { clock += h; move(h, me.enabled); if (hovering && gest.name === 'idle') gest.set('hover'); else if (!hovering && gest.name === 'hover') gest.set('idle'); gest.update(h); visY = grounded ? damp(visY, pos.y, 17, h) : pos.y; if (Math.abs(visY - pos.y) > .6) visY = pos.y; pose(h); } // 掉帧时分段算，动作不跳
-    rig.write(mats); cloth(dt); group.position.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = grounded; gait.hover = hovering;
-    if (me.enabled) cam.update(real, v3.set(pos.x, visY, pos.z), me.yaw, me.pitch, { speed: gait.speed, cast: gest.name === 'hover' ? 0 : gest.active, air: airW, crouch: Math.max(0, gest.x[22]) + crouchJ, moved: moved > 0, enabled: true }); CU.uClock.value = clock;
-    const f = cam.fade(pos); CU.uFade.value = f; group.visible = f > .01; contact.mesh.visible = true; while (blasts.length && clock - blasts[0].t > 1) blasts.shift();
+    let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; }; const n = dt > .034 ? Math.ceil(dt / .034) : 1, h = dt / n; for (let k = 0; k < n; k++) { clock += h; move(h, me.enabled); lap('move'); if (hovering && gest.name === 'idle') gest.set('hover'); else if (!hovering && gest.name === 'hover') gest.set('idle'); gest.update(h); visY = grounded ? damp(visY, pos.y, 17, h) : pos.y; if (Math.abs(visY - pos.y) > .6) visY = pos.y; pose(h); lap('pose'); } // 掉帧时分段算，动作不跳
+    rig.write(mats); cloth(dt); lap('cloth'); group.position.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = grounded; gait.hover = hovering;
+    if (me.enabled) cam.update(real, v3.set(pos.x, visY, pos.z), me.yaw, me.pitch, { speed: gait.speed, cast: gest.name === 'hover' ? 0 : gest.active, air: airW, crouch: Math.max(0, gest.x[22]) + crouchJ, moved: moved > 0, enabled: true }); lap('cam'); CU.uClock.value = clock;
+    const f = cam.fade(pos); CU.uFade.value = f; group.visible = f > .01 && !group.userData.off; contact.mesh.visible = true; while (blasts.length && clock - blasts[0].t > 1) blasts.shift();
   }
 
   // ---------------------------------------------------------------- 准星
@@ -181,7 +184,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
     /** 自检用：脚踝、脚尖离各自贴地高度的世界位置 */
     debug: () => ({ foot: (k: number) => { const i = feet[k].c * 3; return [pos.x + rig.P[i], visY + rig.P[i + 1] - rig.ankle, pos.z + rig.P[i + 2]]; }, toe: (k: number) => { const i = feet[k].toe * 3; return [pos.x + rig.P[i], visY + rig.P[i + 1] - rig.toeh, pos.z + rig.P[i + 2]]; }, mats: () => mats, skirt: () => skirt, visY: () => visY, group, lock: (k: number) => [+feet[k].on, feet[k].w, feet[k].dx, feet[k].dz, phase, feet[k].lf] }),
     init, update(c: Ctx) { step(c, c.time.rewinding ? c.time.realDt : Math.max(0, c.time.dt)); },
-    stats: () => ({ speed: +gait.speed.toFixed(2), state: hovering ? 'hover' : grounded ? 'ground' : 'air', pose: gest.name, cam: +cam.dist.toFixed(2), hem: +(skirt?.jitter ?? 0).toFixed(3) }),
+    stats: () => ({ speed: +gait.speed.toFixed(2), state: hovering ? 'hover' : grounded ? 'ground' : 'air', pose: gest.name, cam: +cam.dist.toFixed(2), hem: +(skirt?.jitter ?? 0).toFixed(3), ms: `移动${tm.move.toFixed(2)} 动作${tm.pose.toFixed(2)} 布${tm.cloth.toFixed(2)} 镜头${tm.cam.toFixed(2)}` }),
   }; void CORE;
   return api;
 }

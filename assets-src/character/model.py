@@ -117,7 +117,7 @@ lo_uv = {k: uvp(k, p[1]) for k, p in lo.pan.items()}
 # 环境光遮蔽
 pants = np.load(W + 'pants.npz'); boots = np.load(W + 'boots.npz'); cloud = np.vstack([xh, xh[hi.tri].mean(1), pants['v'], boots['v'], bodyv[SX].mean(1)]); GL = cloud.min(0) - .03; GH = .0065; G_ = np.zeros(np.ceil((cloud.max(0) + .03 - GL) / GH).astype(int), bool); G_[tuple(((cloud - GL) / GH).astype(int).T)] = True
 gr = np.arange(96) + .5; ph = np.arccos(1 - 2 * gr / 96); th = np.pi * (1 + 5 ** .5) * gr; DIR = np.stack([np.cos(th) * np.sin(ph), np.cos(ph), np.sin(th) * np.sin(ph)], 1); aof = lambda x, n: ao_march(x.astype(np.float64), n.astype(np.float64), G_, GL, GH, DIR, .16)
-aoh = aof(xs * .3 + xh * .7, nh); aoh = Ah @ (Ah @ aoh)
+aoh = aof(xs * .3 + xh * .7, nh); aoh = Ah @ (Ah @ aoh); ridge = ((xh - Ah @ (Ah @ xh)) * nh).sum(1); ridge = np.clip(Ah @ ridge / .00045, 0, 1)    # 褶脊，磨白用
 
 # 烘焙：高模法线 - 低模切线空间
 def tangents(x, n, uv, t):
@@ -136,7 +136,7 @@ def edgeset(k, names):
 TAN = {}
 for k, p in lo.pan.items():
     kd = p[3]; mir = k[-1] == 'R' and k != 'strip'; i = lo.map[p[0]]; T = tangents(xl[i], nl[i], lo_uv[k], p[2]); TAN[k] = T
-    a = np.zeros((RES, RES, 11), np.float32); m = np.full((RES, RES), -9., np.float32); raster(lo_uv[k] * RES, p[2], np.hstack([nl[i], T, p[1], np.zeros((len(i), 2))]), a, m); hp = hi.pan[k]; b = np.zeros((RES, RES, 5), np.float32); m2 = np.full((RES, RES), -9., np.float32); j = hi.map[hp[0]]; raster(uvp(k, hp[1]) * RES, hp[2], np.hstack([nh[j], aoh[j, None], np.zeros((len(j), 1))]), b, m2)
+    a = np.zeros((RES, RES, 11), np.float32); m = np.full((RES, RES), -9., np.float32); raster(lo_uv[k] * RES, p[2], np.hstack([nl[i], T, p[1], np.zeros((len(i), 2))]), a, m); hp = hi.pan[k]; b = np.zeros((RES, RES, 5), np.float32); m2 = np.full((RES, RES), -9., np.float32); j = hi.map[hp[0]]; raster(uvp(k, hp[1]) * RES, hp[2], np.hstack([nh[j], aoh[j, None], ridge[j, None]]), b, m2)
     ok = (m > -9) & (m2 > -9); yy, xx = np.where(ok); N, Tt, sgn, q = nrmz(a[ok][:, :3]), a[ok][:, 3:6], np.sign(a[ok][:, 6:7]), a[ok][:, 7:9]; Tt = nrmz(Tt - N * (N * Tt).sum(1, keepdims=True)); Bn = np.cross(N, Tt) * sgn; H = nrmz(b[ok][:, :3]); NM[yy, xx] = np.stack([(H * Tt).sum(1), (H * Bn).sum(1), np.maximum((H * N).sum(1), .2)], 1)
     q = q * [-1, 1] if mir else q.copy()
     sy = [e for e, _ in lo.raw[kd] if e not in FREE[kd]]; fold = q.copy()
@@ -145,7 +145,7 @@ for k, p in lo.pan.items():
     dash = lambda s: .5 + .5 * np.clip(np.sin(s * 2 * np.pi / .0042) * 2.5, -1, 1); w1 = np.interp(s_, np.arange(0, 40, .009), rs.randn(4445)); w2 = np.interp(s2, np.arange(0, 40, .009), rs.randn(4445))
     h = .0009 * step(d - .0065, .002) - .0009 * step(d - .0002, .0012) - .0005 * np.exp(-((d - .0052) / .0008) ** 2) * (.35 + .65 * dash(s_)) + .00045 * w1 * np.exp(-d / .011)
     h += .0007 * step(d2 - .0235, .002) - .0005 * np.exp(-((d2 - .0215) / .0008) ** 2) * (.35 + .65 * dash(s2)) + .0005 * w2 * np.exp(-d2 / .016)
-    HT[yy, xx] = h + CR[yy, xx]; cav = .16 * step(d - .0002, .002) + .10 * np.exp(-((d - .0085) / .002) ** 2); ORM[yy, xx, 0] = (.22 + .78 * np.clip(b[ok][:, 3], 0, 1)) * (1 - cav); ORM[yy, xx, 1] = np.clip(.50 + .05 * Nr[yy, xx] + .10 * step(d - .007, .004) + .06 * step(d2 - .024, .004), .25, .8); FULL |= ok
+    HT[yy, xx] = h + CR[yy, xx]; cav = .16 * step(d - .0002, .002) + .10 * np.exp(-((d - .0085) / .002) ** 2); ORM[yy, xx, 0] = (.22 + .78 * np.clip(b[ok][:, 3], 0, 1)) * (1 - cav); ORM[yy, xx, 1] = np.clip(.50 + .05 * Nr[yy, xx] + .10 * step(d - .007, .004) + .06 * step(d2 - .024, .004), .25, .8); ORM[yy, xx, 2] = .42 * np.clip(.55 * b[ok][:, 4] + .75 * np.exp(-(d2 / .0035) ** 2) + .40 * np.exp(-((d - .003) / .0025) ** 2) + .25 * np.exp(-((d2 - .024) / .003) ** 2), 0, 1); FULL |= ok
 
 # 贴片：扣带、拉链、袋盖、袖襻、帽襻
 parts_ = []
@@ -173,7 +173,7 @@ def patch(name):
     uv = (q + off['P' + name]) / A; uv2 = np.vstack([uv, uv[ring], uv[ring]]); wt = ev(w, surf_lo); wt2 = np.vstack([wt, wt[ring], wt[ring]]); cen = pos.mean(0); side = nrmz(np.cross(np.roll(pos[ring], -1, 0) - pos[ring], n[ring])); side *= np.sign(((pos[ring] - cen) * side).sum()); nn2 = np.vstack([n, nrmz(side + n[ring] * .4), side]); q2 = np.vstack([q, q[ring], q[ring]])
     TT = tangents(pos2, nn2, uv2, tr); ao = aof(pos2 + nn2 * .004, nn2) * .5 + .5; parts_.append(dict(x=pos2, n=nn2, t=TT, uv=uv2, w=wt2, tri=tr, q=q2, wet=0, metal=0))
     # 贴图
-    y, x = np.mgrid[0:RES, 0:RES][:, int((y0 + off['P' + name][1]) * px) - 3:int((y1 + off['P' + name][1]) * px) + 4, int((x0 + off['P' + name][0]) * px) - 3:int((x1 + off['P' + name][0]) * px) + 4]; u = (x + .5) / px - off['P' + name][0]; v = (y + .5) / px - off['P' + name][1]; e = np.minimum(np.minimum(u - x0, x1 - u), np.minimum(v - y0, y1 - v)); al = np.where(np.minimum(u - x0, x1 - u) < np.minimum(v - y0, y1 - v), v, u); h = -.0008 * step(e, .0022) - .0005 * np.exp(-((e - .0045) / .0008) ** 2) * (.35 + .65 * dash(al)); rough = np.full(u.shape, .48); met = np.zeros(u.shape); aoo = np.full(u.shape, .92)
+    y, x = np.mgrid[0:RES, 0:RES][:, int((y0 + off['P' + name][1]) * px) - 3:int((y1 + off['P' + name][1]) * px) + 4, int((x0 + off['P' + name][0]) * px) - 3:int((x1 + off['P' + name][0]) * px) + 4]; u = (x + .5) / px - off['P' + name][0]; v = (y + .5) / px - off['P' + name][1]; e = np.minimum(np.minimum(u - x0, x1 - u), np.minimum(v - y0, y1 - v)); al = np.where(np.minimum(u - x0, x1 - u) < np.minimum(v - y0, y1 - v), v, u); h = -.0008 * step(e, .0022) - .0005 * np.exp(-((e - .0045) / .0008) ** 2) * (.35 + .65 * dash(al)); rough = np.full(u.shape, .48); met = .30 * np.exp(-(e / .003) ** 2); aoo = np.full(u.shape, .92)
     def snap(cx, cy):
         nonlocal h, rough, met
         d = np.hypot(u - cx, v - cy); h = np.where(d < .0072, .0011 * np.sqrt(np.clip(1 - (d / .0074) ** 2, 0, 1)) - .0007 * np.exp(-((d - .0042) / .0007) ** 2), h); met = np.where(d < .0072, 1, met); rough = np.where(d < .0072, .34, rough)
@@ -227,7 +227,7 @@ for li, s in enumerate('LR'):
     g_ = lambda r, c: li * half + r * cols + c % cols; rr = [r for r in range(0, n_, 2) if pu[g_(r, 0), 1] > .21] + ([n_ - 1] if (n_ - 1) % 2 else []); cc = list(range(0, cols, 2)); idx = np.array([[g_(r, c) for c in cc + [cols]] for r in rr]); K = len(cc) + 1; o = sum(len(x) for x in X); ii = idx.ravel(); X.append(pv[ii]); N.append(pn[ii]); q = pu[ii].copy(); Q.append(q)
     for a in range(len(rr) - 1):
         for b in range(K - 1): p0 = o + a * K + b; q_ = [[p0, p0 + K, p0 + 1], [p0 + 1, p0 + K, p0 + K + 1]]; T3 += q_
-    ft_ = P0[NAMEI['foot' + s]]; yy = X[-1][:, 1]; kn, hp = P0[NAMEI['calf' + s]], P0[NAMEI['thigh' + s]]; axx = np.stack([np.interp(yy, [ft_[1], kn[1], hp[1]], [ft_[k], kn[k], hp[k]]) for k in (0, 2)], 1); sc_ = 1 + .10 * sm((.17 - yy) / .07) - .17 * sm((yy - .17) / .13) - .09 * sm((yy - .34) / .12) - .46 * sm((yy - .58) / .11); X[-1] = X[-1].copy(); X[-1][:, [0, 2]] = axx + (X[-1][:, [0, 2]] - axx) * sc_[:, None]     # 雨衣罩住的部分收细，免得顶穿
+    ft_ = P0[NAMEI['foot' + s]]; yy = X[-1][:, 1]; kn, hp = P0[NAMEI['calf' + s]], P0[NAMEI['thigh' + s]]; axx = np.stack([np.interp(yy, [ft_[1], kn[1], hp[1]], [ft_[k], kn[k], hp[k]]) for k in (0, 2)], 1); sc_ = 1 + .10 * sm((.17 - yy) / .07) - .17 * sm((yy - .17) / .13) - .09 * sm((yy - .34) / .12) - .46 * sm((yy - .58) / .11); X[-1] = X[-1].copy(); ring_ = np.repeat(pv[idx[:, :-1]].mean(1)[:, [0, 2]], K, 0); cen_ = axx + (ring_ - axx) * (1 - .75 * sm((yy - .17) / .12))[:, None]; X[-1][:, [0, 2]] = cen_ + (X[-1][:, [0, 2]] - ring_) * sc_[:, None]     # 雨衣罩住的部分收细，免得顶穿
     x = pv[ii]; kn, hp = P0[NAMEI['calf' + s]], P0[NAMEI['thigh' + s]]; w_ = np.zeros((len(ii), len(ALL))); a = sm((kn[1] + .075 - x[:, 1]) / .15); b = sm((x[:, 1] - hp[1] + .10) / .12) * .8; w_[:, AI['calf' + s]] = a; w_[:, AI['thigh' + s]] = (1 - a) * (1 - b); w_[:, AI['hips']] = (1 - a) * b; WT.append(w_)
 px_, pnn = np.vstack(X), np.vstack(N); T3 = np.array(T3); fn = tnorm(px_, T3)
 if (fn * pnn).sum() < 0: T3 = T3[:, ::-1]
