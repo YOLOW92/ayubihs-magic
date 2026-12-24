@@ -30,10 +30,10 @@ export const REFLZ = `uniform sampler2D tRefl; uniform vec4 uProj; void main(){ 
 /** 特效缓冲先灌深度，特效里开 depthTest 也对 */
 export const FXDEPTH = `uniform sampler2D tDepth; void main(){ gl_FragDepth=textureLod(tDepth,vUv,0.).r; o=vec4(0.); }`;
 
-export const FOG = `uniform float uFogP2; uniform vec3 uFogP; /* 地面密度,高度衰减,天光系数 */ uniform vec4 uGlowP[6]; uniform vec3 uGlowC[6];
+export const FOG = `uniform float uFogP2; uniform vec3 uFogP; /* 地面密度,高度衰减,天光系数 */ uniform vec4 uGlowP[4]; uniform vec3 uGlowC[4];
 // 高度雾透过率和天色散射；光晕用点光源在雾里的解析积分
 float fogOD(vec3 ro, vec3 rd, float t){ float k=uFogP.y, y=max(ro.y,0.); float e=rd.y*t*k; float f=abs(e)<1e-3?1.:(1.-exp(-e))/e; return uFogP.x*exp(-y*k)*t*f; }
-vec3 glowIn(vec3 ro, vec3 rd, float t){ vec3 s=vec3(0.); for(int i=0;i<6;i++){ vec3 q=ro-uGlowP[i].xyz; float b=dot(rd,q), c2=dot(q,q)-b*b+.3; float h=sqrt(c2); s+=uGlowC[i]*(atan((t+b)/h)-atan(b/h))/h*exp(-c2/(uGlowP[i].w*uGlowP[i].w*.18)); } return s; }`;
+vec3 glowIn(vec3 ro, vec3 rd, float t){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec3 q=ro-uGlowP[i].xyz; float b=dot(rd,q), c2=dot(q,q)-b*b+.3; float h=sqrt(c2); s+=uGlowC[i]*(atan((t+b)/h)-atan(b/h))/h*exp(-c2/(uGlowP[i].w*uGlowP[i].w*.18)); } return s; }`;
 /** 合成：遮蔽、雾、光晕、特效层深度感知上采样、扭曲。输出 rgb=HDR，a=反应度（TAA 少信历史） */
 export const COMP = `uniform sampler2D tCol,tDepth,tAO,tFx,tNoise; uniform vec2 uNF,uSize,uAOSize,uFxSize; uniform vec4 uProj; uniform mat4 uInvV; uniform float uAOOn,uFxOn,uTime; uniform int uDn; uniform vec4 uDa[8]; uniform vec4 uDb[8]; ${HASH}${SKY}${FOG}
 float lz(float d){ return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }
@@ -58,7 +58,7 @@ vec3 enc(vec3 c){ c*=uExp; c/=1.+max(c.r,max(c.g,c.b)); return vec3(dot(c,vec3(.
 vec3 dec(vec3 y){ vec3 c=max(vec3(y.x+y.y-y.z,y.x+y.z,y.x-y.y-y.z),0.); c/=max(1.-max(c.r,max(c.g,c.b)),.0025); return c/uExp; }
 vec4 cr(sampler2D t, vec2 uv){ vec2 s=uOut,p=uv*s,c=floor(p-.5)+.5,f=p-c; vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f); vec2 w12=w1+w2; vec2 a=(c-1.)/s,b=(c+w2/w12)/s,d=(c+2.)/s; vec4 r=textureLod(t,vec2(b.x,a.y),0.)*w12.x*w0.y+textureLod(t,vec2(a.x,b.y),0.)*w0.x*w12.y+textureLod(t,b,0.)*w12.x*w12.y+textureLod(t,vec2(d.x,b.y),0.)*w3.x*w12.y+textureLod(t,vec2(b.x,d.y),0.)*w12.x*w3.y; float w=w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y; return r/w; }
 void main(){ vec2 x=vUv*uSize; ivec2 i0=ivec2(floor(x+uJit)), mx=ivec2(uSize)-1; vec3 m1=vec3(0.),m2=vec3(0.),cs=vec3(0.),lo=vec3(9.),hi=vec3(-9.); float ws=0.,wm=0.,react=0.,dn=2.; ivec2 dp=i0;
- for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 p=clamp(i0+ivec2(i,j),ivec2(0),mx); vec4 s=texelFetch(tCur,p,0); vec3 c=enc(s.rgb); vec2 e=(vec2(i0+ivec2(i,j))+.5-uJit)-x; float w=exp(-2.29*dot(e,e)); cs+=c*w; ws+=w; wm=max(wm,w); m1+=c; m2+=c*c; lo=min(lo,c); hi=max(hi,c); react=max(react,s.a*step(abs(float(i))+abs(float(j)),1.5)); float d=texelFetch(tDepth,p,0).r; if(d<dn){ dn=d; dp=p; } }
+ for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 p=clamp(i0+ivec2(i,j),ivec2(0),mx); vec4 s=texelFetch(tCur,p,0); vec3 c=enc(s.rgb); vec2 e=(vec2(i0+ivec2(i,j))+.5-uJit)-x; float w=exp(-2.29*dot(e,e)); cs+=c*w; ws+=w; wm=max(wm,w); m1+=c; m2+=c*c; lo=min(lo,c); hi=max(hi,c); react=max(react,s.a*step(abs(float(i))+abs(float(j)),1.5)); if(i==0||j==0){ float d=texelFetch(tDepth,p,0).r; if(d<dn){ dn=d; dp=p; } } }
  vec3 cur=cs/ws; float z=lz(dn); vec2 duv=(vec2(dp)+.5-uJit)/uSize; vec4 wp=uInvVP*vec4(duv*2.-1.,dn*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 huv=vUv+(pp.xy/pp.w*.5+.5)-duv; 
  if(uReset>.5||any(lessThan(huv,vec2(0.)))||any(greaterThan(huv,vec2(1.)))){ o=vec4(dec(cur),z); return; }
  vec4 h=cr(tHist,huv); float zp=textureLod(tHist,huv,0.).a; vec3 hy=enc(max(h.rgb,vec3(0.))); m1/=9.; m2/=9.; vec3 sg=sqrt(max(m2-m1*m1,0.)); float mv=length((huv-vUv)*uOut); float g=mix(1.5,1.,clamp(mv*.05,0.,1.)); g=mix(g,.75,react); vec3 a=max(lo,m1-sg*g),b=min(hi,m1+sg*g); a=min(a,cur); b=max(b,cur);

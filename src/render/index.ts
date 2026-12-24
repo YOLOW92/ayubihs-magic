@@ -91,10 +91,17 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   function bakeEnv() { if (!skyReady) return; const f = U.uFrame.value; U.uPass.value = 1; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; const n = pm.fromScene(scene, 0, .3, 1500, { size: 256, position: new THREE.Vector3(0, 9, 0) }); renderer.autoClear = false; renderer.shadowMap.autoUpdate = true; U.uPass.value = 0; U.uFrame.value = f; scene.environment = n.texture; envRT?.dispose(); envRT = n; }
   let skyReady = false;
 
+  /** 预热：第一帧前把所有物体（含暂时隐藏的）和特效都真画一遍，运行中就不会再编译着色器、上传贴图 */
+  function prewarm() {
+    const off: THREE.Object3D[] = [], cull: THREE.Object3D[] = [], m = camera.layers.mask; camera.layers.enableAll(); for (const r of [scene, fxScene]) r.traverse(o => { if (!o.visible) { off.push(o); o.visible = true; } if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } });
+    try { sun.shadow.needsUpdate = hero.shadow.needsUpdate = true; renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(fx); renderer.clear(); renderer.render(fxScene, camera); } catch (e) { console.warn('预热没跑完：' + e); }
+    for (const o of off) o.visible = false; for (const o of cull) o.frustumCulled = true; camera.layers.mask = m;
+  }
+
   // 尺寸
   let W = 0, H = 0, reset = 2, dirty = true;
   function fit() { W = Math.max(8, innerWidth); H = Math.max(8, innerHeight); renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }
-  function resize() { dirty = false; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); main.setSize(w, h); comp.setSize(w, h); aoSize.set(w >> 1, h >> 1); ao.setSize(w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fx.setSize(fxSize.x, fxSize.y); refl.setSize(w >> 1, h >> 1); reflZ.setSize(w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); reset = 2; }
+  function resize() { dirty = false; const same = hist[0].width === W && hist[0].height === H; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); main.setSize(w, h); comp.setSize(w, h); aoSize.set(w >> 1, h >> 1); ao.setSize(w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fx.setSize(fxSize.x, fxSize.y); refl.setSize(w >> 1, h >> 1); reflZ.setSize(w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); if (!same) reset = 2; } // 只换渲染比例时历史还能用，不会闪
   addEventListener('resize', fit); fit(); let key = '';
 
   // 贴花
@@ -111,7 +118,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const self: ReturnType<typeof create> = {
     name: 'render', renderer, scene, fxScene, camera, depth, layers, tune, bakeEnv, resetLights: clearLights, refreshSkyVis() { visAt = -1; activeVis = 4; },
     async init() {
-      const t0 = performance.now(), mark = (n: string) => { if (ctx.params.has('test')) console.log(`@渲染 ${n} ${(performance.now() - t0).toFixed(0)}ms`); }; auto.apply(); if (ctx.params.has('scale')) { Q.auto = false; Q.scale = +ctx.params.get('scale')!; }
+      const t0 = performance.now(), mark = (n: string) => { if (ctx.params.has('test')) console.log(`@渲染 ${n} ${(performance.now() - t0).toFixed(0)}ms`); }; if (ctx.params.has('auto')) Q.auto = true; auto.apply(); if (ctx.params.has('scale')) { Q.auto = false; Q.scale = +ctx.params.get('scale')!; }
       const bk = new Baker(renderer), info = await infoP; layers.push(...info);
       const por: Record<string, number> = { concrete: .85, tile: .12, brick: .85, steel: 0, glass: 0, wood: .6, asphalt: .72, plastic: 0, car: 0, fabric: .9, soil: .95 }, pal = new Uint8Array(8 * 32 * 4), c = new THREE.Color();
       info.forEach((l, i) => { U.uLay.value[i].set(1 / l.metres, l.metal, l.rough, por[l.mat] ?? .5); for (let k = 0; k < 8; k++) { c.set('#' + l.palette[k]); pal.set([c.r * 255, c.g * 255, c.b * 255, 255].map(Math.round), (i * 8 + k) * 4); } });
@@ -137,7 +144,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       if (scene.children.length !== childN || fresh > scanAt) { childN = scene.children.length; scanAt = fresh + 40; tagReflect(); }
       if (camera.position.distanceTo(lastPos) > 4 || Math.abs(camera.fov - lastFov) > 6) reset = Math.max(reset, 1); lastPos.copy(camera.position); lastFov = camera.fov;
       // 天穹遮蔽和环境图：加载完整跑一次，之后只在场面变化时慢慢更新
-      if (skyReady && envWait > 0 && --envWait === 0) { pass('top0', renderTop); slice = 0; pass('vis0', () => visStep(true)); pass('env0', bakeEnv); }
+      if (skyReady && envWait > 0 && --envWait === 0) { pass('top0', renderTop); slice = 0; pass('vis0', () => visStep(true)); pass('env0', bakeEnv); pass('warm', prewarm); }
       if (!ctx.destruction?.settled()) activeVis = 3; if (activeVis > 0 && slice < 0 && tm.real > visAt) { visAt = tm.real + 1.5; activeVis--; pass('top', renderTop); slice = 0; } else if (slice >= 0) pass('vis', () => visStep(false));
       // 阴影隔帧画；反射放在另一帧，两帧耗时接近
       const odd = fresh & 1, first = reset > 0; sun.shadow.needsUpdate ||= first || !odd; const wantRefl = Q.reflections && camera.position.y > .15; if (wantRefl && (odd || first)) { renderer.shadowMap.autoUpdate = false; pass('refl', renderReflection); renderer.shadowMap.autoUpdate = true; } if (!wantRefl) U.uReflCam.value.w = 0;
@@ -156,5 +163,6 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
     },
     stats: () => ({ gpu: gpu.ok ? JSON.stringify(Object.fromEntries(Object.entries(gpu.ms).map(([k, v]) => [k, +v.toFixed(2)]))) : 'none', scale: Q.scale, fxScale: Q.fxScale, level: auto.lv, decals: decalNow, texMB: +(vramTex / 1e6).toFixed(0) }),
   };
+  (self as unknown as { probe: unknown }).probe = (x: number, z: number) => { const o: number[][] = [], b = new Uint8Array(4); for (let i = 0; i < 8; i++) { renderer.readRenderTargetPixels(vis, Math.floor(x + 128), Math.floor(z + 128) + i * 256, 1, 1, b); o.push([...b]); } return o; };
   let vramTex = 0; void tmpM; void warm; return self;
 }

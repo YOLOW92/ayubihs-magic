@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { U, HASH, SKYVIS, LIGHTS_PARS, POWER, MAXD } from './shared';
 
+// 背光面不采阴影贴图
+const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0');
 const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
 const CLUSTER = /* glsl */`
 #ifndef OFF_LIGHTS
@@ -24,7 +26,7 @@ type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; 
 export function patchStandard(s: Shader) {
   Object.assign(s.uniforms, U);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_PARS}`)
-    .replace('#include <lights_fragment_begin>', `${WP}\n#include <lights_fragment_begin>\n${CLUSTER}`)
+    .replace('#include <lights_fragment_begin>', `${WP}\n${LIGHTS_BEGIN}\n${CLUSTER}`)
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=sv; }`);
 }
 export function installStandardPatch() { (THREE.MeshStandardMaterial.prototype as unknown as { onBeforeCompile: (s: Shader) => void }).onBeforeCompile = function patchStandardDefault(s) { patchStandard(s); }; }
@@ -104,13 +106,14 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
   vec2 gx=dFdx(vM)*LP.x,gy=dFdy(vM)*LP.x; vec4 a=vec4(0.); nm=vec2(0.); hh=0.;
   if(k<1.){ a=textureGrad(tAlb,vec3(uv,vLS.x),gx,gy)*(1.-k); nm=(textureGrad(tNrm,vec3(uv,vLS.x),gx,gy).rg*2.-1.)*(1.-k); hh=textureGrad(tHgt,vec3(uv,vLS.x),gx,gy).r*(1.-k); }
   if(k>0.){ mat2 M=mat2(.8,.6,-.6,.8); vec2 u2=M*uv*.93+vec2(.37,.71); gx=M*gx*.93; gy=M*gy*.93; a+=textureGrad(tAlb,vec3(u2,vLS.x),gx,gy)*k; vec2 m2=textureGrad(tNrm,vec3(u2,vLS.x),gx,gy).rg*2.-1.; nm+=vec2(m2.x*.8-m2.y*.6,m2.x*.6+m2.y*.8)*k; hh+=textureGrad(tHgt,vec3(u2,vLS.x),gx,gy).r*k; }
-  al=a.rgb*pal*(1.+fr*.18); ro=clamp(a.a*LP.z,.04,1.); cMet=LP.y; al*=.82+.36*n1.r; cE=al*vC.b*uEmis.z*pw; }
+  al=a.rgb*pal*(1.+fr*.18); ro=clamp(a.a*LP.z,.04,1.); cMet=LP.y; al*=.82+.36*n1.r; cE=al*vC.b*uEmis.z*pw;
+  if(li==21){ ro=.055+.10*vC.g*n1.r; cMet=0.; nm*=.35; } /* 车漆：清漆层决定高光，底色只管漫射 */ }
  float por=LP.w, ex=vC.a*uWet;
  // 脏污：流挂 + 角落积灰
  float dg=vC.g; if(dg>.003){ float m=smoothstep(1.02-dg*.75,1.35-dg*.45,n2.r*.62+n1.b*.45+(1.-vC.r)*.35); al=mix(al,al*vec3(.34,.31,.27),m*.85); ro=mix(ro,.85,m*.5); }
  vec3 nv=normalize(F[0]*nm.x-F[1]*nm.y+gV*sqrt(max(1.-dot(nm,nm),.04))); vec3 nw=transformNormalByInverseViewMatrix(nv,viewMatrix);
  // 伤痕
- float ch=vScar.r,fs=vScar.g,du=vScar.b,ht=vScar.a; vec4 n3=texture(tNoise,vM*.45+fr);
+ float ch=vScar.r,fs=vScar.g,du=vScar.b,ht=vScar.a; vec4 n3=vec4(.5); if(ch+fs+du+ht>.003) n3=textureGrad(tNoise,vM*.45+fr,dFdx(vM)*.45,dFdy(vM)*.45);
  if(ch>.003){ float m=smoothstep(1.-ch*1.15,1.25-ch*1.15,n3.r*.6+n1.g*.4); al=mix(al,vec3(.013,.012,.011)*(1.+n3.b*2.),m*.95); ro=mix(ro,.9,m); cMet*=1.-m; cE*=1.-m; ex*=1.-m*.7; }
  // 雨后：朝上的面全湿，墙面顺着流挂湿，多孔材料变深，平地低处积水
  float up=gW.y, wet=ex*smoothstep(-.1,.55,up)+ex*(1.-smoothstep(0.,.5,abs(up)))*smoothstep(.5,.78,n2.g+.18*(1.-por))*.8; wet=min(wet,1.);
@@ -126,7 +129,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
  // 墙脚：溅起的泥水，发黑返潮
  if(abs(up)<.4&&wP.y<1.1&&li!=27&&li!=28){ float m=smoothstep(.75,.0,wP.y-.12-n1.b*.35-n2.r*.25)*vC.a; al*=1.-.5*m; wet=max(wet,m*.7); }
  if(li==14){ float m=smoothstep(.50,.80,n1.b*.55+texture(tNoise,vM*.37).g*.6-(hh-.5)*.25); al=mix(al*(.55+.35*n1.g),vec3(.045),m*.85); }
- al*=mix(1.,.36,wet*por); ro=mix(ro,mix(.12,.36,ro)*(.65+.7*n1.g),wet*.92);
+ al*=mix(1.,.36,wet*por); ro=mix(ro,min(ro,mix(.12,.36,ro)*(.65+.7*n1.g)),wet*.92);
  if(por<.2&&ex>.3&&dist<9.&&uPass<.5&&li!=27&&li!=28){ float fa=smoothstep(9.,5.,dist)*ex; vec3 d1=drops(vM*105.,.5),d2=drops(vM*62.+3.7,.3); vec3 d=(d1+d2)*fa; nw=normalize(nw+transformNormalByInverseViewMatrix(normalize(F[0]*d.x+F[1]*d.y+gV*.001),viewMatrix)*length(d.xy)*.45); ro=mix(ro,.05,min(d.z,1.)); }
  if(cPud>.001){ vec2 w1=texture(tNoise,wP.xz*.9+uNow*vec2(.021,.013)).rg-texture(tNoise,wP.xz*.9+vec2(.02,.0)+uNow*vec2(.021,.013)).rg; nw=normalize(mix(nw,vec3(w1.x*.05,1.,w1.y*.05),cPud)); al*=1.-.35*cPud; ro=mix(ro,.028,cPud); }
  cR=ro; cAO=vC.r*mix(1.,.72+.28*smoothstep(.0,.45,hh),.8); cSpecAO=mix(cAO,1.,cPud*.6); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); diffuseColor.rgb=al;
@@ -141,7 +144,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
   float s=dot(wP,T), y=wP.y-.15; float fl=y<3.8?0.:1.+floor((y-3.8)/3.2), y0=fl<.5?0.:3.8+(fl-1.)*3.2, Hh=fl<.5?3.8:3.2; float side=floor(dot(wP,gW)*.2+.5); float Wd=4.2; float sh=h21(vec2(fl,side))*Wd; float rm=floor((s+sh)/Wd);
   vec3 rnd=h33(vec3(rm,fl,side+3.)); vec3 rd=vec3(-dot(Vw,T),-Vw.y,dot(Vw,gW)); rd.z=max(rd.z,.06); // 房间坐标：x 沿墙，y 上，z 往里
   vec2 p=vec2((s+sh)/Wd-rm,(y-y0)/Hh)*2.-1.; vec3 r=vec3(rd.x/(Wd*.5),rd.y/(Hh*.5),rd.z/3.8); // 归一化盒子 x,y∈[-1,1] z∈[0,1]
-  vec3 t3=vec3((sign(r.x)-p.x)/(abs(r.x)<1e-4?1e-4:r.x),(sign(r.y)-p.y)/(abs(r.y)<1e-4?1e-4:r.y),1./r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 hp=vec3(p,0.)+r*t; float pz=1./(1.+hp.z*1.0); vec2 q=clamp(hp.xy*pz*.5+.5,.004,.996); if(fl<.5&&t3.x<=min(t3.y,t3.z)) q=vec2(.26+.48*hp.z,hp.y*.25+.5); q.y=1.-q.y; // 店铺侧墙也贴后墙的货架； 透视投回房间正视图（后墙占一半）
+  vec3 t3=vec3((sign(r.x)-p.x)/(abs(r.x)<1e-4?1e-4:r.x),(sign(r.y)-p.y)/(abs(r.y)<1e-4?1e-4:r.y),1./r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 hp=vec3(p,0.)+r*t; float pz=1./(1.+hp.z*1.0); vec2 q=clamp(hp.xy*pz*.5+.5,.004,.996); if(fl<.5&&t3.x<=min(t3.y,t3.z)) q=vec2(.26+.48*abs(fract(hp.z*1.5+.5)*2.-1.),hp.y*.25+.5); q.y=1.-q.y; // 店铺侧墙也贴后墙的货架； 透视投回房间正视图（后墙占一半）
   float fh=h21(vec2(fl*3.1+7.,side*1.7)); float id=fl<.5?floor(rnd.x*4.):4.+floor((rnd.y*17.-floor(rnd.y*17.)<.62?fh:rnd.x)*11.999); /* 同层多半是同一家 */ vec2 cell=vec2(mod(id,4.),floor(id*.25)); vec2 lq=(cell+q)*.25; float lod=log2(max(dist*.0011/Wd*512.,1.)); vec3 room=textureLod(tRoom,lq,lod).rgb;
   float lit=step(1.-(fl<.5?.86:mix(.22,.80,fract(fh*5.7))),rnd.y); lit*=pw>.995?1.:step(rnd.z*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),rm))); vec3 warm=mix(vec3(1.05,.93,.78),vec3(.92,.98,1.06),step(.45,fract(rnd.z*7.3))); float lv=fract(rnd.z*13.7); inside=room*warm*uEmis.w*lit*mix(.34,1.2,lv)+room*.03;
   float bl=fract(rnd.y*31.7); if(fl>.5&&bl>.64){ // 帘子：百叶（透光条）或布帘（竖褶），只放下一部分
@@ -170,7 +173,7 @@ function patchCity(s: Shader, glass: boolean) {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS + (glass ? '' : DECALS)).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
-    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
     .replace('#include <aomap_fragment>', AFTER)
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if(uPass>.5) gl_FragColor.a=length(cameraPosition-wP); else gl_FragColor.a=1.;\n#ifdef DBG\n if(uPass<.5){ vec3 nW=transformNormalByInverseViewMatrix(normal,viewMatrix); gl_FragColor.rgb=DBG; }\n#endif\n');
 }

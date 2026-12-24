@@ -13,7 +13,7 @@ hero.castShadow = true; hero.shadow.mapSize.set(512, 512); hero.shadow.camera.ne
 let heroOn: L | null = null, heroAge = 0, active = 0;
 const HALF = GRID * CELL / 2;
 /** 最亮的几盏，给雾里的光晕用：pos.xyz + color */
-export const glow = Array.from({ length: 6 }, () => ({ p: new THREE.Vector4(), c: new THREE.Vector3(), s: 0 }));
+export const glow = Array.from({ length: 4 }, () => ({ p: new THREE.Vector4(), c: new THREE.Vector3(), s: 0 }));
 
 /** 渲染前调用：按 now 求每盏灯的亮度，填贴图和网格 */
 export function buildLights(now: number, cam: THREE.Vector3) {
@@ -29,10 +29,10 @@ export function buildLights(now: number, cam: THREE.Vector3) {
     const x0 = Math.max(0, Math.floor((l.pos[0] - r + HALF) / CELL)), x1 = Math.min(GRID - 1, Math.floor((l.pos[0] + r + HALF) / CELL)), z0 = Math.max(0, Math.floor((l.pos[2] - r + HALF) / CELL)), z1 = Math.min(GRID - 1, Math.floor((l.pos[2] + r + HALF) / CELL));
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const dx = Math.max(0, Math.abs((x + .5) * CELL - HALF - l.pos[0]) - CELL / 2), dz = Math.max(0, Math.abs((z + .5) * CELL - HALF - l.pos[2]) - CELL / 2), d2 = dx * dx + dz * dz; if (d2 > r * r) continue;
-      const w = k / (d2 + 4) * (1 - d2 / (r * r)), c = (z * GRID + x) * 8, g = z * GRID * 16 + x * 16; let s = 0; while (s < 8 && weight[c + s] >= w) s++; if (s === 8) continue;
+      const w = k / (d2 + 4) * (1 - d2 / (r * r)), c = (z * GRID + x) * 8; if (w < .02 && !h) continue; const g = z * GRID * 16 + x * 16; let s = 0; while (s < 8 && weight[c + s] >= w) s++; if (s === 8) continue;
       for (let t = 7; t > s; t--) { weight[c + t] = weight[c + t - 1]; gridData[g + t] = gridData[g + t - 1]; } weight[c + s] = w; gridData[g + s] = i;
     }
-    const d = Math.hypot(l.pos[0] - cam.x, l.pos[1] - cam.y, l.pos[2] - cam.z), gs = k / (d + 6); let s = 0; while (s < 6 && glow[s].s >= gs) s++; if (s < 6) { const e = glow.pop()!; e.s = gs; e.p.set(l.pos[0], l.pos[1], l.pos[2], r); e.c.set(l.color[0] * k, l.color[1] * k, l.color[2] * k); glow.splice(s, 0, e); }
+    const d = Math.hypot(l.pos[0] - cam.x, l.pos[1] - cam.y, l.pos[2] - cam.z), gs = k / (d + 6); let s = 0; while (s < 4 && glow[s].s >= gs) s++; if (s < 4) { const e = glow.pop()!; e.s = gs; e.p.set(l.pos[0], l.pos[1], l.pos[2], r); e.c.set(l.color[0] * k, l.color[1] * k, l.color[2] * k); glow.splice(s, 0, e); }
   }
   if (best) { if (heroOn !== best) { heroOn = best; heroAge = 0; } hero.position.set(...best.pos); hero.color.setRGB(...best.color); hero.intensity = best.cur; hero.distance = best.range; hero.shadow.needsUpdate = heroAge % 3 === 0; heroAge++; } else { hero.intensity = 0; heroOn = null; }
   lightTex.needsUpdate = true; gridTex.needsUpdate = true;
