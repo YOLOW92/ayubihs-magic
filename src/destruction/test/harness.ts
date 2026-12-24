@@ -12,7 +12,7 @@ import type { BuildingAsset } from '../../core/contracts';
 import { readFileSync } from 'node:fs';
 declare const process: { env: Record<string, string | undefined> };
 /** A=zakkyo_a 用真资产（JSON 由 run.sh 一起传上去），不设就用程序生成的楼 */
-const real = (): BuildingAsset | undefined => (process.env.A ? JSON.parse(readFileSync(process.env.A + '.json', 'utf8')) : undefined);
+export const real = (): BuildingAsset | undefined => (process.env.A ? JSON.parse(readFileSync(process.env.A + '.json', 'utf8')) : undefined);
 export async function make(asset = real(), max = 1400) {
   await RAPIER.init(); const sim = new Sim(RAPIER, max, 7), a = asset ?? testBuilding().asset, def = toDef(a), car = toDef(testCar().asset); let base = 0;
   const count = (d: typeof def) => { let n = d.pieces.length / 9; for (let i = 0; i < d.pieces.length; i += 9) n += d.protos[d.pieces[i]].chunks.length; return n; };

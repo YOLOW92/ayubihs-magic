@@ -35,6 +35,9 @@ export class Query {
     return { point: o.clone().addScaledVector(d, best.t), normal: new THREE.Vector3(best.nx, best.ny, best.nz), distance: best.t, mat, kind: what, id: best.body >= 0 ? best.body : best.part >= 0 ? best.part : -1 };
   }
 
+  /** (x,z) 处从 y 往下，还站着的楼有没有挡着（给散落的碎渣找落点，只看完整的板） */
+  inside(x: number, z: number) { for (const n of this.v.insts) if (n && n.nP > 200 && x > n.min[0] && x < n.max[0] && z > n.min[2] && z < n.max[2]) return n; return null; }
+
   // ---- 角色 ----
   private cp = new Float64Array(64 * 7); private ch = new Float32Array(64 * 3); private n = 0;
   private addC(p: ArrayLike<number>, i: number, h: ArrayLike<number>, j: number) { if (this.n >= 64) return; for (let k = 0; k < 7; k++) this.cp[this.n * 7 + k] = p[i + k]; for (let k = 0; k < 3; k++) this.ch[this.n * 3 + k] = h[j + k]; this.n++; }

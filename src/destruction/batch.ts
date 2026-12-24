@@ -2,7 +2,7 @@
 // 这里用自己的扁平数组重写剔除，并把看不清的小块从阴影和远处剔掉。只依赖 0.188 的几个内部字段，升级 three 时要核对。
 import * as THREE from 'three';
 
-interface Inner { _matricesTexture: THREE.DataTexture; _indirectTexture: THREE.DataTexture; _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _geometryInfo: { start: number; count: number; boundingSphere: THREE.Sphere | null }[]; _maxVertexCount: number; _maxIndexCount: number; _nextVertexStart: number; _nextIndexStart: number }
+interface Inner { _matricesTexture: THREE.DataTexture; _colorsTexture: THREE.DataTexture; _initColorsTexture(): void; _indirectTexture: THREE.DataTexture; _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _geometryInfo: { start: number; count: number; boundingSphere: THREE.Sphere | null }[]; _maxVertexCount: number; _maxIndexCount: number; _nextVertexStart: number; _nextIndexStart: number }
 const F = new THREE.Frustum(), PV = new THREE.Matrix4(), S = new THREE.Sphere();
 
 export class PartBatch extends THREE.BatchedMesh {
@@ -10,7 +10,7 @@ export class PartBatch extends THREE.BatchedMesh {
   /** 正在显示的实例数 */ shown = 0; shadowMin = 0.22;
   constructor(max: number, verts: number, idx: number, mat: THREE.Material) {
     super(max, verts, idx, mat); this.sortObjects = false; this.perObjectFrustumCulled = true; this.frustumCulled = false; this.matrixAutoUpdate = false;
-    this.geo = new Int32Array(max); this.vis = new Uint8Array(max); this.sph = new Float32Array(max * 4); const w = this.inner._matricesTexture.image.width; this.rowLen = w / 4; this.rows = new Uint8Array(Math.ceil(max / this.rowLen) + 1);
+    this.geo = new Int32Array(max); this.vis = new Uint8Array(max); this.sph = new Float32Array(max * 4); this.inner._initColorsTexture(); const w = this.inner._matricesTexture.image.width; this.rowLen = w / 4; this.rows = new Uint8Array(Math.ceil(max / this.rowLen) + 1);
   }
   get inner() { return this as unknown as Inner; }
   /** 需要时扩容，再加几何 */
@@ -28,6 +28,8 @@ export class PartBatch extends THREE.BatchedMesh {
     m[o] = (1 - yy - zz) * k; m[o + 1] = (xy + wz) * k; m[o + 2] = (xz - wy) * k; m[o + 3] = 0; m[o + 4] = (xy - wz) * k; m[o + 5] = (1 - xx - zz) * k; m[o + 6] = (yz + wx) * k; m[o + 7] = 0; m[o + 8] = (xz + wy) * k; m[o + 9] = (yz - wx) * k; m[o + 10] = (1 - xx - yy) * k; m[o + 11] = 0; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
     const g = this.geo[s] * 4, G = this.gs, cx = G[g], cy = G[g + 1], cz = G[g + 2], p = s * 4; this.sph[p] = m[o] * cx + m[o + 4] * cy + m[o + 8] * cz + x; this.sph[p + 1] = m[o + 1] * cx + m[o + 5] * cy + m[o + 9] * cz + y; this.sph[p + 2] = m[o + 2] * cx + m[o + 6] * cy + m[o + 10] * cz + z; this.sph[p + 3] = G[g + 3] * k; this.rows[(s / this.rowLen) | 0] = 1;
   }
+  /** 伤痕：焦黑、霜、积灰、余热，各 0..1。材质里约定存 1 减去它 */
+  scar(s: number, burn: number, frost: number, dust: number, heat: number) { const c = this.inner._colorsTexture.image.data as unknown as Float32Array, i = s * 4; if (c[i] === 1 - burn && c[i + 1] === 1 - frost && c[i + 2] === 1 - dust && c[i + 3] === 1 - heat) return; c[i] = 1 - burn; c[i + 1] = 1 - frost; c[i + 2] = 1 - dust; c[i + 3] = 1 - heat; this.inner._colorsTexture.needsUpdate = true; }
   /** 每帧画之前调一次：只上传动过的行 */
   upload() {
     const t = this.inner._matricesTexture, w = t.image.width * 4; let n = 0; const used = Math.ceil(this.hw / this.rowLen); for (let r = 0; r < used; r++) n += this.rows[r]; if (!n) return;

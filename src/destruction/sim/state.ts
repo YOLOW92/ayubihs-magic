@@ -7,7 +7,7 @@ import { Journal, Keys } from './history';
 import { mulberry, obbExt, pmul, qrot, qmul, qrotInv, distObb } from './math';
 
 /** 日志里的种类 */
-export const J = { OWNER: 0, ST: 1, ATTACH: 2, WEAR: 3, BRITTLE: 4, LINK: 5, BORN: 6, DEAD: 7, BST: 8, FADE: 9, OVER: 10, CUT: 11 } as const;
+export const J = { OWNER: 0, ST: 1, ATTACH: 2, WEAR: 3, BRITTLE: 4, LINK: 5, BORN: 6, DEAD: 7, BST: 8, FADE: 9, OVER: 10, TREM: 11 } as const;
 /** 构件状态：完整、缺了一块但还连着、没了 */
 export const INTACT = 0, PARTIAL = 1, GONE = 2;
 /** 体的状态 */
@@ -18,8 +18,11 @@ export interface Bld {
   adj0: Int32Array; adjTo: Int32Array; adjLink: Int32Array;
   min: Float64Array; max: Float64Array;
   /** 每层：柱子清单、柱顶高度（本地 y）、设计荷载 */
-  storeys: { cols: number[]; y: number; k: Float32Array; cap: Float32Array }[];
+  storeys: { cols: number[]; y: number; k: Float32Array; cap: Float32Array; /** 完好时本来就有的偏心 */ lean: number }[];
   storeyMass: number; mass: number;
+  /** 压在这栋楼上的外来大块：多少牛、作用点（本地坐标），按层摊给柱子 */
+  push: { n: number; x: number; y: number; z: number };
+  /** 快断的时候整栋发抖，0..1 */ trem: number;
   dirty: boolean; hot: number; pending: number; releasedAt: number; car: boolean;
   /** 按层开关静止碰撞体：附近没有动的东西就不放进物理世界，几千个静止盒子每步也要几毫秒 */
   cells: { floor: number; parts: number[]; min: number[]; max: number[]; near: number }[];
@@ -46,7 +49,7 @@ export class State {
   lv1 = new Float32Array(MAX_BODIES * 3); av1 = new Float32Array(MAX_BODIES * 3); lv2 = new Float32Array(MAX_BODIES * 3); av2 = new Float32Array(MAX_BODIES * 3);
   com = new Float32Array(MAX_BODIES * 3); bmass = new Float32Array(MAX_BODIES); pmass = new Float32Array(MAX_BODIES); rad = new Float32Array(MAX_BODIES);
   bbld = new Int32Array(MAX_BODIES); born = new Float64Array(MAX_BODIES); fade = new Float64Array(MAX_BODIES).fill(Infinity); still = new Float32Array(MAX_BODIES); cool = new Float64Array(MAX_BODIES);
-  aabb = new Float32Array(MAX_BODIES * 6); /** 判断停没停用的参照位姿 */ ref = new Float64Array(MAX_BODIES * 7); wakePos = new Float32Array(MAX_BODIES * 3);
+  aabb = new Float32Array(MAX_BODIES * 6); /** 判断停没停用的参照位姿 */ ref = new Float64Array(MAX_BODIES * 7); wakePos = new Float32Array(MAX_BODIES * 3); wakeRot = new Float32Array(MAX_BODIES * 4);
   parts: number[][] = []; rb: (RAPIER.RigidBody | null)[] = []; massDirty = new Uint8Array(MAX_BODIES); velDirty = new Uint8Array(MAX_BODIES); poseDirty = new Uint8Array(MAX_BODIES);
   freeB: number[] = []; act: number[] = []; actAt = new Int32Array(MAX_BODIES).fill(-1); nAlive = 0;
   /** nAlive 是真有刚体的个数，淡出中的不算 */
@@ -59,10 +62,10 @@ export class State {
   disturbed: number[] = []; splitQueue = new Set<number>(); extraKeys = new Set<number>();
   /** 画面要再收一次位姿的体：刚停下、刚出生、倒流里变了的 */
   sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); /** 停住的体现在有没有碰撞体 */ solid = new Uint8Array(MAX_BODIES); nearT = new Float64Array(MAX_BODIES); private gLo = new Float32Array(4096); private gHi = new Float32Array(4096); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
-  eye = [0, 2, 40]; wokeAny = false; maxBodies: number; undoing = false;
+  eye = [0, 2, 40]; wokeAny = false; /** 同时在动的体希望不超过这么多。实时运行时按这台机器一步花多久自动调 */ budget = 600; maxBodies: number; undoing = false;
   static = { boxes: [] as { p: number[]; q: number[]; h: number[] }[] };
 
-  constructor(public R: typeof RAPIER, maxBodies: number, seed: number) { this.maxBodies = maxBodies; this.rand = mulberry(seed); this.grow(4096); this.newWorld(); }
+  constructor(public R: typeof RAPIER, maxBodies: number, seed: number) { this.maxBodies = maxBodies; this.budget = maxBodies * 0.43; this.rand = mulberry(seed); this.grow(4096); this.newWorld(); }
   newWorld() {
     this.world?.free(); this.q?.free(); const w = this.world = new this.R.World({ x: 0, y: -9.81, z: 0 }); this.q = new this.R.EventQueue(true);
     w.integrationParameters.contact_natural_frequency = 22; w.integrationParameters.maxCcdSubsteps = 1;
@@ -84,7 +87,7 @@ export class State {
     this.grow(base + nParts); this.nParts = Math.max(this.nParts, base + nParts);
     const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), nL = def.links.length / 3;
     if (this.nLinks + nL > this.linkOk.length) { const n = (this.nLinks + nL) * 2, a = new Uint8Array(n), b = new Float32Array(n); a.set(this.linkOk); b.set(this.linkKN); this.linkOk = a; this.linkKN = b; }
-    const b: Bld = { id, name: def.name, def, base, nP, nParts, fixed, pose, linkBase: this.nLinks, adj0: new Int32Array(nP + 1), adjTo: new Int32Array(nL * 2), adjLink: new Int32Array(nL * 2), min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), storeys: [], storeyMass: 0, mass: 0, dirty: false, hot: 0, pending: 0, releasedAt: -1, car: false, cells: [] };
+    const b: Bld = { id, name: def.name, def, base, nP, nParts, fixed, pose, linkBase: this.nLinks, adj0: new Int32Array(nP + 1), adjTo: new Int32Array(nL * 2), adjLink: new Int32Array(nL * 2), min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), storeys: [], storeyMass: 0, mass: 0, dirty: false, hot: 0, pending: 0, releasedAt: -1, car: false, cells: [], push: { n: 0, x: 0, y: 0, z: 0 }, trem: 0 };
     this.nLinks += nL; this.blds[id] = b; let c = base + nP;
     for (let i = 0; i < nP; i++) {
       const p = base + i, pr = def.protos[def.pieces[i * 9]]; for (let k = 0; k < 7; k++) this.loc[p * 7 + k] = def.pieces[i * 9 + 1 + k];
@@ -114,6 +117,7 @@ export class State {
   setWear(p: number, v: number) { this.log(J.WEAR, p, this.wear[p]); this.wear[p] = v; }
   setBrittle(p: number, v: number) { if (this.brittle[p] !== v) { this.log(J.BRITTLE, p, this.brittle[p]); this.brittle[p] = v; } }
   setOver(p: number, v: number) { this.log(J.OVER, p, this.over[p]); this.over[p] = v; }
+  setTrem(b: Bld, v: number) { if (Math.abs(b.trem - v) > 0.08 || (v === 0 && b.trem > 0)) { this.log(J.TREM, b.id, b.trem); b.trem = v; } }
   cutLink(l: number) { if (this.linkOk[l]) { this.log(J.LINK, l, 1); this.linkOk[l] = 0; } }
   setSt(p: number, v: number) { if (this.st[p] !== v) { this.log(J.ST, p, this.st[p]); const seen = this.st[p] === INTACT; this.st[p] = v; if (seen !== (v === INTACT)) this.op(p); this.touchPart(p); } }
   setAttach(c: number, v: number) { if (this.attach[c] !== v) { this.log(J.ATTACH, c, this.attach[c]); this.attach[c] = v; } }
@@ -138,20 +142,22 @@ export class State {
     this.log(J.BORN, b, 0); this.alive[b] = 1; this.rad[b] = 0; this.bmass[b] = 0; this.nAlive++; this.single[b] = single ? 1 : 0; this.bbld[b] = bld; this.parts[b].length = 0; this.keys.last[b] = -1;
     for (let k = 0; k < 7; k++) this.pose[b * 7 + k] = this.prev[b * 7 + k] = pose[pi + k];
     for (let k = 0; k < 3; k++) { const v = vel ? vel[k] : 0, w = vel ? vel[3 + k] : 0; this.lv[b * 3 + k] = this.lv1[b * 3 + k] = this.lv2[b * 3 + k] = v; this.av[b * 3 + k] = this.av1[b * 3 + k] = this.av2[b * 3 + k] = w; }
-    this.born[b] = this.t; this.fade[b] = Infinity; this.still[b] = 0; this.cool[b] = 0; this.lively[b] = this.t + 2.5; this.bst[b] = 0; this.solid[b] = 1; this.setBst(b, ACTIVE, true); this.massDirty[b] = 1; this.touchBody(b); this.extraKeys.add(b); return b;
+    this.born[b] = this.t; this.fade[b] = Infinity; this.still[b] = 0; this.cool[b] = 0; this.lively[b] = this.t + 3.5; this.bst[b] = 0; this.solid[b] = 1; this.setBst(b, ACTIVE, true); this.massDirty[b] = 1; this.touchBody(b); this.extraKeys.add(b); return b;
   }
   setBst(b: number, s: number, quiet = false) {
     if (this.bst[b] === s) return; if (!quiet) this.log(J.BST, b, this.bst[b]); this.bst[b] = s; this.touchBody(b); this.extraKeys.add(b); this.sendOnce.add(b); this.still[b] = 0; this.quiet[b] = 0; this.moved[b] = 0;
     if (s === ACTIVE && !this.solid[b]) this.bodyOn(b, 1); if (s === FROZEN) this.nearT[b] = this.t;
-    if (s === ACTIVE) { this.wokeAny = true; if (this.actAt[b] < 0) { this.actAt[b] = this.act.length; this.act.push(b); } for (let k = 0; k < 3; k++) this.wakePos[b * 3 + k] = this.pose[b * 7 + k]; for (let k = 0; k < 7; k++) this.ref[b * 7 + k] = this.pose[b * 7 + k]; }
+    if (s === ACTIVE) { this.wokeAny = true; if (this.actAt[b] < 0) { this.actAt[b] = this.act.length; this.act.push(b); } this.mark(b); for (let k = 0; k < 7; k++) this.ref[b * 7 + k] = this.pose[b * 7 + k]; }
     else { this.dropAct(b); for (let k = 0; k < 3; k++) this.lv[b * 3 + k] = this.av[b * 3 + k] = 0; if (s === FROZEN) this.bodyAabb(b); }
   }
+  /** 记住现在的位姿，之后挪远了就通知压在上面的 */
+  mark(b: number) { for (let k = 0; k < 3; k++) this.wakePos[b * 3 + k] = this.pose[b * 7 + k]; for (let k = 0; k < 4; k++) this.wakeRot[b * 4 + k] = this.pose[b * 7 + 3 + k]; }
   private dropAct(b: number) { const i = this.actAt[b]; if (i < 0) return; const l = this.act.pop()!; if (l !== b) { this.act[i] = l; this.actAt[l] = i; } this.actAt[b] = -1; }
   /** 淡出：先不再碰撞，缩没以后 kill */
   startFade(b: number) { if (this.fade[b] < Infinity || !this.alive[b]) return; this.log(J.FADE, b, Infinity); this.fade[b] = this.t; this.nAlive--; this.disturb(b); this.touchBody(b); }
   kill(b: number) {
     if (!this.alive[b]) return; for (const p of this.parts[b].slice()) this.setOwner(p, HIDDEN);
-    this.log(J.DEAD, b, this.bst[b]); this.alive[b] = 0; if (this.fade[b] === Infinity) this.nAlive--; this.dropAct(b); this.touchBody(b); this.splitQueue.delete(b);
+    this.log(J.DEAD, b, this.bst[b]); this.alive[b] = 0; if (this.fade[b] === Infinity) this.nAlive--; this.dropAct(b); this.touchBody(b); this.splitQueue.delete(b); this.extraKeys.add(b);
     const e = this.extOf.get(b); if (e !== undefined) this.extOps.push([e, -1]);
   }
   /** 块在世界里的位姿 */
@@ -243,7 +249,7 @@ export class State {
   }
   pushVel(b: number) { this.velDirty[b] = 0; const r = this.rb[b], j = b * 3; if (!r || this.bst[b] !== ACTIVE) return; V.x = this.lv[j]; V.y = this.lv[j + 1]; V.z = this.lv[j + 2]; r.setLinvel(V, true); V.x = this.av[j]; V.y = this.av[j + 1]; V.z = this.av[j + 2]; r.setAngvel(V, true); }
   /** 这块现在该有哪种碰撞体 */
-  private colWant(p: number) { const o = this.owner[p]; return (o === REST && !this.awake[p]) || (o >= 0 && this.bst[o] === FROZEN && !this.solid[o]) || this.shape[p] === 2 || this.st[p] !== INTACT || o === HIDDEN || (o >= 0 && (!this.alive[o] || this.fade[o] < Infinity)) ? HIDDEN : o; }
+  private colWant(p: number) { const o = this.owner[p]; return (o === REST && !this.awake[p]) || (o >= 0 && this.bst[o] === FROZEN && !this.solid[o]) || (this.shape[p] === 2 && (o === REST || this.mat[p] === M.glass || this.parts[o]?.length > 1)) || this.st[p] !== INTACT || o === HIDDEN || (o >= 0 && (!this.alive[o] || this.fade[o] < Infinity)) ? HIDDEN : o; }
   private makeCollider(p: number, o: number) {
     const R = this.R, h = this.half, i = p * 3, j = p * 7; let hx = h[i], hy = h[i + 1], hz = h[i + 2]; const chunk = this.parent[p] >= 0;
     // 动体的碰撞盒略小：预切块的包围盒互相重叠，不缩会一出生就弹开
@@ -269,7 +275,7 @@ export class State {
     this.undoing = true;
     switch (kind) {
       case J.OWNER: this.setOwner(i, old); break; case J.ST: this.setSt(i, old); break; case J.ATTACH: this.attach[i] = old; break;
-      case J.WEAR: this.wear[i] = old; break; case J.BRITTLE: this.brittle[i] = old; break; case J.OVER: this.over[i] = old; break; case J.LINK: this.linkOk[i] = 1; break;
+      case J.WEAR: this.wear[i] = old; break; case J.BRITTLE: this.brittle[i] = old; break; case J.OVER: this.over[i] = old; break; case J.LINK: this.linkOk[i] = 1; break; case J.TREM: this.blds[i].trem = old; break;
       case J.BORN: { this.alive[i] = 0; this.nAlive--; this.dropAct(i); this.touchBody(i); this.keys.last[i] = -1; this.freeB.push(i); const e = this.extOf.get(i); if (e !== undefined) { this.extOps.push([e, -1]); this.extOf.delete(i); this.shot.delete(i); } break; }
       case J.DEAD: { this.alive[i] = 1; if (this.fade[i] === Infinity) this.nAlive++; this.bst[i] = 0; this.setBst(i, old, true); this.touchBody(i); this.sendFlag[i] = 1; const e = this.extOf.get(i); if (e !== undefined) this.extOps.push([e, i]); break; }
       case J.BST: this.setBst(i, old, true); break; case J.FADE: this.fade[i] = Infinity; this.nAlive++; this.sendFlag[i] = 1; this.touchBody(i); break;

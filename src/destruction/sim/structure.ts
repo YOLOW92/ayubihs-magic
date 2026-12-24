@@ -3,9 +3,9 @@
 // 2 悬挑：离最近的有效支撑太远的（板靠邻板能悬一跨，两跨不行），等一小会儿脱落。
 // 3 每层柱群：上部重量按"刚性承台"分到各柱（重心偏了，靠近的一侧多分）；超载的柱子按超载倍数在零点几秒到两秒内断掉，
 //   断了重新分摊，于是一排接一排地断；重心出了剩余柱子的范围，上部整体脱落，自然朝那边歪倒。
-import { HIDDEN, K, REST } from '../defs';
+import { HIDDEN, K, M, REST } from '../defs';
 import { ACTIVE, FROZEN, GONE, PARTIAL, type Bld, type State } from './state';
-import { dust, collapseEvent } from './events';
+import { dust, collapseEvent, fracture, impact } from './events';
 import { breakPiece, gone } from './damage';
 import { pmul, qrot } from './math';
 
@@ -16,21 +16,22 @@ export function initStructure(s: State, b: Bld) {
   const F = new Map<number, number[]>(); for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (bearing(s.kind[p])) { const f = s.floor[p]; if (!F.has(f)) F.set(f, []); F.get(f)!.push(p); } }
   let anchored = false; for (let i = 0; i < b.nP; i++) if (s.anchored[b.base + i]) anchored = true;
   b.car = !anchored;
-  for (const f of [...F.keys()].sort((x, y) => x - y)) {
-    const cols = F.get(f)!, n = cols.length; let y = 0, a = 0; for (const p of cols) { y += s.loc[p * 7 + 1] + 0.6 * s.half[p * 3 + 1]; a += s.half[p * 3] * s.half[p * 3 + 2]; }
-    b.storeys.push({ cols, y: y / n, k: new Float32Array(cols.map(p => s.half[p * 3] * s.half[p * 3 + 2] / (a / n))), cap: new Float32Array(n) });
+  if (b.mass > 30000) for (const f of [...F.keys()].sort((x, y) => x - y)) { // 灯杆、信号灯这类不按楼层算，只看连没连着
+    const cols = F.get(f)!, n = cols.length; if (n < 3) continue; let y = 0, a = 0; for (const p of cols) { y += s.loc[p * 7 + 1] + 0.6 * s.half[p * 3 + 1]; a += s.half[p * 3] * s.half[p * 3 + 2]; }
+    b.storeys.push({ cols, y: y / n, k: new Float32Array(cols.map(p => s.half[p * 3] * s.half[p * 3 + 2] / (a / n))), cap: new Float32Array(n), lean: 0 });
   }
   b.storeyMass = b.mass / Math.max(1, b.storeys.length);
   if (!anchored) { // 汽车、贩卖机：整件一个动体，先睡着
     s.undoing = true; for (const L of components(s, b, REST)) { const n = toBody(s, b, L, null, FROZEN); if (n >= 0) s.born[n] = -1e3; } s.undoing = false; s.disturbed.length = 0; return;
   }
-  for (const st of b.storeys) { const N = loads(s, b, st); let avg = 0; for (const v of N.n) avg += v / N.n.length; st.cap.forEach((_, i) => { st.cap[i] = SAFETY * Math.max(N.n[i], avg * 0.7); }); }
+  for (const st of b.storeys) { const N = loads(s, b, st); st.lean = N.lean; let avg = 0; for (const v of N.n) avg += v / N.n.length; st.cap.forEach((_, i) => { st.cap[i] = SAFETY * Math.max(N.n[i], avg * 0.7); }); }
 }
 
 const OUT = { n: new Float64Array(0) as Float64Array, w: 0, lean: 0, lx: 0, lz: 0 };
 /** 某层每根柱子现在分到多少吨；lean 是柱群兜不住的偏心距（米） */
 function loads(s: State, b: Bld, st: Bld['storeys'][number]) {
   let w = 0, cx = 0, cz = 0; for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE || s.loc[p * 7 + 1] < st.y) continue; const m = s.mass[p]; w += m; cx += m * s.loc[p * 7]; cz += m * s.loc[p * 7 + 2]; }
+  if (b.push.n > 1e4 && b.push.y > st.y - 0.5) { const m = b.push.n / 9.81; w += m; cx += m * b.push.x; cz += m * b.push.z; }
   const n = st.cols.length; if (OUT.n.length !== n) OUT.n = new Float64Array(n); OUT.n.fill(0); OUT.w = w; OUT.lean = 0; if (!w) return OUT; cx /= w; cz /= w;
   let sk = 0, x0 = 0, z0 = 0; st.cols.forEach((p, i) => { const k = up(s, p) ? st.k[i] : 0; sk += k; x0 += k * s.loc[p * 7]; z0 += k * s.loc[p * 7 + 2]; });
   if (sk < 0.01) { OUT.lean = 99; return OUT; } x0 /= sk; z0 /= sk;
@@ -39,6 +40,8 @@ function loads(s: State, b: Bld, st: Bld['storeys'][number]) {
   st.cols.forEach((p, i) => { if (!up(s, p)) return; const x = s.loc[p * 7] - x0, z = s.loc[p * 7 + 2] - z0, r = st.k[i] * (1 / sk + gx * x + gz * z); OUT.n[i] = w * r; mx -= r * x; mz -= r * z; });
   OUT.lean = Math.hypot(mx, mz); OUT.lx = ex; OUT.lz = ez; return OUT;
 }
+/** 轻的挂件：原来的连接断了一半以上就掉，不会只靠一个角挂在空中 */
+function halfLoose(s: State, b: Bld, i: number) { let all = 0, now = 0; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a], k = s.linkKN[b.adjLink[a]]; all += k; if (s.linkOk[b.adjLink[a]] && s.owner[q] === REST && s.st[q] !== GONE) now += k; } return now < all * 0.5; }
 const up = (s: State, p: number) => s.owner[p] === REST && s.st[p] === 0;
 
 /** 归 owner 的构件按 links 分成几片 */
@@ -59,13 +62,13 @@ export function toBody(s: State, b: Bld, L: number[], from: number | null, state
   const single = L.length === 1 && s.st[L[0]] === 0 && !hasStub(s, b, L[0]), p0 = L[0]; let m = 0; const c = C; c[0] = c[1] = c[2] = 0;
   for (const p of L) { const w = s.mass[p]; m += w; for (let k = 0; k < 3; k++) c[k] += w * s.loc[p * 7 + k]; } for (let k = 0; k < 3; k++) c[k] /= m;
   const fr = from === null ? b.pose : s.pose, fi = from === null ? 0 : from * 7; qrot(c, 0, fr, fi + 3, c[0], c[1], c[2]); for (let k = 0; k < 3; k++) c[k] += fr[fi + k];
-  if (L.every(p => s.shape[p] === 2)) { for (const p of L) breakPiece(s, p, {}); return -1; } // 只剩玻璃，没有碰撞体也没有质量：直接碎
+  if (L.every(p => s.shape[p] === 2 && s.mat[p] === M.glass)) { for (const p of L) breakPiece(s, p, {}); return -1; } // 只剩玻璃，没有碰撞体也没有质量：直接碎
   VEL.fill(0); if (from !== null) { s.velAt(from, c[0], c[1], c[2], VEL); for (let k = 0; k < 3; k++) VEL[3 + k] = s.av[from * 3 + k]; } kick?.(c, VEL);
   if (single) s.partPose(p0, PP); const n = s.newBody(b.id, single, single ? PP : fr, single ? 0 : fi, VEL); if (n < 0) { for (const p of L) s.setNode(p, HIDDEN); return -1; }
   if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; s.lively[n] = s.lively[from]; }
   for (const p of L) s.setNode(p, n); if (state !== ACTIVE) { s.recalc(n); s.setBst(n, state); } return n;
 }
-const C = new Float64Array(3), VEL = new Float64Array(6), PP = new Float64Array(7);
+const NOV = [0, -0.5, 0], C = new Float64Array(3), VEL = new Float64Array(6), PP = new Float64Array(7);
 function hasStub(s: State, b: Bld, p: number) { const i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === GONE) for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) if (s.attach[c] === p) return true; } return false; }
 
 /** 动体掉了构件以后：断开的各成一体，最大的一片留在原体。keep：每片给什么速度 */
@@ -93,31 +96,37 @@ function supportDistance(s: State, b: Bld) {
   }
 }
 
+/** 测试用：完好时离支撑最远的几件，超过 CANTILEVER 的一受惊就会掉 */
+export function supportReport(s: State, b: Bld) { supportDistance(s, b); const L: string[] = []; for (let i = 0; i < b.nP; i++) if (dist[i] > CANTILEVER * 0.8) L.push(`${i}:k${s.kind[b.base + i]}:${dist[i] > 1e8 ? '断' : dist[i].toFixed(1)}`); return L.length ? `${L.length} 件偏远 ${L.slice(0, 5).join(' ')}` : '都近'; }
 /** 每步走一次；只有受损的楼才进来 */
 export function stepStructure(s: State) {
   for (const b of s.blds) {
     if (!b || b.car || b.fixed || (!b.dirty && b.hot <= s.t)) continue;
     if (b.dirty) {
       b.dirty = false; b.hot = Math.max(b.hot, s.t + 0.5); supportDistance(s, b); const cut = new Set<number>(), late: number[] = [];
-      for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE) continue; if (dist[i] >= 1e9) cut.add(p); else if (dist[i] > CANTILEVER) late.push(p); }
+      for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE) continue; if (dist[i] >= 1e9 || (s.kind[p] === K.prop || s.kind[p] === K.sign) && halfLoose(s, b, i)) cut.add(p); else if (dist[i] > CANTILEVER) late.push(p); }
       if (cut.size) release(s, b, cut, false);
       if (late.length) { if (!b.pending) { b.pending = s.t + 0.15 + s.rand() * 0.3; b.hot = b.pending + 0.1; for (const p of late) if (s.rand() < 0.15) crack(s, p); } else if (s.t >= b.pending) { b.pending = 0; release(s, b, new Set(late), late.length > 12); b.dirty = true; } } else b.pending = 0;
     }
-    if (b.pending && s.t >= b.pending) b.dirty = true;
+    if (b.pending && s.t >= b.pending) b.dirty = true; let tre = 0;
     for (let f = 0; f < b.storeys.length; f++) {
       const st = b.storeys[f], N = loads(s, b, st); if (N.w < b.storeyMass * 0.05) continue; let broke = 0, worst = 0, alive = 0;
       if (N.lean < 90) for (let i = 0; i < st.cols.length; i++) {
         const p = st.cols[i]; if (!up(s, p)) continue; alive++; const cap = st.cap[i] * (1 - 0.8 * Math.min(1, s.wear[p])) * (s.brittle[p] < 1 ? 0.6 : 1), r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
         worst = Math.max(worst, r); if (r <= 1) continue; const o = s.over[p] + s.h * Math.min(9, Math.max(0.6, (r - 1) * 4.5)); s.setOver(p, o); b.hot = s.t + 0.5;
-        if (s.rand() < s.h * 5) crack(s, p); if (o >= 1) { breakPiece(s, p, { crush: true }); broke++; b.dirty = true; }
+        tre = Math.max(tre, 0.25 + 0.75 * Math.min(1, o)); if (s.rand() < s.h * 7) crack(s, p); if (o >= 1) { breakPiece(s, p, { crush: true }); broke++; b.dirty = true; }
       }
-      if (N.lean > 1.1 || alive === 0 || (broke && worst > 6)) { weaken(s, b, s.floor[st.cols[0]]); release(s, b, above(s, b, st.y), true, N.lx, N.lz); b.dirty = true; b.hot = s.t + 0.5; break; }
+      if (N.lean > st.lean + 1.1 || alive === 0 || (broke && worst > 6)) { weaken(s, b, s.floor[st.cols[0]]); release(s, b, above(s, b, st.y), true, N.lx, N.lz); b.dirty = true; b.hot = s.t + 0.5; tre = 0; break; }
     }
+    s.setTrem(b, tre); if (tre > 0.3 && s.rand() < s.h * 4) s.ev.push({ k: 'shake', e: { pos: [(b.min[0] + b.max[0]) / 2, b.min[1] + 2, (b.min[2] + b.max[2]) / 2], amount: 0.06 + 0.1 * tre, duration: 0.35 } });
   }
 }
 function above(s: State, b: Bld, y: number) { const S = new Set<number>(); for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] === REST && s.st[p] !== GONE && s.loc[p * 7 + 1] >= y) S.add(p); } return S; }
-/** 楼要断之前：掉灰、崩碎屑 */
-function crack(s: State, p: number) { s.partPose(p, PP); dust(s, PP[0], PP[1] + s.half[p * 3 + 1] * 0.8, PP[2], 0.5, 0.35, 0, -1, 0); }
+/** 楼要断之前：先裂。掉灰、崩碎屑、咯吱响，附近玻璃开始炸 */
+function crack(s: State, p: number) {
+  s.partPose(p, PP); impact(s, PP[0], PP[1], PP[2], 0, 1, 0, 1500 + 6000 * s.rand(), s.mat[p]); if (s.rand() < 0.35) fracture(s, PP[0] + (s.rand() - 0.5) * 0.6, PP[1] + (s.rand() - 0.3) * s.half[p * 3 + 1], PP[2] + (s.rand() - 0.5) * 0.6, 0.18, s.mat[p], NOV, 2);
+  if (s.rand() < 0.25) { const b = s.blds[s.bldOf[p]]; for (let t = 0; t < 30; t++) { const q = b.base + Math.floor(s.rand() * b.nP); if (s.kind[q] === K.glass && s.owner[q] === REST && s.st[q] === 0 && s.floor[q] === s.floor[p]) { breakPiece(s, q, { crush: true }); break; } } }
+  dust(s, PP[0], PP[1] + s.half[p * 3 + 1] * 0.8, PP[2], 0.5, 0.35, 0, -1, 0); }
 
 /** 柱子没了，这层的墙和玻璃扛不住上面：一半当场崩，其余一压就碎 */
 function weaken(s: State, b: Bld, f: number) {

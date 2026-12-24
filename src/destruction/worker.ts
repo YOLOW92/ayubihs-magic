@@ -16,7 +16,7 @@ function pump() {
     else if (det) { let n = 0; while (s.s.t < target - 1e-4 && n++ < 600) { s.advance(1 / 60); send(); } }
     else if (s.s.t < target - h * 0.5) {
       if (s.s.t < target - 0.12) s.s.t = target - 0.12; // 跟不上：跳过欠的时间，看着像慢动作，但不卡
-      const ms = s.advance(h); send();
+      const ms = s.advance(h); send(); if (s.s.act.length > 60) { const want = s.s.act.length * (h < 0.02 ? 12 : 22) / Math.max(1, s.cost), B = s.s; B.budget += (Math.max(220, Math.min(B.maxBodies * 0.6, want)) - B.budget) * 0.02; }
       if (h < 0.02) { slow = ms > 14.5 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 8) { h = 1 / 30; slow = fast = 0; } } else { fast = ms < 8 ? fast + 1 : 0; if (fast > 45) { h = 1 / 60; fast = slow = 0; } }
       if (s.s.t < target - h * 0.5) later();
     }

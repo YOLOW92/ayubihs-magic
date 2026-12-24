@@ -25,7 +25,7 @@ async function read(name: string): Promise<Loaded> {
 }
 
 /** 统一顶点格式：同一个 BatchedMesh 里属性必须一样 */
-function normalize(g: THREE.BufferGeometry) {
+export function normalize(g: THREE.BufferGeometry) {
   const n = g.attributes.position.count, o = new THREE.BufferGeometry(), f = (name: string, w: number, d: number[]) => { const a = g.attributes[name], r = new Float32Array(n * w); for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) r[i * w + k] = a && k < a.itemSize ? a.getComponent(i, k) : d[k]; return r; };
   if (!g.attributes.normal) g.computeVertexNormals(); const nn = f('normal', 3, [0, 1, 0]), i16 = new Int16Array(n * 4), c = f('color', 4, [1, 0.2, 0, 0.5]), u8 = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) i16[i * 4 + k] = Math.round(nn[i * 3 + k] * 32767); for (let k = 0; k < 4; k++) u8[i * 4 + k] = Math.round(Math.max(0, Math.min(1, c[i * 4 + k])) * 255); }
   o.setAttribute('position', new THREE.BufferAttribute(f('position', 3, [0, 0, 0]), 3)); o.setAttribute('normal', new THREE.BufferAttribute(i16, 4, true)); o.setAttribute('uv', new THREE.BufferAttribute(f('uv', 2, [0, 0]), 2)); o.setAttribute('uv1', new THREE.BufferAttribute(f('uv1', 2, [0, 0.5]), 2)); o.setAttribute('color', new THREE.BufferAttribute(u8, 4, true));

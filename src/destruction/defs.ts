@@ -51,6 +51,7 @@ export interface Snap {
   ev: SimEvent[];
   /** 投射物外部号 → 体号，-1 表示没了 */ ext: [number, number][];
   oldest: number; rew: boolean; settled: boolean; /** 整个世界重来：画面先回到初始再套 ops */ reset: boolean;
+  /** 成对：[楼号, 发抖程度] */ trem: number[];
   stats: Record<string, number>;
 }
 export type FromWorker = Snap | { k: 'ready' } | { k: 'sync'; id: number } | { k: 'error'; msg: string };

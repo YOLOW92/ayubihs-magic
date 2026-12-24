@@ -44,7 +44,7 @@ export class Sim {
     s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b);
     s.lv2.set(s.lv1.subarray(0, s.nb * 3)); s.av2.set(s.av1.subarray(0, s.nb * 3)); s.lv1.set(s.lv.subarray(0, s.nb * 3)); s.av1.set(s.av.subarray(0, s.nb * 3));
     // 出生、醒来的那一刻先记一帧：静止段在倒流里才真的静止
-    if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) if (s.alive[b]) s.keys.add(b, s.t, s.pose, b * 7, s.lv, s.av, b * 3); s.extraKeys.clear(); }
+    if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) s.keys.add(b, s.t, s.pose, b * 7, s.lv, s.av, b * 3); s.extraKeys.clear(); }
     const t1 = performance.now(); s.world.timestep = h; s.world.step(s.q); s.t += h; this.step++; this.last = performance.now() - t1; this.solve += (this.last - this.solve) * 0.1;
     const T = s.pose, a = s.act;
     for (let n = 0; n < a.length; n++) {
@@ -57,8 +57,8 @@ export class Sim {
     for (const b of s.remass) { const m = s.alive[b] && s.bst[b] === ACTIVE && s.rb[b]?.mass(); if (m) s.pmass[b] = m; } s.remass.length = 0;
     handleContacts(s); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); this.settle(h);
     // 倒流关键帧：一秒约 30 次，出生、醒、停的那一刻另记
-    const tick = h > 0.02 || this.step % 2 === 0; if (tick && a.length) { s.keys.frame(s.t); for (const b of a) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); for (const b of s.extraKeys) if (s.alive[b] && s.bst[b] === FROZEN) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
-    else if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) if (s.alive[b]) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
+    const tick = h > 0.02 || this.step % 2 === 0; if (tick && a.length) { s.keys.frame(s.t); for (const b of a) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); for (const b of s.extraKeys) if (!s.alive[b] || s.bst[b] === FROZEN) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
+    else if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
     s.extraKeys.clear(); if (this.step % 30 === 0) { s.keys.evict(s.t - KEEP); s.jr.evict(s.t - KEEP, (k, i) => s.evicted(k, i)); }
     flushEvents(s); const c = performance.now() - t0; this.cost += (c - this.cost) * 0.1; this.took = Math.max(this.took, c); return c;
   }
@@ -74,7 +74,8 @@ export class Sim {
     const s = this.s; for (let n = s.act.length - 1; n >= 0; n--) {
       const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; }
       const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -12) { s.kill(b); continue; }
-      if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) > 0.12 && (s.moved[b] === 0 || v < 9)) { s.moved[b] = 1; s.disturb(b); for (let c = 0; c < 3; c++) s.wakePos[j + c] = s.pose[i + c]; }
+      const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b];
+      if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.09 && (s.moved[b] === 0 || v < 12)) { s.moved[b] = 1; s.disturb(b); s.mark(b); }
       // 看一小段时间里净挪了多少，不看瞬时速度：石堆里的块总在微微抖，按速度永远停不下来
       if ((s.still[b] += h) < WIN) continue; const big = s.parts[b].length > 1, R = s.ref, k = b * 7, dq = Math.abs(R[k + 3] * s.pose[i + 3] + R[k + 4] * s.pose[i + 4] + R[k + 5] * s.pose[i + 5] + R[k + 6] * s.pose[i + 6]), dp = Math.hypot(s.pose[i] - R[k], s.pose[i + 1] - R[k + 1], s.pose[i + 2] - R[k + 2]);
       if (big && s.bmass[b] > 60000 && dp < 0.02 && (s.quiet[b] += WIN) < 1.2) { s.still[b] = 0; continue; } if (dp >= 0.02) s.quiet[b] = 0;
@@ -101,8 +102,8 @@ export class Sim {
   /** 松手：从这一刻的位姿和速度接着走 */
   private release() {
     const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear();
-    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; for (let c = 0; c < 3; c++) s.wakePos[j + c] = s.pose[b * 7 + c]; s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); s.nearT[b] = s.t; }
-    for (const b of s.blds) if (b) { for (const c of b.cells) if (c.near >= 0) c.near = s.t; b.pending = 0; b.dirty = !b.car; b.hot = s.t + 0.5; }
+    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; s.mark(b); s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); s.nearT[b] = s.t; }
+    for (const b of s.blds) if (b) { for (const c of b.cells) if (c.near >= 0) c.near = s.t; b.pending = 0; b.push.n = 0; b.dirty = !b.car; b.hot = s.t + 0.5; }
     s.flush();
   }
 
@@ -111,8 +112,8 @@ export class Sim {
     const s = this.s; let n = 0; const list = LIST; if (this.rewinding) { for (let b = 0; b < s.nb; b++) if (s.alive[b] && s.sendFlag[b]) list[n++] = b; s.sendFlag.fill(0, 0, s.nb); } else { for (const b of s.act) list[n++] = b; for (const b of s.sendOnce) if (s.alive[b] && s.actAt[b] < 0) list[n++] = b; for (let b = 0; b < s.nb; b++) if (s.alive[b] && s.fade[b] < Infinity && s.actAt[b] < 0) list[n++] = b; } s.sendOnce.clear();
     const bytes = n * STRIDE * 4; let buf = this.pop.pop(); if (!buf || buf.byteLength < bytes || buf.byteLength > bytes * 8 + 65536) buf = new ArrayBuffer(Math.max(4096, Math.ceil(bytes * 1.4 / 4) * 4)); const f = new Float32Array(buf);
     for (let i = 0; i < n; i++) { const b = list[i], o = i * STRIDE; f[o] = b; for (let k = 0; k < 7; k++) f[o + 1 + k] = s.pose[b * 7 + k]; f[o + 8] = s.fade[b] < Infinity ? Math.max(0, 1 - (s.t - s.fade[b]) / FADE) : 1; }
-    const ops = new Int32Array(s.ops); s.ops.length = 0; const ev = this.rewinding ? [] : s.ev.splice(0); if (this.rewinding) s.ev.length = 0; const ext = s.extOps.splice(0), reset = this.wasReset; this.wasReset = false; let hot = false; for (const b of s.blds) if (b && !b.fixed && !b.car && (b.dirty || b.pending)) hot = true;
-    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len() } };
+    const ops = new Int32Array(s.ops); s.ops.length = 0; const ev = this.rewinding ? [] : s.ev.splice(0); if (this.rewinding) s.ev.length = 0; const ext = s.extOps.splice(0), reset = this.wasReset; this.wasReset = false; const trem: number[] = []; for (const b of s.blds) if (b && b.trem > 0) trem.push(b.id, b.trem); let hot = false; for (const b of s.blds) if (b && !b.fixed && !b.car && (b.dirty || b.pending)) hot = true;
+    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, trem, stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len() } };
     this.took = 0; return out;
   }
 }
