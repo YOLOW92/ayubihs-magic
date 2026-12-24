@@ -74,3 +74,7 @@
 - 招牌（27 层）种子大于 0.97 的表示灯管接触不良，请按 uNow 偶尔闪几下（大约每 5 到 12 秒一阵，灭 0.1 到 0.4 秒），其余招牌常亮。
 - 街区：新增车型换着用，别让路上全是同一辆：`car_kei`、`car_kei_b`（轻自动车，银灰、藏青）、`car_minivan`（黑）、`car_taxi_b`（深青单色出租车）、`car_van_b`（藏青小货车）、`car_sedan_b`（白）、`car_sedan_c`（藏青）。尺寸都在各自 json 的 size 里。
 - 街区、渲染：贩卖机换成真的三层样品饮料（每台约 3800 三角形），`vending` 和 `vending_b` 陈列不同，请交替摆。
+
+## 街区 → 统筹（街区模块，12-25）
+- 灯：街区现有 162 盏常亮逻辑灯（路灯、招牌、车灯、资产自带），渲染上限 192，新加常亮灯前先看 `stats().city.lamps`。
+- 换楼的尺寸或位置：改 `assets-src/skyline/build_layout.py` 的 want/front，再跑 `assets-src/skyline/bake.sh`，后面的填充楼会跟着让位。大楼资产（tower_a/b/c）放进 public/assets/city 就自动顶掉顶替的实楼。

@@ -44,7 +44,10 @@ vec3 facade(){
   float fl=mHash(vec2(id.y+3.,sd*211.)), bay=st==0||st==1?floor(vF.x/4.):id.x, r=mHash(vec2(bay+sd*97.,id.y*1.7+sd*31.));
   float on=st==3||st==5?step(1.-lit,r):step(1.-lit,mix(fl,r,.45)*1.12); on*=mix(.35,1.,mHash(id+sd*53.)); on=mix(on,lit*.62,far);
   float k=st==3?mHash(id+17.+sd)*.55:clamp(.35+h3*.5+(fl-.5)*.5,0.,1.); lc=warm(k);
-  vec2 q=fract(vF); float inside=mix(.45+.75*smoothstep(c,d,q.y)-.3*step(.72,mHash(id*1.3+sd*7.))*smoothstep(.5,.9,q.y),.85,far);
+  vec2 q=fract(vF); float t=(q.y-c)/(d-c), inside=.62;
+  if(far<.98){ float h0=mHash(id*1.3+sd*7.), bx=floor(q.x*7.)+id.x*7.; // 天花灯管、隔断和柜子的剪影、拉了一半的帘子
+    float tube=smoothstep(.72,.78,t)*smoothstep(.93,.87,t)*step(.25,fract(q.x*2.+h0*3.)); float stuff=step(t,.12+.42*mHash(vec2(bx,id.y+sd*13.))*step(.3,h0)); inside=.34+.3*t+1.7*tube-.26*stuff;
+    float bl=h0>.62?smoothstep(.0,.02,t-(1.-(h0-.62)*2.2)):0.; inside=mix(inside,.40+.05*sin(q.x*70.),bl*.9); inside*=.7+.6*mHash(id+91.); inside=mix(inside,.55,far); }
   // 竖向分格和窗框，近处才看得见
   float mull=(st==0||st==1||st==4)?pulse(vF.x*2.,.03,.97,fw.x*2.):pulse(vF.x*2.,.05,.95,fw.x*2.); win*=mix(mull,1.,far*.5);
   vec3 gc=vec3(.018,.022,.026); vec3 col=mix(wall,gc,win); fRo=mix(.82,.12,win);

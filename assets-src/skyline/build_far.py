@@ -40,7 +40,7 @@ def add(i, o, lod2):
 RAIL = lambda c: abs(c[0]-67.5) < 9 and abs(c[2]) < 200
 for i, o in b1.items():
     if i in used: continue
-    c = C[i]; d = math.hypot(c[0], c[2]); H = np.ptp(o['tri'][..., 1])
+    c = C[i]; d = math.hypot(c[0], c[2]); H = max(np.ptp(o['tri'][..., 1]), np.ptp(b2[i]['tri'][..., 1]) if i in b2 else 0)
     if d < 112 and H < 25: continue
     if d > 1450 or d > 900 and H < 45 or d > 650 and H < 24 or d > 420 and H < 10 or RAIL(c) and H < 20: continue
     l2 = i in b2 and (H > 58 or d < 270); add(i, b2[i] if l2 else o, l2)

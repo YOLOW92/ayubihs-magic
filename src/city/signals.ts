@@ -23,12 +23,15 @@ export function createSignals(ctx: Ctx, items: Item[], placed: Placed[], alive: 
   });
   const m = new THREE.ShaderMaterial({ uniforms: sharedUniforms, side: THREE.DoubleSide, vertexShader: 'attribute vec4 ip,ic; varying vec3 c; varying vec2 u; varying vec3 w; void main(){ u=uv*2.-1.; c=ic.rgb; float s=sin(ip.w),k=cos(ip.w); vec2 p=position.xy*ic.w; if(dot(ic.rgb,vec3(1.))<.01) p*=0.; w=ip.xyz+vec3(p.x*k,p.y,-p.x*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
     fragmentShader: powerGLSL + 'varying vec3 c; varying vec2 u; varying vec3 w; void main(){ float r=length(u); if(r>1.) discard; vec2 f=fract(u*6.5)-.5; float px=fwidth(u.x)*6.5; float d=mix(smoothstep(.46,.2,length(f))*1.6+.25,.95,smoothstep(.25,.8,px)); gl_FragColor=vec4(c*d*7.*smoothstep(1.,.9,r)*powerAt(w),1.); }' });
-  const mesh = new THREE.Mesh(g, m); mesh.name = 'signals'; mesh.frustumCulled = false; ctx.render.scene.add(mesh); let last = '';
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'signals'; mesh.frustumCulled = false; ctx.render.scene.add(mesh);
+  const own = items.map(it => placed.find(p => p.item === it)); let last = -1;
   return {
+    /** 每帧调用，不产生新对象；相位没变就不动缓冲 */
     update() {
-      const now = ctx.time.now, a = vehicle(0, now), b = vehicle(1, now), w = walk(now), blink = w === 'flash' && Math.floor(now * 4) % 2 === 0; const live = items.map(it => { const p = placed.find(x => x.item === it); return !p || alive(p); });
-      const key = a + b + w + blink + live.join(); if (key === last) return; last = key;
-      items.forEach((it, i) => { const v = it.phase ? b : a; for (let k = 0; k < 5; k++) { const on = live[i] && (k === 0 ? v === 'green' : k === 1 ? v === 'yellow' : k === 2 ? v === 'red' : k === 3 ? w === 'green' || blink : w === 'red'), c = COL[k]; col.setXYZ(i * 5 + k, on ? c[0] : 0, on ? c[1] : 0, on ? c[2] : 0); } }); col.needsUpdate = true;
+      const now = ctx.time.now, a = vehicle(0, now), b = vehicle(1, now), w = walk(now), blink = w === 'flash' && Math.floor(now * 4) % 2 === 0;
+      let key = (a === 'green' ? 0 : a === 'yellow' ? 1 : 2) + 3 * (b === 'green' ? 0 : b === 'yellow' ? 1 : 2) + 9 * (w === 'green' ? 0 : w === 'flash' ? 1 : 2) + (blink ? 27 : 0), bits = 0;
+      for (let i = 0; i < items.length; i++) { const p = own[i]; if (!p || alive(p)) bits |= 1 << i; } key += bits * 64; if (key === last) return; last = key;
+      for (let i = 0; i < items.length; i++) { const v = items[i].phase ? b : a, live = (bits >> i) & 1; for (let k = 0; k < 5; k++) { const on = live && (k === 0 ? v === 'green' : k === 1 ? v === 'yellow' : k === 2 ? v === 'red' : k === 3 ? w === 'green' || blink : w === 'red'), c = COL[k]; col.setXYZ(i * 5 + k, on ? c[0] : 0, on ? c[1] : 0, on ? c[2] : 0); } } col.needsUpdate = true;
     },
   };
 }

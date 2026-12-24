@@ -48,13 +48,15 @@ export function create(_: Ctx): System {
       const at = (p: V3, yaw: number, l: V3): V3 => { const c = Math.cos(yaw), s = Math.sin(yaw); return [p[0] + l[0] * c + l[2] * s, p[1] + l[1], p[2] - l[0] * s + l[2] * c]; }; let i = 0;
       for (const it of layout.items) if (it.a === 'lamp') { const p = placed.find(q => q.item === it), L = p?.asset.lights?.[0]; lamp(ctx, at(it.p, it.yaw, L?.pos ?? [0, 7.4, 1.4]), L?.color ?? (i++ % 5 === 3 ? [0.93, 0.97, 1] : [1, 0.8, 0.56]), 190, 26, p ? watching(p) : null, { dir: [0, -1, 0], angle: 1.32 }); }
       // 资产自带的光源：楼上的招牌、贩卖机、落地灯箱
-      for (const p of placed) if (!/^(lamp|signal|car_|bus|train)/.test(p.item.a)) { const w = /^(zakkyo|tower|rail)/.test(p.item.a) ? null : watching(p); for (const l of p.asset.lights ?? []) lamp(ctx, at(p.item.p, p.item.yaw, l.pos), l.color, l.intensity, l.range, w); }
+      for (const p of placed) if (!/^(lamp|signal|car_|bus|train)/.test(p.item.a)) { if (p.item.a === 'stand_sign' && Math.hypot(p.item.p[0] + 10, p.item.p[2] + 10) > 42) continue; const w = /^(zakkyo|tower|rail)/.test(p.item.a) ? null : watching(p); for (const l of p.asset.lights ?? []) lamp(ctx, at(p.item.p, p.item.yaw, l.pos), l.color, l.intensity, l.range, w); }
       // 近圈静态楼的竖招牌
       for (const q of g.meta.signs) lamp(ctx, [q[0], q[1], q[2]], [q[3], q[4], q[5]], q[6], Math.min(16, 6 + Math.sqrt(q[6]) * 1.6), null);
       // 车：点着火的车大灯是朝前的一束，尾灯一小团红；公交和电车的车厢灯常亮
       for (const p of placed) if (/^(car_|bus$|train)/.test(p.item.a)) {
         const w = watching(p), y = p.item.yaw, car = !p.item.a.startsWith('train'); if (car && !p.item.lights) continue;
-        for (const l of p.asset.lights ?? []) { const head = l.intensity > 100, q = at(p.item.p, y, l.pos); lamp(ctx, q, l.color, head ? 115 : l.intensity, l.range, w, { car, ...(head ? { dir: [Math.sin(y), -0.07, Math.cos(y)] as V3, angle: 0.42 } : {}) }); }
+        // 左右一对并成一盏，格子灯总数要给法术留余地（渲染最多同时 192 盏）
+        const L = p.asset.lights ?? [], pick = car ? [L.filter(l => l.intensity > 100), L.filter(l => l.intensity <= 10), L.filter(l => l.intensity > 10 && l.intensity <= 100)] : [L];
+        for (const g of pick) { if (!g.length) continue; const head = g[0].intensity > 100, c: V3 = [0, 1, 2].map(k => g.reduce((s, l) => s + l.pos[k], 0) / g.length) as V3; lamp(ctx, at(p.item.p, y, c), g[0].color, head ? 170 : g[0].intensity * Math.min(g.length, 2), g[0].range, w, { car, ...(head ? { dir: [Math.sin(y), -0.07, Math.cos(y)] as V3, angle: 0.46 } : {}) }); }
       }
       // 电线：电杆之间，三根一组
       const poles = layout.items.filter(q => q.wire), hasPole = placed.find(p => p.item.a === 'utility_pole'), spans: { a: V3; b: V3; sag: number; r: number }[] = [];

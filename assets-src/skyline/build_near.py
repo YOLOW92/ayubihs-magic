@@ -9,7 +9,14 @@ from shapely import affinity, prepare
 CELLS = {}; SG = {c['name']: dict(u0=c['uv'][0], v0=c['uv'][1], u1=c['uv'][2], v1=c['uv'][3], name=c['name'], kind=c['kind'], city=c['city']) for c in json.load(open(sys.argv[3]))['cells']}
 for c in SG.values():
     if c['city'] and (c['kind'] != 'poster' or c['name'] in ('p_movie', 'p_live', 'p_hair', 'p_travel', 'p_highball')): CELLS.setdefault(c['kind'], []).append(c)
-def pick(k, r): L = CELLS[k]; return L[int(r.integers(len(L)))]
+def pick(k, r, seen=None):
+    L = CELLS[k]; c = L[int(r.integers(len(L)))]
+    if seen is not None:   # 同一根柱子上不重复
+        for _ in range(8):
+            if c['name'] not in seen: break
+            c = L[int(r.integers(len(L)))]
+        seen.add(c['name'])
+    return c
 F = roads.feats(sys.argv[1]); P = pickle.load(open(sys.argv[2]+'/plan.pkl', 'rb')); LAY = json.load(open(sys.argv[2]+'/layout.json'))
 CW, CR, CB, TW, TBE, TBR, BR, PL, PAN, GAL, PAI = range(11); ROOF, WOOD, PLA = 17, 18, 19; SHUT, FAB, SIGN, SCR, ROOM = 25, 26, 27, 28, 29; KERB = 16
 buckets = {}
@@ -40,8 +47,11 @@ class Wall:
         if 'r' in faces: s.side(u1, y0, y1, d0, d1, face_lay if side_uv else lay, seed, True, ao, face_em if side_uv else em, side_uv)
         if 't' in faces: s.hor(u0, u1, y1, d0, d1, lay, seed, True, ao, em=em)
         if 'b' in faces: s.hor(u0, u1, y0, d0, d1, lay, seed, False, ao*.7, em=em)
-def window(w, r, u0, u1, y0, y1, rec, wl, seed, frame, dark=False, mull=True, reveal='lrtb'):
-    gs = r.random(); w.quad(u0, u1, y0, y1, -rec, PAN if dark else ROOM, gs, kind='g', ao=.85, em=0 if dark else 1.)
+# 玻璃的自发光通道 = 假室内房间号（window_interior.json 的第几格 +0.5)/16，0 = 随机
+ROOMS = dict(h_karaoke=9, h_mahjong=8, h_english=6, h_dental=5, h_seitai=7, h_manga=0, h_vintage=3, h_kissa=2, f_ramen=1, f_drug=3, f_conbini=0, f_kissa=2)
+def room(name, r=None): k = ROOMS.get(name); k = int(r.choice([0, 1, 2, 2, 3, 3, 8, 15])) if k is None and r is not None else k; return 0. if k is None else (k+.5)/16
+def window(w, r, u0, u1, y0, y1, rec, wl, seed, frame, dark=False, mull=True, reveal='lrtb', rm=0.):
+    gs = r.random(); w.quad(u0, u1, y0, y1, -rec, PAN if dark else ROOM, gs, kind='g', ao=.85, em=rm)
     if 'b' in reveal: w.hor(u0, u1, y0, -rec, 0, frame[0], frame[1], True, .8)
     if 't' in reveal: w.hor(u0, u1, y1, -rec, 0, wl, seed, False, .6)
     if 'l' in reveal: w.side(u0, y0, y1, -rec, 0, wl, seed, True, .75)
@@ -50,6 +60,12 @@ def window(w, r, u0, u1, y0, y1, rec, wl, seed, frame, dark=False, mull=True, re
         n = max(1, round((u1-u0)/1.1))
         for i in range(1, n): x = u0+(u1-u0)*i/n; w.quad(x-.025, x+.025, y0, y1, -rec+.03, frame[0], frame[1], ao=.8)
         w.quad(u0, u1, y1-.05, y1, -rec+.03, frame[0], frame[1], ao=.7); w.quad(u0, u1, y0, y0+.05, -rec+.03, frame[0], frame[1], ao=.8)
+def sticker(w, r, u0, u1, y0, y1, st, shop, f, c):
+    """店家贴满窗户的招牌：楼层越低越多"""
+    if c is None: return
+    W = u1-u0-.1; h = min((y1-y0)*.62, W/4); W = h*4; k = max(1, min(3, int((u1-u0-.1)//W))) if r.random() < .5 else 1; u = u0+((u1-u0)-W*k)/2; y = y0+.06 if r.random() < .6 else y1-h-.06
+    for i in range(k): w.quad(u+i*W+.02, u+(i+1)*W-.02, y, y+h, -st['rec']+.045, SIGN, .5, em=float(r.uniform(.25, .6)), uv=c)
+def tenant(r, st, shop, f): return pick('horizontal', r) if shop and r.random() < min(1, st.get('stick', .2)*(1.3 if f < 3 else .6)*1.4) else None   # 这一层租给谁：整层贴同一家
 def facade(w, H, st, r, front):
     fl0, fh = 3.8, 3.2; n = max(0, int(round((H-1.0-fl0)/fh))); wl, seed, fr = st['lay'], st['seed'], st['frame']; L = w.L
     if front < .5 or L < 2.2:   # 界墙：一整面，偶尔几个小窗和竖管
@@ -65,36 +81,47 @@ def facade(w, H, st, r, front):
     # —— 一层店铺
     top = fl0-.0; nb = max(1, round(L/r.uniform(3.6, 5.6))); bw = L/nb; w.quad(0, L, 3.05, fl0, 0, wl, seed, ao=.95)
     for i in range(nb):
-        a, b = i*bw, (i+1)*bw; pw = .22; w.quad(a, a+pw, 0, 3.05, 0, wl, seed); w.quad(b-pw, b, 0, 3.05, 0, wl, seed); k = r.random()
+        a, b = i*bw, (i+1)*bw; pw = .22; q = r.random(); hc = pick('horizontal', r) if q < .62 else pick('fascia', r) if q < .72 and bw > 3.8 else None; rm = room(hc['name'] if hc else '', r); w.quad(a, a+pw, 0, 3.05, 0, wl, seed); w.quad(b-pw, b, 0, 3.05, 0, wl, seed); k = r.random()
         if k < .16: w.quad(a+pw, b-pw, 0, 3.05, -.12, SHUT, r.random(), ao=.8); w.side(a+pw, 0, 3.05, -.12, 0, wl, seed, True, .7); w.side(b-pw, 0, 3.05, -.12, 0, wl, seed, False, .7)
         else:
             sill = 0 if k < .65 else .5
             if sill: w.quad(a+pw, b-pw, 0, sill, -.1, PAI, sd(5, r), ao=.8)
-            window(w, r, a+pw, b-pw, sill+.02, 3.05, .35, wl, seed, fr); w.quad(a+pw, b-pw, 2.3, 2.38, -.31, fr[0], fr[1], ao=.7)
+            window(w, r, a+pw, b-pw, sill+.02, 3.05, .35, wl, seed, fr, rm=rm); w.quad(a+pw, b-pw, 2.3, 2.38, -.31, fr[0], fr[1], ao=.7)
             w.hor(a+pw, b-pw, .02, -.35, 0, KERB, .3, True, .6, .2)
         if shop:
-            q = r.random(); em = r.uniform(.55, 1.)
-            if q < .62: c = pick('horizontal', r); h = min(.92, (bw-.3)/4); u = (a+b)/2; w.box(u-2*h, u+2*h, 3.02, 3.02+h, 0, .16, PAI, sd(5, r), 'flrtb', face_lay=SIGN, face_uv=c, face_em=em)
-            elif q < .72 and bw > 3.8: c = pick('fascia', r); h = min(.62, (bw-.1)/8); u = (a+b)/2; w.box(u-4*h, u+4*h, 3.1, 3.1+h, 0, .14, PAI, sd(5, r), 'flrtb', face_lay=SIGN, face_uv=c, face_em=em)
+            em = r.uniform(.55, 1.)
+            if hc and q < .62: c = hc; h = min(.92, (bw-.3)/4); u = (a+b)/2; w.box(u-2*h, u+2*h, 3.02, 3.02+h, 0, .16, PAI, sd(5, r), 'flrtb', face_lay=SIGN, face_uv=c, face_em=em)
+            elif hc: c = hc; h = min(.62, (bw-.1)/8); u = (a+b)/2; w.box(u-4*h, u+4*h, 3.1, 3.1+h, 0, .14, PAI, sd(5, r), 'flrtb', face_lay=SIGN, face_uv=c, face_em=em)
             if r.random() < .28: w.hor(a+.1, b-.1, 3.0, 0, 1.15, FAB, sd(int(r.integers(8)), r), True, 1., y1=2.62); w.hor(a+.1, b-.1, 2.99, 0, 1.15, FAB, .3, False, .5, y1=2.61); w.quad(a+.1, b-.1, 2.42, 2.62, 1.15, FAB, .3)
-            elif r.random() < .35: w.box(a, b, 2.92, 3.02, 0, .8, PAI, sd(7, r), 'flrtb')
+            elif r.random() < .4:
+                w.box(a, b, 2.92, 3.02, 0, .8, PAI, sd(7, r), 'flrtb'); w.box(a+.3, b-.3, 2.88, 2.92, .5, .58, PLA, sd(0, r), 'flrb', em=.75)   # 雨棚底下一根灯管
+            if r.random() < .5:   # 门口单层小袖看板
+                c = pick('square', r); u = b-.36 if r.random() < .5 else a+.12; h = r.uniform(.5, .72); y = r.uniform(2.35, 2.75); w.box(u, u+.13, y, y+h, .1, .1+h, PAI, sd(5, r), 'flrtb'); w.box(u+.05, u+.08, y+h*.5, y+h*.5+.03, 0, .1, GAL, .4, 'tb'); em = r.uniform(.5, .95)
+                for right in (False, True): w.side(u-.004 if not right else u+.134, y+.02, y+h-.02, .12, .08+h, SIGN, .5, right, 1., em, c)
+            if r.random() < .3: w.box(a-.09, a+.09, 2.45, 2.62, 0, .16, PLA, sd(0, r), 'flrtb', em=.9)   # 壁灯
+            if k >= .16 and r.random() < .4:   # 玻璃上贴的海报
+                c = pick('poster', r); h = r.uniform(.7, 1.15); u = r.uniform(a+.35, max(a+.4, b-.4-h/2))
+                if u+h/2 < b-.3: w.quad(u, u+h/2, 1.0, 1.0+h, -.3, SIGN, .5, em=.12, uv=c)
     k = st['kind']
     for f in range(n):
-        y = fl0+f*fh; dark = r.random() < st['dark']
+        y = fl0+f*fh; dark = r.random() < st['dark']; tn = tenant(r, st, shop, f); tr = room(tn['name']) if tn else 0.
         if k == 'punch':
             m = max(1, round(L/st['bay'])); bw = L/m; ww = bw*st['ww']; s0, s1 = .85, min(fh-.45, .85+st['wh'])
             w.quad(0, L, y, y+s0, 0, wl, seed); w.quad(0, L, y+s1, y+fh, 0, wl, seed)
             for i in range(m+1): a = 0 if i == 0 else i*bw-(bw-ww)/2; b = L if i == m else i*bw+(bw-ww)/2; w.quad(a, b, y+s0, y+s1, 0, wl, seed)
-            for i in range(m): a = i*bw+(bw-ww)/2; window(w, r, a, a+ww, y+s0, y+s1, st['rec'], wl, seed, fr); w.box(a-.06, a+ww+.06, y+s0-.07, y+s0, 0, .07, CW, .5, 'ftb')
+            for i in range(m):
+                a = i*bw+(bw-ww)/2; window(w, r, a, a+ww, y+s0, y+s1, st['rec'], wl, seed, fr, rm=tr); sticker(w, r, a, a+ww, y+s0, y+s1, st, shop, f, tn if r.random() < .75 else None)
+                if shop and H < 34 and r.random() < .1: w.box(a+ww*.5-.42, a+ww*.5+.42, y+.06, y+.66, .06, .4, PAN, sd(int(r.choice([0, 2, 6])), r), 'flrtb'); w.box(a+ww*.5-.36, a+ww*.5+.36, y, y+.06, 0, .38, GAL, .4, 'fb')
+                w.box(a-.06, a+ww+.06, y+s0-.07, y+s0, 0, .07, CW, .5, 'ftb')
         elif k == 'ribbon':
             m = max(1, round(L/st['bay'])); bw = L/m; pw = st['pw']; s0 = st['sill']; s1 = fh-.35
             w.quad(0, L, y, y+s0, 0, wl, seed); w.quad(0, L, y+s1, y+fh, 0, wl, seed)
             for i in range(m+1): a = max(0, i*bw-pw/2); b = min(L, i*bw+pw/2); w.quad(a, b, y+s0, y+s1, 0, wl, seed)
-            for i in range(m): window(w, r, i*bw+(pw/2), (i+1)*bw-(pw/2), y+s0, y+s1, st['rec'], wl, seed, fr)
+            for i in range(m): window(w, r, i*bw+(pw/2), (i+1)*bw-(pw/2), y+s0, y+s1, st['rec'], wl, seed, fr, rm=tr); sticker(w, r, i*bw+(pw/2), (i+1)*bw-(pw/2), y+s0, y+s1, st, shop, f, tn if r.random() < .75 else None)
             if st['band']: w.box(0, L, y-.12, y+.1, 0, .14, st['band'], st['bseed'], 'ftb')
         elif k == 'curtain':
             m = max(1, round(L/st['bay'])); bw = L/m; w.quad(0, L, y, y+.75, -.06, PAN, st['bseed'], kind='g', ao=.9)
-            for i in range(m): w.quad(i*bw, (i+1)*bw, y+.75, y+fh, -.06, ROOM, r.random() if not dark else .02, kind='g', ao=.95, em=1.)
+            for i in range(m): w.quad(i*bw, (i+1)*bw, y+.75, y+fh, -.06, ROOM, r.random() if not dark else .02, kind='g', ao=.95)
             w.box(0, L, y+.7, y+.78, -.06, .05, fr[0], fr[1], 'ftb'); w.box(0, L, y-.05, y+.05, -.06, .07, fr[0], fr[1], 'ftb')
         elif k == 'fins':
             m = max(1, round(L/st['bay'])); bw = L/m; w.quad(0, L, y, y+.6, 0, wl, seed)
@@ -107,19 +134,21 @@ def facade(w, H, st, r, front):
         for i in range(m+1): u = min(max(i*bw, .035), L-.035); w.box(u-.03, u+.03, fl0, H-1, -.06, .12, fr[0], fr[1], 'flr')
     if k == 'fins' and n:
         for i in range(m+1): u = min(max(i*bw, .12), L-.12); w.box(u-.11, u+.11, fl0, H-1, -.3, .45, wl, seed, 'flr')
+    # 落水管：贴墙角，一路到地
+    if L > 4 and k != 'curtain': u = .1 if r.random() < .5 else L-.2; w.box(u, u+.1, .1, H-.4, 0, .11, PLA, sd(int(r.choice([0, 1, 7])), r), 'flr')
     if not shop: return
     # —— 袖看板：竖招牌挂在墙边，一根钢架串起来
     hb = H-1.5; k = st['signs']
     for e in range(k):
         if L < 4: break
-        u = (.35 if e == 0 else L-.75) if e < 2 else r.uniform(1, L-1.5); ww = r.uniform(.95, 1.3); y0 = r.uniform(4.3, 5.4); out = .18+ww; ytop = min(hb, y0+r.uniform(8, 24)); y1 = y0; ch = r.random()
+        u = (.35 if e == 0 else L-.75) if e < 2 else r.uniform(1, L-1.5); ww = r.uniform(.95, 1.3); y0 = r.uniform(4.3, 5.4); out = .18+ww; ytop = min(hb, y0+r.uniform(8, 24)); y1 = y0; ch = r.random(); seen = set()
         w.box(u-.02, u+.32, y0-.15, ytop, .02, .16, GAL, .4, 'flr')
         while y1+ww < ytop:
-            if ch < .55 and y1+ww*4 < ytop+1: c = pick('vertical', r); hh = ww*4
-            else: c = pick('square', r); hh = ww
-            em = r.uniform(.6, 1.) if r.random() > .12 else .0
+            if ch < .55 and y1+ww*4 < ytop+1: c = pick('vertical', r, seen); hh = ww*4
+            else: c = pick('square', r, seen); hh = ww
+            em = r.uniform(.6, 1.) if r.random() > .1 else .0; bad = .99 if r.random() < .08 else .4
             w.box(u, u+.3, y1, y1+hh-.06, .16, out, PAI, sd(5, r), 'flrtb', face_lay=PAI, face_em=0, side_uv=None); 
-            for right in (False, True): w.side(u-.004 if not right else u+.304, y1+.03, y1+hh-.09, .19, out-.03, SIGN, r.random(), right, 1., em, c)
+            for right in (False, True): w.side(u-.004 if not right else u+.304, y1+.03, y1+hh-.09, .19, out-.03, SIGN, bad, right, 1., em, c)
             y1 += hh; ch = r.random()
     if st['poster'] and L > 9 and H > 16:   # 墙面大幅广告，只给一部分楼
         c = pick('poster', r); h = min(H-9, r.uniform(8, 13)); u = r.uniform(1.2, max(1.3, L-1.2-h/2)); y = r.uniform(6, max(6.1, H-1.5-h))
@@ -129,10 +158,10 @@ def style(r, usage, H, area):
     f = (PAI, sd(int(r.choice([5, 5, 7, 7, 4, 1, 0])), r)); k = r.random(); s = dict(fh=r.uniform(3.2, 3.9) if H > 25 else 3.2, frame=f, dark=r.uniform(.05, .5), signs=0, poster=False, back=int(r.choice([CW, PL, CR])), off=int(r.integers(3)), bseed=sd(int(r.choice([1, 3, 7, 4])), r), band=0, seed=sd(int(r.integers(8)), r))
     com = usage in ('商業施設', '店舗等併用住宅', '不明')
     if area < 170 or H < 16:   # 杂居楼
-        s.update(kind=str(r.choice(['ribbon', 'punch', 'ribbon', 'fins'])), signs=int(r.integers(1, 3)) if com or r.random() < .6 else 0)
-    elif com and r.random() < .35 and H > 20: s.update(kind='blank', poster=True, signs=int(r.integers(0, 2)), fh=4.2)
-    elif H > 28 and r.random() < .5: s.update(kind='curtain', signs=int(r.random() < .5))
-    else: s.update(kind=str(r.choice(['ribbon', 'punch', 'fins'])), signs=int(r.integers(0, 3)), poster=r.random() < .3)
+        s.update(kind=str(r.choice(['ribbon', 'punch', 'ribbon', 'fins'])), signs=int(r.integers(2, 4)) if com or r.random() < .6 else 1, stick=float(r.uniform(.25, .6)))
+    elif com and r.random() < .35 and H > 20: s.update(kind='blank', poster=True, signs=int(r.integers(1, 3)), fh=4.2)
+    elif H > 28 and r.random() < .5: s.update(kind='curtain', signs=int(r.integers(1, 3)))
+    else: s.update(kind=str(r.choice(['ribbon', 'punch', 'fins'])), signs=int(r.integers(1, 4)), poster=r.random() < .4)
     s['lay'] = int(r.choice({'ribbon': [TW, TBE, PAN, CW, PL, TBR], 'punch': [TBE, TBR, TW, BR, PL], 'fins': [CW, PAN, TBE], 'curtain': [PAN], 'blank': [PAN, TW, CW]}[s['kind']]))
     if s['lay'] == PAN: s['seed'] = sd(int(r.choice([0, 2, 4, 6, 6, 7, 1])), r)
     s.update(bay=r.uniform(2.3, 3.2) if s['kind'] == 'punch' else r.uniform(4.2, 6.2) if s['kind'] == 'ribbon' else r.uniform(1.3, 1.9), ww=r.uniform(.55, .72), wh=r.uniform(1.4, 1.8), rec=r.uniform(.12, .24), pw=r.uniform(.35, .9), sill=r.uniform(.7, 1.05))
@@ -199,7 +228,7 @@ def building(key, poly, H, r, st, occ, base=.15, topper=True):
         if q: solid(key, *q, ang, .08, .08, y, y+r.uniform(5, 9), GAL, .5)
 def boards(key, a, b, H, r, cell, y0=1.2, h=5.):   # 屋顶广告架
     w = Wall(a, b, H, key, .3); w.ao = lambda y: 1; m = max(1, int(w.L//(h*4))); W = h*4
-    if W > w.L: h = w.L/4; W = w.L
+    if W > w.L-.4: W = w.L-.4; h = W/4
     u = (w.L-W)/2; w.box(u-.15, u+W+.15, y0-.15, y0+h+.15, -.5, -.12, GAL, .4, 'flrtb'); w.quad(u, u+W, y0, y0+h, -.11, SIGN, .5, em=.75, uv=cell); w2 = Wall(b, a, H, key, .3); w2.ao = w.ao; w2.quad(w.L-u-W, w.L-u, y0-.1, y0+h+.1, .5, GAL, .6)
     for i in range(int(W/2.5)+1): x = u+i*2.5; w.box(x, x+.12, -1, y0+h, -1.4, -1.28, GAL, .5, 'flr')
 # 路口四角顶替楼的样子定死，免得随机出一面白墙：立面、层、竖招牌数、开间
@@ -220,7 +249,8 @@ def slot_rect(b):
     w, h, d = b.get('size') or b['want']; c, s = math.cos(b['yaw']), math.sin(b['yaw']); f = np.array(b['front']); n = np.array([s, c]); t = np.array([c, -s]); return Polygon([f-t*w/2, f+t*w/2, f+t*w/2-n*d, f-t*w/2-n*d])
 rects = [slot_rect(b).buffer(.25, join_style=2) for b in LAY['buildings']]; RU = unary_union(rects)
 RAIL = box(LAY['rail']['x']-7.5, -200, LAY['rail']['x']+7.5, 200)
-ids = [i for i, b in near.items() if math.hypot(b['c'][0]+37, b['c'][1]+15) > 5 and b['d'] < 128 and b['H'] < 62 and b['H'] > 2.2]; occ = []; todo = []
+tallb = {i for i, o in b2.items() if np.ptp(o['tri'][..., 1]) > 64}   # LOD1 是中位高，退台高楼会被压矮，交给远景画
+ids = [i for i, b in near.items() if i not in tallb and math.hypot(b['c'][0]+37, b['c'][1]+15) > 5 and b['d'] < 128 and b['H'] < 62 and b['H'] > 2.2]; occ = []; todo = []
 for i in ids:
     b = near[i]; s = slot_of.get(i); H = b['H']
     if s:
@@ -236,10 +266,14 @@ used_ids = []
 import hashlib
 for tag, poly, H, b, real in todo:
     c = poly.representative_point(); r = np.random.default_rng(int(hashlib.sha1((b['id']+tag+str(round(c.x))).encode()).hexdigest()[:8], 16)); st = style(r, b['use'], H, poly.area)
+    if tag == 'slot_N': st['poster'] = False
     if tag in KEY: st.update(kind=KEY[tag][0], lay=KEY[tag][1], seed=sd(0, r), signs=KEY[tag][2], dark=.12, bay=KEY[tag][3])
     key = tag if tag != 'near' else f"near_{'e' if c.x > 0 else 'w'}{'s' if c.y > 0 else 'n'}"
     building(key, poly, max(H, 3.9), r, st, occ, topper=H > 6); used_ids.append(b['id'])
-    if real and H > 22 and poly.area > 150 and r.random() < .55:   # 朝路口的边上立广告架
+    if tag == 'slot_N':   # 正式大楼没到位之前，路口正北的顶替楼也挂一块大屏
+        ring = list(poly.simplify(.12).exterior.coords); ring = ring[::-1] if poly.exterior.is_ccw else ring; bs = max(((Wall(a, e, .15, tag, .2)) for a, e in zip(ring[:-1], ring[1:])), key=lambda w: (w.n[1] > .8)*w.L); bs.ao = lambda y: 1; W_ = min(bs.L-1.2, 15.); u = (bs.L-W_)/2
+        bs.box(u-.25, u+W_+.25, 12.2, 12.2+W_/2+.5, .1, .5, PAI, sd(5, r), 'flrtb'); bs.quad(u, u+W_, 12.45, 12.45+W_/2, .52, SCR, .3, em=1., uv=dict(u0=0, v0=0, u1=1, v1=1))
+    if real and H > 14 and poly.area > 90 and r.random() < .75:   # 朝路口的边上立广告架
         ring = list(poly.exterior.coords); ring = ring[::-1] if poly.exterior.is_ccw else ring; bs = None
         for a, e in zip(ring[:-1], ring[1:]):
             w = Wall(a, e, 0, '', 0); m = w.o+w.t*w.L/2; score = -(w.n@m)/np.linalg.norm(m)*min(w.L, 22) if w.L > 9 else -1
@@ -260,4 +294,4 @@ col = []
 for tag, poly, H, b, real in todo:
     if tag != 'near': continue
     q = np.array(poly.minimum_rotated_rectangle.exterior.coords)[:4]; e = q[1]-q[0]; f = q[2]-q[1]; c = q.mean(0); col.append([round(float(v), 3) for v in (c[0], H/2, c[1], np.linalg.norm(e)/2, H/2, np.linalg.norm(f)/2, -math.atan2(e[1], e[0]))])
-json.dump(dict(note='[中心x,y,z, 半x,y,z, yaw(绕+Y)]，近圈静态楼的外接盒', boxes=col), open(sys.argv[2]+'/colliders.json', 'w')); pickle.dump(set(used_ids), open(sys.argv[2]+'/used.pkl', 'wb')); print('合计', tot, '楼', len(todo), len(blob)//1024, 'KB')
+json.dump(dict(note='[中心x,y,z, 半x,y,z, yaw(绕+Y)]，近圈静态楼的外接盒', boxes=col), open(sys.argv[2]+'/colliders.json', 'w')); pickle.dump(set(used_ids), open(sys.argv[2]+'/used.pkl', 'wb')); pickle.dump([t[1] for t in todo if t[0] == 'near']+[slot_rect(b) for b in LAY['buildings']], open(sys.argv[2]+'/foot.pkl', 'wb')); print('合计', tot, '楼', len(todo), len(blob)//1024, 'KB')

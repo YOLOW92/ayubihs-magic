@@ -2,7 +2,7 @@
  mark.png  4096 RGB：R 白漆有向距离，G 黄漆/导盲砖有向距离，B 修补边缘(车道)/警示砖(人行道)有向距离；±0.4 米映射到 0..255，>127 在内
  field.png 2048 RGB：R 积水（128=水线，每级 0.2 毫米），G 磨损和油污，B 修补色调
  ground.glb.json/bin  网格：位置 + 区号；height.bin 0.25 米网格的地面高度（毫米 int16）"""
-import sys, json, math, numpy as np
+import sys, json, math, pickle, numpy as np
 sys.path.insert(0, '.'); import plan
 from plan import R, polys, geoms
 from PIL import Image, ImageDraw
@@ -64,11 +64,19 @@ if __name__ == '__main__':
         m = raster(g, n); tone[m] = 128+t*62; h[m] += (-3.5 if t < 0 else 2.0)
     # 井盖四周下沉
     # 水位：局部平均高度减去量，雨刚停，低处积着
-    lvl = nd.gaussian_filter(h, 2.6*s)-np.where(road, 4.3, 5.2)-noise(9, 12)*1.6
+    lvl = nd.gaussian_filter(h, 2.6*s)-np.where(road, 4.3, 5.7)-noise(9, 12)*1.6
     w = lvl-h
     w -= np.where(raster(P['cross_all'].buffer(1.5).intersection(P['walk']), n), 6, 0)
     w = nd.gaussian_filter(w, .6)
     wear = np.clip(128+(trk*46+noise(.9, 13)*9+noise(5, 14)*10)*road-(oil*72*road)-np.where(~road, np.clip(noise(1.2, 15), 0, 3)*18, 0), 0, 255)
+    # 墙脚：贴墙半米内发黑积灰，积水也爱留在这儿
+    foot = raster(pickle.load(open(OUT+'/foot.pkl', 'rb')), n); df = nd.distance_transform_edt(~foot)/s; edge = np.exp(-df/.35)*(~road); wear -= edge*(70+noise(.5, 21)*22); w += np.exp(-df/.5)*(~road)*(.2+noise(1.4, 22)*1.7)
+    # 刹车痕：停止线前后、路口转弯
+    sk = np.zeros((n, n), np.float32); r2 = np.random.default_rng(31)
+    for x0, z0, x1, z1 in [(-50, -10.8, -39, -10.2), (-46, -6.6, -36, -6.2), (52, 8.2, 38, 8.0), (25, -40, 21.4, -27), (-19, 38, -15.8, 27), (-14, 0, 3, 8), (4, -14, -6, 4), (18, 5, 6, -2), (-60, -2, -47, -1.6)]:
+        for off in (-.75, .75):
+            q0, q1 = np.array([x0, z0], float), np.array([x1, z1], float); u = (q1-q0)/np.linalg.norm(q1-q0); nn = np.array([-u[1], u[0]])*off; mid = (q0+q1)/2+nn+np.array([-u[1], u[0]])*r2.uniform(-.7, .7); T = np.linspace(0, 1, 24)[:, None]; L_ = (1-T)**2*(q0+nn)+2*T*(1-T)*mid+T*T*(q1+nn); im = Image.new('L', (n, n)); ImageDraw.Draw(im).line(q([tuple(v) for v in L_]), fill=255, width=2); sk = np.maximum(sk, nd.gaussian_filter(np.array(im)/255., .5)*r2.uniform(.5, 1.))
+    wear -= np.clip(sk*1.6, 0, 1)*95*np.clip(.6+noise(.8, 33)*.5, 0, 1)*road; wear = np.clip(wear, 0, 255)
     Image.fromarray(np.stack([np.clip(128+w*5, 0, 255), wear, np.clip(tone+noise(6, 16)*6, 0, 255)], -1).astype(np.uint8)).save(OUT+'/field.png', optimize=True)
     print('积水面积占比 车道 %.3f 人行道 %.3f' % ((w > 0)[road].mean(), (w > 0)[~road].mean()))
     # —— 网格
