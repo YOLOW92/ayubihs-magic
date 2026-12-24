@@ -1,0 +1,35 @@
+// 物理线程：收命令、按游戏时间补步、把活动体的位姿传回去。算不过来就降到 30Hz，再不行就让物理时间变慢，绝不堆积
+import RAPIER from '@dimforge/rapier3d-simd-compat';
+import type { FromWorker, ToWorker } from './defs';
+import { Sim } from './sim/sim';
+
+let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false; const syncs: number[] = [];
+const port = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+const chan = new MessageChannel(); chan.port1.onmessage = () => { queued = false; pump(); };
+const later = () => { if (!queued) { queued = true; chan.port2.postMessage(0); } };
+function send() { const s = sim!.snapshot(); port.postMessage(s, [s.buf, s.ops.buffer as ArrayBuffer]); }
+
+function pump() {
+  if (!sim) return; const s = sim;
+  try {
+    if (rew) { s.rewindTo(target); send(); }
+    else if (det) { let n = 0; while (s.s.t < target - 1e-4 && n++ < 600) { s.advance(1 / 60); send(); } }
+    else if (s.s.t < target - h * 0.5) {
+      if (s.s.t < target - 0.12) s.s.t = target - 0.12; // 跟不上：跳过欠的时间，看着像慢动作，但不卡
+      const ms = s.advance(h); send();
+      if (h < 0.02) { slow = ms > 14.5 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 8) { h = 1 / 30; slow = fast = 0; } } else { fast = ms < 8 ? fast + 1 : 0; if (fast > 45) { h = 1 / 60; fast = slow = 0; } }
+      if (s.s.t < target - h * 0.5) later();
+    }
+  } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); }
+  for (const id of syncs.splice(0)) port.postMessage({ k: 'sync', id });
+}
+const wait: ToWorker[] = [];
+function on(m: ToWorker) {
+  if (!sim) { if (m.k !== 'init') wait.push(m); return; }
+  if (m.k === 'buf') sim.give(m.b);
+  else if (m.k === 'frame') { sim.start(m.now); sim.s.eye[0] = m.eye[0]; sim.s.eye[1] = m.eye[1]; sim.s.eye[2] = m.eye[2]; target = m.now; rew = m.rewinding; det = m.det; try { for (const c of m.cmds) sim.push(c); } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); } if (det) pump(); else later(); }
+  else if (m.k === 'sync') { syncs.push(m.id); pump(); }
+}
+port.onmessage = async e => {
+  if (e.data.k === 'init') { const m = e.data; await RAPIER.init(); sim = new Sim(RAPIER, m.maxBodies, m.seed); port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);
+};

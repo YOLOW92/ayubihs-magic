@@ -1,0 +1,72 @@
+// 主线程自己的射线和角色碰撞。只用盒子：按楼的包围盒粗筛，再逐块精算，几千块也就几十微秒，不用等物理线程
+import * as THREE from 'three';
+import type { Hit, MatKind, V3 } from '../core/contracts';
+import { HIDDEN, MATS, REST, SINGLE } from './defs';
+import { obbExt, pmul, qrot, qrotInv } from './sim/math';
+import type { View } from './view';
+
+const L = new Float64Array(3), D = new Float64Array(3), P = new Float64Array(7), N = new Float64Array(3), E = new Float64Array(3), best = { t: 0, part: -1, body: -1, nx: 0, ny: 1, nz: 0 };
+interface Box { p: Float64Array; h: Float32Array; e: number[]; mat: MatKind }
+export class Query {
+  ground: { x0: number; z0: number; step: number; nx: number; nz: number; y: ArrayLike<number>; scale: number } | null = null; boxes: Box[] = [];
+  constructor(private v: View) {}
+  addStatic(b: { pos: V3; half: V3; yaw?: number; mat?: MatKind }[]) { for (const o of b) { const p = new Float64Array([...o.pos, 0, Math.sin((o.yaw ?? 0) / 2), 0, Math.cos((o.yaw ?? 0) / 2)]), e = new Float64Array(3); obbExt(e, p, 3, o.half[0], o.half[1], o.half[2]); this.boxes.push({ p, h: new Float32Array(o.half), e: [...e], mat: o.mat ?? 'concrete' }); } }
+  height(x: number, z: number) {
+    const g = this.ground; if (!g) return 0; const u = (x - g.x0) / g.step, w = (z - g.z0) / g.step, i = Math.floor(u), j = Math.floor(w); if (i < 0 || j < 0 || i >= g.nx - 1 || j >= g.nz - 1) return 0; const a = u - i, b = w - j, k = j * g.nx + i;
+    return ((g.y[k] * (1 - a) + g.y[k + 1] * a) * (1 - b) + (g.y[k + g.nx] * (1 - a) + g.y[k + g.nx + 1] * a) * b) * g.scale;
+  }
+  /** 射线对一个有向盒，近于 best.t 就记下。内部起点不算 */
+  private ray(p: ArrayLike<number>, i: number, h: ArrayLike<number>, j: number, o: THREE.Vector3, d: THREE.Vector3, part: number, body: number) {
+    qrotInv(L, 0, p as Float64Array, i + 3, o.x - p[i], o.y - p[i + 1], o.z - p[i + 2]); qrotInv(D, 0, p as Float64Array, i + 3, d.x, d.y, d.z); let t0 = -1e9, t1 = 1e9, ax = 0, sg = 1;
+    for (let k = 0; k < 3; k++) { if (Math.abs(D[k]) < 1e-9) { if (Math.abs(L[k]) > h[j + k]) return; continue; } const q = 1 / D[k]; let a = (-h[j + k] - L[k]) * q, b = (h[j + k] - L[k]) * q, s = -1; if (a > b) { const c = a; a = b; b = c; s = 1; } if (a > t0) { t0 = a; ax = k; sg = s; } if (b < t1) t1 = b; if (t0 > t1) return; }
+    if (t0 < 0 || t0 >= best.t) return; best.t = t0; best.part = part; best.body = body; qrot(N, 0, p as Float64Array, i + 3, ax === 0 ? sg : 0, ax === 1 ? sg : 0, ax === 2 ? sg : 0); best.nx = N[0]; best.ny = N[1]; best.nz = N[2];
+  }
+  cast(o: THREE.Vector3, d: THREE.Vector3, max: number, dynamic = true): Hit | null {
+    const v = this.v; best.t = max; best.part = best.body = -1; let what: Hit['kind'] = 'ground', mat: MatKind = 'asphalt';
+    if (d.y < -1e-6) { let t = -o.y / d.y; for (let k = 0; k < 3; k++) t = (this.height(o.x + d.x * t, o.z + d.z * t) - o.y) / d.y; if (t >= 0 && t < best.t) { best.t = t; best.nx = 0; best.ny = 1; best.nz = 0; best.part = -2; } }
+    const ix = 1 / (d.x || 1e-12), iy = 1 / (d.y || 1e-12), iz = 1 / (d.z || 1e-12), slab = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => { const a = (x0 - o.x) * ix, b = (x1 - o.x) * ix, c = (y0 - o.y) * iy, e = (y1 - o.y) * iy, f = (z0 - o.z) * iz, g = (z1 - o.z) * iz, n = Math.max(Math.min(a, b), Math.min(c, e), Math.min(f, g)), m = Math.min(Math.max(a, b), Math.max(c, e), Math.max(f, g)); return m >= Math.max(0, n) && n < best.t; };
+    for (const b of this.boxes) { const q = b.p, t = best.t; if (!slab(q[0] - b.e[0], q[1] - b.e[1], q[2] - b.e[2], q[0] + b.e[0], q[1] + b.e[1], q[2] + b.e[2])) continue; this.ray(q, 0, b.h, 0, o, d, -1, -1); if (best.t < t) { what = 'static'; mat = b.mat; } }
+    const A = v.aabb; for (const n of v.insts) {
+      if (!n || !slab(n.min[0], n.min[1], n.min[2], n.max[0], n.max[1], n.max[2])) continue;
+      for (let p = n.base; p < n.base + n.nP; p++) { if (v.owner[p] === REST) { const i = p * 6; if (slab(A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) this.ray(v.rest, p * 7, v.half, p * 3, o, d, p, -1); } else for (let c = v.chunk0[p]; c < v.chunk0[p] + v.chunkN[p]; c++) if (v.owner[c] === REST) { const i = c * 6; if (slab(A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) this.ray(v.rest, c * 7, v.half, c * 3, o, d, c, -1); } }
+    }
+    if (dynamic) for (const b of v.live) { const j = b * 8, x = v.now[j] - o.x, y = v.now[j + 1] - o.y, z = v.now[j + 2] - o.z, t = x * d.x + y * d.y + z * d.z, r = v.rad[b]; if (t < -r || t - r > best.t || x * x + y * y + z * z - t * t > r * r) continue; for (const p of v.parts[b]!) { v.partPose(p, P); this.ray(P, 0, v.half, p * 3, o, d, p, b); } }
+    if (best.part === -1 && what === 'ground') return null; if (best.part >= 0) { what = best.body >= 0 ? 'body' : 'piece'; mat = MATS[v.mat[best.part]]; }
+    return { point: o.clone().addScaledVector(d, best.t), normal: new THREE.Vector3(best.nx, best.ny, best.nz), distance: best.t, mat, kind: what, id: best.body >= 0 ? best.body : best.part >= 0 ? best.part : -1 };
+  }
+
+  // ---- 角色 ----
+  private cp = new Float64Array(64 * 7); private ch = new Float32Array(64 * 3); private n = 0;
+  private addC(p: ArrayLike<number>, i: number, h: ArrayLike<number>, j: number) { if (this.n >= 64) return; for (let k = 0; k < 7; k++) this.cp[this.n * 7 + k] = p[i + k]; for (let k = 0; k < 3; k++) this.ch[this.n * 3 + k] = h[j + k]; this.n++; }
+  private gather(x: number, y: number, z: number, r: number, hgt: number) {
+    const v = this.v, A = v.aabb; this.n = 0; const x0 = x - r, x1 = x + r, y0 = y - 0.6, y1 = y + hgt, z0 = z - r, z1 = z + r, hit = (i: number) => A[i] < x1 && A[i + 3] > x0 && A[i + 1] < y1 && A[i + 4] > y0 && A[i + 2] < z1 && A[i + 5] > z0;
+    for (const b of this.boxes) if (Math.abs(b.p[0] - x) < b.e[0] + r && Math.abs(b.p[2] - z) < b.e[2] + r && b.p[1] - b.e[1] < y1 && b.p[1] + b.e[1] > y0) this.addC(b.p, 0, b.h, 0);
+    for (const n of v.insts) { if (!n || n.min[0] > x1 || n.max[0] < x0 || n.min[1] > y1 || n.max[1] < y0 || n.min[2] > z1 || n.max[2] < z0) continue; for (let p = n.base; p < n.base + n.nP; p++) { const w = v.owner[p]; if (w === REST) { if (hit(p * 6)) this.addC(v.rest, p * 7, v.half, p * 3); } else if (v.chunkN[p]) for (let c = v.chunk0[p]; c < v.chunk0[p] + v.chunkN[p]; c++) if (v.owner[c] === REST && hit(c * 6)) this.addC(v.rest, c * 7, v.half, c * 3); } }
+    for (const b of v.live) { const j = b * 8, R = v.rad[b] + r; if (Math.abs(v.now[j] - x) > R || Math.abs(v.now[j + 2] - z) > R || v.now[j + 1] - R > y1 || v.now[j + 1] + R < y0) continue; for (const p of v.parts[b]!) { v.partPose(p, P); obbExt(E, P, 3, v.half[p * 3], v.half[p * 3 + 1], v.half[p * 3 + 2]); if (Math.abs(P[0] - x) < E[0] + r && Math.abs(P[2] - z) < E[2] + r && P[1] - E[1] < y1 && P[1] + E[1] > y0) this.addC(P, 0, v.half, p * 3); } }
+  }
+  /** (x,z) 处从 top 往下看到的最高支撑面，不低于 low */
+  private floor(x: number, z: number, top: number, low: number) {
+    let h = Math.max(low - 1, this.height(x, z)); for (let i = 0; i < this.n; i++) { const p = i * 7, q = i * 3; qrotInv(L, 0, this.cp, p + 3, x - this.cp[p], top - this.cp[p + 1], z - this.cp[p + 2]); qrotInv(D, 0, this.cp, p + 3, 0, -1, 0); let a = -1e9, b = 1e9; for (let k = 0; k < 3; k++) { const s = this.ch[q + k]; if (Math.abs(D[k]) < 1e-9) { if (Math.abs(L[k]) > s) { b = -1e9; break; } continue; } const u = (-s - L[k]) / D[k], w = (s - L[k]) / D[k]; a = Math.max(a, Math.min(u, w)); b = Math.min(b, Math.max(u, w)); } if (a > b || a < 0) continue; const y = top - a; if (y > h && y >= low) h = y; } return h;
+  }
+  grounded = false;
+  /** pos 是脚底。胶囊下面 STEP 高的一段不参与横向碰撞，改由"脚下有多高"托着走：路缘、碎块自然上得去，也不会卡在缝里 */
+  move(pos: THREE.Vector3, delta: THREE.Vector3, r: number, height: number) {
+    const STEP = 0.42, dist = Math.hypot(delta.x, delta.z), n = Math.max(1, Math.min(8, Math.ceil(dist / (r * 0.6)))); this.gather(pos.x + delta.x / 2, pos.y + Math.min(0, delta.y), pos.z + delta.z / 2, r + dist / 2 + 0.15, height + Math.abs(delta.y)); let stuck = 0;
+    for (let s = 0; s < n; s++) {
+      pos.x += delta.x / n; pos.z += delta.z / n;
+      for (let it = 0; it < 4; it++) {
+        let moved = false; for (let i = 0; i < this.n; i++) {
+          const p = i * 7, q = i * 3; if (Math.max(this.ch[q], this.ch[q + 1], this.ch[q + 2]) < 0.22) continue; // 小碎块踢得开
+          // 胶囊轴上取离盒心最近的点，横着推出去
+          const lo = pos.y + STEP + r * 0.5, hi = Math.max(lo, pos.y + height - r), y = Math.max(lo, Math.min(hi, this.cp[p + 1])); qrotInv(L, 0, this.cp, p + 3, pos.x - this.cp[p], y - this.cp[p + 1], pos.z - this.cp[p + 2]); const cx = Math.max(-this.ch[q], Math.min(this.ch[q], L[0])), cy = Math.max(-this.ch[q + 1], Math.min(this.ch[q + 1], L[1])), cz = Math.max(-this.ch[q + 2], Math.min(this.ch[q + 2], L[2]));
+          let dx = L[0] - cx, dy = L[1] - cy, dz = L[2] - cz; const d = Math.hypot(dx, dy, dz); if (d >= r) continue; let push = r - d;
+          if (d < 1e-5) { let bk = 0, bd = 1e9; for (let k = 0; k < 3; k++) { qrot(N, 0, this.cp, p + 3, +(k === 0), +(k === 1), +(k === 2)); if (Math.abs(N[1]) > 0.7) continue; const g = this.ch[q + k] - Math.abs(L[k]); if (g < bd) { bd = g; bk = k; } } dx = +(bk === 0) * Math.sign(L[0] || 1); dy = +(bk === 1) * Math.sign(L[1] || 1); dz = +(bk === 2) * Math.sign(L[2] || 1); push = bd + r; if (push > 0.6) { stuck++; push = 0.1; } } else { dx /= d; dy /= d; dz /= d; }
+          qrot(N, 0, this.cp, p + 3, dx, dy, dz); const h = Math.hypot(N[0], N[2]); if (h < 0.15) continue; pos.x += N[0] / h * push * Math.min(1, h + 0.2); pos.z += N[2] / h * push * Math.min(1, h + 0.2); moved = true;
+        } if (!moved) break;
+      }
+    }
+    pos.y += delta.y; const top = pos.y + STEP + Math.max(0, -delta.y), low = pos.y - (delta.y <= 0.001 ? 0.3 : 0), g = this.height(pos.x, pos.z); let f = -1e9; for (let k = 0; k < 5; k++) { const a = k * 1.5708, q = k === 4 ? 0 : r * 0.55; f = Math.max(f, this.floor(pos.x + Math.cos(a) * q, pos.z + Math.sin(a) * q, top, low)); }
+    let on = false; if (delta.y <= 0.001 && f >= pos.y - 0.3 && f >= low) { const up = f - pos.y; pos.y += up > 0 ? Math.min(up, 0.14) : Math.max(up, -0.2); on = true; } if (stuck) { pos.y += 0.12; on = true; } if (pos.y < g) { pos.y = g; on = true; } this.grounded = on; return { grounded: on };
+  }
+}
+export { HIDDEN, pmul };

@@ -1,0 +1,56 @@
+// 主线程和物理线程共用的编号、消息格式。改这里两边要一起改。
+import type { DamageQuery, ForceField, MatKind, V3 } from '../core/contracts';
+
+export const MATS: MatKind[] = ['concrete', 'tile', 'brick', 'steel', 'glass', 'wood', 'asphalt', 'plastic', 'car', 'fabric', 'soil'];
+export const M = { concrete: 0, tile: 1, brick: 2, steel: 3, glass: 4, wood: 5, asphalt: 6, plastic: 7, car: 8, fabric: 9, soil: 10 } as const;
+export const KINDS = ['column', 'beam', 'slab', 'wall', 'glass', 'stair', 'prop', 'sign', 'core'] as const;
+export const K = { column: 0, beam: 1, slab: 2, wall: 3, glass: 4, stair: 5, prop: 6, sign: 7, core: 8 } as const;
+
+/** 构件或碎块现在归谁：静止在原位、看不见、或某个动体（>=0，体号） */
+export const REST = -1, HIDDEN = -2;
+/** ops 里的 owner 编码：体号加这个标志 = 体的坐标就是这块自己的坐标；不加 = 体的坐标是整件资产的坐标 */
+export const SINGLE = 1 << 20;
+/** 每个活动体在快照里占几个数：体号、位置 3、四元数 4、缩放（淡出用） */
+export const STRIDE = 9;
+export const MAX_BODIES = 8192;
+
+export interface ProtoDef {
+  kind: number; mat: number; half: V3; mass: number; toughness: number;
+  /** 0 盒 1 凸包 2 无 */ collider: number; hull?: Float32Array;
+  chunks: { pos: V3; half: V3; mass: number }[];
+}
+export interface AssetDef {
+  name: string; size: V3; protos: ProtoDef[];
+  /** 每件 9 个数：原型号、位置 3、四元数 4、楼层 */ pieces: Float32Array; anchored: Uint8Array;
+  /** 每条 3 个数：a、b、强度 kN */ links: Float32Array;
+}
+
+export type Cmd =
+  | { c: 'asset'; id: number; def: AssetDef }
+  | { c: 'spawn'; asset: number; id: number; base: number; pos: V3; yaw: number; fixed: boolean }
+  | { c: 'damage'; q: DamageQuery }
+  | { c: 'field'; id: number; f: ForceField | null }
+  | { c: 'launch'; ext: number; pos: V3; vel: V3; radius: number; density: number; hit?: Partial<DamageQuery> }
+  | { c: 'kill'; ext: number }
+  | { c: 'ground'; x0: number; z0: number; step: number; nx: number; nz: number; y: Int16Array | Float32Array; scale: number }
+  | { c: 'static'; boxes: { pos: V3; half: V3; yaw?: number; mat?: MatKind }[] }
+  | { c: 'reset' };
+
+export type ToWorker =
+  | { k: 'init'; maxBodies: number; seed: number }
+  | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3 }
+  | { k: 'sync'; id: number }
+  | { k: 'buf'; b: ArrayBuffer };
+
+/** 事件：种类和 GameEvents 同名，字段也一致 */
+export type SimEvent = { k: 'impact' | 'fracture' | 'glass' | 'collapse' | 'dust' | 'spark' | 'shake'; e: Record<string, unknown> };
+
+export interface Snap {
+  k: 'snap'; t: number; h: number; n: number; buf: ArrayBuffer;
+  /** 成对：[块号, 归属编码] */ ops: Int32Array;
+  ev: SimEvent[];
+  /** 投射物外部号 → 体号，-1 表示没了 */ ext: [number, number][];
+  oldest: number; rew: boolean; settled: boolean; /** 整个世界重来：画面先回到初始再套 ops */ reset: boolean;
+  stats: Record<string, number>;
+}
+export type FromWorker = Snap | { k: 'ready' } | { k: 'sync'; id: number } | { k: 'error'; msg: string };

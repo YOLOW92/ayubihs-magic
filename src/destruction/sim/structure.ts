@@ -1,0 +1,134 @@
+// 楼为什么站着、什么时候倒。
+// 1 连通：沿 links 走不到地基的，立刻脱落。
+// 2 悬挑：离最近的有效支撑太远的（板靠邻板能悬一跨，两跨不行），等一小会儿脱落。
+// 3 每层柱群：上部重量按"刚性承台"分到各柱（重心偏了，靠近的一侧多分）；超载的柱子按超载倍数在零点几秒到两秒内断掉，
+//   断了重新分摊，于是一排接一排地断；重心出了剩余柱子的范围，上部整体脱落，自然朝那边歪倒。
+import { HIDDEN, K, REST } from '../defs';
+import { ACTIVE, FROZEN, GONE, PARTIAL, type Bld, type State } from './state';
+import { dust, collapseEvent } from './events';
+import { breakPiece, gone } from './damage';
+import { pmul, qrot } from './math';
+
+const SAFETY = 1.6, CANTILEVER = 7.2;
+const bearing = (k: number) => k === K.column || k === K.core;
+
+export function initStructure(s: State, b: Bld) {
+  const F = new Map<number, number[]>(); for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (bearing(s.kind[p])) { const f = s.floor[p]; if (!F.has(f)) F.set(f, []); F.get(f)!.push(p); } }
+  let anchored = false; for (let i = 0; i < b.nP; i++) if (s.anchored[b.base + i]) anchored = true;
+  b.car = !anchored;
+  for (const f of [...F.keys()].sort((x, y) => x - y)) {
+    const cols = F.get(f)!, n = cols.length; let y = 0, a = 0; for (const p of cols) { y += s.loc[p * 7 + 1] + 0.6 * s.half[p * 3 + 1]; a += s.half[p * 3] * s.half[p * 3 + 2]; }
+    b.storeys.push({ cols, y: y / n, k: new Float32Array(cols.map(p => s.half[p * 3] * s.half[p * 3 + 2] / (a / n))), cap: new Float32Array(n) });
+  }
+  b.storeyMass = b.mass / Math.max(1, b.storeys.length);
+  if (!anchored) { // 汽车、贩卖机：整件一个动体，先睡着
+    s.undoing = true; for (const L of components(s, b, REST)) { const n = toBody(s, b, L, null, FROZEN); if (n >= 0) s.born[n] = -1e3; } s.undoing = false; s.disturbed.length = 0; return;
+  }
+  for (const st of b.storeys) { const N = loads(s, b, st); let avg = 0; for (const v of N.n) avg += v / N.n.length; st.cap.forEach((_, i) => { st.cap[i] = SAFETY * Math.max(N.n[i], avg * 0.7); }); }
+}
+
+const OUT = { n: new Float64Array(0) as Float64Array, w: 0, lean: 0, lx: 0, lz: 0 };
+/** 某层每根柱子现在分到多少吨；lean 是柱群兜不住的偏心距（米） */
+function loads(s: State, b: Bld, st: Bld['storeys'][number]) {
+  let w = 0, cx = 0, cz = 0; for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE || s.loc[p * 7 + 1] < st.y) continue; const m = s.mass[p]; w += m; cx += m * s.loc[p * 7]; cz += m * s.loc[p * 7 + 2]; }
+  const n = st.cols.length; if (OUT.n.length !== n) OUT.n = new Float64Array(n); OUT.n.fill(0); OUT.w = w; OUT.lean = 0; if (!w) return OUT; cx /= w; cz /= w;
+  let sk = 0, x0 = 0, z0 = 0; st.cols.forEach((p, i) => { const k = up(s, p) ? st.k[i] : 0; sk += k; x0 += k * s.loc[p * 7]; z0 += k * s.loc[p * 7 + 2]; });
+  if (sk < 0.01) { OUT.lean = 99; return OUT; } x0 /= sk; z0 /= sk;
+  let a = sk * 0.35, c = sk * 0.35, d = 0; st.cols.forEach((p, i) => { const k = up(s, p) ? st.k[i] : 0, x = s.loc[p * 7] - x0, z = s.loc[p * 7 + 2] - z0; a += k * x * x; c += k * z * z; d += k * x * z; });
+  const ex = cx - x0, ez = cz - z0, det = a * c - d * d, gx = (ex * c - ez * d) / det, gz = (ez * a - ex * d) / det; let mx = ex, mz = ez;
+  st.cols.forEach((p, i) => { if (!up(s, p)) return; const x = s.loc[p * 7] - x0, z = s.loc[p * 7 + 2] - z0, r = st.k[i] * (1 / sk + gx * x + gz * z); OUT.n[i] = w * r; mx -= r * x; mz -= r * z; });
+  OUT.lean = Math.hypot(mx, mz); OUT.lx = ex; OUT.lz = ez; return OUT;
+}
+const up = (s: State, p: number) => s.owner[p] === REST && s.st[p] === 0;
+
+/** 归 owner 的构件按 links 分成几片 */
+export function components(s: State, b: Bld, owner: number, only?: Set<number>): number[][] {
+  const seen = SEEN(b.nP), out: number[][] = [];
+  for (let i = 0; i < b.nP; i++) {
+    const p = b.base + i; if (seen[i] || s.owner[p] !== owner || s.st[p] === GONE || (only && !only.has(p))) continue;
+    const L = [p]; seen[i] = 1;
+    for (let h = 0; h < L.length; h++) { const x = L[h] - b.base; for (let a = b.adj0[x]; a < b.adj0[x + 1]; a++) { const y = b.adjTo[a], q = b.base + y; if (seen[y] || !s.linkOk[b.adjLink[a]] || s.owner[q] !== owner || s.st[q] === GONE || (only && !only.has(q))) continue; seen[y] = 1; L.push(q); } }
+    out.push(L);
+  }
+  return out;
+}
+let seenBuf = new Uint8Array(0); const SEEN = (n: number) => { if (seenBuf.length < n) seenBuf = new Uint8Array(n * 2); else seenBuf.fill(0, 0, n); return seenBuf; };
+
+/** 把一片构件（现在同属一个 owner）变成一个新动体，速度接着原来的 */
+export function toBody(s: State, b: Bld, L: number[], from: number | null, state = ACTIVE, kick?: (c: Float64Array, v: Float64Array) => void) {
+  const single = L.length === 1 && s.st[L[0]] === 0 && !hasStub(s, b, L[0]), p0 = L[0]; let m = 0; const c = C; c[0] = c[1] = c[2] = 0;
+  for (const p of L) { const w = s.mass[p]; m += w; for (let k = 0; k < 3; k++) c[k] += w * s.loc[p * 7 + k]; } for (let k = 0; k < 3; k++) c[k] /= m;
+  const fr = from === null ? b.pose : s.pose, fi = from === null ? 0 : from * 7; qrot(c, 0, fr, fi + 3, c[0], c[1], c[2]); for (let k = 0; k < 3; k++) c[k] += fr[fi + k];
+  VEL.fill(0); if (from !== null) { s.velAt(from, c[0], c[1], c[2], VEL); for (let k = 0; k < 3; k++) VEL[3 + k] = s.av[from * 3 + k]; } kick?.(c, VEL);
+  if (single) s.partPose(p0, PP); const n = s.newBody(b.id, single, single ? PP : fr, single ? 0 : fi, VEL); if (n < 0) { for (const p of L) s.setNode(p, HIDDEN); return -1; }
+  if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; }
+  for (const p of L) s.setNode(p, n); if (state !== ACTIVE) { s.recalc(n); s.setBst(n, state); } return n;
+}
+const C = new Float64Array(3), VEL = new Float64Array(6), PP = new Float64Array(7);
+function hasStub(s: State, b: Bld, p: number) { const i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === GONE) for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) if (s.attach[c] === p) return true; } return false; }
+
+/** 动体掉了构件以后：断开的各成一体，最大的一片留在原体。keep：每片给什么速度 */
+export function splitBody(s: State, body: number, vel?: (L: number[], c: Float64Array, v: Float64Array) => void) {
+  s.splitQueue.delete(body); if (!s.alive[body] || s.single[body]) return; const b = s.blds[s.bbld[body]], cs = components(s, b, body); if (!cs.length) { if (!s.parts[body].length) s.kill(body); return; }
+  cs.sort((x, y) => y.length - x.length); if (s.massDirty[body]) s.recalc(body);
+  for (let i = 1; i < cs.length; i++) toBody(s, b, cs[i], body, ACTIVE, vel && ((c, v) => vel(cs[i], c, v)));
+  if (cs.length > 1 && s.bst[body] === FROZEN) s.setBst(body, ACTIVE);
+}
+
+const dist = new Float64Array(8192), heap: number[] = [];
+/** 每个构件离可靠支撑多远（米当量）。用简单的标签修正，构件几百个，够快 */
+function supportDistance(s: State, b: Bld) {
+  const n = b.nP; dist.fill(1e9, 0, n); heap.length = 0; for (let i = 0; i < n; i++) { const p = b.base + i; if (s.owner[p] === REST && s.st[p] !== GONE && s.anchored[p]) { dist[i] = 0; heap.push(i); } }
+  for (let h = 0; h < heap.length && h < n * 12; h++) {
+    const x = heap[h], p = b.base + x, d = dist[x], pc = p * 7;
+    for (let a = b.adj0[x]; a < b.adj0[x + 1]; a++) {
+      const y = b.adjTo[a], q = b.base + y; if (!s.linkOk[b.adjLink[a]] || s.owner[q] !== REST || s.st[q] === GONE) continue;
+      const qc = q * 7, dy = s.loc[qc + 1] - s.loc[pc + 1], kq = s.kind[q], kp = s.kind[p], light = kq === K.glass || kq === K.prop || kq === K.sign || kq === K.wall || kq === K.stair; let w: number;
+      if (light) w = 0.3; else if (kp === K.wall || kp === K.glass || kp === K.prop || kp === K.sign) w = 3.5; // 墙不承重，只能临时托一把
+      else if (dy > 0.15 && (bearing(kp) || s.half[p * 3 + 1] > 0.6)) w = 0; else if (bearing(kq) && dy > 0.15) w = 0; else if (bearing(kq)) w = 4.5; // 柱子吊在上层板上
+      else w = 0.55 * Math.hypot(s.loc[qc] - s.loc[pc], s.loc[qc + 2] - s.loc[pc + 2]) + (dy < -0.3 ? 0.5 : 0);
+      if (d + w < dist[y] - 1e-3) { dist[y] = d + w; heap.push(y); }
+    }
+  }
+}
+
+/** 每步走一次；只有受损的楼才进来 */
+export function stepStructure(s: State) {
+  for (const b of s.blds) {
+    if (!b || b.car || b.fixed || (!b.dirty && b.hot <= s.t)) continue;
+    if (b.dirty) {
+      b.dirty = false; b.hot = Math.max(b.hot, s.t + 0.5); supportDistance(s, b); const cut = new Set<number>(), late: number[] = [];
+      for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE) continue; if (dist[i] >= 1e9) cut.add(p); else if (dist[i] > CANTILEVER) late.push(p); }
+      if (cut.size) release(s, b, cut, false);
+      if (late.length) { if (!b.pending) { b.pending = s.t + 0.15 + s.rand() * 0.3; b.hot = b.pending + 0.1; for (const p of late) if (s.rand() < 0.15) crack(s, p); } else if (s.t >= b.pending) { b.pending = 0; release(s, b, new Set(late), late.length > 12); b.dirty = true; } } else b.pending = 0;
+    }
+    if (b.pending && s.t >= b.pending) b.dirty = true;
+    for (let f = 0; f < b.storeys.length; f++) {
+      const st = b.storeys[f], N = loads(s, b, st); if (N.w < b.storeyMass * 0.05) continue; let broke = 0, worst = 0, alive = 0;
+      if (N.lean < 90) for (let i = 0; i < st.cols.length; i++) {
+        const p = st.cols[i]; if (!up(s, p)) continue; alive++; const cap = st.cap[i] * (1 - 0.8 * Math.min(1, s.wear[p])) * (s.brittle[p] < 1 ? 0.6 : 1), r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
+        worst = Math.max(worst, r); if (r <= 1) continue; const o = s.over[p] + s.h * Math.min(9, Math.max(0.6, (r - 1) * 4.5)); s.setOver(p, o); b.hot = s.t + 0.5;
+        if (s.rand() < s.h * 5) crack(s, p); if (o >= 1) { breakPiece(s, p, { crush: true }); broke++; b.dirty = true; }
+      }
+      if (N.lean > 1.1 || alive === 0 || (broke && worst > 6)) { weaken(s, b, s.floor[st.cols[0]]); release(s, b, above(s, b, st.y), true, N.lx, N.lz); b.dirty = true; b.hot = s.t + 0.5; break; }
+    }
+  }
+}
+function above(s: State, b: Bld, y: number) { const S = new Set<number>(); for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] === REST && s.st[p] !== GONE && s.loc[p * 7 + 1] >= y) S.add(p); } return S; }
+/** 楼要断之前：掉灰、崩碎屑 */
+function crack(s: State, p: number) { s.partPose(p, PP); dust(s, PP[0], PP[1] + s.half[p * 3 + 1] * 0.8, PP[2], 0.5, 0.35, 0, -1, 0); }
+
+/** 柱子没了，这层的墙和玻璃扛不住上面：一半当场崩，其余一压就碎 */
+function weaken(s: State, b: Bld, f: number) {
+  for (let i = 0; i < b.nP; i++) { const p = b.base + i, k = s.kind[p]; if (s.floor[p] !== f || s.owner[p] !== REST || s.st[p] === GONE || bearing(k) || k === K.slab || k === K.beam) continue; if (k === K.glass || (k === K.wall && s.rand() < 0.5)) { if (s.st[p] === PARTIAL) gone(s, p, true); else breakPiece(s, p, { crush: true }); } else s.setWear(p, Math.max(s.wear[p], 0.95)); }
+}
+function release(s: State, b: Bld, set: Set<number>, big: boolean, lx = 0, lz = 0) {
+  if (!set.size) return; for (const L of components(s, b, REST, set)) {
+    let m = 0; for (const p of L) m += s.mass[p]; const n = toBody(s, b, L, null); if (n < 0) continue;
+    if (big && m > b.storeyMass * 0.25) { b.releasedAt = s.t; collapseEvent(s, b, L, m); s.recalc(n); // 给一点朝偏心方向的初始倾斜，不然正好压着平衡点会僵住
+      const e = Math.hypot(lx, lz); if (e > 0.2 && lx * lx < 1e4) { qrot(C, 0, b.pose, 3, lz / e, 0, -lx / e); for (let k = 0; k < 3; k++) s.av[n * 3 + k] += C[k] * 0.02; } }
+  }
+}
+/** 有东西没了：所在的楼要重算 */
+export function touch(s: State, p: number) { const b = s.blds[s.bldOf[p]]; if (s.owner[p] === REST) { b.dirty = true; b.hot = Math.max(b.hot, s.t + 0.5); } else if (s.owner[p] >= 0) s.splitQueue.add(s.owner[p]); }
+export { PARTIAL, pmul };

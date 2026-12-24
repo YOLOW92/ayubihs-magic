@@ -1,0 +1,115 @@
+// 物理核心，不依赖浏览器：Worker 里跑，node 里也能跑测试
+import type RAPIER from '@dimforge/rapier3d-simd-compat';
+import { STRIDE, type AssetDef, type Cmd, type Snap } from '../defs';
+import { applyDamage, room } from './damage';
+import { clearEvents, flushEvents } from './events';
+import { stepFields } from './fields';
+import { clearImpacts, handleContacts, takeShots } from './impact';
+import { ACTIVE, FROZEN, State, phys } from './state';
+import { initStructure, splitBody, stepStructure } from './structure';
+import { groundBoxes } from './ground';
+
+const KEEP = 95, FADE = 0.6;
+export class Sim {
+  s: State; step = 0; private cmds: Cmd[] = []; private log: Cmd[] = []; private pop: ArrayBuffer[] = []; private kb!: Int32Array; private rewinding = false; private started = 0; cost = 0; solve = 0;
+  constructor(private R: typeof RAPIER, private maxBodies: number, private seed: number) { this.s = new State(R, maxBodies, seed); this.kb = new Int32Array(this.s.alive.length).fill(-1); this.flat(); }
+  private flat() { this.s.world.createCollider(this.R.ColliderDesc.cuboid(400, 5, 400).setTranslation(0, -5, 0).setFriction(0.85)); }
+  give(b: ArrayBuffer) { if (this.pop.length < 6) this.pop.push(b); }
+  /** 摆放类命令立刻做，其余等下一步开头 */
+  push(c: Cmd) {
+    if (c.c === 'asset' || c.c === 'spawn' || c.c === 'ground' || c.c === 'static') { this.log.push(c); this.place(c); } else if (c.c === 'reset') this.reset(); else if (!this.rewinding) this.cmds.push(c);
+  }
+  private place(c: Cmd) {
+    const s = this.s, R = this.R;
+    if (c.c === 'asset') s.assets[c.id] = c.def as AssetDef;
+    else if (c.c === 'spawn') initStructure(s, s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed));
+    else if (c.c === 'static') for (const b of c.boxes) s.world.createCollider(R.ColliderDesc.cuboid(b.half[0], b.half[1], b.half[2]).setTranslation(b.pos[0], b.pos[1], b.pos[2]).setRotation({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }).setFriction(0.8));
+    else if (c.c === 'ground') for (const g of groundBoxes(c)) s.world.createCollider(R.ColliderDesc.cuboid(g[2], 0.5, g[3]).setTranslation(g[0], g[4] - 0.5, g[1]).setFriction(0.85));
+  }
+  wasReset = false;
+  private reset() {
+    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1);
+  }
+  get oldest() { return Math.max(this.started, this.s.t - KEEP + 5, this.s.keys.lost); }
+  start(t: number) { if (!this.begun) { this.begun = true; this.s.t = t; this.started = t; } } private begun = false;
+
+  /** 往前走一步。返回花的毫秒 */
+  advance(h: number) {
+    const t0 = performance.now(), s = this.s; s.h = h; if (this.rewinding) this.release();
+    for (const c of this.cmds) this.run(c); this.cmds.length = 0;
+    for (const b of takeShots()) this.shoot(b);
+    stepStructure(s); if (s.fields.size) stepFields(s, this.step);
+    for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.settleDisturbed();
+    s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b);
+    s.lv2.set(s.lv1.subarray(0, s.nb * 3)); s.av2.set(s.av1.subarray(0, s.nb * 3)); s.lv1.set(s.lv.subarray(0, s.nb * 3)); s.av1.set(s.av.subarray(0, s.nb * 3));
+    // 出生、醒来的那一刻先记一帧：静止段在倒流里才真的静止
+    if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) if (s.alive[b]) s.keys.add(b, s.t, s.pose, b * 7, s.lv, s.av, b * 3); s.extraKeys.clear(); }
+    const t1 = performance.now(); s.world.timestep = h; s.world.step(s.q); s.t += h; this.step++; this.solve += (performance.now() - t1 - this.solve) * 0.1;
+    const T = s.pose, a = s.act;
+    for (let n = 0; n < a.length; n++) {
+      const b = a[n], r = s.rb[b]; if (!r) continue; const i = b * 7, j = b * 3; r.translation(X); T[i] = X.x; T[i + 1] = X.y; T[i + 2] = X.z; r.rotation(Q); T[i + 3] = Q.x; T[i + 4] = Q.y; T[i + 5] = Q.z; T[i + 6] = Q.w; r.linvel(X); s.lv[j] = X.x; s.lv[j + 1] = X.y; s.lv[j + 2] = X.z; r.angvel(X); s.av[j] = X.x; s.av[j + 1] = X.y; s.av[j + 2] = X.z;
+      // 限速：解算器偶尔把夹住的小块弹飞
+      const v = Math.hypot(s.lv[j], s.lv[j + 1], s.lv[j + 2]), w = Math.hypot(s.av[j], s.av[j + 1], s.av[j + 2]); if (v > 60 || w > 22 || !(v >= 0)) { if (!(v >= 0) || !(T[i] === T[i])) { s.kill(b); continue; } const k = Math.min(1, 60 / v), l = Math.min(1, 22 / w); for (let c = 0; c < 3; c++) { s.lv[j + c] *= k; s.av[j + c] *= l; } s.velDirty[b] = 1; s.touchBody(b); }
+    }
+    for (const b of s.remass) { const m = s.alive[b] && s.bst[b] === ACTIVE && s.rb[b]?.mass(); if (m) s.pmass[b] = m; } s.remass.length = 0;
+    handleContacts(s); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); this.settle(h);
+    // 倒流关键帧：一秒约 30 次，出生、醒、停的那一刻另记
+    const tick = h > 0.02 || this.step % 2 === 0; if (tick && a.length) { s.keys.frame(s.t); for (const b of a) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); for (const b of s.extraKeys) if (s.alive[b] && s.bst[b] === FROZEN) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
+    else if (s.extraKeys.size) { s.keys.frame(s.t); for (const b of s.extraKeys) if (s.alive[b]) s.keys.add(b, s.t, T, b * 7, s.lv, s.av, b * 3); }
+    s.extraKeys.clear(); if (this.step % 30 === 0) { s.keys.evict(s.t - KEEP); s.jr.evict(s.t - KEEP, (k, i) => s.evicted(k, i)); }
+    flushEvents(s); const c = performance.now() - t0; this.cost += (c - this.cost) * 0.1; return c;
+  }
+  private run(c: Cmd) {
+    const s = this.s; if (c.c === 'damage') applyDamage(s, c.q); else if (c.c === 'field') { if (c.f) s.fields.set(c.id, c.f); else s.fields.delete(c.id); }
+    else if (c.c === 'launch') { room(s, 1); const b = s.newBody(0, false, [c.pos[0], c.pos[1], c.pos[2], 0, 0, 0, 1], 0, [c.vel[0], c.vel[1], c.vel[2], 0.6, 0.3, 0.9]); if (b < 0) return; s.shot.set(b, { radius: c.radius, density: c.density, hit: c.hit, done: false, ext: c.ext }); s.extOf.set(b, c.ext); s.extOps.push([c.ext, b]); s.recalc(b); }
+    else if (c.c === 'kill') { for (const [b, e] of s.extOf) if (e === c.ext && s.alive[b]) s.kill(b); }
+  }
+  private shoot(b: number) { const s = this.s, o = s.shot.get(b); if (!o?.hit || !s.alive[b]) return; const p = b * 7, h = o.hit; applyDamage(s, { shape: 'sphere', radius: 6, amount: 2, kind: 'blast', impulse: 14, ...h, pos: [s.pose[p], s.pose[p + 1] - o.radius * 0.5, s.pose[p + 2]] }); }
+
+  /** 停稳的定住，淡出完的清掉，掉出世界的清掉 */
+  private settle(h: number) {
+    const s = this.s; for (let n = s.act.length - 1; n >= 0; n--) {
+      const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; }
+      const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -12) { s.kill(b); continue; }
+      if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) > 0.05 && s.moved[b] === 0) { s.moved[b] = 1; s.disturb(b); }
+      const big = s.parts[b].length > 1; if (v < (big ? 0.012 : 0.03) && w < (big ? 0.004 : 0.12)) { s.still[b] += h; if (s.still[b] > (big ? 0.7 : 0.35)) { if (this.resting(b)) s.setBst(b, FROZEN); else s.still[b] = 0; } } else s.still[b] = Math.max(0, s.still[b] - h * 2);
+      // 躺久了还在抖的小块也定住
+      if (!big && s.t - s.born[b] > 9 && v < 0.35 && w < 2) { s.still[b] += h * 1.5; }
+    }
+    for (let b = 0; b < s.nb && this.step % 4 === 0; b++) if (s.alive[b] && s.fade[b] < Infinity && s.t - s.fade[b] >= FADE) s.kill(b);
+  }
+  /** 底下真有东西托着才许停：防止抛到顶点那一瞬被定在半空 */
+  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; for (let i = 0; i < r.numColliders(); i++) { let ok = false; s.world.contactPairsWith(r.collider(i), () => { ok = true; }); if (ok) return true; } return false; }
+
+  // ---------- 倒流 ----------
+  rewindTo(t: number) {
+    const s = this.s, k = s.keys; if (!this.rewinding) { this.rewinding = true; this.cmds.length = 0; s.fields.clear(); s.ev.length = 0; clearEvents(); this.kb.fill(-1); k.frame(s.t + 1e-6); for (const b of s.act) if (s.alive[b]) k.add(b, s.t, s.pose, b * 7, s.lv, s.av, b * 3); }
+    t = Math.max(t, this.oldest); if (t >= s.t) return; s.jr.undo(t, (a, i, o) => s.undo(a, i, o));
+    k.pop(t, (n, b) => { this.kb[b] = n; k.last[b] = k.prevOf(n); }); s.t = t;
+    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) { this.kb[b] = -1; continue; } if (s.fade[b] < Infinity) s.sendFlag[b] = 1; const n = this.kb[b]; if (n < 0) continue; this.poseAt(b, k.last[b], n, t); s.sendFlag[b] = 1; }
+  }
+  /** a、n 是前后两个关键帧号 */
+  private poseAt(b: number, a: number, n: number, t: number) {
+    const s = this.s, k = s.keys, i = b * 7; k.pose(n, KB, 0); if (!k.valid(a)) { for (let c = 0; c < 7; c++) s.pose[i + c] = KB[c]; this.vel(b, n, n, 0); return; }
+    k.pose(a, KA, 0); const ta = k.timeOf(a), tb = k.timeOf(n), f = tb > ta ? Math.max(0, Math.min(1, (t - ta) / (tb - ta))) : 1; for (let c = 0; c < 3; c++) s.pose[i + c] = KA[c] + (KB[c] - KA[c]) * f; let d = 0; for (let c = 3; c < 7; c++) d += KA[c] * KB[c]; const g = d < 0 ? -f : f; let l = 0; for (let c = 3; c < 7; c++) { const v = KA[c] * (1 - f) + KB[c] * g; s.pose[i + c] = v; l += v * v; } l = 1 / Math.sqrt(l); for (let c = 3; c < 7; c++) s.pose[i + c] *= l; this.vel(b, a, n, f);
+  }
+  private vel(b: number, a: number, n: number, f: number) { const s = this.s, k = s.keys, j = b * 3; for (let c = 0; c < 3; c++) { s.lv[j + c] = k.vel(a, c) * (1 - f) + k.vel(n, c) * f; s.av[j + c] = k.vel(a, 3 + c) * (1 - f) + k.vel(n, 3 + c) * f; } }
+  /** 松手：从这一刻的位姿和速度接着走 */
+  private release() {
+    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear();
+    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; for (let c = 0; c < 3; c++) s.wakePos[j + c] = s.pose[b * 7 + c]; s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); }
+    for (const b of s.blds) if (b) { b.pending = 0; b.dirty = !b.car; b.hot = s.t + 0.5; }
+    s.flush();
+  }
+
+  // ---------- 快照 ----------
+  snapshot(): Snap {
+    const s = this.s; let n = 0; const list = LIST; if (this.rewinding) { for (let b = 0; b < s.nb; b++) if (s.alive[b] && s.sendFlag[b]) list[n++] = b; s.sendFlag.fill(0, 0, s.nb); } else { for (const b of s.act) list[n++] = b; for (const b of s.sendOnce) if (s.alive[b] && s.actAt[b] < 0) list[n++] = b; for (let b = 0; b < s.nb; b++) if (s.alive[b] && s.fade[b] < Infinity && s.actAt[b] < 0) list[n++] = b; } s.sendOnce.clear();
+    const bytes = n * STRIDE * 4; let buf = this.pop.pop(); if (!buf || buf.byteLength < bytes || buf.byteLength > bytes * 8 + 65536) buf = new ArrayBuffer(Math.max(4096, Math.ceil(bytes * 1.4 / 4) * 4)); const f = new Float32Array(buf);
+    for (let i = 0; i < n; i++) { const b = list[i], o = i * STRIDE; f[o] = b; for (let k = 0; k < 7; k++) f[o + 1 + k] = s.pose[b * 7 + k]; f[o + 8] = s.fade[b] < Infinity ? Math.max(0, 1 - (s.t - s.fade[b]) / FADE) : 1; }
+    const ops = new Int32Array(s.ops); s.ops.length = 0; const ev = this.rewinding ? [] : s.ev.splice(0); if (this.rewinding) s.ev.length = 0; const ext = s.extOps.splice(0), reset = this.wasReset; this.wasReset = false; let hot = false; for (const b of s.blds) if (b && !b.fixed && !b.car && (b.dirty || b.pending)) hot = true;
+    return { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len() } };
+  }
+}
+const X = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0, w: 1 }, KA = new Float64Array(7), KB = new Float64Array(7), LIST = new Int32Array(8192);
+export { ACTIVE, phys };
