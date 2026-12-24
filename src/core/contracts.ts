@@ -88,6 +88,10 @@ export interface Destruction extends System {
   readonly rewindDepth: number;
   /** 测试步进用：等物理线程把刚才那一步算完并回传。必须实现，否则截图不可复现 */
   sync?(): Promise<void>;
+  /** 真实路面高度（人行道、放坡）。y[iz*nx+ix] * scale 是米，格点在 (x0+ix*step, z0+iz*step)。不调用就是 y=0 平地。街区模块 init 时调一次 */
+  setGround?(g: { x0: number; z0: number; step: number; nx: number; nz: number; y: Int16Array | Float32Array; scale: number }): void;
+  /** 不可破坏的静态盒子（远处的楼、护壁）。物理、射线、角色都会撞到 */
+  addStatic?(boxes: { pos: V3; half: V3; yaw?: number; mat?: MatKind }[]): void;
 }
 
 /** 特效。每个特效由 (种类, 出生时刻 now, 参数, 种子) 完全决定，按年龄求值，所以倒流自动倒放。 */
