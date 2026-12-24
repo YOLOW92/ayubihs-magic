@@ -9,6 +9,7 @@ import { clearImpacts, handleContacts, takeShots } from './impact';
 import { ACTIVE, FROZEN, State, phys } from './state';
 import { initStructure, splitBody, stepStructure } from './structure';
 import { groundBoxes, tiles } from './ground';
+import { obbExt, qrot } from './math';
 import { carve, footOf, type SBox } from '../carve';
 
 const KEEP = 95, FADE = 0.6, WIN = 0.3;
@@ -90,12 +91,17 @@ export class Sim {
       // 停过的体醒来又真的挪开了：压在它原来位置上的那些要醒一次。没停过的不用管，因为谁也不许停在动着的东西上
       if (s.moved[b] === 0) { const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b]; if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.05) { s.moved[b] = 1; s.disturbed.push(...s.aabb.subarray(b * 6, b * 6 + 6)); } }
       // 看一小段时间里净挪了多少，不看瞬时速度：石堆里的块总在微微抖，按速度永远停不下来
-      if ((s.still[b] += h) < WIN) { if (s.ready[b] && this.step % 3 === 0 && v < 0.4 && this.resting(b)) s.setBst(b, FROZEN); continue; } s.ready[b] = 0; const big = s.parts[b].length > 1, R = s.ref, k = b * 7, dq = Math.abs(R[k + 3] * s.pose[i + 3] + R[k + 4] * s.pose[i + 4] + R[k + 5] * s.pose[i + 5] + R[k + 6] * s.pose[i + 6]), dp = Math.hypot(s.pose[i] - R[k], s.pose[i + 1] - R[k + 1], s.pose[i + 2] - R[k + 2]);
+      if ((s.still[b] += h) < WIN) { if (s.ready[b] && this.step % 3 === 0 && v < 0.4 && this.resting(b) && !this.tip(b)) s.setBst(b, FROZEN); continue; } s.ready[b] = 0; const big = s.parts[b].length > 1, R = s.ref, k = b * 7, dq = Math.abs(R[k + 3] * s.pose[i + 3] + R[k + 4] * s.pose[i + 4] + R[k + 5] * s.pose[i + 5] + R[k + 6] * s.pose[i + 6]), dp = Math.hypot(s.pose[i] - R[k], s.pose[i + 1] - R[k + 1], s.pose[i + 2] - R[k + 2]);
       // 大块要安静得久一点才算停；垮塌期过了就放宽，慢慢蠕动的也让它停住，否则压在下面的几百块永远跟着醒
       const done = s.t > s.lively[b], heavy = big && s.bmass[b] > 60000, busy = s.act.length > s.budget * 0.5, lp = !big ? (busy ? 0.07 : 0.045) : done ? 0.035 : 0.02, lq = !big ? (busy ? 0.999 : 0.9995) : done ? 0.9999 : 0.99997, lv = !big ? 0.35 : done ? 0.16 : 0.03, lw = !big ? 2.5 : done ? 0.04 : 0.01, calm = dp < lp && dq > lq && v < lv && w < lw; s.quiet[b] = calm ? s.quiet[b] + WIN : 0;
-      if (calm && s.quiet[b] >= (heavy ? 0.85 : 0)) { if (this.resting(b)) { s.setBst(b, FROZEN); continue; } s.ready[b] = 1; } s.still[b] = 0; for (let c = 0; c < 7; c++) R[k + c] = s.pose[i + c];
+      if (calm && s.quiet[b] >= (heavy ? 0.85 : 0)) { if (this.resting(b)) { if (!this.tip(b)) { s.setBst(b, FROZEN); continue; } } else s.ready[b] = 1; } s.still[b] = 0; for (let c = 0; c < 7; c++) R[k + c] = s.pose[i + c];
     }
     for (let b = 0; b < s.nb && this.step % 4 === 0; b++) if (s.alive[b] && s.fade[b] < Infinity && s.t - s.fade[b] >= FADE) s.kill(b);
+  }
+  /** 薄片、窗框、管子直挺挺立着停下，看着假：推一把，推三次还不倒就算了（多半有东西靠着） */
+  private tip(b: number) {
+    const s = this.s; if (s.parts[b].length !== 1 || s.tipped[b] >= 3) return false; const p = s.parts[b][0], h = s.half, i = p * 3, k = h[i] < h[i + 1] && h[i] < h[i + 2] ? 0 : h[i + 1] < h[i + 2] ? 1 : 2, q = b * 7 + 3; qrot(W3, 0, s.pose, q, +(k === 0), +(k === 1), +(k === 2)); if (Math.abs(W3[1]) > 0.25) return false;
+    obbExt(E3, s.pose, q, h[i], h[i + 1], h[i + 2]); if (E3[1] < 0.22 || E3[1] < 4 * h[i + k]) return false; const l = Math.hypot(W3[0], W3[2]) || 1, g = (s.rand() < 0.5 ? 1 : -1) * (1.4 + 0.7 * s.tipped[b]) / Math.sqrt(Math.max(0.3, E3[1])); s.tipped[b]++; s.av[b * 3] += W3[2] / l * g; s.av[b * 3 + 2] -= W3[0] / l * g; s.lv[b * 3 + 1] += 0.3; s.velDirty[b] = 1; s.touchBody(b); s.still[b] = 0; s.ready[b] = 0; return true;
   }
   /** 真的挨着地面、楼或已经停住的东西才许停。石堆于是从下往上一层层停住，不会停在还在动的东西上然后悬空 */
   private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; 
@@ -138,5 +144,5 @@ export class Sim {
     this.took = 0; return out;
   }
 }
-const X = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0, w: 1 }, W3 = new Float64Array(3), KA = new Float64Array(7), KB = new Float64Array(7), LIST = new Int32Array(MAX_BODIES), GROUND = 0x0020_ffff;
+const X = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0, w: 1 }, W3 = new Float64Array(3), E3 = new Float64Array(3), KA = new Float64Array(7), KB = new Float64Array(7), LIST = new Int32Array(MAX_BODIES), GROUND = 0x0020_ffff;
 export { ACTIVE, phys };

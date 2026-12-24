@@ -66,7 +66,7 @@ export function toBody(s: State, b: Bld, L: number[], from: number | null, state
   if (L.every(p => s.shape[p] === 2 && s.mat[p] === M.glass)) { for (const p of L) breakPiece(s, p, {}); return -1; } // 只剩玻璃，没有碰撞体也没有质量：直接碎
   VEL.fill(0); if (from !== null) { s.velAt(from, c[0], c[1], c[2], VEL); for (let k = 0; k < 3; k++) VEL[3 + k] = s.av[from * 3 + k]; } kick?.(c, VEL);
   if (single) s.partPose(p0, PP); const n = s.newBody(b.id, single, single ? PP : fr, single ? 0 : fi, VEL); if (n < 0) { for (const p of L) s.setNode(p, HIDDEN); return -1; }
-  if (from === null && L.length > 60) s.disturb(n, L); else if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; s.lively[n] = s.lively[from]; }
+  if (from === null && L.length > 60) s.wakeIn(n, L); else if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; s.lively[n] = s.lively[from]; }
   for (const p of L) s.setNode(p, n); if (state !== ACTIVE) { s.recalc(n); s.setBst(n, state); } return n;
 }
 const NOV = [0, -0.5, 0], C = new Float64Array(3), VEL = new Float64Array(6), PP = new Float64Array(7);

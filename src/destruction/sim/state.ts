@@ -59,7 +59,7 @@ export class State {
   /** 投射物 */
   shot = new Map<number, { radius: number; density: number; hit?: Partial<DamageQuery>; /** 撞上的时刻，没撞是无穷大：倒回这之前就又是一发新的 */ doneAt: number; ext: number }>(); /** 投射物的碰撞体 → 体号 */ shotCol = new Map<number, number>();
   // ---- 塌落 ----
-  falls: Fall[] = []; falling = new Uint8Array(MAX_BODIES); /** 往下坐的大块最近一次靠在旁边楼上的时刻 */ leanAt = new Float64Array(MAX_BODIES).fill(-1); heap = new Heap(1); /** 等着告诉画面的细料 */ dep: number[] = []; /** 构件在本地坐标里的包围半边长 */ lbox!: Float32Array; look = [0, 0, -1]; /** 到现在一共成了多少公斤细料 */ fineKg = 0; extOf = new Map<number, number>();
+  falls: Fall[] = []; falling = new Uint8Array(MAX_BODIES); /** 往下坐的大块最近一次靠在旁边楼上的时刻 */ leanAt = new Float64Array(MAX_BODIES).fill(-1); /** 细长件立着停下时推倒过几次 */ tipped = new Uint8Array(MAX_BODIES); heap = new Heap(1); /** 等着告诉画面的细料 */ dep: number[] = []; /** 构件在本地坐标里的包围半边长 */ lbox!: Float32Array; look = [0, 0, -1]; /** 到现在一共成了多少公斤细料 */ fineKg = 0; extOf = new Map<number, number>();
   // ---- 杂 ----
   dirtyParts: number[] = []; partFlag!: Uint8Array; /** 所在的层现在放进物理世界了没有 */ awake!: Uint8Array; /** 在楼的外皮上 */ skin!: Uint8Array; dirtyBodies: number[] = []; bodyFlag = new Uint8Array(MAX_BODIES);
   ops: number[] = []; ev: SimEvent[] = []; fields = new Map<number, ForceField>(); extOps: [number, number][] = [];
@@ -153,7 +153,7 @@ export class State {
   // ---------- 体 ----------
   /** frame: single=这块自己的坐标；否则整件资产的坐标 */
   newBody(bld: number, single: boolean, pose: ArrayLike<number>, pi: number, vel?: ArrayLike<number>) {
-    let b = this.freeB.pop(); if (b !== undefined) this.falling[b] = 0; else { if (this.nb >= MAX_BODIES) return -1; b = this.nb++; this.parts[b] = []; this.rb[b] = null; }
+    let b = this.freeB.pop(); if (b !== undefined) this.falling[b] = this.tipped[b] = 0; else { if (this.nb >= MAX_BODIES) return -1; b = this.nb++; this.parts[b] = []; this.rb[b] = null; }
     this.log(J.BORN, b, 0); this.alive[b] = 1; this.rad[b] = 0; this.bmass[b] = 0; this.hollow[b] = 0; this.nAlive++; this.single[b] = single ? 1 : 0; this.bbld[b] = bld; this.parts[b].length = 0; this.keys.last[b] = -1;
     for (let k = 0; k < 7; k++) this.pose[b * 7 + k] = this.prev[b * 7 + k] = pose[pi + k]; this.com[b * 3] = this.com[b * 3 + 1] = this.com[b * 3 + 2] = 0;
     for (let k = 0; k < 3; k++) { const v = vel ? vel[k] : 0, w = vel ? vel[3 + k] : 0; this.lv[b * 3 + k] = this.lv1[b * 3 + k] = this.lv2[b * 3 + k] = v; this.av[b * 3 + k] = this.av1[b * 3 + k] = this.av2[b * 3 + k] = w; }
@@ -216,6 +216,8 @@ export class State {
   /** 这个体（或这块）要离开原地：登记它占的地方 */
   disturb(b: number, L = this.parts[b]) { this.bodyAabb(b, L); this.disturbed.push(...this.aabb.subarray(b * 6, b * 6 + 6)); }
   disturbPart(p: number) { this.partPose(p, P7); obbExt(E3, P7, 3, this.half[p * 3], this.half[p * 3 + 1], this.half[p * 3 + 2]); this.disturbed.push(P7[0] - E3[0], P7[1] - E3[1], P7[2] - E3[2], P7[0] + E3[0], P7[1] + E3[1], P7[2] + E3[2]); }
+  /** 一大片楼要走了：先前掉在各层楼板上、已经停稳的东西全叫醒，不然会留在半空 */
+  wakeIn(n: number, L: number[]) { this.bodyAabb(n, L); const a = this.aabb, i = n * 6, g = 0.3; for (let b = 0; b < this.nb; b++) { if (b === n || !this.alive[b] || this.bst[b] !== FROZEN || this.fade[b] < Infinity) continue; const j = b * 6; if (a[j] < a[i + 3] + g && a[j + 3] > a[i] - g && a[j + 1] < a[i + 4] + g && a[j + 4] > a[i + 1] - g && a[j + 2] < a[i + 5] + g && a[j + 5] > a[i + 2] - g) this.setBst(b, ACTIVE); } }
   settleDisturbed() {
     const D = this.disturbed, a = this.aabb, g = 0.06; if (!D.length || this.act.length >= this.maxBodies) return; if (D.length > 6 * 400) D.splice(0, D.length - 6 * 400); const n = this.nb;
     for (let b = 0; b < n; b++) {

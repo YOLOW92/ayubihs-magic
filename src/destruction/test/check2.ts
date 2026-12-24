@@ -36,6 +36,9 @@ await test('hang', async () => {
 await test('old', async () => {
   const sim = await make(), s = sim.s; run(sim, 5); cut(sim, (_x, _z, f) => f === 0); run(sim, 25); sim.push(blast({ pos: [0, 2, 10], radius: 7, amount: 1, impulse: 14 })); run(sim, 85); const lo = sim.oldest, a0 = away(s); back(sim, 0); ok('倒到底停在历史尽头，不谎报', Math.abs(s.t - lo) < 0.02 && s.t > 15 && away(s) === a0, { 停在: +s.t.toFixed(2), 历史从: +lo.toFixed(2), 离位: away(s) }); ok('还能倒 60 秒以上', 115 - lo > 60, +(115 - lo).toFixed(1)); run(sim, 1); ok('松手后照常', !Number.isNaN(s.pose[0]) && s.t > lo + 0.9);
 });
+await test('later', async () => {
+  const sim = await make(), s = sim.s, b = s.blds[0], hz = b.def.size[2] / 2; run(sim, 0.2); const was = new Set(floating(s)); for (const [x, y] of [[0, 8], [-3, 14], [3, 18]] as const) { sim.push(blast({ pos: [x, y, hz], radius: 5, amount: 2.4 })); run(sim, 5); } run(sim, 6); ok('炸完停稳', s.act.length < 4, s.act.length); cut(sim, (_x, _z, f) => f === 0); run(sim, 14); const F = floating(s).filter(v => !was.has(v)); ok('先炸后塌：先前掉在楼板上的东西不会留在半空', F.length === 0, F.length);
+});
 // 倒到正在歪、正在压碎、刚裂开的时候松手：都要接着塌完，不能僵在半空
 await test('mid', async () => {
   for (const at of [0.9, 1.7, 2.6]) { const sim = await make(), s = sim.s, b = s.blds[0]; run(sim, 0.2); cut(sim, (_x, z, f) => f === 0 && z > 0); run(sim, 5); back(sim, 0.2 + at, 3); const n = s.falls.length; run(sim, 9); const r = report(sim); let stone0 = 0, stone = 0; for (let p = b.base; p < b.base + b.nParts; p++) { if (s.mat[p] > M.brick) continue; if (s.parent[p] < 0) stone0 += s.mass[p]; if (s.owner[p] !== HIDDEN && s.st[p] === INTACT) stone += s.mass[p]; } ok(`塌到 ${at} 秒倒回来松手，接着塌完`, r.top < b.def.size[1] * 0.45 && Math.abs((stone + s.fineKg) / stone0 - 1) < 0.05, { 当时在塌: n, top: r.top, 还动: r.act, 质量比: +((stone + s.fineKg) / stone0).toFixed(3) }); }
