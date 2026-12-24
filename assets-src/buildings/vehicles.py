@@ -205,6 +205,18 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
                 if best is None or z * s_ > best[0] * s_: best = (z, unit(t[0, 3:6] + u * (t[1, 3:6] - t[0, 3:6]) + v * (t[2, 3:6] - t[0, 3:6])))
         return best or (s_ * (L2 - .1), np.array([0, 0, 1. * s_]))
     zat = lambda x, y, s_=1: hit(x, y, s_)[0]
+    def patch(poly, s_, lay, seed, em, up=.003):
+        """把前视投影多边形贴在灯面上，跟着曲面走"""
+        out = []; PL = planes(rpoly(poly, 0) if len(poly) < 8 else np.array(poly), 'front')
+        for c in (fb if s_ > 0 else rb):
+            for f in c.f:
+                if f.A[:, 5].mean() * s_ < .1 or f.lay != PLASTIC: continue
+                A = f.A
+                for n, o in PL:
+                    A, _ = clip(A, n, o)
+                    if A is None: break
+                if A is not None: out.append(A)
+        return [soup(out, lay, seed, em, -up).detail()] if out else []
     def ribbon(x0, x1, y0, y1, s_, lay, seed, em, n=5):
         out = []; xs = np.linspace(x0, x1, n + 1); p = lambda x, y: (lambda h: np.array([x, y, h[0]]) + h[1] * .004)(hit(x, y, s_))
         for a, b in zip(xs[:-1], xs[1:]): Q = np.array([p(a, y0), p(b, y0), p(b, y1), p(a, y1)]); Q = Q if newell(Q)[2] * s_ > 0 else Q[::-1]; out.append(card(Q, lay, None, seed, em))
@@ -216,12 +228,12 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
         for k, dp in doors.items():
             # 内衬切成互相搭接，门缝不透光
             poly = rpoly(dp, [.05] * len(dp)); a, low, f1, f2 = carve(low, poly, 'side', pk, .006, .022); b, cabA, f3, f4 = carve(cabA, poly, 'side', pk, .006, .022); c, lin, _, _ = carve(lin, poly, 'side', lambda A, s_=s_: A[:, 3].mean() * s_ < -.3, -.03); D = [soup(c, PLASTIC, sd(2))]
-            tone(D, a, paint, P2, yt); tone(D, b, paint, P2, yt); D.append(soup(f1 + f3, RUBBER)); body.append(soup(f2 + f4, RUBBER)); parts['door_' + k + sd_] = D
+            tone(D, a, paint, P2, yt); tone(D, b, paint, P2, yt); D.append(soup(f1 + f3, RUBBER, tag='gap')); body.append(soup(f2 + f4, RUBBER, tag='gap')); parts['door_' + k + sd_] = D
     for v, s_, k, fr0, fo in seals:
         sd_ = 'l' if s_ > 0 else 'r'; (parts['door_' + k + sd_] if k in doors else body).extend([soup(fr0, RUBBER, .5), soup(fo, RUBBER, .5)])
     # 机盖、后盖
-    hp = rpoly(g['hood'], .06); a, low, f1, f2 = carve(low, hp, 'top', upf, .007, .02); parts['hood'] = [soup(a, CAR, paint), soup(f1, RUBBER), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, RUBBER)); body.append(box(-W2 + .2, W2 - .2, .35, ys(L2 - .5) - .06, wb - .45, L2 - .35, RUBBER, 0))
-    if 'trunk' in g: tp = rpoly(g['trunk'], .06); a, low, f1, f2 = carve(low, tp, 'top', upf, .007, .02); parts['trunk'] = [soup(a, CAR, paint), soup(f1, RUBBER), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, RUBBER))
+    hp = rpoly(g['hood'], .06); a, low, f1, f2 = carve(low, hp, 'top', upf, .007, .02); parts['hood'] = [soup(a, CAR, paint), soup(f1, RUBBER, tag='gap'), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, RUBBER, tag='gap')); body.append(box(-W2 + .2, W2 - .2, .35, ys(L2 - .5) - .06, wb - .45, L2 - .35, RUBBER, 0))
+    if 'trunk' in g: tp = rpoly(g['trunk'], .06); a, low, f1, f2 = carve(low, tp, 'top', upf, .007, .02); parts['trunk'] = [soup(a, CAR, paint), soup(f1, RUBBER, tag='gap'), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, RUBBER, tag='gap'))
     # 保险杠：前后端下半截
     fr0, rest = [], []
     for A_ in low:
@@ -245,9 +257,9 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
     for c in rb: (rbp if c.pts()[:, 1].mean() < g['bumpr'] - .02 else body).append(c)
     # 灯芯、饰条、车牌
     for s_ in (1, -1):
-        for x, y, r in g['bulb']: z, nn = hit(s_ * x, y); nn = unit(nn * (.4, .4, 1)); c0 = np.array([s_ * x, y, z]); body.append(lathe([(r * 1.25, .001), (r * 1.18, .008), (r, .004), (0, .003)], c0, nn, 12, GALV)); body.append(lathe([(r * .84, .0045), (0, .008)], c0, nn, 12, BLANK, em=1.))
-        for x0, x1, y0, y1 in g['drl']: body += ribbon(*sorted((s_ * x0, s_ * x1)), y0, y1, 1, BLANK, .5, .9)
-        for x0, x1, y0, y1 in g['tll']: body += ribbon(*sorted((s_ * x0, s_ * x1)), y0, y1, -1, PLASTIC, sd(3), 1.)
+        for x, y, r in g['bulb']: body += patch(circ2((s_ * x, y), r * 1.25, 14), 1, GALV, .06, 0., .003) + patch(circ2((s_ * x, y), r * .9, 14), 1, BLANK, .5, 1., .006)
+        for x0, x1, y0, y1 in g['drl']: a, b = sorted((s_ * x0, s_ * x1)); body += patch([(a, y0), (b, y0), (b, y1), (a, y1)], 1, BLANK, .5, .9)
+        for x0, x1, y0, y1 in g['tll']: a, b = sorted((s_ * x0, s_ * x1)); body += patch([(a, y0), (b, y0), (b, y1), (a, y1)], -1, PLASTIC, sd(3), 1.)
     for y in g['slats']: z = zat(0, y); w = g['slw']; n = 8; xs = np.linspace(-w, w, n + 1); body.append(tube([(x, y, zat(x, y) - .02) for x in xs], .008, 4, GALV))
     def plate_(z, y, s_, idx): u, v = (idx % 4) * .25, (idx // 4) * .5; k = [box(-.165, .165, y - .0825, y + .0825, -.012, .0, PLASTIC, 0, {'+z': sub('h_plates', u + .006, v + .02, u + .244, v + .48, .02 if s_ > 0 else .25)}, seed=sd(0)), box(-.18, .18, y - .095, y + .095, -.02, -.012, RUBBER, 0)]; return [c.xf(rot('y', 0 if s_ > 0 else 180), (0, 0, z)) for c in k]
     fbp += plate_(zat(0, g['pf']) + .022, g['pf'], 1, plate[0]); (rbp if g['pr'] < g['bumpr'] else parts.get('trunk', body) if False else body).extend(plate_(zat(0, g['pr'], -1) - .022, g['pr'], -1, plate[0]))
@@ -370,7 +382,7 @@ def van(name='car_van', paint=sd(0), openl=False):
     cab, a, G['ws'], _ = cutout(cab, [(-.76, 1.08), (.76, 1.08), (.70, 1.80), (-.70, 1.80)], 'front', fr_, .08, .03); body += a; parts = {}
     for s_, pk, sd_ in ((1, right, 'l'), (-1, left, 'r')):
         cab, a, g_, _ = cutout(cab, [(2.02, 1.10), (1.90, 1.74), (1.02, 1.74), (1.02, 1.10)], 'side', pk, .06, .025); G['f' + sd_] = g_
-        dp = rpoly([(2.0, .62), (2.12, 1.0), (1.97, 1.82), (.93, 1.82), (.93, .50), (1.2, .50)], .06); i_, cab, f1, f2 = carve(cab, dp, 'side', pk, .007, .03); D = a; tone(D, i_, paint, paint, None); D.append(soup(f1, RUBBER)); body.append(soup(f2, RUBBER)); D += [soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - B[:, 3:6] * .05), B)[1])(q.copy()) for q in i_ if q[:, 1].max() < 1.12]), PLASTIC, sd(1)), box(s_ * (W2 - .004), s_ * (W2 + .022), 1.0, 1.03, 1.02, 1.2, PLASTIC, .008, seed=sd(2)).detail(), box(s_ * (W2 + .06), s_ * (W2 + .22), 1.2, 1.52, 2.02, 2.08, PLASTIC, .02, {'-z': GALV}, seed=sd(2)).detail(), tube([(s_ * (W2 - .02), 1.55, 1.98), (s_ * (W2 + .12), 1.56, 2.05), (s_ * (W2 + .12), 1.15, 2.05), (s_ * (W2 - .02), 1.12, 2.02)], .012, 5, PLASTIC, sd(2))]; parts['door_f' + sd_] = D
+        dp = rpoly([(2.0, .62), (2.12, 1.0), (1.97, 1.82), (.93, 1.82), (.93, .50), (1.2, .50)], .06); i_, cab, f1, f2 = carve(cab, dp, 'side', pk, .007, .03); D = a; tone(D, i_, paint, paint, None); D.append(soup(f1, RUBBER, tag='gap')); body.append(soup(f2, RUBBER, tag='gap')); D += [soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - B[:, 3:6] * .05), B)[1])(q.copy()) for q in i_ if q[:, 1].max() < 1.12]), PLASTIC, sd(1)), box(s_ * (W2 - .004), s_ * (W2 + .022), 1.0, 1.03, 1.02, 1.2, PLASTIC, .008, seed=sd(2)).detail(), box(s_ * (W2 + .06), s_ * (W2 + .22), 1.2, 1.52, 2.02, 2.08, PLASTIC, .02, {'-z': GALV}, seed=sd(2)).detail(), tube([(s_ * (W2 - .02), 1.55, 1.98), (s_ * (W2 + .12), 1.56, 2.05), (s_ * (W2 + .12), 1.15, 2.05), (s_ * (W2 - .02), 1.12, 2.02)], .012, 5, PLASTIC, sd(2))]; parts['door_f' + sd_] = D
     tone(body, cab, paint, paint, None); zf = lambda x, y: L2 + lean(y)
     for s_ in (1, -1): body += lens(s_ * .62, .78, L2 - .005, .30, .17, GALV, .06, 0.); body.append(cyl((s_ * .58, .78, L2 + .02), (s_ * .58, .78, L2 + .034), .06, 12, BLANK, em=1.)); body += lens(s_ * .62, .62, L2 - .005, .26, .06, PLASTIC, sd(5), .35)
     body += [box(-.42, .42, .72, .86, L2 - .012, L2 + .012, PLASTIC, .01, seed=sd(2))] + [box(-.40, .40, y, y + .012, L2 + .012, L2 + .022, GALV, 0) for y in (.75, .79, .83)] + [tube([(x, 1.10, L2 + .03 + lean(1.1)), (x + .5, 1.13, L2 + .03 + lean(1.1))], .008, 4, RUBBER) for x in (-.62, .05)]

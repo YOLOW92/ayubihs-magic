@@ -485,6 +485,7 @@ class Asset:
                     m = ~bad & (V[:, 3:6] @ f.A[0, 3:6] > .9)
                     if m.any(): v[:] = acc[m].mean(0)
                 f.A[:, 8] = np.clip(v[:, 0], .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1]) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1) * (.15 if f.tag == 'dry' else 1)
+                if f.tag == 'gap': f.A[:, 8] = .04; f.A[:, 9] = .6; f.A[:, 11] = 0  # 缝里：黑、不湿、不反光
                 if f.lay in INDOOR or f.tag == 'in' or (s.cap > .5 and p.kind == 'core' and f.lay in (FABRIC, GALV, PLASTIC) and v[:, 3].mean() < .02 and v[:, 2].mean() > .02): f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light), 0, s.cap)
     def finish(s, seed=5, out=None):
         s.masses(); s.autolink(); s.bake(light=s.light); r = np.random.default_rng(seed)
