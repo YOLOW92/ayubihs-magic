@@ -114,7 +114,7 @@ export function stepStructure(s: State) {
       const st = b.storeys[f], N = loads(s, b, st); if (N.w < b.storeyMass * 0.05) continue; let worst = 0, alive = 0; const fail: number[] = [];
       if (N.lean < 90) for (let i = 0; i < st.cols.length; i++) {
         const p = st.cols[i]; if (!up(s, p)) continue; alive++; const w = Math.min(1, s.wear[p]), cap = st.cap[i] * Math.max(w < 0.8 ? 0.66 : 0, (1 - 0.5 * w) * (0.65 + 0.35 * s.brittle[p])) /* 轻伤加霜也还撑得住，伤重了才算数 */, r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
-        worst = Math.max(worst, r); if (r <= 1) continue; const o = s.over[p] + s.h * Math.min(9, Math.max(0.6, (r - 1) * 4.5)); s.setOver(p, o); b.hot = s.t + 0.5;
+        worst = Math.max(worst, r); if (r <= 1) continue; const o0 = s.over[p]; if (r < 1.15 && o0 >= 0.45) continue; /* 超一点点：掉灰、嘎吱响，但撑得住 */ const o = o0 + s.h * Math.min(9, Math.max(0.6, (r - 1) * 4.5)); s.setOver(p, o); b.hot = s.t + 0.5;
         tre = Math.max(tre, 0.25 + 0.75 * Math.min(1, o)); if (s.rand() < s.h * 7) crack(s, p); if (o >= 1) fail.push(p);
       }
       // 明显偏心：第一根要断的时候整层就算完了，剩下的一排当铰链。不偏心：断几根算几根，断光为止
