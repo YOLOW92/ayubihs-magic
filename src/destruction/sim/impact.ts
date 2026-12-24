@@ -31,7 +31,7 @@ export function handleContacts(s: State) {
       if (ob < 0 || !s.alive[ob]) return; const r = s.bmass[ob] / s.pmass[ob]; let dv = J / s.pmass[ob]; if (dv > 0.8) dv = Math.min(dv, 1.2 * closing(p, b, ob)); if (dv > 0.8) todo.push({ p, b: ob, e: 0.5 * s.bmass[ob] * dv * dv, dv }); if (s.parts[ob].length > 1) press.set(p, (press.get(p) ?? 0) + mag * r); return;
     }
     if (!s.alive[b]) return; if (s.falling[b]) { if (ob < 0 && op === undefined) s.leanAt[b] = s.t; if (J > 0.2 * s.pmass[b]) scrape.add(p); return; } if (s.parts[b].length === 1 && ob >= 0 && s.parts[ob].length > 1 && s.bmass[ob] > 15000) { heavy.set(p, ob); pinch.set(p, (pinch.get(p) ?? 0) + mag * s.bmass[ob] / s.pmass[ob]); } let dv = J / s.pmass[b]; if (dv > 1.1) dv = Math.min(dv, 1.25 * closing(p, b, ob));
-    if (s.bst[b] === FROZEN) { if (dv > 1.2 && ob >= 0) s.setBst(b, ACTIVE); if (s.parts[b].length === 1 && ob >= 0 && s.bmass[ob] > 20 * s.bmass[b] && dv > 6) todo.push({ p, b, e: 0, dv }); return; }
+    if (s.bst[b] === FROZEN) { if (dv > 1.2 && ob >= 0) { s.setBst(b, ACTIVE); if (dv > 1.5 && s.parts[b].length > 1 && s.blds[s.bbld[b]].car) impact(s, CP[0], CP[1], CP[2], 0, 1, 0, 0.5 * s.bmass[b] * dv * dv, M.car), dv > 2.2 && smash.push(b, CP[0], CP[1], CP[2], dv); /* 停着的车挨砸：这一下也要响、要瘪 */ } if (s.parts[b].length === 1 && ob >= 0 && s.bmass[ob] > 20 * s.bmass[b] && dv > 6) todo.push({ p, b, e: 0, dv }); return; }
     if (s.parts[b].length > 1) {
       if (s.bmass[b] > 60000 && !s.blds[s.bbld[b]].car) bear.set(p, (bear.get(p) ?? 0) + mag * s.bmass[b] / s.pmass[b]);
       let k = big.get(b); if (!k) big.set(b, k = { j: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, parts: new Set(), t: s.t }); if (k.t !== s.t) { const q = 0.55; k.j *= q; k.x *= q; k.y *= q; k.z *= q; k.nx *= q; k.ny *= q; k.nz *= q; k.t = s.t; if (k.j < 0.3 * s.pmass[b]) k.parts.clear(); }
@@ -40,6 +40,8 @@ export function handleContacts(s: State) {
     }
     if (dv > 1.1) todo.push({ p, b, e: 0.5 * s.bmass[b] * dv * dv, dv });
   }
+  // 车被砸：挨着的车窗碎
+  for (let i = 0; i < smash.length; i += 5) { const b = smash[i]; if (s.alive[b]) for (const p of s.parts[b].slice()) if (s.owner[p] === b && s.kind[p] === K.glass) { s.partPose(p, P); if (Math.hypot(P[0] - smash[i + 1], P[1] - smash[i + 2], P[2] - smash[i + 3]) < 0.7 + 0.28 * smash[i + 4]) breakPiece(s, p, { crush: true }); } } smash.length = 0;
   let sc = 0; for (const p of scrape) { const b = s.owner[p]; if (b >= 0 && s.falling[b] && ++sc < 6) { crush(s, s.blds[s.bldOf[p]], p, b, s.lv[b * 3 + 1]); s.splitQueue.add(b); } }
   for (const h of todo) { if (h.p !== undefined && s.owner[h.p] === REST) hitStatic(s, h.p, h.b, h.e, h.dv); else if (s.owner[h.p] === h.b && s.alive[h.b]) hitSingle(s, h.p, h.b, h.e, h.dv); }
   // 外来大块压在还站着的楼上：总力和作用点记下来，下面各层柱子要一起扛（撞击力很大，但短，所以做平滑）
@@ -130,6 +132,6 @@ function copyPre(s: State, q: number, k: number) {
   for (let c = 0; c < 3; c++) { s.lv[i + c] = V[c] * k; s.av[i + c] = PRE[6 + c] * k; s.lv1[i + c] = s.lv2[i + c] = s.lv[i + c]; s.av1[i + c] = s.av2[i + c] = s.av[i + c]; } s.velDirty[q] = 1; s.touchBody(q);
 }
 /** 投射物第一次撞上：结算它带的伤害 */
-const pendingShots: number[] = [];
+const pendingShots: number[] = [], smash: number[] = [];
 function shotHit(s: State, c1: number, c2: number, J: number) { for (const [b, o] of s.shot) { if (o.doneAt < Infinity || !s.rb[b] || J < s.pmass[b] * 1.5) continue; if (s.shotCol.get(c1) === b || s.shotCol.get(c2) === b) { o.doneAt = s.t; pendingShots.push(b); } } }
 export function takeShots() { return pendingShots.splice(0); }

@@ -9,7 +9,10 @@ const VERT = /* glsl */`
 flat out vec4 vScar0; flat out vec4 vHit; out vec3 vRest; out vec3 vLoc; flat out vec4 vBox; uniform highp sampler2D tInst; uniform float uNow;
 vec4 instAt(int s,int k){ int w=textureSize(tInst,0).x/4; return texelFetch(tInst,ivec2((s%w)*4+k,s/w),0); }
 `, VMAIN = /* glsl */`
-{ int s=int(getIndirectIndex(gl_DrawID)); vec4 a=instAt(s,0), q=instAt(s,1); vHit=instAt(s,2); vBox=instAt(s,3); vLoc=position; vBox.w=a.w<1e8?smoothstep(0.,.5,uNow-a.w):0.; vRest=position+2.*cross(q.xyz,cross(q.xyz,position)+q.w*position)+a.xyz;
+{ int s=int(getIndirectIndex(gl_DrawID)); vec4 a=instAt(s,0), q=instAt(s,1); vHit=instAt(s,2); vBox=instAt(s,3); vLoc=position; float dent=vBox.w; vec3 dp=vBox.xyz; if(dent>0.) vBox=vec4(0.); vBox.w=a.w<1e8?smoothstep(0.,.5,uNow-a.w):0.; vRest=position+2.*cross(q.xyz,cross(q.xyz,position)+q.w*position)+a.xyz;
+  if(dent>0.){ // 车被砸瘪：dp 是挨砸的那一点（原位坐标），附近的面朝车身中间塌进去，边上皱起来
+   vec3 c=a.xyz; if(dent>1.){ dent-=1.; c.y+=.55; } vec3 u=normalize(c-dp+vec3(0.,-.01,0.)); float d=length((vRest-dp)*(1.-.35*abs(u))), f=max(0.,1.-d/1.45); f=f*f*(3.-2.*f); float w=sin(vRest.x*9.1+vRest.z*5.3)*sin(vRest.z*8.3-vRest.y*7.7), low=smoothstep(.12,.55,vRest.y-(c.y-.62));
+   vec3 off=u*dent*f*(.86+.30*w)*low+vec3(w,0.,sin(vRest.x*7.+vRest.y*11.))*.055*dent*f*(1.-f)*4.*low; transformed+=off+2.*cross(-q.xyz,cross(-q.xyz,off)+q.w*off); }
 #ifdef DESTR_SHIFT
   vShift=a.xyz-batchingMatrix[3].xyz; // 楼往下坐时窗里的屋子跟着走
 #endif
@@ -76,8 +79,9 @@ export function pileMaterial(base: THREE.Material) {
   const m = (base as THREE.MeshStandardMaterial).clone(); m.name = base.name; const F = /* glsl */`
 vec4 cobble(vec2 p){ vec2 n=floor(p), f=fract(p), mr=vec2(0.), mc=vec2(0.); float md=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,8.)).xy-f; float d=dot(r,r); if(d<md){ md=d; mr=r; mc=n+g; } } float m2=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,8.)).xy-f; vec2 q=r-mr; if(dot(q,q)>1e-4) m2=min(m2,dot(.5*(mr+r),normalize(q))); } return vec4(-mr,m2,h33(vec3(mc,4.)).x); }
 void stones(vec3 P, float px, inout vec3 al, inout vec3 nw, inout float ro){
- vec4 z=texture(tNoise,P.xz*.23), y=texture(tNoise,P.xz*1.9); vec2 w=(y.rg-.5)*.16; for(int k=0;k<3;k++){ float s=k==0?3.1:k==1?8.7:24.; float q=px*s; if(q>.7) break; vec4 c=cobble((P.xz+w)*s+float(k)*17.3); float fade=smoothstep(.7,.25,q), big=k==0?smoothstep(.30,.55,z.r+.35*(c.w-.5)):k==1?smoothstep(.25,.5,z.g+.5*(c.w-.5)):1.;
-  float in_=smoothstep(.02+q*.5,.10+q,c.z); vec3 h=h33(vec3(c.w*97.,float(k),3.)); vec3 tn=normalize(vec3((h.xy-.5)*1.25+c.xy*.5,1.).xzy); float a=fade*big*(k==0?1.:k==1?.8:.55);
-  al=mix(al,al*(.42+1.05*h.z)*mix(.22,1.,in_)*mix(vec3(1.),vec3(1.10,1.0,.88),step(.8,h.x)),a); nw=normalize(mix(nw,normalize(nw+tn-vec3(0.,1.,0.)*.2),a*in_*.75)); } ro=mix(ro,.95,.7); }
+ // 从小到大叠：细渣、拳头大、枕头大。大的盖住小的，边缘有一圈黑缝，顶面鼓起
+ vec4 z=texture(tNoise,P.xz*.19), y=texture(tNoise,P.xz*1.3); vec2 w=(y.rg-.5)*.22; al*=.62; for(int k=0;k<3;k++){ float s=k==0?15.:k==1?5.6:2.1; float q=px*s; if(q>.6) continue; vec4 c=cobble((P.xz+w*(k==2?1.:.4))*s+float(k)*17.3); vec3 h=h33(vec3(c.w*97.,float(k)+.5,3.)); float on=k==0?1.:step(k==1?.40:.62,h.y*.6+(k==1?z.g:z.r)*.55), sz=k==0?.03:.03+.16*h.x*h.x;
+  float m=smoothstep(sz,sz+.05+q,c.z)*on*smoothstep(.6,.3,q), gap=smoothstep(sz-.07,sz,c.z)*on; if(k>0) al*=mix(1.,.45,gap*(1.-m)*smoothstep(.6,.3,q)); vec3 t=mix(vec3(.30,.29,.27),vec3(.42,.36,.30),step(.86,h.x))*(.45+.95*h.z)*(.8+.4*y.b);
+  al=mix(al,t,m*(k==0?.6:.94)); vec2 dome=c.xy*(k==0?.7:1.5)+(h.xy-.5)*.8; nw=normalize(mix(nw,normalize(nw+vec3(dome.x,0.,dome.y)),m*.85)); } ro=mix(ro,.95,.8); }
 `; m.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); const sh = s as unknown as Shader, S0 = ' // 伤痕\n'; if (!sh.fragmentShader.includes(S0)) { console.warn('破坏：城市材质的写法变了，碎石堆的石头没接上'); return; } sh.fragmentShader = sh.fragmentShader.replace(S0, ' if(li==2) stones(wP,px,al,nw,ro);\n' + S0).replace(/void main\(\)\s*\{/, F + 'void main() {'); }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-pile'; return m;
 }

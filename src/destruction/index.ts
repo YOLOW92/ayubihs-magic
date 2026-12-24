@@ -20,7 +20,7 @@ export function create(ctx: Ctx): Destruction {
   void loadAsset(ctx.params.get('b') === 'testbuilding' ? 'testbuilding' : 'zakkyo_a').then(L => send({ k: 'warm', def: L.def }), () => hot());
   const eat = (s: Snap) => {
     view.consume(s); send({ k: 'buf', b: s.buf }, [s.buf]); oldest = s.oldest; settled = s.settled; lastStats = s.stats; if (trace) trace.push([+s.t.toFixed(2), s.stats.active, s.stats.last_ms, s.stats.hz, s.stats.walked]); for (const [k, b] of s.ext) if (b < 0) ext.delete(k); else ext.set(k, b);
-    if (!s.rew && !ctx.time.rewinding) { if (s.dep.length) heap.add(s.dep, s.t); const t0 = performance.now(); for (const v of s.ev) { if (v.k === 'collapse') ashes(v.e as unknown as GameEvents['collapse'], s.t); ctx.bus.emit(v.k, v.e as GameEvents[typeof v.k]); } const ms = performance.now() - t0; evFrame += ms; }
+    if (!s.rew && !ctx.time.rewinding) { if (s.dep.length) heap.add(s.dep, s.t); const t0 = performance.now(); for (const v of s.ev) { if (v.k === 'collapse') ashes(v.e as unknown as GameEvents['collapse'], s.t); else if (v.k === 'impact' && v.e.mat === 'car') view.dent(v.e.pos as V3, v.e.energy as number, s.t); ctx.bus.emit(v.k, v.e as GameEvents[typeof v.k]); } const ms = performance.now() - t0; evFrame += ms; }
   };
   /** 开始塌的时候：附近的车和街道物件慢慢落一层灰。地上的灰由特效的粉尘潮铺，这里不再叠贴花（每个 4 米格只有 8 个位子） */
   const ashes = (e: GameEvents['collapse'], t: number) => { if (e.size[1] >= 4 && e.mass >= 60) view.ash(e.pos[0], e.pos[2], t + 0.8, Math.min(34, 10 + Math.max(e.size[0], e.size[2]) * 0.6 + e.size[1] * 0.5)); };

@@ -14,7 +14,7 @@ function lump(seed: number, flat: number, layer: number, sharp: number, cuts = 3
   const r = mulberry(seed), pos: number[] = []; let F = boxFaces([0.55 + r() * 0.45, flat, 0.45 + r() * 0.4]);
   for (let k = 0; k < cuts; k++) { const a = r() * 6.283, b = sharp ? 0 : (r() - 0.5) * 2.2, n: V3 = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)]; let far = 0; for (const f of F) for (const v of f.v) far = Math.max(far, v[0] * n[0] + v[1] * n[1] + v[2] * n[2]); F = clip(F, n, far * (sharp ? 0.45 + 0.3 * r() : 0.62 + 0.25 * r())); }
   for (const f of F) for (let i = 2; i < f.v.length; i++) pos.push(...f.v[0], ...f.v[i - 1], ...f.v[i]);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const p = g.attributes.position, n = p.count; g.computeVertexNormals(); const uv = new Float32Array(n * 2), u1 = new Float32Array(n * 2), c = new Uint8Array(n * 4), s = r(); for (let i = 0; i < n; i++) { uv[i * 2] = (p.getX(i) + p.getY(i) * 0.6) * 0.3 + s; uv[i * 2 + 1] = (p.getZ(i) - p.getY(i) * 0.6) * 0.3 + s * 3; // 贴图放大一些，小块上才看得出粗糙
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const p = g.attributes.position, n = p.count; g.computeVertexNormals(); const uv = new Float32Array(n * 2), u1 = new Float32Array(n * 2), c = new Uint8Array(n * 4), s = r(); for (let i = 0; i < n; i++) { const N = g.attributes.normal, ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i)), k = ay >= ax && ay >= az ? 1 : ax > az ? 0 : 2; uv[i * 2] = (k === 0 ? p.getZ(i) : p.getX(i)) * 0.3 + s; uv[i * 2 + 1] = (k === 1 ? p.getZ(i) : p.getY(i)) * 0.3 + s * 3; // 贴图放大一些，小块上才看得出粗糙
      u1[i * 2] = layer; u1[i * 2 + 1] = s; c[i * 4] = 225; c[i * 4 + 1] = 70; c[i * 4 + 2] = 0; c[i * 4 + 3] = 150; }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(u1, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); return g;
 }
@@ -77,8 +77,8 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
   const warm = () => { for (let k = 0; k < 30; k++) { frame = -1; throwOut(i => all[i % all.length], 60, [0, 5, 0], [1, 1, 1], 2, 3, 0.05); for (let j = 0; j < 4; j++) for (const p of all) p.at(ctx.time.now + j * 0.3); for (const p of all) p.at(-1); } for (const p of all) { p.clear(); p.at(ctx.time.now); } };
   /** 一笔细料落地：在石堆面上撒几块看得清形状的碎石，靠边的滚远一点 */
   const spill = (x: number, z: number, f: number, R: number) => {
-    const n = Math.min(10, Math.round((0.8 + f * 20) * hi + r() * 0.9)); for (let i = 0; i < n; i++) {
-      const a = r() * 6.283, d = R * (0.2 + 1.15 * r()), px = x + Math.cos(a) * d * 0.5, pz = z + Math.sin(a) * d * 0.5, s = 0.04 + 0.21 * r() ** 2.3, far = r() < 0.18 ? 2.5 : 1, vx = Math.cos(a) * d * 0.9 * far, vz = Math.sin(a) * d * 0.9 * far, g0 = q.height(px, pz), lx = px + vx * 0.75, lz = pz + vz * 0.75;
+    const n = Math.min(12, Math.round((1.2 + f * 24) * hi + r() * 0.9)); for (let i = 0; i < n; i++) {
+      const a = r() * 6.283, d = R * (0.2 + 1.15 * r()), px = x + Math.cos(a) * d * 0.5, pz = z + Math.sin(a) * d * 0.5, s = 0.035 + 0.3 * r() ** 3.2, far = r() < 0.18 ? 2.5 : 1, vx = Math.cos(a) * d * 0.9 * far, vz = Math.sin(a) * d * 0.9 * far, g0 = q.height(px, pz), lx = px + vx * 0.75, lz = pz + vz * 0.75;
       stone[(r() * 4) | 0].add(ctx.time.now, px, g0 + 0.35, pz, vx, 0.8 + r(), vz, q.height(lx, lz) - s * 0.25, s, r);
     }
   };
