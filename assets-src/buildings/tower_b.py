@@ -30,7 +30,7 @@ roof(-6., -4., ((-1, 1), (2.5, 1), (6, 1), (9.5, 1), (2.5, -4), (6, -4), (-11.5,
 for x in (3, 6.6, 10.2): A.put('louver', (x, Y, 6.8), 0, n)
 # ---- 一层 ----
 G1 = sd(4); pier('pier1', .7, HS + .36, TILE_W, G1, .03, 4); lintel('lin', BAY, PANEL, sd(5)); canopy('can', BAY, .8, PANEL, sd(5)); y1 = F[0] + HS
-shopfront('sh_a', 4.3, .5); shopfront('sh_w', 4.3, .3, sd(0), kick=.4); shopfront('sh_r', 4.3, .7, sd(4), True); shutter('shut', 4.3)
+shopfront('sh_a', 4.3, .5, post_=(('p_hair', .22, 1.12, .9), ('p_live', 3.55, 1.12, .9))); shopfront('sh_w', 4.3, .3, sd(0), kick=.4, post_=(('p_travel', 3.55, 1.1, 1.0),)); shopfront('sh_r', 4.3, .7, sd(4), True, post_=(('p_menu', .22, 1.12, .95), ('p_izakaya', .85, 1.12, .95))); shutter('shut', 4.3)
 for i in range(6): P('lin', 'f', BAY * i, y1, 0); P('can', 'f', BAY * i, y1, 0)
 for i in range(7): P('pier1', 'f', min(max(BAY * i, .35), W - .35), F[0], 0)
 for i, k in enumerate(('shut', 'sh_r', 'sh_a', 'sh_w', 'sh_a', 'sh_w')): P(k, 'f', BAY * i + .35, F[0], 0); k != 'shut' and P(k + '_g', 'f', BAY * i + .35, F[0], 0)

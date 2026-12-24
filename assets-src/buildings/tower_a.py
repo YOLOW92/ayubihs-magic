@@ -25,7 +25,7 @@ for z in (6.5, 2.9, -.7, -4.3): A.put('louver', (7.8, Y, z), 90, n)
 # ---- 一层 ----
 G1 = sd(7); pier('pier1', .5, HS + .36, PANEL, G1, .04, 4); pier('pier1c', .62, HS + .36, PANEL, G1, .04, 4)
 lintel('lin', BAY); lintel('lin_c', DP); canopy('can', BAY); canopy('can_c', DP); canopy('can_cc', DP + .85)
-shopfront('sh_r', 4.3, .32, sd(4), True); shopfront('sh_a', 4.3, .5); shopfront('sh_w', 4.3, .74, sd(0), kick=.45); shopfront('sh_c', 4.83, .3, sd(5)); shutter('shut', 4.3)
+shopfront('sh_r', 4.3, .32, sd(4), True, post_=(('p_menu', 2.62, 1.12, .95), ('p_highball', 3.55, 1.12, .8))); shopfront('sh_a', 4.3, .5, post_=(('p_job', .2, 1.12, .8), ('p_travel', 3.6, 1.12, .9))); shopfront('sh_w', 4.3, .74, sd(0), kick=.45, post_=(('p_live', .22, 1.1, 1.0), ('p_movie', .82, 1.1, 1.0))); shopfront('sh_c', 4.83, .3, sd(5)); shutter('shut', 4.3)
 y1 = F[0] + HS
 for i in range(3): P('lin', 'f', BAY * i, y1, 0); P('can', 'f', BAY * i, y1, 0); P('lin', 'r', DP + BAY * i, y1, 0); P('can', 'r', DP + BAY * i, y1, 0)
 P('lin_c', 'f', W - DP, y1, 0); P('lin_c', 'r', 0, y1, 0); P('can_cc', 'f', W - DP, y1, 0); P('can_c', 'r', 0, y1, 0)

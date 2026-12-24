@@ -656,7 +656,7 @@ class Asset:
         s.masses(); s.autolink(); s.bake(light=s.light); r = np.random.default_rng(seed)
         for p in s.protos.values():
             if p.nchunk: fracture(p, r)
-            p.low = lod(p) if p.kind != 'glass' and not os.environ.get('NOLOD') else None
+            p.low = p.lowf(p) if getattr(p, 'lowf', None) else lod(p) if p.kind != 'glass' and not os.environ.get('NOLOD') else None
         s.write(out or os.environ.get('CITY_OUT') or os.path.join(ROOT, 'public/assets/city'))
     def write(s, out):
         os.makedirs(out, exist_ok=True); g = Glb(); g.small = getattr(s, 'small', False); J = dict(name=s.name, glb=s.name + '.glb', size=None, protos={}, pieces=[], links=[list(l) for l in s.links]); r4 = lambda v: [round(float(x), 4) for x in v]

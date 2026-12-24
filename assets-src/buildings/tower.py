@@ -84,10 +84,11 @@ def lit(nm, make, k):
     return q
 MK = {}; TG = (.12, .2, .45)  # 玻璃有硬有软：近处全碎，远处零零落落剩三分之一，不会一炮把整面楼震光
 # ================= 幕墙 =================
+def bk_(c): c.back = True; return c
 def curtain(tag, m, k, seed, cap=.10, back=GAP, band=0, spand=BLANK, bev=.006, yv=.95):
     """一格幕墙：竖挺、横挺。m 模数，k 几格连成一件。y=0 在楼面下 0.5 米"""
     w = m * k; c = []
-    for i in range(k): x = i * m; c += [box(x - .032, x + .032, 0, H, -back if i == 0 else -.14, .0, PANEL, 0, seed=seed, hide='+y -y'), box(x - .028, x + .028, 0, H, .0, cap, PANEL, bev, seed=seed, hide='+y -y -z', flat='+y -y')]
+    for i in range(k): x = i * m; c += [bk_(box(x - .032, x + .032, 0, H, -back if i == 0 else -.14, .0, PANEL, 0, seed=seed, hide='+y -y')), box(x - .028, x + .028, 0, H, .0, cap, PANEL, bev, seed=seed, hide='+y -y -z', flat='+y -y')]
     for y in (0, yv): c.append(box(.032, w - .032, y, y + .055, -.12, .022, PANEL, bev * .6, seed=seed, hide='+x -x', flat='+x -x'))
     if band: c.append(box(0, w, -.04, .30, .0, band, PANEL, .012, seed=WH_, hide='-z', flat='+x -x'))
     A.proto('cw' + tag, 'wall', 'steel', c, .5, 'box', 2, mass=26 * k + 12, bend=22); z = -.05
@@ -143,7 +144,7 @@ def screen(side, u0, y0, w, h, nx, ny, d, f0, seed):
 
 # ================= 一层 =================
 HS = 2.95
-def shopfront(name, w, door=.5, seed=sd(5), wood=False, kick=.12):
+def shopfront(name, w, door=.5, seed=sd(5), wood=False, kick=.12, post_=()):
     """落地店面：两侧框、门头横挺、一对自动门、两边固定扇"""
     z = -.10; lay = WOOD if wood else PAINT; q = q_(lay, seed, .005); dw = 1.0; c0 = w * door; fr = [box(0, .06, 0, HS, z - .07, z, **q), box(w - .06, w, 0, HS, z - .07, z, **q), box(.06, w - .06, HS - .08, HS, z - .07, z, **q), box(.06, w - .06, 2.25, 2.34, z - .08, z + .02, **q)]; g = pane(.06, w - .06, 2.34, HS - .08, z - .035)
     nod = door < 0
@@ -153,6 +154,9 @@ def shopfront(name, w, door=.5, seed=sd(5), wood=False, kick=.12):
         for x0, x1 in zip(X[:-1], X[1:]): fr.append(box(x1 - .025, x1 + .025, kick, 2.25, z - .07, z, **q)); g += pane(x0 + .03, x1 - .025, kick, 2.25, z - .035)
     for s_ in () if nod else (-1, 1): a, b = sorted((c0 + s_ * .01, c0 + s_ * dw)); fr += [box(a, a + .045, .015, 2.25, z - .13, z - .09, **q), box(b - .045, b, .015, 2.25, z - .13, z - .09, **q), box(a + .045, b - .045, .015, .09, z - .13, z - .09, **q), tube([(c0 + s_ * .09, .95, z - .085), (c0 + s_ * .09, .97, z - .04), (c0 + s_ * .09, 1.35, z - .04), (c0 + s_ * .09, 1.37, z - .085)], .012, 5, CAR, sd(2))]; g += pane(a + .045, b - .045, .09, 2.25, z - .11)
     if not nod: fr += [box(c0 - .16, c0 + .16, 2.36, 2.44, z - .02, z + .06, PLASTIC, .01, seed=sd(2)), box(c0 - dw, c0 + dw, 0, .012, z - .1, z + .85, RUBBER, 0, hide='-y')]
+    fc = lambda x0, x1, y0, y1, S_, dz=0.: box(x0, x1, y0, y1, z - .040, z - .034 + dz, PLASTIC, 0, {'+z': S_}, seed=sd(0), hide='-z +x -x +y -y').detail()  # 贴在玻璃里侧：防撞条、海报
+    fr += [fc(a + .1, b - .1, 1.02, 1.05, PLASTIC) for a, b in ((.06, w - .06),) for a, b in (((a, b),) if nod else ((a, c0 - dw), (c0 + dw, b))) if b - a > .5] + ([] if nod else [box(c0 + s_ * .08, c0 + s_ * .92, 1.02, 1.05, z - .118, z - .112, PLASTIC, 0, seed=sd(0), hide='-z +x -x +y -y').detail() for s_ in (-1, 1)])
+    fr += [fc(x, x + h_ / 2, y, y + h_, S(k, .12)) for k, x, y, h_ in post_]
     A.proto(name, 'wall', 'wood' if wood else 'steel', fr, .5, 'box', 3, mass=130, bend=20); A.proto(name + '_g', 'glass', 'glass', g, .1, 'none')
 def shop(name, side, u, y=F[0]): P(name, side, u, y, 0); P(name + '_g', side, u, y, 0)
 def shutter(name, w): A.proto(name, 'wall', 'steel', drip([box(.06, w - .06, 0, HS - .3, -.16, -.13, SHUTTER, 0, {'-z': GALV}, seed=sd(2)).split('x', [w / 3, w * .66]).split('y', [.6, 1.7]), box(0, .08, 0, HS, -.2, -.08, GALV, .005), box(w - .08, w, 0, HS, -.2, -.08, GALV, .005), box(0, w, HS - .3, HS, -.32, -.06, PAINT, .015, seed=sd(7)), box(.06, w - .06, 0, .06, -.18, -.11, GALV, .004), box(w * .35, w * .35 + 1.4, 1.2, 1.55, -.13, -.126, PLASTIC, 0, {'+z': S('h_forrent', 0.)}, seed=sd(0))], 0, w, HS - .3, 1.7, .4), .7, 'box', 3, mass=120, bend=16)
@@ -289,5 +293,30 @@ def ends(sides, to):
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), NAME + '.py')).read(), NAME + '.py', 'exec'))
 if os.environ.get('COUNT'): print(len(A.pieces), len(A.protos))
 upper()
+def front(p):
+    """外皮的远处版：只留朝外的面和凸出来那些条的侧面。背后有核心盒子挡着，看不见也不缺影子"""
+    out = []; o = p.c[2]  # 外皮件的外表面在 z=0
+    for c in p.comps:
+        if getattr(c, 'back', False) or c.thin: continue
+        P = c.pts(); d = float(np.linalg.norm(P.max(0) - P.min(0)))
+        if d < .3 or not (c.convex and all(f.tag in DIRS or isinstance(f.tag, tuple) for f in c.f if not f.hide)): continue
+        for f in lodbox(c):
+            n_ = f.A[0, 3:6]; zm = f.A[:, 2].max() + o; ar = float(np.linalg.norm(newell(f.A[:, :3])))
+            if n_[2] > .5 or zm > .03 and (abs(n_[0]) > .9 or ar > .05 and abs(n_[1]) > .9): out.append(f)
+    return out or None
+for k, q in A.protos.items():
+    if q.kind == 'wall' and k.startswith(('cw', 'sp', 'pr', 'wn', 'wb', 'para', 'post', 'cor', 'cp', 'cq', 'cnr', 'back', 'blk', 'lin')) and k != 'para_c': q.lowf = front
+def few(cut, side=.5):
+    """货架、衣架一类的远处版：大件照旧，小商品只留正面"""
+    def f_(p):
+        out = []
+        for c in p.comps:
+            P = c.pts(); d = float(np.linalg.norm(P.max(0) - P.min(0)))
+            if d < cut or c.thin or not (c.convex and all(f.tag in DIRS or isinstance(f.tag, tuple) for f in c.f if not f.hide)): continue
+            out += [f for f in lodbox(c) if d > 1. or abs(f.A[0, 5]) > side]
+        return out or None
+    return f_
+for k, v in (('gondola', few(.12)), ('rib', few(1.)), ('bw_s', few(.2)), ('acbox', few(.9))):
+    if k in A.protos: A.protos[k].lowf = v
 u_ = {q['p'] for q in A.pieces}; [A.protos.pop(k) for k in list(A.protos) if k not in u_]
 A.small = True; A.aofab = .2; A.finish(ord(T_))
