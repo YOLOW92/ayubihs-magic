@@ -33,7 +33,7 @@ export const blast: Make = (ctx, core) => {
     const a: Act = core.play({ id: 'blast', dur: 3, cues: [[WIND, () => {
       if (fly < 0) { // 目标只定一次：倒流回来再放，还是这一发
         const h = core.hand(), t = core.aim(90); v3to(from, h); v3to(to, t.point); v3to(n, t.normal); solid = !!t.hit; wall = solid && Math.abs(n[1]) < .5; const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1; for (let k = 0; k < 3; k++) dir[k] = (to[k] - from[k]) / d; fly = d / SPEED; const T = WIND + fly;
-        a.cues.push([T, () => burst(s, to, n, wall, solid)]); for (const q of [7, 11, 15.5, 20.5, 26, 32]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'blast', impulse: 0 })]); }
+        a.cues.push([T, () => burst(s, to, n, wall, solid)]); for (const q of [7, 11, 15.5, 20.5, 26, 32]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'crush', impulse: 0 })]); }
       }
       v3to2(lamp, from); ctx.lights.flash({ pos: lamp, color: [1, .56, .22], intensity: 700 * s * s, range: 18 + 6 * s, duration: fly + .02 });
       ctx.bus.emit('spell', { id: 'blast', phase: 'release', pos: [...from] }); ctx.bus.emit('shake', { pos: [...from], amount: .16 * s, duration: .18 });
@@ -52,24 +52,28 @@ export const blast: Make = (ctx, core) => {
     // 打墙时炸心放在墙皮里面一点，碎块朝外崩，不是全推进屋里
     const q: V3 = wall ? [to[0] - n[0] * .7, to[1] - n[1] * .7, to[2] - n[2] * .7] : [to[0], to[1] - (solid ? .5 : 0), to[2]];
     D.damage({ shape: 'sphere', pos: q, radius: 4.8 * s * c, amount: 3.3 * k * Math.pow(s, .25), kind: 'blast', impulse: 15 * c * Math.sqrt(s), upBias: wall ? .2 : .5 });
-    D.damage({ shape: 'sphere', pos: p, radius: 12 * s * c, amount: .32, kind: 'blast', impulse: 7 * c * Math.sqrt(s), upBias: .3 });
+    D.damage({ shape: 'sphere', pos: p, radius: 12 * s * c, amount: .32, kind: 'crush', impulse: 7 * c * Math.sqrt(s), upBias: .3 });
     if (wall) ctx.render.decal({ pos: [...to], normal: [...n], radius: 3.4 * s * c, kind: 'scorch', birth: ctx.time.now + .03, grow: .2, seed: ctx.rand() * 100 });
     // 屋里东西着起来：找洞里面最近的楼板
     if (wall && s > 1.05) { hv.set(to[0] - n[0] * 1.8, to[1] + .4, to[2] - n[2] * 1.8); const h = D.raycast(hv, DOWN, 4); if (h) { const f = v3(h.point); core.play({ id: 'blast', dur: 1, cues: [[.35, () => ctx.bus.emit('ignite', { pos: f, radius: .7 * s, duration: 9 + 5 * s })]] }); } }
   }
 
   // ---------------- 殉爆 ----------------
-  let cars: number[] | null = null; const cooked = new Map<number, number>();
+  let cars: number[] | null = null; const cooked = new Map<number, number>(), wrecks: { p: V3; t: number }[] = [];
   ctx.bus.on('fracture', e => {
-    if (e.mat !== 'car' || e.size < 1.3 || ctx.time.rewinding) return; cars ??= placedList().filter(p => /^(car_|bus$)/.test(p.item.a)).map(p => p.id); const now = ctx.time.now; let id = -1, bd = 4.5;
-    for (const c of cars) if (ctx.destruction.bodyPos(c, hv)) { const d = Math.hypot(hv.x - e.pos[0], hv.y - e.pos[1], hv.z - e.pos[2]); if (d < bd) { bd = d; id = c; } } if (id < 0 || (cooked.get(id) ?? 1e9) <= now) return; cooked.set(id, now); cook(id, [...e.pos]);
+    if (e.mat === 'car' && e.size > 1.3 && !ctx.time.rewinding) wrecks.push({ p: [...e.pos], t: ctx.time.now });
   });
-  ctx.bus.on('reset', () => { cooked.clear(); cur = null; }); ctx.bus.on('rewind', e => { if (!e.active) for (const [k, t] of cooked) if (t > ctx.time.now) cooked.delete(k); });
+  /** 事件到的那一刻碎块的位置还没插值出来，下一帧再认是哪辆 */
+  function claim() {
+    const now = ctx.time.now; if (!cars?.length) cars = placedList().filter(p => /^(car_|bus$)/.test(p.item.a)).map(p => p.id);
+    for (const w of wrecks.splice(0)) { if (w.t > now) continue; let id = -1, bd = 5; for (const c of cars) if (ctx.destruction.bodyPos(c, hv)) { const d = Math.hypot(hv.x - w.p[0], hv.y - w.p[1], hv.z - w.p[2]); if (d < bd) { bd = d; id = c; } } if (id < 0 || (cooked.get(id) ?? 1e9) <= now) continue; cooked.set(id, now); cook(id, w.p); }
+  }
+  ctx.bus.on('reset', () => { cooked.clear(); wrecks.length = 0; cur = null; }); ctx.bus.on('rewind', e => { if (!e.active) for (const [k, t] of cooked) if (t > ctx.time.now) cooked.delete(k); });
   function cook(id: number, at: V3) {
     const T = .32 + .5 * ctx.rand(), where = (): V3 => ctx.destruction.bodyPos(id, hv) ? [hv.x, hv.y + .2, hv.z] : [...at]; let fire: FxHandle | null = null, smoke: FxHandle | null = null;
     core.play({ id: 'blast', dur: 20, cues: [[.06, () => { const p = where(); ctx.bus.emit('spark', { pos: p, dir: [0, 1, 0], count: 40 }); }], [T, () => {
       const p = where(), k = core.tune('爆炸力度'); ctx.bus.emit('explosion', { pos: p, radius: 4.6, strength: .7 }); ctx.bus.emit('shake', { pos: p, amount: .7, duration: .5 });
-      ctx.destruction.damage({ shape: 'sphere', pos: [p[0], p[1] - .7, p[2]], radius: 4.4, amount: 2.5 * k, kind: 'blast', impulse: 10, upBias: 1.1 }); ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 20, amount: .2, kind: 'blast', impulse: 1.5, upBias: .2 });
+      ctx.destruction.damage({ shape: 'sphere', pos: [p[0], p[1] - .7, p[2]], radius: 4.4, amount: 2.5 * k, kind: 'blast', impulse: 10, upBias: 1.1 }); ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 20, amount: .2, kind: 'crush', impulse: 1.5, upBias: .2 });
     }], [T + .12, () => { const p = where(); fire = ctx.fx.spawn('fire', { pos: p, radius: 1.15, duration: 15 }); smoke = ctx.fx.spawn('smokeColumn', { pos: [p[0], p[1] + 1.1, p[2]], radius: .6, duration: 17, intensity: .85 }); ctx.bus.emit('ignite', { pos: p, radius: 1.15, duration: 15 }); }]],
       tick(age) { if (age < T + .15 || age > 9 || !fire) return; const p = where(); fire.set({ pos: p }); smoke?.set({ pos: [p[0], p[1] + 1.1, p[2]] }); } });
   }
@@ -78,6 +82,7 @@ export const blast: Make = (ctx, core) => {
     id: 'blast', name: '爆炎', cooldown: .42,
     press() { cur = hold(); ctx.player.pose('hold', 0); },
     release(_t, cancel) { const a = cur; cur = null; if (!a) return; const s = 1 + (core.tune('蓄力倍数') - 1) * grow(ctx.time.now - a.birth); core.finish(a); if (cancel) { ctx.player.pose('idle'); return; } fire(s); },
+    update() { if (wrecks.length && !ctx.time.rewinding) claim(); },
     charge: () => cur ? grow(ctx.time.now - cur.birth) : 0,
   };
 };
