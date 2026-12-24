@@ -96,7 +96,7 @@ function hitClump(s: State, b: number, k: Hit) {
     const f = N[1] > 0 ? lo : hi, row = cols.filter(p => s.floor[p] === f), cy = row.reduce((a, p) => a + s.loc[p * 7 + 1], 0) / row.length; let up = 0; for (const p of L) if (N[1] > 0 ? s.loc[p * 7 + 1] > cy : s.loc[p * 7 + 1] < cy) up += s.mass[p];
     // 压扁一层要的能量按"这栋楼自己一层从一层高掉下来"折算，和资产单位无关
     const need = bl.storeyMass * 14 * row.length / Math.max(1, bl.storeys.find(q => s.floor[q.cols[0]] === f)?.cols.length ?? row.length), frac = 0.5 * up * dv * dv / need;
-    if (frac > 0.3) { s.lively[b] = Math.max(s.lively[b], s.t + 2.5);
+    if (frac > 0.3) { s.lively[b] = Math.max(s.lively[b], Math.min(s.t + 2.5, Math.max(bl.releasedAt, s.born[b]) + 7));
       // 整块猛地一震：上面几层的玻璃大多保不住，墙也震裂几块
       for (const p of L.slice()) if (s.owner[p] === b && s.st[p] === INTACT && s.parent[p] < 0) { const d = Math.abs(s.floor[p] - f); if (s.kind[p] === K.glass ? s.rand() < 0.75 - 0.13 * d : s.kind[p] === K.wall && d < 3 && s.rand() < 0.05 * Math.min(2, frac)) breakPiece(s, p, { crush: true, whole: s.kind[p] === K.wall && s.rand() < 0.5 }); }
       const n = Math.min(row.length, Math.ceil(row.length * Math.min(1, frac))); row.sort((p, q) => d2(s, p, x, z) - d2(s, q, x, z)); const all = n === row.length; for (let i = 0; i < n; i++) breakPiece(s, row[i], { crush: true });
@@ -116,7 +116,7 @@ function hitClump(s: State, b: number, k: Hit) {
 }
 const d2 = (s: State, p: number, x: number, z: number) => { s.partPose(p, P); return (P[0] - x) ** 2 + (P[2] - z) ** 2; };
 /** 被压扁那层里的东西：轻的隔断、天花、家具一半直接成灰，不值得给它们算物理 */
-function crushLight(s: State, p: number) { if (s.mass[p] < 160 && s.kind[p] !== K.glass) { if (s.rand() < 0.5) { s.partPose(p, P); dust(s, P[0], P[1], P[2], 0.8, 0.4, 0, 0.3, 0); s.setSt(p, GONE); dropStubs(s, p); s.setNode(p, HIDDEN); touch(s, p); } else breakPiece(s, p, { crush: true, whole: true }); } else breakPiece(s, p, { crush: true, whole: s.rand() > 0.7 * spare(s) }); }
+function crushLight(s: State, p: number) { if (s.mass[p] < 160 && s.kind[p] !== K.glass) { if (s.rand() < 0.5) { s.disturbPart(p); s.partPose(p, P); dust(s, P[0], P[1], P[2], 0.8, 0.4, 0, 0.3, 0); s.setSt(p, GONE); dropStubs(s, p); s.setNode(p, HIDDEN); touch(s, p); } else breakPiece(s, p, { crush: true, whole: true }); } else breakPiece(s, p, { crush: true, whole: s.rand() > 0.7 * spare(s) }); }
 /** 贴地的那片楼板之间断开 */
 function crackSlabs(s: State, b: number, hit: Set<number>, k: number) { const bl = s.blds[s.bbld[b]]; for (const p of hit) { if (s.owner[p] !== b || s.parent[p] >= 0) continue; const i = p - bl.base; for (let a = bl.adj0[i]; a < bl.adj0[i + 1]; a++) if (s.rand() < (0.45 + 0.35 * spare(s)) * k) s.cutLink(bl.adjLink[a]); if (s.st[p] === INTACT && s.rand() < 0.45 * k && s.rand() < spare(s)) breakPiece(s, p, { crush: true }); } }
 /** q 从 b 里分出来（同一坐标系）：按 b 撞前的运动乘 k 给速度 */

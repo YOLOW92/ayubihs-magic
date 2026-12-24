@@ -51,6 +51,7 @@ export class Sim {
       const b = a[n], r = s.rb[b]; if (!r) continue; const i = b * 7, j = b * 3; r.translation(X); T[i] = X.x; T[i + 1] = X.y; T[i + 2] = X.z; r.rotation(Q); T[i + 3] = Q.x; T[i + 4] = Q.y; T[i + 5] = Q.z; T[i + 6] = Q.w; r.linvel(X); s.lv[j] = X.x; s.lv[j + 1] = X.y; s.lv[j + 2] = X.z; r.angvel(X); s.av[j] = X.x; s.av[j + 1] = X.y; s.av[j + 2] = X.z;
       // 一步里凭空快了很多，是解算器在把夹住的块往外挤：压住，不然碎块会像子弹一样飞出石堆。慢下来的小块多给点阻尼，免得一直抖
       const u = Math.hypot(s.lv1[j], s.lv1[j + 1], s.lv1[j + 2]), sp = Math.hypot(s.lv[j], s.lv[j + 1], s.lv[j + 2]), lim = u + 1.6; if (sp > lim && s.parts[b].length === 1) { const k = lim / sp; for (let c = 0; c < 3; c++) s.lv[j + c] *= k; s.velDirty[b] = 1; s.touchBody(b); }
+      else if (s.t > s.lively[b] && sp < 2.5 && s.parts[b].length > 1 && s.bmass[b] > 15000 && !s.fields.size) { for (let c = 0; c < 3; c++) { s.lv[j + c] *= 0.97; s.av[j + c] *= 0.95; } s.velDirty[b] = 1; s.touchBody(b); } // 大块垮完以后，压碎、摩擦会很快耗掉余下的晃动
       else if (sp < 0.6 && s.parts[b].length === 1 && !s.fields.size) { for (let c = 0; c < 3; c++) { s.lv[j + c] *= 0.93; s.av[j + c] *= 0.9; } s.velDirty[b] = 1; s.touchBody(b); }
       const v = Math.hypot(s.lv[j], s.lv[j + 1], s.lv[j + 2]), w = Math.hypot(s.av[j], s.av[j + 1], s.av[j + 2]); if (v > 60 || w > 22 || !(v >= 0)) { if (!(v >= 0) || !(T[i] === T[i])) { s.kill(b); continue; } const k = Math.min(1, 60 / v), l = Math.min(1, 22 / w); for (let c = 0; c < 3; c++) { s.lv[j + c] *= k; s.av[j + c] *= l; } s.velDirty[b] = 1; s.touchBody(b); }
     }
@@ -74,17 +75,24 @@ export class Sim {
     const s = this.s; for (let n = s.act.length - 1; n >= 0; n--) {
       const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; }
       const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -12) { s.kill(b); continue; }
-      const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b];
-      if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.09 && (s.moved[b] === 0 || v < 12)) { s.moved[b] = 1; s.disturb(b); s.mark(b); }
+      // 停过的体醒来又真的挪开了：压在它原来位置上的那些要醒一次。没停过的不用管，因为谁也不许停在动着的东西上
+      if (s.moved[b] === 0) { const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b]; if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.05) { s.moved[b] = 1; s.disturbed.push(...s.aabb.subarray(b * 6, b * 6 + 6)); } }
       // 看一小段时间里净挪了多少，不看瞬时速度：石堆里的块总在微微抖，按速度永远停不下来
-      if ((s.still[b] += h) < WIN) continue; const big = s.parts[b].length > 1, R = s.ref, k = b * 7, dq = Math.abs(R[k + 3] * s.pose[i + 3] + R[k + 4] * s.pose[i + 4] + R[k + 5] * s.pose[i + 5] + R[k + 6] * s.pose[i + 6]), dp = Math.hypot(s.pose[i] - R[k], s.pose[i + 1] - R[k + 1], s.pose[i + 2] - R[k + 2]);
-      if (big && s.bmass[b] > 60000 && dp < 0.02 && (s.quiet[b] += WIN) < 1.2) { s.still[b] = 0; continue; } if (dp >= 0.02) s.quiet[b] = 0;
-      if (dp < (big ? 0.02 : 0.045) && dq > (big ? 0.99997 : 0.9995) && v < (big ? 0.03 : 0.35) && w < (big ? 0.01 : 2.5) && this.resting(b)) { s.setBst(b, FROZEN); continue; } s.still[b] = 0; for (let c = 0; c < 7; c++) R[k + c] = s.pose[i + c];
+      if ((s.still[b] += h) < WIN) { if (s.ready[b] && this.step % 3 === 0 && v < 0.4 && this.resting(b)) s.setBst(b, FROZEN); continue; } s.ready[b] = 0; const big = s.parts[b].length > 1, R = s.ref, k = b * 7, dq = Math.abs(R[k + 3] * s.pose[i + 3] + R[k + 4] * s.pose[i + 4] + R[k + 5] * s.pose[i + 5] + R[k + 6] * s.pose[i + 6]), dp = Math.hypot(s.pose[i] - R[k], s.pose[i + 1] - R[k + 1], s.pose[i + 2] - R[k + 2]);
+      // 大块要安静得久一点才算停；垮塌期过了就放宽，慢慢蠕动的也让它停住，否则压在下面的几百块永远跟着醒
+      const done = s.t > s.lively[b], heavy = big && s.bmass[b] > 60000, lp = !big ? 0.045 : done ? 0.035 : 0.02, lq = !big ? 0.9995 : done ? 0.9999 : 0.99997, lv = !big ? 0.35 : done ? 0.16 : 0.03, lw = !big ? 2.5 : done ? 0.04 : 0.01, calm = dp < lp && dq > lq && v < lv && w < lw; s.quiet[b] = calm ? s.quiet[b] + WIN : 0;
+      if (calm && s.quiet[b] >= (heavy ? 0.85 : 0)) { if (this.resting(b)) { s.setBst(b, FROZEN); continue; } s.ready[b] = 1; } s.still[b] = 0; for (let c = 0; c < 7; c++) R[k + c] = s.pose[i + c];
     }
     for (let b = 0; b < s.nb && this.step % 4 === 0; b++) if (s.alive[b] && s.fade[b] < Infinity && s.t - s.fade[b] >= FADE) s.kill(b);
   }
-  /** 底下真有东西托着才许停：防止抛到顶点那一瞬被定在半空 */
-  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; for (let i = 0; i < r.numColliders(); i++) { let ok = false; s.world.contactPairsWith(r.collider(i), () => { ok = true; }); if (ok) return true; } return false; }
+  /** 真的挨着地面、楼或已经停住的东西才许停。石堆于是从下往上一层层停住，不会停在还在动的东西上然后悬空 */
+  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; 
+    for (let i = 0; i < r.numColliders(); i++) {
+      const c = r.collider(i); let ok = false; s.world.contactPairsWith(c, o => {
+        if (ok) return; const p = s.colPart.get(o.handle), q = p === undefined ? -1 : s.owner[p]; if (q >= 0 && s.bst[q] === ACTIVE) return;
+        s.world.contactPair(c, o, m => { if (m.numContacts() > 0) ok = true; });
+      }); if (ok) return true;
+    } return false; }
 
   // ---------- 倒流 ----------
   rewindTo(t: number) {

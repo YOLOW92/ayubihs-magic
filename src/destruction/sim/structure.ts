@@ -75,7 +75,7 @@ function hasStub(s: State, b: Bld, p: number) { const i = p - b.base; for (let a
 export function splitBody(s: State, body: number, vel?: (L: number[], c: Float64Array, v: Float64Array) => void) {
   s.splitQueue.delete(body); if (!s.alive[body] || s.single[body]) return; const b = s.blds[s.bbld[body]], cs = components(s, b, body); if (!cs.length) { if (!s.parts[body].length) s.kill(body); return; }
   cs.sort((x, y) => y.length - x.length); if (s.massDirty[body]) s.recalc(body);
-  for (let i = 1; i < cs.length; i++) toBody(s, b, cs[i], body, ACTIVE, vel && ((c, v) => vel(cs[i], c, v)));
+  if (cs.length > 1 && s.bst[body] === FROZEN) s.disturb(body); for (let i = 1; i < cs.length; i++) toBody(s, b, cs[i], body, ACTIVE, vel && ((c, v) => vel(cs[i], c, v)));
   if (cs.length > 1 && s.bst[body] === FROZEN) s.setBst(body, ACTIVE);
 }
 

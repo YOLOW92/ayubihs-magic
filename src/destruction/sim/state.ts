@@ -61,7 +61,7 @@ export class State {
   /** 本步里有东西离开或挪动的地方：压在上面的静止块要醒 */
   disturbed: number[] = []; splitQueue = new Set<number>(); extraKeys = new Set<number>();
   /** 画面要再收一次位姿的体：刚停下、刚出生、倒流里变了的 */
-  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); /** 停住的体现在有没有碰撞体 */ solid = new Uint8Array(MAX_BODIES); nearT = new Float64Array(MAX_BODIES); private gLo = new Float32Array(4096); private gHi = new Float32Array(4096); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
+  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); /** 停住的体现在有没有碰撞体 */ solid = new Uint8Array(MAX_BODIES); nearT = new Float64Array(MAX_BODIES); private gLo = new Float32Array(4096); private gHi = new Float32Array(4096); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); ready = new Uint8Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
   eye = [0, 2, 40]; wokeAny = false; /** 同时在动的体希望不超过这么多。实时运行时按这台机器一步花多久自动调 */ budget = 600; maxBodies: number; undoing = false;
   static = { boxes: [] as { p: number[]; q: number[]; h: number[] }[] };
 
@@ -145,7 +145,7 @@ export class State {
     this.born[b] = this.t; this.fade[b] = Infinity; this.still[b] = 0; this.cool[b] = 0; this.lively[b] = this.t + 3.5; this.bst[b] = 0; this.solid[b] = 1; this.setBst(b, ACTIVE, true); this.massDirty[b] = 1; this.touchBody(b); this.extraKeys.add(b); return b;
   }
   setBst(b: number, s: number, quiet = false) {
-    if (this.bst[b] === s) return; if (!quiet) this.log(J.BST, b, this.bst[b]); this.bst[b] = s; this.touchBody(b); this.extraKeys.add(b); this.sendOnce.add(b); this.still[b] = 0; this.quiet[b] = 0; this.moved[b] = 0;
+    if (this.bst[b] === s) return; if (!quiet) this.log(J.BST, b, this.bst[b]); this.bst[b] = s; this.touchBody(b); this.extraKeys.add(b); this.sendOnce.add(b); this.still[b] = 0; this.quiet[b] = 0; this.ready[b] = 0; this.moved[b] = quiet && s === ACTIVE && !this.undoing ? 1 : 0;
     if (s === ACTIVE && !this.solid[b]) this.bodyOn(b, 1); if (s === FROZEN) this.nearT[b] = this.t;
     if (s === ACTIVE) { this.wokeAny = true; if (this.actAt[b] < 0) { this.actAt[b] = this.act.length; this.act.push(b); } this.mark(b); for (let k = 0; k < 7; k++) this.ref[b * 7 + k] = this.pose[b * 7 + k]; }
     else { this.dropAct(b); for (let k = 0; k < 3; k++) this.lv[b * 3 + k] = this.av[b * 3 + k] = 0; if (s === FROZEN) this.bodyAabb(b); }

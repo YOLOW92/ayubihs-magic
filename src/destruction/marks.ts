@@ -4,7 +4,7 @@ import { HIDDEN, K, M, REST } from './defs';
 import { distObb } from './sim/math';
 import type { View } from './view';
 
-const RISE = 0.7, COOL = 9, P = new Float64Array(7);
+const RISE = 0.7, COOL = 6, P = new Float64Array(7);
 /** 一类持续时间相同的变化，按开始时刻排好 */
 class Track {
   t: number[] = []; p: number[] = []; a: number[] = []; b: number[] = []; lo = 0;
@@ -33,7 +33,7 @@ export class Marks {
     const fire = q.kind === 'blast' || q.kind === 'heat', frost = q.kind === 'frost'; if ((!fire && !frost) || q.amount < 0.6 || q.radius < 1.5) return; const v = this.v, R = q.radius, a = q.pos, e = q.shape === 'capsule' && q.to ? q.to : a, u = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], uu = u[0] ** 2 + u[1] ** 2 + u[2] ** 2, k = Math.min(1, 0.35 + q.amount * 0.3);
     const one = (p: number) => {
       const t = uu ? Math.max(0, Math.min(1, ((P[0] - a[0]) * u[0] + (P[1] - a[1]) * u[1] + (P[2] - a[2]) * u[2]) / uu)) : 0, d = distObb(P, 0, v.half, p * 3, a[0] + u[0] * t, a[1] + u[1] * t, a[2] + u[2] * t); if (d >= R) return; const f = 1 - d / R, j = 0.75 + 0.5 * hash(p, 3);
-      if (frost) this.grow.add(now, p, 1, Math.min(1, f * 1.7 * k * j)); else { this.grow.add(now, p, 0, Math.min(0.95, f * f * 1.7 * k * j)); if (f > 0.35 && v.kind[p] !== K.glass) this.heat.add(now, p, 3, Math.min(1, (f - 0.35) * 1.5 * k * j)); }
+      if (frost) this.grow.add(now, p, 1, Math.min(1, f * 1.7 * k * j)); else { this.grow.add(now, p, 0, Math.min(0.95, f * f * 1.7 * k * j)); if (f > 0.35 && v.kind[p] !== K.glass) this.heat.add(now, p, 3, Math.min(0.55, (f - 0.35) * 1.1 * k * j)); }
     };
     const lo = [0, 1, 2].map(i => Math.min(a[i], e[i]) - R), hi = [0, 1, 2].map(i => Math.max(a[i], e[i]) + R);
     for (const n of v.insts) { if (!n || n.min[0] > hi[0] || n.max[0] < lo[0] || n.min[1] > hi[1] || n.max[1] < lo[1] || n.min[2] > hi[2] || n.max[2] < lo[2]) continue;

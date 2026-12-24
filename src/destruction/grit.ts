@@ -9,7 +9,7 @@ import type { View } from './view';
 const FLY = 3.2;
 /** 不规则的小石块、薄片：几种形状轮着用，再靠缩放和朝向拉开差别 */
 function lump(seed: number, flat: number, layer: number, sharp: number) {
-  const r = mulberry(seed), g = (sharp ? new THREE.TetrahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0)).toNonIndexed(), p = g.attributes.position, key = new Map<string, number[]>(), n = p.count;
+  const r = mulberry(seed), g = (sharp ? new THREE.TetrahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0)), p = g.attributes.position, key = new Map<string, number[]>(), n = p.count;
   for (let i = 0; i < n; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(3)).join(); let q = key.get(k); if (!q) key.set(k, q = [0.6 + r() * 0.8, 0.6 + r() * 0.8, 0.6 + r() * 0.8]); p.setXYZ(i, p.getX(i) * q[0], p.getY(i) * q[1] * flat, p.getZ(i) * q[2]); }
   g.computeVertexNormals(); const uv = new Float32Array(n * 2), u1 = new Float32Array(n * 2), c = new Uint8Array(n * 4), s = r(); for (let i = 0; i < n; i++) { uv[i * 2] = p.getX(i) * 0.06 + s; uv[i * 2 + 1] = p.getZ(i) * 0.06 + p.getY(i) * 0.05; u1[i * 2] = layer; u1[i * 2 + 1] = s; c[i * 4] = 225; c[i * 4 + 1] = 70; c[i * 4 + 2] = 0; c[i * 4 + 3] = 150; }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(u1, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); return g;

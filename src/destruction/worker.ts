@@ -2,6 +2,7 @@
 import RAPIER from '@dimforge/rapier3d-simd-compat';
 import { K, type AssetDef, type FromWorker, type ToWorker } from './defs';
 import { Sim } from './sim/sim';
+import { warmUp } from './sim/warm';
 
 let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false; const syncs: number[] = [];
 const port = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
@@ -23,14 +24,9 @@ function pump() {
   } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); }
   for (const id of syncs.splice(0)) port.postMessage({ k: 'sync', id });
 }
-/** 第一次倒楼会撞上脚本和 wasm 的即时编译，单步要几百毫秒。加载时拿第一栋楼在另一个世界里先塌一遍再倒回去，把代码跑热 */
 let warmed = false;
-function warm(def: AssetDef) {
-  if (warmed || !def.protos.some(p => p.kind === K.column)) return; warmed = true; const w = new Sim(RAPIER, 900, 3), t0 = performance.now(); w.push({ c: 'asset', id: 0, def }); w.push({ c: 'spawn', asset: 0, id: 0, base: 0, pos: [0, 0, 0], yaw: 0, fixed: false }); w.start(0);
-  const b = w.s.blds[0], y = b.storeys[0].y * 0.6, hit = (z: number) => w.push({ c: 'damage', q: { shape: 'capsule', pos: [b.min[0], y, z], to: [b.max[0], y, z], radius: 1.6, amount: 12, kind: 'blast', impulse: 6 } });
-  const go = (n: number) => { for (let i = 0; i < n && performance.now() - t0 < 4000; i++) { w.advance(1 / 60); w.give(w.snapshot().buf); } };
-  hit(b.max[2]); go(4); hit((b.min[2] + b.max[2]) / 2); hit(b.min[2]); go(130); w.push({ c: 'field', id: 1, f: { type: 'attract', pos: [0, 8, b.max[2] + 6], radius: 16, strength: 30 } }); go(20); for (let t = w.s.t; t > 0.05; t -= 0.1) { w.rewindTo(t); w.give(w.snapshot().buf); } go(3); w.free();
-}
+/** 预热只为了快，出错也不能挡住正事 */
+function warm(def: AssetDef) { if (warmed || def.pieces.length < 9 * 200 || !def.protos.some(p => p.kind === K.column)) return; warmed = true; try { warmUp(RAPIER, def); } catch (e) { console.warn('物理预热没跑完：' + String(e)); } }
 const wait: ToWorker[] = [];
 function on(m: ToWorker) {
   if (!sim) { if (m.k !== 'init') wait.push(m); return; }
