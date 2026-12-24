@@ -1,0 +1,787 @@
+{
+"2689": {
+"title": "th_loud.wav",
+"by": "Pingel",
+"split": "dev"
+},
+"48980": {
+"title": "Metal Door Slam_SoundSmith.wav",
+"by": "Lunardrive",
+"split": "dev"
+},
+"60002": {
+"title": "Swoosh 15 Windy",
+"by": "qubodup",
+"split": "dev"
+},
+"60016": {
+"title": "windy movement 29",
+"by": "qubodup",
+"split": "dev"
+},
+"60023": {
+"title": "swosh windy 36.flac",
+"by": "qubodup",
+"split": "dev"
+},
+"73538": {
+"title": "This_is_explosive.WAV",
+"by": "Snipperbes",
+"split": "dev"
+},
+"74892": {
+"title": "lightning strike.wav",
+"by": "parnellij",
+"split": "dev"
+},
+"97167": {
+"title": "Skinnjacka.wav",
+"by": "Ryding",
+"split": "dev"
+},
+"105301": {
+"title": "lblast.wav",
+"by": "kovrov",
+"split": "dev"
+},
+"109359": {
+"title": "wood breaking.aiff",
+"by": "SoundCollectah",
+"split": "dev"
+},
+"118515": {
+"title": "Windshield_Hit_02.wav",
+"by": "thefsoundman",
+"split": "dev"
+},
+"131385": {
+"title": "CarStartSkidCrash.wav",
+"by": "musicmasta1",
+"split": "dev"
+},
+"132861": {
+"title": "Distant Explosion.wav",
+"by": "ecfike",
+"split": "dev"
+},
+"132929": {
+"title": "Explosion and Rubble/Debris",
+"by": "CkSned",
+"split": "dev"
+},
+"144945": {
+"title": "Crack_of_branch_2.wav",
+"by": "Adam_N",
+"split": "dev"
+},
+"149966": {
+"title": "Muffled Distant Explosion",
+"by": "NenadSimic",
+"split": "dev"
+},
+"150981": {
+"title": "caralarm.wav",
+"by": "soundingoffagain",
+"split": "dev"
+},
+"162417": {
+"title": "Jet Plane Wind Noise Loop of a KC-135 Stratotanker 1.flac",
+"by": "qubodup",
+"split": "dev"
+},
+"162439": {
+"title": "F-35B Jet Vertical Landing.flac",
+"by": "qubodup",
+"split": "dev"
+},
+"164472": {
+"title": "Crack of branch 3.wav",
+"by": "Adam_N",
+"split": "dev"
+},
+"166958": {
+"title": "Multiple_Drips_005.wav",
+"by": "jamesabels",
+"split": "dev"
+},
+"171996": {
+"title": "big smash with glass break.wav",
+"by": "drewkelly",
+"split": "eval"
+},
+"171998": {
+"title": "glass4.wav",
+"by": "drewkelly",
+"split": "eval"
+},
+"172407": {
+"title": "Creaking Metal - With Metallic Reverb",
+"by": "EagleStealthTeam",
+"split": "dev"
+},
+"172624": {
+"title": "RippingCloth2.wav",
+"by": "FrogPrince79",
+"split": "dev"
+},
+"172625": {
+"title": "RippingCloth1.wav",
+"by": "FrogPrince79",
+"split": "dev"
+},
+"173559": {
+"title": "002.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173585": {
+"title": "025.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173592": {
+"title": "020.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173594": {
+"title": "018.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173600": {
+"title": "024.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173601": {
+"title": "021.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173604": {
+"title": "012.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173608": {
+"title": "015.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"173611": {
+"title": "013.wav",
+"by": "gevaroy",
+"split": "dev"
+},
+"177214": {
+"title": "Ice Crack 8.wav",
+"by": "ecfike",
+"split": "dev"
+},
+"177556": {
+"title": "massive explosion",
+"by": "Hugofski",
+"split": "dev"
+},
+"177959": {
+"title": "CrashingMetalAndGlass.wav",
+"by": "Sclolex",
+"split": "eval"
+},
+"183450": {
+"title": "Wood Crack 5",
+"by": "corkscr3w",
+"split": "dev"
+},
+"183451": {
+"title": "Wood Crack 4",
+"by": "corkscr3w",
+"split": "dev"
+},
+"183453": {
+"title": "Wood Crack 1",
+"by": "corkscr3w",
+"split": "dev"
+},
+"186907": {
+"title": "Lightning_direct_hit-Rowy101.wav",
+"by": "Rowy101",
+"split": "dev"
+},
+"186956": {
+"title": "woosh.wav",
+"by": "ReadeOnly",
+"split": "dev"
+},
+"189446": {
+"title": "Jet Plane Flyby.flac",
+"by": "qubodup",
+"split": "dev"
+},
+"203372": {
+"title": "glass-shattering_04.ogg",
+"by": "C_Rogers",
+"split": "dev"
+},
+"203373": {
+"title": "glass-shattering_03.ogg",
+"by": "C_Rogers",
+"split": "dev"
+},
+"203374": {
+"title": "glass-shattering_02.ogg",
+"by": "C_Rogers",
+"split": "dev"
+},
+"203375": {
+"title": "glass-shattering_01.ogg",
+"by": "C_Rogers",
+"split": "dev"
+},
+"203377": {
+"title": "glass-shattering_05.ogg",
+"by": "C_Rogers",
+"split": "dev"
+},
+"203379": {
+"title": "glass_shard_bounce.ogg",
+"by": "C_Rogers",
+"split": "dev"
+},
+"203380": {
+"title": "glass_shard_bounce_3.ogg",
+"by": "C_Rogers",
+"split": "dev"
+},
+"204110": {
+"title": "Rocks in a bucket.wav",
+"by": "Hortilux",
+"split": "dev"
+},
+"209480": {
+"title": "Large Door Slam",
+"by": "cargio0003",
+"split": "dev"
+},
+"214872": {
+"title": "The Big Squeak (2) The Door/open",
+"by": "Fantozzi",
+"split": "dev"
+},
+"221678": {
+"title": "Ripping Clothing",
+"by": "CraigSnedeker",
+"split": "dev"
+},
+"234550": {
+"title": "Bonfire 2",
+"by": "Electroviolence",
+"split": "dev"
+},
+"237974": {
+"title": "Large Rocket Engine",
+"by": "Zovex",
+"split": "dev"
+},
+"243778": {
+"title": "peal of thunder close",
+"by": "bastipictures",
+"split": "dev"
+},
+"245372": {
+"title": "HQ Explosion",
+"by": "Quaker540",
+"split": "dev"
+},
+"245674": {
+"title": "Pebbles On The Beach 01.aif",
+"by": "TicAshfield",
+"split": "dev"
+},
+"245681": {
+"title": "Pebbles On The Beach 02.aif",
+"by": "TicAshfield",
+"split": "dev"
+},
+"249930": {
+"title": "running through a puddle",
+"by": "hintringer",
+"split": "dev"
+},
+"249931": {
+"title": "pressing a light toggle switch",
+"by": "hintringer",
+"split": "dev"
+},
+"251960": {
+"title": "Freeway Traffic",
+"by": "cliftonmcarlson",
+"split": "dev"
+},
+"251963": {
+"title": "Jet Plane 5",
+"by": "cliftonmcarlson",
+"split": "dev"
+},
+"253953": {
+"title": "Thunder 1",
+"by": "Yoyodaman234",
+"split": "dev"
+},
+"256862": {
+"title": "Howling Wind",
+"by": "Kodack",
+"split": "dev"
+},
+"262635": {
+"title": "Ice Crack 1",
+"by": "j_p_higgins",
+"split": "dev"
+},
+"263905": {
+"title": "Ice 1",
+"by": "JarredGibb",
+"split": "dev"
+},
+"265623": {
+"title": "oil barrel explosion.wav",
+"by": "Veiler",
+"split": "dev"
+},
+"267573": {
+"title": "sharp smashing ice.wav",
+"by": "cognito perceptu",
+"split": "eval"
+},
+"268554": {
+"title": "Explosion_004.mp3",
+"by": "cydon",
+"split": "dev"
+},
+"268556": {
+"title": "Explosion_002.mp3",
+"by": "cydon",
+"split": "dev"
+},
+"274563": {
+"title": "Downtown Palm Springs Street (Cars Passing By)",
+"by": "magnesium1",
+"split": "dev"
+},
+"278138": {
+"title": "MetalScrapeLoop2.wav",
+"by": "warrenXG",
+"split": "eval"
+},
+"319184": {
+"title": "traffic.wav",
+"by": "jjjeahh",
+"split": "dev"
+},
+"321143": {
+"title": "Concrete and Glass breaking in dumpster",
+"by": "rodincoil",
+"split": "dev"
+},
+"322415": {
+"title": "Twig Snap 06.wav",
+"by": "Glitchedtones",
+"split": "dev"
+},
+"323496": {
+"title": "Dragon Breathing Fire",
+"by": "Spennnyyy",
+"split": "dev"
+},
+"329744": {
+"title": "Ice break",
+"by": "humanoide7000",
+"split": "dev"
+},
+"332661": {
+"title": "big thud.wav",
+"by": "Reitanna",
+"split": "dev"
+},
+"332667": {
+"title": "big thud3.wav",
+"by": "Reitanna",
+"split": "dev"
+},
+"332668": {
+"title": "big thud2.wav",
+"by": "Reitanna",
+"split": "dev"
+},
+"335752": {
+"title": "painful_squeek_rust.wav",
+"by": "j1987",
+"split": "dev"
+},
+"335760": {
+"title": "wet_rubber_footsteps.wav",
+"by": "j1987",
+"split": "dev"
+},
+"336425": {
+"title": "Glass Shattering and Falling",
+"by": "221Beimesche",
+"split": "eval"
+},
+"336888": {
+"title": "Gate-Heavy-OpenClose-WAV.wav",
+"by": "Omnisis",
+"split": "dev"
+},
+"337520": {
+"title": "tinfoil 04.wav",
+"by": "Anthousai",
+"split": "dev"
+},
+"340494": {
+"title": "Steel_Sheet_Hitting.wav",
+"by": "mickyman5000",
+"split": "dev"
+},
+"340566": {
+"title": "Metallic_Smash.wav",
+"by": "mickyman5000",
+"split": "dev"
+},
+"340583": {
+"title": "Steel_Disk_Bang_Multiple.wav",
+"by": "mickyman5000",
+"split": "dev"
+},
+"340632": {
+"title": "Factory_Crane_Bang.wav",
+"by": "mickyman5000",
+"split": "dev"
+},
+"340634": {
+"title": "Factory_Crane_Roll.wav",
+"by": "mickyman5000",
+"split": "dev"
+},
+"346299": {
+"title": "Car Crash_EXT.wav",
+"by": "PauliusI",
+"split": "dev"
+},
+"349268": {
+"title": "Clatter wood_07.wav",
+"by": "Adam_N",
+"split": "dev"
+},
+"349273": {
+"title": "Clatter wood_11.wav",
+"by": "Adam_N",
+"split": "dev"
+},
+"351623": {
+"title": "Water Drops.wav",
+"by": "ReiyaManor",
+"split": "dev"
+},
+"361772": {
+"title": "2016-10-06 Thunder Crack.wav",
+"by": "kingsrow",
+"split": "dev"
+},
+"364702": {
+"title": "Walk Gravel",
+"by": "alegemaate",
+"split": "eval"
+},
+"366086": {
+"title": "Huge Explosion Part 3 - Long Crash",
+"by": "benjaminharveydesign",
+"split": "dev"
+},
+"366088": {
+"title": "Huge Explosion Part 2 - Impact",
+"by": "benjaminharveydesign",
+"split": "dev"
+},
+"366090": {
+"title": "Tectonic Plates Collide",
+"by": "benjaminharveydesign",
+"split": "dev"
+},
+"367622": {
+"title": "Explosion with Debris.wav",
+"by": "FxKid2",
+"split": "dev"
+},
+"371091": {
+"title": "glass break 4.wav",
+"by": "mccormick_iain",
+"split": "dev"
+},
+"371092": {
+"title": "glass break 3.wav",
+"by": "mccormick_iain",
+"split": "dev"
+},
+"371093": {
+"title": "glass break 2.wav",
+"by": "mccormick_iain",
+"split": "dev"
+},
+"371786": {
+"title": "G8_breaking window.mp3",
+"by": "Iamgiorgio",
+"split": "dev"
+},
+"371830": {
+"title": "I7_dripping ceiling.mp3",
+"by": "Iamgiorgio",
+"split": "dev"
+},
+"376462": {
+"title": "breaking_glass.wav",
+"by": "Mystikuum",
+"split": "eval"
+},
+"378287": {
+"title": "cracling of stick.wav",
+"by": "13GPanska_Langerova_Lucie",
+"split": "dev"
+},
+"386379": {
+"title": "Torch - Ignite flame on",
+"by": "ldezem",
+"split": "dev"
+},
+"387924": {
+"title": "Fire -massive no cracking.wav",
+"by": "Aegersum",
+"split": "dev"
+},
+"388329": {
+"title": "Explosion.wav",
+"by": "morganpurkis",
+"split": "dev"
+},
+"389692": {
+"title": "Tiny Hammer on Stone.wav",
+"by": "meggiepie",
+"split": "dev"
+},
+"392997": {
+"title": "Explosion principal.wav",
+"by": "josecruz98",
+"split": "dev"
+},
+"394673": {
+"title": "Scary old rusty gate squeaking",
+"by": "ihitokage",
+"split": "dev"
+},
+"396240": {
+"title": "Welding_Electric Sparks.wav",
+"by": "weaveofkev",
+"split": "dev"
+},
+"396429": {
+"title": "ClothingEquip.mp3",
+"by": "SoundEffEcks",
+"split": "dev"
+},
+"396489": {
+"title": "Cars driving on a wet road (2).MP3",
+"by": "macdaddyno1",
+"split": "eval"
+},
+"397952": {
+"title": "Thunder Clap And Rumble",
+"by": "Kinoton",
+"split": "eval"
+},
+"399453": {
+"title": "cemeterygate3.aif",
+"by": "celadon_noise",
+"split": "dev"
+},
+"400866": {
+"title": "metallic thumps.wav",
+"by": "eardeer",
+"split": "dev"
+},
+"400997": {
+"title": "Deep Thumps.wav",
+"by": "eardeer",
+"split": "dev"
+},
+"401126": {
+"title": "AlmostThereThumps.wav",
+"by": "eardeer",
+"split": "dev"
+},
+"401346": {
+"title": "SFX_Steps_Gravel_Run.wav",
+"by": "GiocoSound",
+"split": "dev"
+},
+"403642": {
+"title": "Wood_Bones_Break_Quick_Dry - 04.wav",
+"by": "LamaMakesMusic",
+"split": "eval"
+},
+"403643": {
+"title": "Wood_Bones_Break_Quick_Dry - 03.wav",
+"by": "LamaMakesMusic",
+"split": "eval"
+},
+"403644": {
+"title": "Wood_Bones_Break_Quick_Dry - 02.wav",
+"by": "LamaMakesMusic",
+"split": "eval"
+},
+"403645": {
+"title": "Wood_Bones_Break_Quick_Dry - 01.wav",
+"by": "LamaMakesMusic",
+"split": "eval"
+},
+"404472": {
+"title": "walking on wet road.wav",
+"by": "Ethanred1",
+"split": "dev"
+},
+"407024": {
+"title": "Wind_Arctic_Storm_Breeze-013.wav",
+"by": "erothebest",
+"split": "dev"
+},
+"407029": {
+"title": "Wind_Arctic_Storm_Breeze-021.wav",
+"by": "erothebest",
+"split": "dev"
+},
+"414050": {
+"title": "Thunder big",
+"by": "s-light",
+"split": "dev"
+},
+"414848": {
+"title": "metal bang.mp3",
+"by": "Link-Boy",
+"split": "dev"
+},
+"418274": {
+"title": "Fire_Wood_Crackle_Dry.WAV",
+"by": "29chaza",
+"split": "dev"
+},
+"418545": {
+"title": "Running on concrete.WAV",
+"by": "14FPanskaBubik_Lukas",
+"split": "eval"
+},
+"418970": {
+"title": "explosion.wav",
+"by": "WhaTThes",
+"split": "dev"
+},
+"420221": {
+"title": "37 - 10 Water drops.WAV",
+"by": "14FPanska_Nemec_Petr",
+"split": "dev"
+},
+"422623": {
+"title": "Crack and Crunch",
+"by": "Aurelon",
+"split": "eval"
+},
+"422633": {
+"title": "Break something (ice/glass/...)",
+"by": "Aurelon",
+"split": "eval"
+},
+"422741": {
+"title": "Fire_Crackle_2.wav",
+"by": "KieranKeegan",
+"split": "dev"
+},
+"422742": {
+"title": "Fire_Crackle_1.wav",
+"by": "KieranKeegan",
+"split": "dev"
+},
+"422756": {
+"title": "Footsteps_Stone_2.wav",
+"by": "KieranKeegan",
+"split": "dev"
+},
+"422762": {
+"title": "Footsteps_Stone_4.wav",
+"by": "KieranKeegan",
+"split": "dev"
+},
+"424136": {
+"title": "BIG THUNDER recorded in stereo with rain fall and lightning",
+"by": "rcroller",
+"split": "dev"
+},
+"426021": {
+"title": "Car Accident with Squeal and Crash",
+"by": "HoBoTrails",
+"split": "dev"
+},
+"430977": {
+"title": "Big impact.wav",
+"by": "AudioPapkin",
+"split": "dev"
+},
+"431390": {
+"title": "Short Increasing Rumble",
+"by": "epicdude959",
+"split": "dev"
+},
+"434126": {
+"title": "Thunder.wav",
+"by": "goinon",
+"split": "dev"
+},
+"434423": {
+"title": "explosion04.wav",
+"by": "V-ktor",
+"split": "dev"
+},
+"434424": {
+"title": "explosion03.wav",
+"by": "V-ktor",
+"split": "dev"
+},
+"434425": {
+"title": "explosion02.wav",
+"by": "V-ktor",
+"split": "dev"
+},
+"434426": {
+"title": "explosion01.wav",
+"by": "V-ktor",
+"split": "dev"
+},
+"434427": {
+"title": "explosion08.wav",
+"by": "V-ktor",
+"split": "dev"
+},
+"434429": {
+"title": "explosion06.wav",
+"by": "V-ktor",
+"split": "dev"
+},
+"434430": {
+"title": "explosion05.wav",
+"by": "V-ktor",
+"split": "dev"
+},
+"434431": {
+"title": "explosion09.wav",
+"by": "V-ktor",
+"split": "dev"
+}
+}
