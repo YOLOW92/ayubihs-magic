@@ -1,0 +1,1 @@
+{"name":"cone","glb":"cone.glb","size":[0.38,0.7,0.38],"protos":{"cone":{"mesh":"cone","kind":"prop","mat":"plastic","half":[0.19,0.35,0.19],"mass":1.6,"toughness":0.3,"collider":"hull","chunks":[]}},"pieces":[{"p":"cone","t":[0.0,0.35,0.0],"floor":0}],"links":[]}
