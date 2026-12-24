@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Ctx } from '../core/contracts';
 import { BASE, bin, bitmap, json } from './load';
 import { NOISE } from './glsl';
+import { MIST, MISTC } from './far';
 export interface GroundMeta { verts: number; tris: number; R: number; heightStep: number; heightN: number; glow: number; covers: number[][]; /** x y z 颜色 强度 顶替楼的地块名 */ signs: [number, number, number, number, number, number, number, string][]; islands: [number, number][][] }
 /** 远处道路遮罩的半宽（米），和 build_far.py 的 FR 一致 */
 const FAR = 420;
@@ -40,6 +41,9 @@ export async function buildGround(ctx: Ctx) {
   const pars = `
 in float vZ; in vec3 vWN; uniform sampler2D uMark,uField;
 ${NOISE}${GLOW}
+#ifdef FARG
+${MIST}
+#endif
 vec2 rot(vec2 p,float a){ float c=cos(a),s=sin(a); return vec2(c*p.x-s*p.y,s*p.x+c*p.y); }
 // 屋檐和电线上偶尔滴下来的水：圈圈涟漪
 vec2 drips(vec2 p){ vec2 r=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(k==0?.9:1.45)+float(k)*17.3, c=floor(q); float h=mHash(c+3.1), T=5.+h*9., t=fract(uNow/T+h)*T; if(t<1.1&&h>.6){ vec2 o=vec2(mHash(c+floor(uNow/T+h)*7.),mHash(c+11.+floor(uNow/T+h)*3.))*.5+.25, d=fract(q)-o; float l=length(d), R=t*.42; r+=d/max(l,1e-3)*sin((l-R)*88.)*exp(-pow((l-R)*24.,2.))*(1.-t/1.1)*(1.-t/1.1)*.13; } } return r; }
@@ -138,6 +142,6 @@ async function buildFarGround(ctx: Ctx, pars: string, uni: Record<string, THREE.
   const lt = tex(line, { aniso: 8 }); lt.format = THREE.RGFormat;
   const m = onCity(ctx, 'farground', pars.replace('uniform sampler2D uMark', 'uniform sampler2D uFarM,uFarL,uMark'), ['out float vZ; out vec3 vWN;', 'vZ=0.; vWN=normal;'], 'groundShade(wP,gW,dist,diffuseColor.rgb);', { ...uni, uFarM: { value: tex(mask, { aniso: 4 }) }, uFarL: { value: lt } }); m.defines = { ...m.defines, FARG: 1 };
   // 平面反射只在路口高度上成立，坡起来以后慢慢换成环境反射
-  const inner = m.onBeforeCompile; m.onBeforeCompile = (q, r) => { inner(q, r); q.fragmentShader = q.fragmentShader.replace('cRef=pr.a*', 'cRef=(1.-smoothstep(.12,.45,abs(wP.y)))*pr.a*'); };
+  const inner = m.onBeforeCompile; m.onBeforeCompile = (q, r) => { inner(q, r); q.fragmentShader = q.fragmentShader.replace('cRef=pr.a*', 'cRef=(1.-smoothstep(.12,.45,abs(wP.y)))*pr.a*').replace('if(uPass>.5) gl_FragColor.a=', `{ float mi=cityMist(wP,distance(wP,cameraPosition),uNow); gl_FragColor.rgb=mix(gl_FragColor.rgb,${MISTC}*exp(-max(wP.y,0.)/20.)*powerAt(wP),mi); }\n if(uPass>.5) gl_FragColor.a=`); };
   const mesh = new THREE.Mesh(g, m); mesh.name = 'farground'; mesh.matrixAutoUpdate = false; mesh.userData.reflect = false; mesh.renderOrder = 6; ctx.render.scene.add(mesh); return t;
 }

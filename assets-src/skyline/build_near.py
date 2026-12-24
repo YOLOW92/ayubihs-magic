@@ -90,7 +90,10 @@ def sticker(w, r, u0, u1, y0, y1, st, shop, f, c):
     if c is None or clash(st, u0, u1): return
     W = u1-u0-.1; h = min((y1-y0)*.62, W/4); W = h*4; k = max(1, min(3, int((u1-u0-.1)//W))) if r.random() < .5 else 1; u = u0+((u1-u0)-W*k)/2; y = y0+.06 if r.random() < .6 else y1-h-.06
     for i in range(k): w.quad(u+i*W+.02, u+(i+1)*W-.02, y, y+h, -st['rec']+.045, SIGN, .5, em=float(r.uniform(.25, .6)), uv=c)
-def tenant(r, st, shop, f): return pick('horizontal', r) if shop and r.random() < min(1, st.get('stick', .2)*(1.3 if f < 3 else .6)*1.4) else None   # 这一层租给谁：整层贴同一家
+def tenant(r, st, shop, f):
+    """这一层租给谁：整层贴同一家。停车场不会开在楼上"""
+    if not shop or r.random() >= min(1, st.get('stick', .2)*(1.3 if f < 3 else .6)*1.4): return None
+    return next(c for c in iter(lambda: pick('horizontal', r), None) if c['name'] not in ('h_parking', 'h_noren'))
 def pier(w, r, u, wl, seed, shop):
     """店和店之间的柱脚：电表、煤气表、立管、信箱、对讲机、壁挂空调。都是钉死在墙上的"""
     k = r.random(); u = max(u, .16)

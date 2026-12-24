@@ -13,7 +13,7 @@ cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
   float id=floor(vC.b*16.), lit=vC.a, shop=step(wP.y,3.9), h=fract(sd*131.7), h2=fract(sd*57.3), n=max(1.,floor(W/4.2+.5)), tw=W/n; vec2 cell=vec2(mod(id,4.),floor(id*.25));
   if(pw<.995) lit*=step(h*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),sd*91.)));
   vec3 warm=mix(vec3(1.05,.93,.78),vec3(.92,.98,1.06),step(.45,h2)); float px=dist*.0011/tw*512.;
-  if(uPass>.5||px>40.){ inside=textureLod(tRoom,(cell+vec2(.5,.55))*.25,7.).rgb*warm*uEmis.w*lit; }
+  if(uPass>.5||px>130.){ inside=textureLod(tRoom,(cell+vec2(.5,.55))*.25,7.).rgb*warm*uEmis.w*lit; }
   else {
    vec3 r=vec3(-dot(Vw,T),-Vw.y,max(dot(Vw,gW),.05)); vec2 m=vM;
    vec3 t3=vec3(((r.x>0.?W:0.)-m.x)/(abs(r.x)<1e-4?1e-4:r.x),((r.y>0.?3.2:0.)-m.y)/(abs(r.y)<1e-4?1e-4:r.y),3.8/r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 q3=vec3(m,0.)+r*t; float z=q3.z/3.8;
@@ -23,7 +23,11 @@ cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
    // 磨砂膜：看得见里面的光和模糊的影子，店面只贴到一人高
    float fr=step(.75,sd)*(shop>.5?smoothstep(.42,.44,m.y)*smoothstep(2.02,2.0,m.y):1.); float lod=max(log2(max(px*(1.+t/max(dist,1.)),1.)),fr*5.2);
    vec3 room=textureLod(tRoom,(cell+q)*.25,lod).rgb; room=mix(room,dot(room,vec3(.33))*vec3(.92,.96,.95)*(.75+.5*m.y/3.2)+.05,fr*.8);
+   // 从街上仰看多半是天花和墙顶：天花压暗、只留灯管亮，墙往上渐暗，免得整排窗像白纸板
+   float lum=dot(room,vec3(.33)); if(shop<.5){ if(r.y>0.&&t3.y<=min(t3.x,t3.z)) room*=mix(.26,1.5,smoothstep(.80,.97,lum)); else room*=mix(1.,.42,smoothstep(.9,3.1,q3.y)); } else room*=mix(1.,.72,smoothstep(1.8,3.1,q3.y));
    inside=room*warm*uEmis.w*lit+mix(vec3(dot(room,vec3(.3,.5,.2))),room,.35)*vec3(.014,.016,.020); // 关了灯只剩窗外漫进来的一点天光
+   if(shop<.5&&h2>.3){ // 贴着窗台的柜子、纸箱、文件、绿植，逆光只见剪影
+    float bu=m.x*1.9, bi=floor(bu), hh=h21(vec2(bi,sd*317.)), top=hh>.4?.08+.62*fract(hh*9.7)*fract(hh*23.1):0., s=step(m.y-.78,top)*step(.07,fract(bu)+hh*.3); inside=mix(inside,inside*.10+vec3(.012,.013,.016)*(1.+fract(hh*5.)*3.)*(.3+lit),s*.9); }
    if(shop<.5){ // 楼上：百叶（透光条）或布帘，每扇放下的长短不一
     float pn=floor(m.x/1.55), ph=h21(vec2(pn,sd*211.)), yy=1.-m.y/3.2; vec3 cur; float on=0.,sl=1.;
     if(h>.72){ on=step(yy,.16+.62*fract(h*17.+ph*.35)*step(.25,ph)); float c=abs(fract(yy*64.)-.5), aa=clamp(dist*.0011*64.,0.,1.); sl=mix(.5+.5*smoothstep(.12,.42,c),.8,aa); cur=vec3(.60,.61,.60); }

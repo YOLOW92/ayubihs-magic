@@ -6,9 +6,11 @@ import { powerGLSL, sharedUniforms } from './power';
 import { patchStandard } from '../render/material';
 import { NOISE } from './glsl';
 interface Meta { chunks: { n: number; i: number; off: number; ioff: number }[]; scale: number; uvScale: number; beacons: [number, number, number][] }
-// 贴着街面流动的薄雾，远处才看得出
-const MIST = /* glsl */`
-float cityMist(vec3 w, float dist, float now){ vec2 q=w.xz*.0085+vec2(now*.030,-now*.013); float n=mNoise(q)*.6+mNoise(q*2.9+vec2(9.,now*.02))*.4; return clamp((dist-90.)/380.,0.,1.)*exp(-max(w.y,0.)/(9.+34.*n))*smoothstep(.34,.80,n)*.62; }`;
+// 贴着街面流动的薄雾，远处才看得出。远地面也用它
+export const MIST = /* glsl */`
+float cityMist(vec3 w, float dist, float now){ vec2 q=w.xz*.0085+vec2(now*.030,-now*.013); float n=mNoise(q)*.6+mNoise(q*2.9+vec2(9.,now*.02))*.4; return clamp((dist-90.)/380.,0.,1.)*exp(-max(w.y,0.)/(9.+34.*n))*smoothstep(.34,.80,n)*.8; }`;
+/** 雾的颜色：天光加街灯映上来的一点暖 */
+export const MISTC = 'vec3(.42,.47,.56)+vec3(.30,.19,.10)';
 export function farMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 }); m.name = 'skyline';
   m.onBeforeCompile = s => {
@@ -72,7 +74,7 @@ void main() {`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fRo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=fMe;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=fEm;')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
- { float ds=distance(vW,cameraPosition), mi=cityMist(vW,ds,uNow); gl_FragColor=vec4(mix(gl_FragColor.rgb,vec3(.42,.47,.56)+vec3(.30,.19,.10)*exp(-vW.y/20.)*powerAt(vW),mi),uPass>.5?ds:1.); }`);
+ { float ds=distance(vW,cameraPosition), mi=cityMist(vW,ds,uNow); gl_FragColor=vec4(mix(gl_FragColor.rgb,${MISTC}*exp(-vW.y/20.)*powerAt(vW),mi),uPass>.5?ds:1.); }`);
   };
   m.customProgramCacheKey = () => 'skyline'; return m;
 }

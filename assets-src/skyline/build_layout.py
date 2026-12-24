@@ -79,7 +79,7 @@ for i in items:
 w = rad(5.4)
 for x, z, yw in [(-47.6, -22.6, w), (-46.5, -22.7, w), (50.2, -10.6, rad(-5)), (45.6, 21.5, rad(-90)), (45.6, 22.7, rad(-90)), (46.2, 34, rad(-88)), (-36.6, 24.4, rad(79)), (24.9, -22.4, rad(-100))]: put('vending', x, z, yw)
 for x, z in [(-40.6, -22.6), (-30.6, -35.6), (-61.8, -20.6), (-61.2, -21.3), (35.4, -10.2), (34.8, -10.6), (-27.4, -34.2), (-26.8, -33.8), (-50, -53), (51.3, -8.4), (-43.6, 53.0), (-44.0, 52.2), (24.6, -20.4)]: put('trash', x+rng.normal(0, .08), z+rng.normal(0, .08), rng.uniform(0, 6.28))
-for i in range(7): put('bicycle', -66.5+i*.62+rng.normal(0, .05), -18.6+rng.normal(0, .06), rad(5)+rng.normal(0, .07))
+for i in range(5): put('bicycle', -66.5+i*.62+rng.normal(0, .05), -18.6+rng.normal(0, .06), rad(5)+rng.normal(0, .07))
 for i in range(5): put('bicycle', 26.4+i*.17, -28.5-i*.66, rad(78)+rng.normal(0, .08))
 for x, z, yw in [(43.4, 26.2, .3), (43.3, 27.0, .2)]: put('bicycle', x, z, yw)
 for x, z in [(35.0, 1.6), (37.4, 1.2), (39.9, 1.3), (42.4, 1.5), (35.2, 4.2), (43.0, 4.0), (-12.6, -20.6), (-13.8, -24.4)]: put('cone', x+rng.normal(0, .12), z+rng.normal(0, .12), rng.uniform(0, 6))
@@ -104,7 +104,7 @@ def rect(b): w_, h_, d_ = b['want']; f = np.array(b['front']); n = np.array([mat
 RS = [rect(b) for b in build]; FT = [f.simplify(.3) for f in fronts()]; SL = [q for q in FT if any(q.intersection(r).area > 30 for r in RS)]; FT = [q for q in FT if q not in SL]+RS; allf = unary_union(FT); rg = np.random.default_rng(77)
 have = [(i['p'][0], i['p'][2]) for i in items]
 def free(x, z, r_=1.0): return P['walk'].contains(Point(x, z)) and not road.buffer(1.0).contains(Point(x, z)) and allf.distance(Point(x, z)) > .28 and cross.distance(Point(x, z)) > 2.2 and all(math.hypot(x-a, z-b) > r_ for a, b in have)
-KIND = [('stand_sign', .19), ('trash', .04), ('bike', .07), ('vending', .025), ('dist_box', .10), ('planter', .05), ('cone', .06), ('nobori', .07), ('pots', .04), ('crates', .04), ('scooter', .10), ('postbox', .02), ('recycle_bin', .06)]; cnt = {}
+KIND = [('stand_sign', .19), ('trash', .04), ('bike', .045), ('vending', .025), ('dist_box', .10), ('planter', .02), ('cone', .06), ('nobori', .07), ('pots', .04), ('crates', .04), ('scooter', .10), ('postbox', .02), ('recycle_bin', .06)]; cnt = {}
 for f in FT:
     c = np.array(f.exterior.coords)
     for a, b in zip(c[:-1], c[1:]):
@@ -159,7 +159,7 @@ for g in getattr(rb, 'geoms', [rb]):
                 acc += pr
                 if k < acc: kind = n_; break
             if kind == 'bike':
-                for j in range(int(rk.integers(2, 5))):
+                for j in range(int(rk.integers(2, 4))):
                     q = np.array([x, z])+u*j*.55
                     if kfree(*q, .42): add('bicycle', *q, yw+math.pi/2+rk.normal(0, .06)+(0 if rk.random() < .8 else math.pi)-.9)
                 t += 3

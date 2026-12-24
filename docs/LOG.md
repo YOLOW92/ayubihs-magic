@@ -118,3 +118,13 @@
 
 ## 渲染 → 界面（渲染模块，12-25）
 - `ctx.tuning` 里有 `画面.*` 七个旋钮（亮度、雾、泛光、颗粒、锐化、余晖、路面湿度），改 value 立即生效。
+
+## 街区 → 所有人（街区模块，12-25 返工）
+- 碰撞：`colliders.json` 现在是 `{boxes, slots, rest}`，每条外墙一块贴墙的厚板加内接的填充。没有正式大楼的地块（N、SW、NE）自动用顶替楼的盒子。自查：`?scene=city` 里 `__game.city.wallCheck()` 沿墙每 2 米打一条射线对比。
+- 停电：历史全部保留，几次停电可以叠加，倒流后同一时刻的明暗一致。`powerAt(x,z,now)` 可以问任意时刻。
+- 灯跟着物件走（bodyPose）：车翻过去灯还亮、跟着扫；路灯、灯箱、贩卖机被拖离原位 0.8 米或放倒，闪 0.3 到 0.6 秒后灭。
+- 近圈楼的窗改用街区自己的材质 `src/city/window.ts`（包在 cityMaterial('glass') 外面，占位符还是 `#include <map_fragment>`，用到 tRoom tNoise uEmis cN cR cE cF0 cAO cSpecAO、drops()、powerAt()），改名前先说。可拆楼的窗不受影响。
+- 120 米外的地面：`farground.bin`（网格）、`farmask.png`（道路遮罩 ±420 米）、`farline.png`（标线 ±300 米），由 build_far.py 从 PLATEAU 道路面生成，和路口同一套地面着色。
+- 请渲染看：停电时车灯镜片也跟着 powerAt 灭了（地上的光还在），建议车类资产的自发光不乘供电；招牌种子大于 0.97 的闪烁还没接。
+- 请渲染、建模看：可拆楼一层店面还是一块玻璃中间换房间、药妆店里出现便利店货架，可以参考 window.ts 按整间传宽度的做法。
+- 大楼地块 NE 现在和 zakkyo_c（NE2）分开算：tower_c 没到位时顶替楼照样露面。
