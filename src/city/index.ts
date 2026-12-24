@@ -46,13 +46,13 @@ export function create(_: Ctx): System {
       const poles = layout.items.filter(q => q.wire), hasPole = placed.find(p => p.item.a === 'utility_pole'), spans: { a: V3; b: V3; sag: number; r: number }[] = [];
       if (hasPole) { const top = Math.min(hasPole.asset.size[1], 10) - 0.5; for (let k = 1; k < poles.length; k++) { const a = poles[k - 1], b = poles[k], d = Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]); if (d > 32) continue; const nx = (b.p[2] - a.p[2]) / d, nz = -(b.p[0] - a.p[0]) / d; [-0.55, 0, 0.55].forEach((o, j) => spans.push({ a: [a.p[0] + nx * o, top, a.p[2] + nz * o], b: [b.p[0] + nx * o, top, b.p[2] + nz * o], sag: d * (0.022 + j * 0.003), r: 0.011 })); spans.push({ a: [a.p[0], top - 1.9, a.p[2]], b: [b.p[0], top - 1.9, b.p[2]], sag: d * 0.035, r: 0.024 }, { a: [a.p[0], top - 2.5, a.p[2]], b: [b.p[0], top - 2.6, b.p[2]], sag: d * 0.042, r: 0.018 }); } }
       buildWires(ctx, spans);
-      signals = createSignals(ctx, placed);
+      const sg = layout.items.filter(q => q.a === 'signal'), sw = new Map(placed.filter(p => p.item.a === 'signal').map(p => [p, watching(p)])); signals = createSignals(ctx, sg, placed, p => sw.get(p)?.alive ?? true);
       for (const w of watch) check(ctx, w); lights(ctx); void groundY;
       queueMicrotask(() => { const game = (window as unknown as { __game?: { views?: Record<string, View> } }).__game; if (game) game.views = layout.views; });
     },
     update(ctx) {
       updatePower(ctx); if (++tick % 6 === 0) { for (const w of watch) check(ctx, w); lights(ctx); }
-      signals?.update(ctx);
+      signals?.update();
     },
     stats() { tris = st.near + st.far + st.trees + st.ground; return { tris, near: st.near, far: Math.round(st.far), trees: Math.round(st.trees), ground: st.ground, placed: placed.length, outages: outages() }; },
   };

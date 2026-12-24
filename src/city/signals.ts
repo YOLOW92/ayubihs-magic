@@ -1,10 +1,34 @@
 // 信号灯相位。涩谷是全向步行：两个车行相位之后，所有人行灯一起绿。按 now 求值，停电就灭
-import type { Ctx } from '../core/contracts';
-import type { Placed } from './props';
+import * as THREE from 'three';
+import type { Ctx, V3 } from '../core/contracts';
+import type { Item, Placed } from './props';
+import { powerGLSL, powerUniforms } from './power';
 export const CYCLE = 84;
 export type Lamp = 'green' | 'yellow' | 'red';
+const at = (now: number) => (((now + 55) % CYCLE) + CYCLE) % CYCLE;
 /** phase 0 = 东西向车流，1 = 南北向 */
-export function vehicle(phase: number, now: number): Lamp { const t = ((now + 55 + CYCLE * 100) % CYCLE), s = phase ? 27 : 0, u = t - s; return u >= 0 && u < 21 ? 'green' : u >= 21 && u < 24 ? 'yellow' : 'red'; }
+export function vehicle(phase: number, now: number): Lamp { const u = at(now) - (phase ? 27 : 0); return u >= 0 && u < 21 ? 'green' : u >= 21 && u < 24 ? 'yellow' : 'red'; }
 /** 人行灯：54 到 76 秒绿，之后闪 5 秒 */
-export function walk(now: number): 'green' | 'flash' | 'red' { const t = (now + 55 + CYCLE * 100) % CYCLE; return t >= 54 && t < 76 ? 'green' : t >= 76 && t < 81 ? 'flash' : 'red'; }
-export function createSignals(_ctx: Ctx, _placed: Placed[]) { return { update(_: Ctx) {} }; }
+export function walk(now: number): 'green' | 'flash' | 'red' { const t = at(now); return t >= 54 && t < 76 ? 'green' : t >= 76 && t < 81 ? 'flash' : 'red'; }
+const COL: V3[] = [[0.1, 1.5, 1.05], [1.7, 1.0, 0.12], [1.9, 0.13, 0.07], [0.1, 1.45, 1.0], [1.8, 0.14, 0.08]];
+export interface SignalLight { pos: V3; color: V3; on: boolean }
+/** 每盏灯五个镜片；亮的画成朝前的发光圆片，点阵颗粒感在着色器里 */
+export function createSignals(ctx: Ctx, items: Item[], placed: Placed[], alive: (p: Placed) => boolean) {
+  const n = items.length * 5; if (!n) return { update() {} };
+  const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2); g.index = q.index; g.setAttribute('position', q.getAttribute('position')); g.setAttribute('uv', q.getAttribute('uv'));
+  const pos = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), col = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); col.setUsage(THREE.DynamicDrawUsage); g.setAttribute('ip', pos); g.setAttribute('ic', col); g.instanceCount = n;
+  items.forEach((it, i) => {
+    const L = placed.find(p => p.item === it)?.asset, D: V3[] = L?.lights && L.lights.length >= 5 ? L.lights.map(l => l.pos) : [[-0.9, 5.2, 0.2], [-0.5, 5.2, 0.2], [-0.1, 5.2, 0.2], [0, 2.5, 0.2], [0, 2.8, 0.2]], R = (L as { lampR?: number } | undefined)?.lampR ?? 0.14, c = Math.cos(it.yaw), s = Math.sin(it.yaw);
+    for (let k = 0; k < 5; k++) { const d = D[k], z = d[2] + 0.012; pos.setXYZW(i * 5 + k, it.p[0] + d[0] * c + z * s, it.p[1] + d[1], it.p[2] - d[0] * s + z * c, it.yaw); col.setW(i * 5 + k, L ? R * (k > 2 ? 0.75 : 1) : 0); }
+  });
+  const m = new THREE.ShaderMaterial({ uniforms: powerUniforms, side: THREE.DoubleSide, vertexShader: 'attribute vec4 ip,ic; varying vec3 c; varying vec2 u; varying vec3 w; void main(){ u=uv*2.-1.; c=ic.rgb; float s=sin(ip.w),k=cos(ip.w); vec2 p=position.xy*ic.w; if(dot(ic.rgb,vec3(1.))<.01) p*=0.; w=ip.xyz+vec3(p.x*k,p.y,-p.x*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
+    fragmentShader: powerGLSL + 'varying vec3 c; varying vec2 u; varying vec3 w; void main(){ float r=length(u); if(r>1.) discard; vec2 f=fract(u*6.5)-.5; float px=fwidth(u.x)*6.5; float d=mix(smoothstep(.46,.2,length(f))*1.6+.25,.95,smoothstep(.25,.8,px)); gl_FragColor=vec4(c*d*3.2*smoothstep(1.,.9,r)*cityPower(w.xz),1.); }' });
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'signals'; mesh.frustumCulled = false; ctx.render.scene.add(mesh); let last = '';
+  return {
+    update() {
+      const now = ctx.time.now, a = vehicle(0, now), b = vehicle(1, now), w = walk(now), blink = w === 'flash' && Math.floor(now * 4) % 2 === 0; const live = items.map(it => { const p = placed.find(x => x.item === it); return !p || alive(p); });
+      const key = a + b + w + blink + live.join(); if (key === last) return; last = key;
+      items.forEach((it, i) => { const v = it.phase ? b : a; for (let k = 0; k < 5; k++) { const on = live[i] && (k === 0 ? v === 'green' : k === 1 ? v === 'yellow' : k === 2 ? v === 'red' : k === 3 ? w === 'green' || blink : w === 'red'), c = COL[k]; col.setXYZ(i * 5 + k, on ? c[0] : 0, on ? c[1] : 0, on ? c[2] : 0); } }); col.needsUpdate = true;
+    },
+  };
+}
