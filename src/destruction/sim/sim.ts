@@ -8,7 +8,7 @@ import { stepFields } from './fields';
 import { clearImpacts, handleContacts, takeShots } from './impact';
 import { ACTIVE, FROZEN, State, phys } from './state';
 import { initStructure, splitBody, stepStructure } from './structure';
-import { groundBoxes } from './ground';
+import { groundBoxes, tiles } from './ground';
 import { carve, footOf, type SBox } from '../carve';
 
 const KEEP = 95, FADE = 0.6, WIN = 0.3;
@@ -26,18 +26,18 @@ export class Sim {
     if (c.c === 'asset') s.assets[c.id] = c.def as AssetDef;
     else if (c.c === 'spawn') { initStructure(s, s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed)); if (footOf(s.assets[c.asset], c.pos, c.yaw)) this.staticDirty = true; }
     else if (c.c === 'static') { this.statics.push(...c.boxes); this.staticDirty = true; }
-    else if (c.c === 'ground') { const G = groundBoxes(c); if (G.length) s.world.createCollider(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85).setCollisionGroups(GROUND)); }
+    else if (c.c === 'ground') for (const G of tiles(groundBoxes(c), g => g[0], g => g[1])) s.world.createCollider(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85).setCollisionGroups(GROUND));
   }
-  private statics: SBox[] = []; private staticDirty = false; private staticCol: RAPIER.Collider | null = null;
-  /** 不可破坏的盒子：挖掉楼的占地后并成一个复合碰撞体 */
+  private statics: SBox[] = []; private staticDirty = false; private staticCol: RAPIER.Collider[] = [];
+  /** 不可破坏的盒子：挖掉楼的占地后按 20 米一块并成复合碰撞体 */
   private buildStatics() {
-    this.staticDirty = false; const s = this.s, R = this.R; if (this.staticCol) s.world.removeCollider(this.staticCol, false); this.staticCol = null; const B = carve(this.statics, s.blds.filter(b => b).map(b => footOf(b.def, [b.pose[0], b.pose[1], b.pose[2]], 2 * Math.atan2(b.pose[4], b.pose[6]))).filter(f => f !== null)); if (!B.length) return;
-    this.staticCol = s.world.createCollider(R.ColliderDesc.compound(B.map(b => new R.Cuboid(b.half[0], b.half[1], b.half[2])), B.map(b => ({ x: b.pos[0], y: b.pos[1], z: b.pos[2] })), B.map(b => ({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }))).setFriction(0.8).setCollisionGroups(0x0040_ffff));
+    this.staticDirty = false; const s = this.s, R = this.R; for (const k of this.staticCol) s.world.removeCollider(k, false); this.staticCol.length = 0; const B0 = carve(this.statics, s.blds.filter(b => b).map(b => footOf(b.def, [b.pose[0], b.pose[1], b.pose[2]], 2 * Math.atan2(b.pose[4], b.pose[6]))).filter(f => f !== null));
+    for (const B of tiles(B0, b => b.pos[0], b => b.pos[2])) this.staticCol.push(s.world.createCollider(R.ColliderDesc.compound(B.map(b => new R.Cuboid(b.half[0], b.half[1], b.half[2])), B.map(b => ({ x: b.pos[0], y: b.pos[1], z: b.pos[2] })), B.map(b => ({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }))).setFriction(0.8).setCollisionGroups(0x0040_ffff)));
   }
   free() { this.s.world.free(); this.s.q.free(); clearEvents(); clearImpacts(); }
   /** 测试用：给个数组就记下每一段的时刻（命令 结构 分体 同步 解算 读回 撞击 收尾） */ marks: number[] | null = null; wasReset = false;
   private reset() {
-    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; if (this.budget0) this.s.budget = this.budget0; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.statics.length = 0; this.staticCol = null; this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1); this.gone = -Infinity;
+    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; if (this.budget0) this.s.budget = this.budget0; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.statics.length = 0; this.staticCol = []; this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1); this.gone = -Infinity;
   }
   /** 历史已经淘汰到哪一刻，只增不减：倒流时不会跟着往前滑 */ private gone = -Infinity;
   get oldest() { return Math.max(this.started, this.gone, this.s.keys.lost); }

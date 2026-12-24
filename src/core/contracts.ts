@@ -78,6 +78,8 @@ export interface Destruction extends System {
   bodyPos(id: number, out: THREE.Vector3): boolean;
   /** spawn 或 launch 的编号都行：整件现在的位置和朝向（spawn 的物件按最重那一件的运动折算到资产原点）。车灯、招牌光跟着走用它 */
   bodyPose?(id: number, pos: THREE.Vector3, quat: THREE.Quaternion): boolean;
+  /** 楼（spawn 编号）上某处的构件还在不在原位，local 是资产本地坐标。楼上的招牌灯、射灯据此熄灭 */
+  standing?(id: number, local: V3): boolean;
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null;
   /** 角色胶囊移动用：返回修正后的位移和是否着地 */
   moveCapsule(pos: THREE.Vector3, delta: THREE.Vector3, radius: number, height: number): { grounded: boolean };

@@ -74,12 +74,15 @@ export function breakPiece(s: State, p: number, o: BreakOpt) {
 /** 贴在玻璃上的招贴、贴纸：玻璃一碎就跟着碎 */
 function stuck(s: State, p: number, o: BreakOpt) { const b = s.blds[s.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if ((s.kind[q] === K.prop || s.kind[q] === K.sign) && s.mass[q] < 6 && s.half[q * 3] * s.half[q * 3 + 1] * s.half[q * 3 + 2] / Math.max(s.half[q * 3], s.half[q * 3 + 1], s.half[q * 3 + 2]) < 0.02 && s.st[q] === INTACT && s.owner[q] !== HIDDEN) breakPiece(s, q, o.blow ? { blow: { ...o.blow, amount: 40 } } : { crush: true }); } }
 /** 残缺的一件：够不着的连接断开，和谁都不挨着的残块掉下去 */
-function trim(s: State, p: number) { const L = s.trimLinks(p); if (!L.length) return; let n = 0; for (let c = s.chunk0[p]; c < s.chunk0[p] + s.chunkN[p]; c++) if (s.attach[c] === p) n++; if (L.length >= n) { gone(s, p, true); return; } for (const c of L) { s.setAttach(c, -1); loose(s, c, false, 1.5); } touch(s, p); }
+function trim(s: State, p: number) {
+  // 别的断茬挂在这件上的：它挨着的那一角没了，也掉
+  const b = s.blds[s.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] !== GONE) continue; for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) { if (s.attach[c] !== p) continue; let ok = false; for (let k = s.chunk0[p]; k < s.chunk0[p] + s.chunkN[p] && !ok; k++) if (s.attach[k] === p && s.apart(c, k) < 0.06) ok = true; if (!ok) { s.setAttach(c, -1); loose(s, c, false, 1.5); } } }
+  const L = s.trimLinks(p); if (!L.length) return; let n = 0; for (let c = s.chunk0[p]; c < s.chunk0[p] + s.chunkN[p]; c++) if (s.attach[c] === p) n++; if (L.length >= n) { gone(s, p, true); return; } for (const c of L) { s.setAttach(c, -1); loose(s, c, false, 1.5); } touch(s, p); }
 /** 断茬挂到最近的、还在的相邻构件上 */
 function holder(s: State, p: number, c: number) {
   const b = s.blds[s.bldOf[p]], i = p - b.base; let best = -1, bd = 1e9;
-  for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === GONE || s.owner[q] !== s.owner[p] || !s.linkOk[b.adjLink[a]]) continue; const kq = s.kind[q]; if (kq === K.glass || kq === K.prop || kq === K.sign) continue; const d = distObb(s.loc, q * 7, s.half, q * 3, s.loc[c * 7], s.loc[c * 7 + 1], s.loc[c * 7 + 2]) - Math.min(s.half[c * 3], s.half[c * 3 + 1], s.half[c * 3 + 2]); if (d < bd) { bd = d; best = q; } }
-  return bd < Math.max(s.half[c * 3], s.half[c * 3 + 1], s.half[c * 3 + 2]) + 0.12 ? best : -1;
+  for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === GONE || s.owner[q] !== s.owner[p] || !s.linkOk[b.adjLink[a]]) continue; const kq = s.kind[q]; if (kq === K.glass || kq === K.prop || kq === K.sign) continue; const d = s.apart(c, q); if (d < bd) { bd = d; best = q; } }
+  return bd < 0.06 ? best : -1; // 要真的挨着
 }
 /** p 没了：挂在 p 上的断茬掉下来 */
 export function dropStubs(s: State, p: number) {

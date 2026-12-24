@@ -5,12 +5,12 @@ import { merge, type Loaded } from './asset';
 import { PartBatch } from './batch';
 import { obbExt, pmul } from './sim/math';
 import { Marks } from './marks';
-import { wrap } from './skin';
+import { rooms, wrap } from './skin';
 import type { DamageQuery } from '../core/contracts';
 
 interface AssetGpu { L: Loaded; piece: Int32Array; chunk: Int32Array[]; pieceGlass: Uint8Array; cells: { geo: number; floor: number }[]; cellOf: Int32Array }
 /** 车灯跟着车走，别的街道物件（贩卖机、灯箱）一离开原地就断电 */ const VEHICLE = /^(car|taxi|bus|train|truck|van|scooter|bicycle)/;
-export interface Inst { id: number; name: string; L: Loaded; base: number; nP: number; nParts: number; pose: Float64Array; min: Float64Array; max: Float64Array; cell0: number; fixed: boolean; /** 最重的一件，整件的位置朝向按它算 */ main: number; /** 没有地基，整件是一个动体 */ loose: boolean }
+export interface Inst { id: number; name: string; L: Loaded; base: number; nP: number; nParts: number; pose: Float64Array; min: Float64Array; max: Float64Array; cell0: number; fixed: boolean; /** 最重的一件，整件的位置朝向按它算 */ main: number; /** 没有地基，整件是一个动体 */ loose: boolean; /** 还在原位的件数 */ still: number }
 const RESTBODY = REST;
 
 export class View {
@@ -41,7 +41,7 @@ export class View {
     g('loc', Float64Array, 7); g('rest', Float64Array, 7); g('half', Float32Array, 3); g('aabb', Float32Array, 6); g('scar', Float32Array, 4); { const n0 = this.owner.length; g('hits', Float32Array, 4); this.hits.fill(-1, n0 * 4); g('off', Float64Array); this.off.fill(1e9, n0); } for (const k of ['mat', 'kind', 'glass', 'chunkN']) g(k, Uint8Array); for (const k of ['owner', 'geo', 'slot', 'cell', 'parentOf', 'chunk0']) g(k, Int32Array); g('instOf', Uint16Array);
   }
   add(L: Loaded, id: number, pos: number[], yaw: number, fixed: boolean): Inst {
-    const G = this.prep(L), base = this.nParts, n = this.count(L), nP = L.json.pieces.length, def = L.def; this.grow(base + n); this.nParts += n; const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), inst: Inst = { id, name: L.json.name, L, base, nP, nParts: n, pose, min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), cell0: this.cells.length, fixed, main: base, loose: !L.json.pieces.some(p => p.anchored) }; let heavy = -1; this.insts[id] = inst;
+    const G = this.prep(L), base = this.nParts, n = this.count(L), nP = L.json.pieces.length, def = L.def; this.grow(base + n); this.nParts += n; const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), inst: Inst = { id, name: L.json.name, L, base, nP, nParts: n, pose, min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), cell0: this.cells.length, fixed, main: base, loose: !L.json.pieces.some(p => p.anchored), still: 0 }; let heavy = -1; this.insts[id] = inst;
     for (const c of G.cells) this.cells.push({ geo: c.geo, parts: [], slot: -1, owner: HIDDEN, inst: id }); let c = base + nP; const e = new Float64Array(3);
     const init = (p: number, h: ArrayLike<number>, k: number) => { this.half[p * 3] = h[0]; this.half[p * 3 + 1] = h[1]; this.half[p * 3 + 2] = h[2]; this.mat[p] = def.protos[k].mat; this.kind[p] = def.protos[k].kind; this.slot[p] = -1; this.instOf[p] = id; pmul(this.rest, p * 7, pose, 0, this.loc, p * 7); obbExt(e, this.rest, p * 7 + 3, h[0], h[1], h[2]); for (let a = 0; a < 3; a++) { this.aabb[p * 6 + a] = this.rest[p * 7 + a] - e[a]; this.aabb[p * 6 + 3 + a] = this.rest[p * 7 + a] + e[a]; } };
     for (let i = 0; i < nP; i++) {
@@ -57,6 +57,13 @@ export class View {
     for (let n = 0; n < 24; n++) { this.movers = [B]; for (let p = i.base; p < i.base + i.nP; p++) if (p % 3 || n % 2) this.setOwner(p, B); this.refresh(); this.pose(0.5); this.pose(0.7); for (let p = i.base; p < i.base + i.nP; p++) this.setOwner(p, REST); this.refresh(); }
     // 伤痕也空跑：打上、推一会儿、倒回去
     for (let n = 0; n < 12; n++) { for (const kind of ['blast', 'frost'] as const) this.marks.hit({ shape: 'sphere', pos: [(i.min[0] + i.max[0]) / 2, 6, i.max[2]], radius: 5, amount: 2, kind, impulse: 1 }, 1e6); for (let t = 0; t < 5; t++) { this.marks.at(1e6 + t * 0.2); this.refresh(); } this.marks.at(0); this.refresh(); this.shake.set(i.id, 1); this.tremble(n); this.shake.clear(); this.tremble(n); }
+    // 收快照也空跑：假装整栋脱落、三分之一散成单块、碎块露面，再倒回去
+    const S = [this.tick, this.tA, this.tB] as const, L0 = this.last, C0 = this.carry, n1 = 300, buf = new Float32Array((n1 + 1) * STRIDE); for (let q = 0; q <= n1; q++) { buf[q * STRIDE] = B - q; buf[q * STRIDE + 2] = 5; buf[q * STRIDE + 7] = 1; buf[q * STRIDE + 8] = 1; }
+    const snap = (ops: number[], n: number, rew: boolean): Snap => ({ k: 'snap', t: 1, h: 1 / 60, n, buf: buf.buffer as ArrayBuffer, ops: Int32Array.from(ops), ev: [], dep: [], ext: [], oldest: 0, rew, settled: false, reset: false, trem: [], stats: {} }), all: number[] = [], bits: number[] = [], back: number[] = []; this.last = []; this.carry = [];
+    for (let p = i.base; p < i.base + i.nP; p++) { all.push(p, B); back.push(p, REST); if (p % 3 === 0 && bits.length < n1 * 2 - 12) { bits.push(p, HIDDEN); for (let c = this.chunk0[p]; c < this.chunk0[p] + this.chunkN[p] && bits.length < n1 * 2; c++) { bits.push(c, (B - 1 - bits.length / 2) | SINGLE); back.push(c, HIDDEN); } } }
+    for (let n = 0; n < 16; n++) { this.consume(snap(all, 1, false)); this.pose(0.5); this.consume(snap(bits, n1, false)); this.pose(0.3); this.marks.at(1.5 + n * 0.01); this.pose(0.8); this.marks.at(0); this.consume(snap(back, 0, true)); this.pose(1); }
+    this.marks.clear(); for (let p = i.base; p < i.base + i.nParts; p++) { this.off[p] = 1e9; for (let c = 0; c < 4; c++) { this.scar[p * 4 + c] = 0; this.hits[p * 4 + c] = -1; } } for (let q = 0; q <= n1; q++) { this.seen[B - q] = -9; this.live.delete(B - q); }
+    [this.tick, this.tA, this.tB] = S; this.last = L0; this.carry = C0; for (const c of new Set(Array.from({ length: i.nP }, (_, k) => this.cell[i.base + k]))) if (c >= 0) this.dirtyCells.add(c); this.refresh();
     this.movers = keep; this.live.delete(B); this.batch.opaque.upload();
   }
   /** 全部回到初始 */
@@ -64,7 +71,7 @@ export class View {
 
   private setOwner(p: number, o: number) {
     const old = this.owner[p]; if (old === o) return; if (old >= 0) { const L = this.parts[old & ~SINGLE]!, i = L.indexOf(p); if (i >= 0) { L[i] = L[L.length - 1]; L.pop(); } if (!L.length) this.live.delete(old & ~SINGLE); this.dirtyBodies.add(old & ~SINGLE); }
-    this.owner[p] = o; if (o >= 0) { const b = o & ~SINGLE; (this.parts[b] ??= []).push(p); this.live.add(b); this.dirtyBodies.add(b); }
+    if (this.parentOf[p] < 0 && (old === REST || o === REST)) this.insts[this.instOf[p]].still += o === REST ? 1 : -1; this.owner[p] = o; if (o >= 0) { const b = o & ~SINGLE; (this.parts[b] ??= []).push(p); this.live.add(b); this.dirtyBodies.add(b); }
     const c = this.cell[p]; if (c >= 0) this.dirtyCells.add(c); else this.showPart(p, o !== HIDDEN);
   }
   private of(p: number) { return this.glass[p] ? this.batch.glass : this.batch.opaque; }
@@ -117,6 +124,11 @@ export class View {
     const h = Math.max(1, n.max[1]), q = n.pose, r = this.rest; for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) { const C = this.cells[c]; if (C.slot >= 0 && C.owner === REST) { const f = 0.25 + r[C.parts[0] * 7 + 1] / h; this.of(C.parts[0]).place(C.slot, q[0] + x * f, q[1], q[2] + z * f, q[3], q[4], q[5], q[6], 1); } }
     for (let p = n.base; p < n.base + n.nParts; p++) if (this.owner[p] === REST && this.slot[p] >= 0) { const i = p * 7, f = 0.25 + r[i + 1] / h; this.of(p).place(this.slot[p], r[i] + x * f, r[i + 1], r[i + 2] + z * f, r[i + 3], r[i + 4], r[i + 5], r[i + 6], 1); }
   }
+  /** 离镜头最近的几栋还立着的楼，屋里亮着灯：交给材质给断口和碎块补光。楼一散架就灭 */
+  lit(x: number, z: number) {
+    const L = this.near; L.length = 0; for (const n of this.insts) if (n && n.nP > 200 && n.still > n.nP * 0.4) L.push(n); if (L.length > 6) L.sort((a, b) => (a.pose[0] - x) ** 2 + (a.pose[2] - z) ** 2 - (b.pose[0] - x) ** 2 - (b.pose[2] - z) ** 2);
+    const k = Math.min(6, L.length); rooms.n.value = k; for (let i = 0; i < k; i++) { const n = L[i], q = n.pose, y = 2 * Math.atan2(q[4], q[6]), s = n.L.json.size, f = n.still / n.nP; rooms.A[i].set(q[0], q[2], Math.cos(y), Math.sin(y)); rooms.B[i].set(s[0] / 2, s[2] / 2, q[1] + s[1], 0.55 * Math.min(1, (f - 0.4) * 5)); }
+  } private near: Inst[] = [];
   /** 伤痕随时间：now 往回走也行 */
   age(now: number) { this.marks.at(now); }
   hit(q: DamageQuery, now: number) { this.marks.hit(q, now); }

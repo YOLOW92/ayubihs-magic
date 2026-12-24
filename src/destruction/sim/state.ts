@@ -113,7 +113,7 @@ export class State {
     return b;
   }
   /** 两块在本地坐标里的包围盒隔多远，重叠是负数。楼里的件都横平竖直，这样算就够准 */
-  private apart(a: number, b: number) { let g = -1e9; for (let k = 0; k < 3; k++) g = Math.max(g, Math.abs(this.loc[a * 7 + k] - this.loc[b * 7 + k]) - this.lbox[a * 3 + k] - this.lbox[b * 3 + k]); return g; }
+  apart(a: number, b: number) { let g = -1e9; for (let k = 0; k < 3; k++) g = Math.max(g, Math.abs(this.loc[a * 7 + k] - this.loc[b * 7 + k]) - this.lbox[a * 3 + k] - this.lbox[b * 3 + k]); return g; }
   /** p 缺了一块：剩下的残块够不着的邻居，连接断开；几块残块里和谁都不挨着的那些返回给调用方扔下去。不然招贴、窗框、半截管子会挂在空气上 */
   trimLinks(p: number): number[] {
     const b = this.blds[this.bldOf[p]], i = p - b.base; if (this.st[p] !== PARTIAL) return []; const left = (x: number) => { if (this.st[x] !== PARTIAL) return [x]; const L: number[] = []; for (let c = this.chunk0[x]; c < this.chunk0[x] + this.chunkN[x]; c++) if (this.attach[c] === x) L.push(c); return L; }, A = left(p), held = new Set<number>(), near = (x: number, y: number, g: number) => this.apart(x, y) <= g; if (this.anchored[p]) for (const x of A) if (this.loc[x * 7 + 1] - this.lbox[x * 3 + 1] < 0.4) held.add(x);

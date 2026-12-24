@@ -9,6 +9,9 @@
 "step": 0.4
 },
 {
+"eval": "window.__prog=__game.ctx.render.renderer.info.programs.length"
+},
+{
 "eval": "__lab.must(__lab.state().away===0&&__lab.state().mm<1,'开局没有东西自己动',__lab.state())"
 },
 {
@@ -43,6 +46,9 @@
 },
 {
 "shot": "collapsed"
+},
+{
+"eval": "__lab.must(__game.ctx.render.renderer.info.programs.filter(p=>p.name.startsWith('city')).length>0&&__game.ctx.render.renderer.info.programs.length===__prog,'塌楼时没有现场编译着色器',{before:__prog,after:__game.ctx.render.renderer.info.programs.length})"
 },
 {
 "eval": "__lab.must(__lab.state().top<__top*0.85&&__lab.state().away>300,'断前半底柱会塌',__lab.state())"

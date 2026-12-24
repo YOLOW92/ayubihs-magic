@@ -13,10 +13,15 @@ import { readFileSync } from 'node:fs';
 declare const process: { env: Record<string, string | undefined> };
 /** A=zakkyo_a 用真资产（JSON 由 run.sh 一起传上去），不设就用程序生成的楼 */
 export const real = (): BuildingAsset | undefined => (process.env.A ? JSON.parse(readFileSync(process.env.A + '.json', 'utf8')) : undefined);
+/** GROUND=1：用真街区的地面高度和静态盒子（height.bin、colliders.json 也要传上去），楼摆在 zakkyo_a 真正的位置 */
+export const city = (sim: Sim) => {
+  const b = (readFileSync as unknown as (p: string) => { buffer: ArrayBuffer; byteOffset: number; length: number })('height.bin'), y = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); sim.push({ c: 'ground', x0: -119.875, z0: -119.875, step: 0.25, nx: 960, nz: 960, y, scale: 0.001 });
+  sim.push({ c: 'static', boxes: ((JSON.parse(readFileSync('colliders.json', 'utf8')) as { boxes: number[][] }).boxes).map(q => ({ pos: [q[0], q[1], q[2]], half: [q[3], q[4], q[5]], yaw: q[6] })) });
+};
 export async function make(asset = real(), max = 1400) {
-  await RAPIER.init(); const sim = new Sim(RAPIER, max, 7), a = asset ?? testBuilding().asset, def = toDef(a), car = toDef(testCar().asset); let base = 0;
+  await RAPIER.init(); const sim = new Sim(RAPIER, max, 7), a = asset ?? testBuilding().asset, def = toDef(a), car = toDef(testCar().asset); let base = 0; const G = !!process.env.GROUND;
   const count = (d: typeof def) => { let n = d.pieces.length / 9; for (let i = 0; i < d.pieces.length; i += 9) n += d.protos[d.pieces[i]].chunks.length; return n; };
-  sim.push({ c: 'asset', id: 0, def }); sim.push({ c: 'asset', id: 1, def: car }); sim.push({ c: 'spawn', asset: 0, id: 0, base, pos: [0, 0, 0], yaw: 0, fixed: false }); base += count(def);
+  sim.push({ c: 'asset', id: 0, def }); sim.push({ c: 'asset', id: 1, def: car }); sim.push({ c: 'spawn', asset: 0, id: 0, base, pos: G ? [-41.7, 0, -32.33] : [0, 0, 0], yaw: G ? 0.785 : 0, fixed: false }); base += count(def); if (G) city(sim);
   for (let i = 0; i < 5; i++) { sim.push({ c: 'spawn', asset: 1, id: 1 + i, base, pos: [-9 + i * 4.5, 0, def.size[2] / 2 + 5], yaw: 0.3 * i, fixed: false }); base += count(car); }
   sim.start(0); return sim;
 }
