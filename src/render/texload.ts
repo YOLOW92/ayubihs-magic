@@ -11,7 +11,7 @@ vec4 px(ivec2 p){ ivec2 z=textureSize(s,lod); vec4 c=texelFetch(s,min(p,z-1),lod
 // 合成源图：左半反照率 + 右半 B 通道粗糙度 → sRGB8_A8；右半 rg → 法线
 const PREP = `${COMMON}
 out vec4 o; vec3 toL(vec3 c){ return mix(c/12.92, pow((c+.055)/1.055,vec3(2.4)), step(.04045,c)); }
-void main(){ ivec2 p=ivec2(gl_FragCoord.xy); if(mode==0){ o=vec4(toL(texelFetch(s,p,0).rgb), texelFetch(s,p+org,0).b); } else if(mode==3){ o=vec4(texelFetch(s,p+org,0).rrr,1.); } else if(mode==4){ o=vec4(toL(texelFetch(s,p,0).rgb),1.); } else if(mode==5){ o=vec4(texelFetch(s,p,0).rgb,1.); } else o=vec4(texelFetch(s,p+org,0).rg,0.,1.); }`;
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy); if(mode==0){ o=vec4(toL(texelFetch(s,p,0).rgb), texelFetch(s,p+org,0).b); } else if(mode==3){ o=vec4(texelFetch(s,p+org,0).rrr,1.); } else if(mode==4){ o=vec4(toL(texelFetch(s,p,0).rgb),1.); } else if(mode==6){ o=vec4(texelFetch(s,p+org,0).rgb,1.); } else if(mode==5){ o=vec4(texelFetch(s,p,0).rgb,1.); } else o=vec4(texelFetch(s,p+org,0).rg,0.,1.); }`;
 // BC7 mode 6：单分区 RGBA，7 位端点 + 1 位 p-bit，4 位索引。主轴用协方差幂迭代，再做一次最小二乘修正
 const BC7 = `${COMMON}
 out uvec4 o; uvec4 b;

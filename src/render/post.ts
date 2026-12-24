@@ -41,7 +41,7 @@ void main(){ vec2 uv=vUv; float react=0.; float z0=lz(textureLod(tDepth,uv,0.).r
  if(uDn>0){ vec2 off=vec2(0.); float asp=uSize.x/uSize.y; for(int i=0;i<uDn;i++){ vec4 a=uDa[i],b=uDb[i]; vec2 d=(vUv-a.xy)*vec2(asp,1.); float r=length(d), R=a.z; if(r>R*1.6) continue; vec2 dir=d/max(r,1e-5); float behind=smoothstep(a.w-b.y,a.w+b.y*.2,z0);
    if(b.z<.5){ float q=r/R; float df=b.x*.36*R*q/(q*q+.16)*(1.-smoothstep(.55,1.5,q)); off-=dir*df*behind; }
    else if(b.z<1.5){ vec2 p=d/max(R,.03)*.16; float t=uTime; vec2 w=textureLod(tNoise,p*vec2(1.,.55)+vec2(.0,-t*.11),1.5).rg+textureLod(tNoise,p*2.1+vec2(.3,-t*.19),1.5).gr*.6-.78; off+=w*b.x*min(R,.5)*.022*(1.-smoothstep(.3,1.,r/R))*behind; }
-   else { float w=R*.16; float q=(r-R)/w; off-=dir*exp(-q*q)*b.x*R*.10*sign(q+.001)*min(1.,abs(q)+.35)*behind; } }
+   else { float w=R*.16; float q=(r-R)/w; off-=dir*q*exp(-q*q)*2.33*b.x*R*.075*behind; } }
   vec2 o2=off/vec2(asp,1.); vec2 nv=clamp(vUv+o2,vec2(.001),vec2(.999)); react=clamp(length(o2*uSize)*.35,0.,.6); uv=nv; }
  float d=textureLod(tDepth,uv,0.).r, z=lz(d); vec3 c=react>0.?textureLod(tCol,uv,0.).rgb:texelFetch(tCol,ivec2(gl_FragCoord.xy),0).rgb; c=min(c,vec3(400.));
  vec3 vd=vec3((uv*2.-1.)*uProj.xy,-1.); float vl=length(vd); vec3 rd=normalize((uInvV*vec4(vd,0.)).xyz), ro=uInvV[3].xyz; bool sky=d>=.9999999; float t=sky?900.:z*vl;

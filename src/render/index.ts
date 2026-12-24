@@ -59,19 +59,22 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const lightDir = new THREE.Vector3(), s1 = new THREE.Vector3(), s2 = new THREE.Vector3(), c0 = new THREE.Vector3(), tmpM = new THREE.Matrix4(); let flashing = false;
   function placeSun() {
     const f = U.uFlash.value, on = f.w > .06; if (on) lightDir.set(f.x, f.y, f.z); else lightDir.copy(sunDir); if (on !== flashing) { flashing = on; sun.shadow.needsUpdate = true; }
-    if (on) { sun.color.setRGB(.72, .82, 1); sun.intensity = f.w * 90; } else { sun.color.setRGB(1, .74, .54); sun.intensity = tune.sun; }
+    if (on) { sun.color.setRGB(.72, .82, 1); sun.intensity = f.w * 130; } else { sun.color.setRGB(1, .74, .54); sun.intensity = tune.sun; }
     // 中心对齐到阴影贴图的像素，镜头动时影子不抖
-    const px = 2 * SR / sun.shadow.mapSize.x; s1.set(0, 1, 0).cross(lightDir).normalize(); s2.crossVectors(lightDir, s1); camera.getWorldDirection(c0).setY(0).normalize().multiplyScalar(SR * .45).add(camera.position); c0.y = 6; const a = Math.round(c0.dot(s1) / px) * px, b = Math.round(c0.dot(s2) / px) * px, c = c0.dot(lightDir); c0.set(0, 0, 0).addScaledVector(s1, a).addScaledVector(s2, b).addScaledVector(lightDir, c);
+    const px = 2 * SR / sun.shadow.mapSize.x; s1.set(0, 1, 0).cross(lightDir).normalize(); s2.crossVectors(lightDir, s1); c0.set(Math.round(camera.position.x / 6) * 6, 6, Math.round(camera.position.z / 6) * 6);  const a = Math.round(c0.dot(s1) / px) * px, b = Math.round(c0.dot(s2) / px) * px, c = c0.dot(lightDir); c0.set(0, 0, 0).addScaledVector(s1, a).addScaledVector(s2, b).addScaledVector(lightDir, c);
     sun.target.position.copy(c0); sun.position.copy(c0).addScaledVector(lightDir, 170); sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); hero.updateMatrixWorld();
   }
 
   // 平面反射
   const vcam = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), look = new THREE.Vector3(), up = new THREE.Vector3(); vcam.layers.set(1); vcam.matrixAutoUpdate = false;
   const seen = new WeakSet<THREE.Object3D>(); let childN = -1, scanAt = 0;
+  // 不透明物体从近到远画，省掉重复着色。只看物体原点会把铺满全场的地面、远景排到最前，所以按包围球中心距离 + 0.7 倍半径排
+  const K = new WeakMap<THREE.Object3D, { k: number; f: number }>(), sp = new THREE.Vector3(), sortKey = (o: THREE.Object3D) => { let e = K.get(o); if (!e) K.set(o, e = { k: 0, f: -1 }); if (e.f !== fr) { e.f = fr; const g = (o as THREE.Mesh).geometry, b = (o as THREE.BatchedMesh).isBatchedMesh ? null : g?.boundingSphere; if (!b || !(b.radius >= 0)) e.k = 0; else { sp.copy(b.center).applyMatrix4(o.matrixWorld); e.k = sp.distanceTo(camera.position) + b.radius * .7; } } return e.k; };
+  renderer.setOpaqueSort((a: { groupOrder: number; renderOrder: number; object: THREE.Object3D; id: number }, b: typeof a) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || sortKey(a.object) - sortKey(b.object) || a.id - b.id);
   function tagReflect() { scene.traverse(o => { if (seen.has(o)) return; const m = o as THREE.Mesh; if (!m.isMesh) return; seen.add(o); let yes = o.userData.reflect as boolean | undefined; if (yes === undefined) { const mt = m.material as THREE.Material, name = Array.isArray(mt) ? '' : mt.name; if (name.startsWith('city-') || (o as THREE.SkinnedMesh).isSkinnedMesh || (o as THREE.BatchedMesh).isBatchedMesh || (o as THREE.InstancedMesh).isInstancedMesh) yes = true; else { m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere(); yes = m.geometry.boundingSphere!.radius * m.scale.x > 1; } } if (yes) o.layers.enable(1); }); }
   const fxVisible = () => { for (const c of fxScene.children) if (c.visible) return true; return false; };
   function renderReflection() {
-    s1.copy(camera.position); vcam.position.set(s1.x, -s1.y, s1.z); camera.getWorldDirection(look); look.y *= -1; look.add(vcam.position); up.set(0, 1, 0).applyQuaternion(camera.quaternion); up.y *= -1; vcam.up.copy(up); vcam.lookAt(look); vcam.near = camera.near; vcam.far = camera.far; vcam.updateMatrix(); vcam.matrixWorld.copy(vcam.matrix); vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert(); vcam.projectionMatrix.copy(camera.projectionMatrix); vcam.projectionMatrix.elements[8] = vcam.projectionMatrix.elements[9] = 0;
+    s1.copy(camera.position); vcam.position.set(s1.x, -s1.y, s1.z); camera.getWorldDirection(look); look.y *= -1; look.add(vcam.position); up.set(0, 1, 0).applyQuaternion(camera.quaternion); up.y *= -1; vcam.up.copy(up); vcam.lookAt(look); vcam.near = camera.near; vcam.far = camera.far; vcam.updateMatrix(); vcam.matrixWorld.copy(vcam.matrix); vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert(); vcam.fov = 128; /* 只给构件批次估“看不清的小块”用，投影矩阵另外给：倒影里少画碎东西 */ vcam.projectionMatrix.copy(camera.projectionMatrix); vcam.projectionMatrix.elements[8] = vcam.projectionMatrix.elements[9] = 0;
     U.uReflMat.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse); vcam.projectionMatrixInverse.copy(vcam.projectionMatrix).invert();
     // 斜近平面：把路面以下裁掉
     plane.setFromNormalAndCoplanarPoint(up.set(0, 1, 0), look.set(0, .012, 0)).applyMatrix4(vcam.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const p = vcam.projectionMatrix.elements; q.set((Math.sign(clip.x) + p[8]) / p[0], (Math.sign(clip.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); clip.multiplyScalar(2 / clip.dot(q)); p[2] = clip.x; p[6] = clip.y; p[10] = clip.z + 1; p[14] = clip.w;
@@ -112,7 +115,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
     if (decalDirty) { decalTex.needsUpdate = true; decalDirty = false; } decalNow = n;
   }
 
-  const zones: { x: number; z: number; r: number; l: number }[] = [], opaque = makeCityMaterial('opaque'), glass = makeCityMaterial('glass'); let nd = 0, fr = 0, hi = 0, ei = 0; const layers: LayerInfo[] = [], jv = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }, lastPos = new THREE.Vector3(); let lastFov = 0, activeVis = 0;
+  const zones: { x: number; z: number; r: number; l: number }[] = [], opaque = makeCityMaterial('opaque'), glass = makeCityMaterial('glass'); let nd = 0, fr = 0, hi = 0, ei = 0; const layers: LayerInfo[] = [], jv = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }, lastPos = new THREE.Vector3(), lastP = new THREE.Vector3(), lastC = new THREE.Vector3(1e9, 0, 0); let lastFov = 0, activeVis = 0;
   const trace = ctx.params.has('trace'); const pass = (n: string, f: () => void) => { if (prof) gpu.begin(n); const a = trace && fr < 6 ? performance.now() : 0; f(); if (prof) gpu.end(); if (a) { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); const t = performance.now() - a; if (t > 30) console.log(`@帧${fr} ${n} ${t.toFixed(0)}ms`); } };
 
   const self: ReturnType<typeof create> = {
@@ -146,8 +149,9 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       // 天穹遮蔽和环境图：加载完整跑一次，之后只在场面变化时慢慢更新
       if (skyReady && envWait > 0 && --envWait === 0) { pass('top0', renderTop); slice = 0; pass('vis0', () => visStep(true)); pass('env0', bakeEnv); pass('warm', prewarm); }
       if (!ctx.destruction?.settled()) activeVis = 3; if (activeVis > 0 && slice < 0 && tm.real > visAt) { visAt = tm.real + 1.5; activeVis--; pass('top', renderTop); slice = 0; } else if (slice >= 0) pass('vis', () => visStep(false));
-      // 阴影隔帧画；反射放在另一帧，两帧耗时接近
-      const odd = fresh & 1, first = reset > 0; sun.shadow.needsUpdate ||= first || !odd; const wantRefl = Q.reflections && camera.position.y > .15; if (wantRefl && (odd || first)) { renderer.shadowMap.autoUpdate = false; pass('refl', renderReflection); renderer.shadowMap.autoUpdate = true; } if (!wantRefl) U.uReflCam.value.w = 0;
+      // 阴影：有东西在动就隔帧画，只有人在走四帧一次，全静止十二帧一次；中心按 6 米一格跳，转头不用重画。反射放在另一帧
+      const odd = fresh & 1, first = reset > 0; const pp = ctx.player?.pos, moved = pp ? pp.distanceToSquared(lastP) > 1e-6 : false; if (pp) lastP.copy(pp); const cx = sun.target.position.distanceToSquared(lastC) > .01, busy = ctx.destruction && !ctx.destruction.settled();
+      if (first || cx || (busy ? !odd : moved ? fresh % 4 === 0 : fresh % 12 === 0)) { sun.shadow.needsUpdate = true; lastC.copy(sun.target.position); } const wantRefl = Q.reflections && camera.position.y > .15; if (wantRefl && (odd || first)) { renderer.shadowMap.autoUpdate = false; pass('refl', renderReflection); renderer.shadowMap.autoUpdate = true; } if (!wantRefl) U.uReflCam.value.w = 0;
       // 主场景，带亚像素抖动
       const pe = camera.projectionMatrix.elements; nf.set(camera.near, camera.far); const ji = fresh % 16 + 1; jit.set(jv(ji, 2) - .5, jv(ji, 3) - .5); curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); invVP.copy(curVP).invert(); invV.copy(camera.matrixWorld);
       pe[8] = -2 * jit.x / size.x; pe[9] = -2 * jit.y / size.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
