@@ -51,7 +51,7 @@ export class Core {
   private off(a: Act) { if (a.on) { a.on = false; a.stop?.(); } }
   play(a: Omit<Act, 'birth' | 'on' | 'at'> & { birth?: number }): Act { const x = a as Act; x.birth ??= this.ctx.time.now; x.at = -1e-6; this.acts.push(x); return x; }
   /** 按住型松手时调用：从现在起再演 tail 秒 */
-  finish(a: Act, tail = 0) { a.dur = this.ctx.time.now - a.birth + tail; if (!tail) this.off(a); }
+  finish(a: Act, tail = 0) { a.dur = this.ctx.time.now - a.birth + (tail || -1e-6); if (!tail) this.off(a); }
   update(dt: number) { this.run(dt); const now = this.ctx.time.now, k = this.kit; k.begin(); for (const a of this.acts) if (a.draw) { const age = now - a.birth; if (age >= 0 && age <= a.dur + (a.linger ?? 0)) a.draw(age); } k.end(); }
   private run(dt: number) {
     const now = this.ctx.time.now; if (this.dead.length) { for (const a of this.dead) a.stop?.(); this.dead.length = 0; }

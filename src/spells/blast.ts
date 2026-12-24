@@ -10,7 +10,7 @@ const WIND = 0.07, SPEED = 115, WAVE = 62, FULL = 1.5, CLICK = 0.16;
 const grow = (age: number) => { const c = clamp((age - CLICK) / FULL, 0, 1); return c * (2 - c); };
 export const blast: Make = (ctx, core) => {
   core.knob('爆炸力度', 1, 0.3, 3); core.knob('蓄力倍数', 2.2, 1, 3);
-  const hv = new THREE.Vector3(), P: V3 = [0, 0, 0]; let cur: (Act & { hum?: V3 }) | null = null;
+  const hv = new THREE.Vector3(), P: V3 = [0, 0, 0]; let cur: (Act & { hum?: V3 }) | null = null, lastT = -99; const lastP: V3 = [0, 0, 0];
 
   /** 按住时掌心那团火 */
   function hold() {
@@ -33,7 +33,8 @@ export const blast: Make = (ctx, core) => {
     const a: Act = core.play({ id: 'blast', dur: 3, cues: [[WIND, () => {
       if (fly < 0) { // 目标只定一次：倒流回来再放，还是这一发
         const h = core.hand(), t = core.aim(90); v3to(from, h); v3to(to, t.point); v3to(n, t.normal); solid = !!t.hit; wall = solid && Math.abs(n[1]) < .5; const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1; for (let k = 0; k < 3; k++) dir[k] = (to[k] - from[k]) / d; fly = d / SPEED; const T = WIND + fly;
-        a.cues.push([T, () => burst(s, to, n, wall, solid)]); for (const q of [7, 11, 15.5, 20.5, 26, 32]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'crush', impulse: 0 })]); }
+        a.cues.push([T, () => burst(s, to, n, wall, solid)]); // 玻璃分四圈碎。刚在同一处炸过的，近圈早碎光了，只补最外一圈，省得物理线程白扫几遍
+        const again = ctx.time.now - lastT < 1.5 && Math.hypot(to[0] - lastP[0], to[1] - lastP[1], to[2] - lastP[2]) < 7; lastT = ctx.time.now; v3to2(lastP, to); for (const q of again ? [24] : [8, 13.5, 20.5, 30]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'crush', impulse: 0 })]); }
       }
       v3to2(lamp, from); ctx.lights.flash({ pos: lamp, color: [1, .56, .22], intensity: 700 * s * s, range: 18 + 6 * s, duration: fly + .02 });
       ctx.bus.emit('spell', { id: 'blast', phase: 'release', pos: [...from] }); ctx.bus.emit('shake', { pos: [...from], amount: .16 * s, duration: .18 });
@@ -66,16 +67,19 @@ export const blast: Make = (ctx, core) => {
   /** 事件到的那一刻碎块的位置还没插值出来，下一帧再认是哪辆 */
   function claim() {
     const now = ctx.time.now; if (!cars?.length) cars = placedList().filter(p => /^(car_|bus$)/.test(p.item.a)).map(p => p.id);
-    for (const w of wrecks.splice(0)) { if (w.t > now) continue; let id = -1, bd = 5; for (const c of cars) if (ctx.destruction.bodyPos(c, hv)) { const d = Math.hypot(hv.x - w.p[0], hv.y - w.p[1], hv.z - w.p[2]); if (d < bd) { bd = d; id = c; } } if (id < 0 || (cooked.get(id) ?? 1e9) <= now) continue; cooked.set(id, now); cook(id, w.p); }
+    for (const w of wrecks.splice(0)) { if (w.t > now) continue; let id = -1, bd = 5; for (const c of cars) if (ctx.destruction.bodyPos(c, hv)) { const d = Math.hypot(hv.x - w.p[0], hv.y - w.p[1], hv.z - w.p[2]); if (d < bd) { bd = d; id = c; } } if (id < 0 || (cooked.get(id) ?? 1e9) <= now) continue; cooked.set(id, now); cook(w.p); }
   }
-  ctx.bus.on('reset', () => { cooked.clear(); wrecks.length = 0; cur = null; }); ctx.bus.on('rewind', e => { if (!e.active) for (const [k, t] of cooked) if (t > ctx.time.now) cooked.delete(k); });
-  function cook(id: number, at: V3) {
-    const T = .32 + .5 * ctx.rand(), where = (): V3 => ctx.destruction.bodyPos(id, hv) ? [hv.x, hv.y + .2, hv.z] : [...at]; let fire: FxHandle | null = null, smoke: FxHandle | null = null;
-    core.play({ id: 'blast', dur: 20, cues: [[.06, () => { const p = where(); ctx.bus.emit('spark', { pos: p, dir: [0, 1, 0], count: 40 }); }], [T, () => {
-      const p = where(), k = core.tune('爆炸力度'); ctx.bus.emit('explosion', { pos: p, radius: 4.6, strength: .7 }); ctx.bus.emit('shake', { pos: p, amount: .7, duration: .5 });
-      ctx.destruction.damage({ shape: 'sphere', pos: [p[0], p[1] - .7, p[2]], radius: 4.4, amount: 2.5 * k, kind: 'blast', impulse: 10, upBias: 1.1 }); ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 20, amount: .2, kind: 'crush', impulse: 1.5, upBias: .2 });
-    }], [T + .12, () => { const p = where(); fire = ctx.fx.spawn('fire', { pos: p, radius: 1.15, duration: 15 }); smoke = ctx.fx.spawn('smokeColumn', { pos: [p[0], p[1] + 1.1, p[2]], radius: .6, duration: 17, intensity: .85 }); ctx.bus.emit('ignite', { pos: p, radius: 1.15, duration: 15 }); }]],
-      tick(age) { if (age < T + .15 || age > 9 || !fire) return; const p = where(); fire.set({ pos: p }); smoke?.set({ pos: [p[0], p[1] + 1.1, p[2]] }); } });
+  ctx.bus.on('reset', () => { cooked.clear(); wrecks.length = 0; cur = null; lastT = -99; }); ctx.bus.on('rewind', e => { lastT = -99; if (!e.active) for (const [k, t] of cooked) if (t > ctx.time.now) cooked.delete(k); });
+  function cook(at: V3) {
+    const T = .6 + .5 * ctx.rand(), G = (p: V3) => ctx.destruction.groundHeight(p[0], p[2]), last: V3 = [...at], vel: V3 = [0, 0, 0]; let fire: FxHandle | null = null, smoke: FxHandle | null = null, seen = 0;
+    /** 残骸现在在哪：认最大的那块车身。每帧找一遍太费，隔一阵找一次，中间按速度推 */
+    const look = () => { let best = -1; seen = ctx.time.now; vel.fill(0); for (const b of ctx.destruction.nearbyBodies([...last], 4.5, 60)) if (b.mat === 'car' && b.size > best) { best = b.size; v3to2(last, b.pos); v3to2(vel, b.vel); } };
+    const put = (o: V3, up: number) => { const d = Math.max(0, ctx.time.now - seen); o[0] = last[0] + vel[0] * d; o[2] = last[2] + vel[2] * d; o[1] = Math.max(G(o) + .15, last[1] + vel[1] * d) + up; return o; }, q: V3 = [0, 0, 0];
+    core.play({ id: 'blast', dur: 20, cues: [[.12, () => { look(); ctx.bus.emit('spark', { pos: put([0, 0, 0], .3), dir: [0, 1, 0], count: 45 }); }], [T, () => {
+      look(); const p = put([0, 0, 0], .5), k = core.tune('爆炸力度'); ctx.bus.emit('explosion', { pos: p, radius: 4.6, strength: .7 }); ctx.bus.emit('shake', { pos: p, amount: .75, duration: .5 });
+      ctx.destruction.damage({ shape: 'sphere', pos: [p[0], p[1] - 1, p[2]], radius: 4.4, amount: 2.5 * k, kind: 'blast', impulse: 10, upBias: 1.1 }); ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 20, amount: .2, kind: 'crush', impulse: 1.5, upBias: .2 });
+    }], [T + .12, () => { look(); const p = put([0, 0, 0], .1); fire = ctx.fx.spawn('fire', { pos: p, radius: 1.15, duration: 15 }); smoke = ctx.fx.spawn('smokeColumn', { pos: [p[0], p[1] + 1.1, p[2]], radius: .6, duration: 17, intensity: .85 }); ctx.bus.emit('ignite', { pos: p, radius: 1.15, duration: 15 }); }]],
+      tick(age) { if (age < T + .15 || age > 12 || !fire) return; const now = ctx.time.now; if (now - seen > (age < 4 ? .1 : .5) || now < seen) look(); fire.set({ pos: put(q, .1) }); q[1] += 1.1; smoke?.set({ pos: q }); } });
   }
 
   return {

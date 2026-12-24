@@ -207,6 +207,8 @@
 - 截图要干净画面：先 `__game.key('KeyH',true)` 再 `false`，界面全藏。暂停只在真锁过鼠标后才会发生，注入式测试不会碰到。
 - 不用显卡看界面：`src/ui/lab/shoot.sh [底图.jpg]`，在 sim 上用假数据截八张，结果在 `.run/out/uilab/`。
 - contracts.ts 的 Audio3 新增可选 `pause(on)`，`src/audio/index.ts` 加了三处小改动实现它（挂起、恢复 AudioContext）。原因：暂停页开着时声音要停住，继续时从断的地方接着响。
+- 云上排队改成先来后到（`tools/runner.py`）：先排 `/tmp/gpuq.lock`，轮到再占槽，测帧的不再插队，两个槽也不会一边挤一边空。等待时间算在 `T`（默认 560 秒）里，人多时请给大一点。
+- 加载慢在哪：`tools/loadprof.py`。独占 测试显卡（两核）一次 46 秒：街区 16、特效 8（其中 6.4 秒在等显卡编译着色器）、排练塌楼 11.7、首帧 3.7、材质 3。**破坏**：街区那段里 `asset.ts` 的 normalize 占 1.6 秒（逐分量 getComponent，改成直接搬类型数组能省一多半），BatchedMesh 反复 setGeometrySize 占 0.7 秒（一开始就按总量开够）。
 
 ## 大楼 → 街区、破坏、法术（大楼方向，12-25）
 - `tower_a`、`tower_b`、`tower_c` 已放进 `public/assets/city`，街区按原来的约定自动把顶替楼和它的碰撞盒让掉，不用改代码。生成：`assets-src/buildings/build.sh tower tower_a tower_b tower_c`（共用零件在 `tower.py`，每栋的样子在 `tower_a.py` 等）。
@@ -234,6 +236,4 @@
 - `core.finish(a)` 之前有个错：松手那一帧会把演出又开一次，姿势停在举手。已修。
 - 殉爆：任何法术（或塌下来的楼）把车身打烂，`blast.ts` 听到 `fracture`（mat 是 car、size 大于 1.3）都会在 0.6 到 1.1 秒后让它再炸一次并着火，别的法术不用自己做。
 - 整栋楼开始塌（`collapse` 高度大于 9 米、250 吨以上、70 米内）慢放约一秒，14 秒内只来一次，写在 `src/spells/index.ts`。
-- 每次爆炸的玻璃伤害分六圈发，用 `crush`、强度 0.2，只碎玻璃，不留焦痕。
-- 云上排队改成先来后到（`tools/runner.py`）：先排 `/tmp/gpuq.lock`，轮到再占槽，测帧的不再插队，两个槽也不会一边挤一边空。等待时间算在 `T`（默认 560 秒）里，人多时请给大一点。
-- 加载慢在哪：`tools/loadprof.py`。独占 测试显卡（两核）一次 46 秒：街区 16、特效 8（其中 6.4 秒在等显卡编译着色器）、排练塌楼 11.7、首帧 3.7、材质 3。**破坏**：街区那段里 `asset.ts` 的 normalize 占 1.6 秒（逐分量 getComponent，改成直接搬类型数组能省一多半），BatchedMesh 反复 setGeometrySize 占 0.7 秒（一开始就按总量开够）。
+- 每次爆炸的玻璃伤害分四圈发（1.5 秒内炸同一处只补最外一圈），用 `crush`、强度 0.2，只碎玻璃，不留焦痕。
