@@ -24,7 +24,8 @@ export function stepFields(s: State, step: number) {
         const n = d || 1, core = f.hold ?? R * 0.22, r = d / core, prof = r < 1 ? r : 1 / Math.sqrt(r), ar = area(s, b), vt = f.strength * 0.75 * prof, up = f.strength * 0.42 * Math.exp(-((r - 1) ** 2) * 0.35) * (1 - sm((C[1] - f.pos[1]) / h));
         const wx = z / n * vt + x / n * vt * 0.32 * (r > 1 ? 1 : -0.4), wz = -x / n * vt + z / n * vt * 0.32 * (r > 1 ? 1 : -0.4), k = Math.min(4, 1.1 * ar) * mf; ax = (wx - vx) * k; ay = (up - vy) * k + (up > 1 ? 9.81 * Math.min(1, ar) * mf * Math.min(1, up / 8) : 0); az = (wz - vz) * k; const l = Math.hypot(ax, ay, az), lim = f.strength * 1.6; if (l > lim) { ax *= lim / l; ay *= lim / l; az *= lim / l; }
         s.av[i + 1] += (1.2 - s.av[i + 1]) * 0.6 * s.h; s.av[i] += (s.rand() - 0.5) * 3 * s.h; s.av[i + 2] += (s.rand() - 0.5) * 3 * s.h; dampW = 0.2;
-      } else if (f.type === 'wind') { const q = f.dir ?? [1, 0, 0], l = Math.hypot(...q) || 1, g = A * area(s, b) * (0.75 + 0.5 * Math.sin(s.t * 3 + C[0] * 0.3)); ax = q[0] / l * g; ay = q[1] / l * g; az = q[2] / l * g; }
+      } else if (f.type === 'wind') { const q = f.dir ?? [1, 0, 0], l = Math.hypot(...q) || 1, g = A * area(s, b) * (0.75 + 0.5 * Math.sin(s.t * 3 + C[0] * 0.3)); // 东西跑得和风一样快就不再加速
+        const along = (vx * q[0] + vy * q[1] + vz * q[2]) / l, G = g * Math.max(0, 1 - along / Math.max(8, f.strength * 1.1)); ax = q[0] / l * G - vx * 0.05; ay = q[1] / l * G; az = q[2] / l * G - vz * 0.05; }
       else if (f.type === 'uplift') { ay = A + 9.81 * mf * edge - vy * (f.damping ?? 1.2); ax = -vx * 0.6; az = -vz * 0.6; }
       else { const k = f.damping ?? 0.8; ay = 9.81 * mf * edge + (0.35 * Math.sin(s.t * 0.7 + b) + 0.25 - vy) * k; ax = -vx * k; az = -vz * k; dampW = 0.4; }
       s.lv[i] += ax * s.h; s.lv[i + 1] += ay * s.h; s.lv[i + 2] += az * s.h; const w = Math.exp(-dampW * s.h); for (let k = 0; k < 3; k++) s.av[i + k] *= w; s.velDirty[b] = 1; s.touchBody(b); s.still[b] = 0;

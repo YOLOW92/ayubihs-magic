@@ -68,7 +68,9 @@ export class Sim {
     else if (c.c === 'launch') { room(s, 1); const b = s.newBody(0, false, [c.pos[0], c.pos[1], c.pos[2], 0, 0, 0, 1], 0, [c.vel[0], c.vel[1], c.vel[2], 0.6, 0.3, 0.9]); if (b < 0) return; s.shot.set(b, { radius: c.radius, density: c.density, hit: c.hit, done: false, ext: c.ext }); s.extOf.set(b, c.ext); s.extOps.push([c.ext, b]); s.recalc(b); }
     else if (c.c === 'kill') { for (const [b, e] of s.extOf) if (e === c.ext && s.alive[b]) s.kill(b); }
   }
-  private shoot(b: number) { const s = this.s, o = s.shot.get(b); if (!o?.hit || !s.alive[b]) return; const p = b * 7, h = o.hit; applyDamage(s, { shape: 'sphere', radius: 6, amount: 2, kind: 'blast', impulse: 14, ...h, pos: [s.pose[p], s.pose[p + 1] - o.radius * 0.5, s.pose[p + 2]] }); }
+  private shoot(b: number) { const s = this.s, o = s.shot.get(b); if (!o?.hit || !s.alive[b]) return; const p = b * 7, h = o.hit; applyDamage(s, { shape: 'sphere', radius: 6, amount: 2, kind: 'blast', impulse: 14, ...h, pos: [s.pose[p], s.pose[p + 1] - o.radius * 0.5, s.pose[p + 2]] });
+    // 砸进去就基本停下，不会像保龄球一样滚过整条街
+    for (let c = 0; c < 3; c++) { s.lv[b * 3 + c] *= 0.3; s.av[b * 3 + c] *= 0.3; } s.velDirty[b] = 1; s.touchBody(b); s.rb[b]?.setLinearDamping(1.6); s.rb[b]?.setAngularDamping(2); }
 
   /** 停稳的定住，淡出完的清掉，掉出世界的清掉 */
   private settle(h: number) {

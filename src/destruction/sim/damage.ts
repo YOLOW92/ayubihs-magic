@@ -83,7 +83,7 @@ export function applyDamage(s: State, q: DamageQuery) {
   const soft = (p: number) => { const m = s.mat[p]; return q.kind === 'heat' ? (m === M.wood || m === M.fabric || m === M.plastic ? 0.3 : m === M.glass ? 1 : 4) : q.kind === 'wind' ? (s.kind[p] === K.sign || s.kind[p] === K.prop || m === M.fabric ? 0.6 : 1.5) : q.kind === 'quake' ? (s.kind[p] === K.column ? 0.8 : m === M.glass ? 0.7 : 1.2) : 1; };
   const test = (p: number, pose: Float64Array) => {
     near(pose[0], pose[1], pose[2]); let d = distObb(pose, 0, s.half, p * 3, w.x, w.y, w.z); if (uu > 0) { near(CP[0], CP[1], CP[2]); d = distObb(pose, 0, s.half, p * 3, w.x, w.y, w.z); } if (d >= R) return;
-    const f = 1 - d / R; if (q.kind === 'frost') { s.setBrittle(p, Math.max(0.12, s.brittle[p] * (1 - Math.min(0.9, q.amount * f)))); if (q.amount * f < 1.5) return; }
+    const f = 1 - d / R; if (q.kind === 'frost') { s.setBrittle(p, Math.max(s.kind[p] === K.column || s.kind[p] === K.core ? 0.3 : 0.12, s.brittle[p] * (1 - Math.min(0.9, q.amount * f)))); if (q.amount * f < 1.5) return; }
     const amt = q.amount * f * (q.kind === 'frost' ? 0.3 : 1), tough = s.tough[p] * s.brittle[p] * soft(p), b = s.blds[s.bldOf[p]]; const st = s.st[p];
     if (b.fixed && (s.kind[p] === K.column || s.kind[p] === K.core || s.kind[p] === K.slab || s.kind[p] === K.beam || s.kind[p] === K.stair)) return;
     if (amt >= tough * (1 - 0.6 * Math.min(1, s.wear[p]))) breakPiece(s, p, { blow: { ...w } }); else if (st === INTACT && amt > tough * 0.25) { s.setWear(p, Math.min(1, s.wear[p] + 0.6 * amt / tough)); touch(s, p); }

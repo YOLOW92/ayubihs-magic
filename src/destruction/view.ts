@@ -28,8 +28,9 @@ export class View {
     let g = this.gpu.get(L); if (g) return g; const { json, geo, def } = L, names = Object.keys(json.protos), ids = new Map<string, number>(), isGlass = names.map(n => json.protos[n].mat === 'glass' || json.protos[n].kind === 'glass');
     const id = (n: string, gl: boolean) => { let i = ids.get(n); if (i === undefined) ids.set(n, i = this.batch[gl ? 'glass' : 'opaque'].put(geo.get(n)!)); return i; };
     const nP = json.pieces.length, piece = new Int32Array(nP), pieceGlass = new Uint8Array(nP), cellOf = new Int32Array(nP).fill(-1), byFloor = new Map<number, number[]>(), chunk = names.map((n, k) => new Int32Array(json.protos[n].chunks.map(c => id(c.mesh, isGlass[k]))));
-    for (let i = 0; i < nP; i++) { const k = def.pieces[i * 9]; piece[i] = id(json.protos[names[k]].mesh, isGlass[k]); pieceGlass[i] = isGlass[k] ? 1 : 0; if (!isGlass[k]) { const f = json.pieces[i].floor; if (!byFloor.has(f)) byFloor.set(f, []); byFloor.get(f)!.push(i); } }
-    const cells: AssetGpu['cells'] = []; for (const [floor, list] of byFloor) { if (list.length < 2) continue; const m = merge(list.map(i => ({ g: geo.get(json.protos[json.pieces[i].p].mesh)!, t: def.pieces.subarray(i * 9 + 1, i * 9 + 8) }))); for (const i of list) cellOf[i] = cells.length; cells.push({ geo: this.batch.opaque.put(m), floor }); }
+    for (let i = 0; i < nP; i++) { const k = def.pieces[i * 9]; piece[i] = id(json.protos[names[k]].mesh, isGlass[k]); pieceGlass[i] = isGlass[k] ? 1 : 0; { const f = json.pieces[i].floor * 2 + (isGlass[k] ? 1 : 0); // 玻璃和实体各自并
+ if (!byFloor.has(f)) byFloor.set(f, []); byFloor.get(f)!.push(i); } }
+    const cells: AssetGpu['cells'] = []; for (const [floor, list] of byFloor) { if (list.length < 2) continue; const gl = floor & 1, m = merge(list.map(i => ({ g: geo.get(json.protos[json.pieces[i].p].mesh)!, t: def.pieces.subarray(i * 9 + 1, i * 9 + 8) }))); for (const i of list) cellOf[i] = cells.length; cells.push({ geo: this.batch[gl ? 'glass' : 'opaque'].put(m), floor }); }
     g = { L, piece, chunk, pieceGlass, cells, cellOf }; this.gpu.set(L, g); return g;
   }
   count(L: Loaded) { let n = L.json.pieces.length; for (const p of L.json.pieces) n += L.json.protos[p.p].chunks.length; return n; }
@@ -64,17 +65,18 @@ export class View {
     this.owner[p] = o; if (o >= 0) { const b = o & ~SINGLE; (this.parts[b] ??= []).push(p); this.live.add(b); this.dirtyBodies.add(b); }
     const c = this.cell[p]; if (c >= 0) this.dirtyCells.add(c); else this.showPart(p, o !== HIDDEN);
   }
-  private showPart(p: number, on: boolean) { const B = this.glass[p] ? this.batch.glass : this.batch.opaque; if (on) { if (this.slot[p] < 0) this.slot[p] = B.take(this.geo[p]); this.paint(p); if (this.owner[p] === REST) this.drawRest(p); } else if (this.slot[p] >= 0) { B.drop(this.slot[p]); this.slot[p] = -1; } }
-  paint(p: number) { const s = this.slot[p], i = p * 4, S = this.scar; if (s >= 0) (this.glass[p] ? this.batch.glass : this.batch.opaque).scar(s, S[i], S[i + 1], S[i + 2], S[i + 3]); }
+  private of(p: number) { return this.glass[p] ? this.batch.glass : this.batch.opaque; }
+  private showPart(p: number, on: boolean) { const B = this.of(p); if (on) { if (this.slot[p] < 0) this.slot[p] = B.take(this.geo[p]); this.paint(p); if (this.owner[p] === REST) this.drawRest(p); } else if (this.slot[p] >= 0) { B.drop(this.slot[p]); this.slot[p] = -1; } }
+  paint(p: number) { const s = this.slot[p], i = p * 4, S = this.scar; if (s >= 0) this.of(p).scar(s, S[i], S[i + 1], S[i + 2], S[i + 3]); }
   private hurt(p: number) { const i = p * 4, S = this.scar; return S[i] + S[i + 1] + S[i + 2] + S[i + 3] > 0; }
   /** 改一块的伤痕（由 Marks 调）。整层合并画的要先拆开才能单独上色 */
   setScar(p: number, ch: number, v: number) { const was = this.hurt(p); this.scar[p * 4 + ch] = v; if (this.cell[p] >= 0 && was !== this.hurt(p)) this.dirtyCells.add(this.cell[p]); this.paint(p); }
-  private drawRest(p: number) { const r = this.rest, i = p * 7; (this.glass[p] ? this.batch.glass : this.batch.opaque).place(this.slot[p], r[i], r[i + 1], r[i + 2], r[i + 3], r[i + 4], r[i + 5], r[i + 6], 1); }
+  private drawRest(p: number) { const r = this.rest, i = p * 7; this.of(p).place(this.slot[p], r[i], r[i + 1], r[i + 2], r[i + 3], r[i + 4], r[i + 5], r[i + 6], 1); }
   private refresh() {
     for (const c of this.dirtyCells) {
       const C = this.cells[c], o = this.owner[C.parts[0]]; let same = o !== HIDDEN && (o < 0 || !(o & SINGLE)); for (const p of C.parts) if (this.owner[p] !== o || this.hurt(p)) { same = false; break; }
-      if (same) { for (const p of C.parts) this.showPart(p, false); if (C.slot < 0) C.slot = this.batch.opaque.take(C.geo); this.batch.opaque.scar(C.slot, 0, 0, 0, 0); C.owner = o; if (o < 0) { const q = this.insts[C.inst].pose; this.batch.opaque.place(C.slot, q[0], q[1], q[2], q[3], q[4], q[5], q[6], 1); } }
-      else { if (C.slot >= 0) { this.batch.opaque.drop(C.slot); C.slot = -1; } C.owner = HIDDEN; for (const p of C.parts) this.showPart(p, this.owner[p] !== HIDDEN); }
+      if (same) { for (const p of C.parts) this.showPart(p, false); const B = this.of(C.parts[0]); if (C.slot < 0) C.slot = B.take(C.geo); B.scar(C.slot, 0, 0, 0, 0); C.owner = o; if (o < 0) { const q = this.insts[C.inst].pose; B.place(C.slot, q[0], q[1], q[2], q[3], q[4], q[5], q[6], 1); } }
+      else { if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; for (const p of C.parts) this.showPart(p, this.owner[p] !== HIDDEN); }
     } this.dirtyCells.clear();
     for (const b of this.dirtyBodies) { let r = 0; const L = this.parts[b]; if (L) for (const p of L) { const h = Math.hypot(this.half[p * 3], this.half[p * 3 + 1], this.half[p * 3 + 2]); r = Math.max(r, this.owner[p] & SINGLE ? h : h + Math.hypot(this.loc[p * 7], this.loc[p * 7 + 1], this.loc[p * 7 + 2])); } this.rad[b] = r; if (L?.length) this.drawBody(b); } this.dirtyBodies.clear();
   }
@@ -98,8 +100,8 @@ export class View {
     for (const [id, a] of this.shake) { this.shaken.add(id); const k = 0.016 * a * a + 0.003; this.sway(this.insts[id], k * (Math.sin(now * 61 + id) * 0.6 + Math.sin(now * 37.3) * 0.5), k * (Math.sin(now * 53 + 2) * 0.6 + Math.sin(now * 29.1 + id) * 0.5)); }
   }
   private sway(n: Inst, x: number, z: number) {
-    const h = Math.max(1, n.max[1]), q = n.pose, r = this.rest; for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) { const C = this.cells[c]; if (C.slot >= 0 && C.owner === REST) { const f = 0.25 + r[C.parts[0] * 7 + 1] / h; this.batch.opaque.place(C.slot, q[0] + x * f, q[1], q[2] + z * f, q[3], q[4], q[5], q[6], 1); } }
-    for (let p = n.base; p < n.base + n.nParts; p++) if (this.owner[p] === REST && this.slot[p] >= 0) { const i = p * 7, f = 0.25 + r[i + 1] / h; (this.glass[p] ? this.batch.glass : this.batch.opaque).place(this.slot[p], r[i] + x * f, r[i + 1], r[i + 2] + z * f, r[i + 3], r[i + 4], r[i + 5], r[i + 6], 1); }
+    const h = Math.max(1, n.max[1]), q = n.pose, r = this.rest; for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) { const C = this.cells[c]; if (C.slot >= 0 && C.owner === REST) { const f = 0.25 + r[C.parts[0] * 7 + 1] / h; this.of(C.parts[0]).place(C.slot, q[0] + x * f, q[1], q[2] + z * f, q[3], q[4], q[5], q[6], 1); } }
+    for (let p = n.base; p < n.base + n.nParts; p++) if (this.owner[p] === REST && this.slot[p] >= 0) { const i = p * 7, f = 0.25 + r[i + 1] / h; this.of(p).place(this.slot[p], r[i] + x * f, r[i + 1], r[i + 2] + z * f, r[i + 3], r[i + 4], r[i + 5], r[i + 6], 1); }
   }
   /** 伤痕随时间：now 往回走也行 */
   age(now: number) { this.marks.at(now); }
@@ -113,8 +115,8 @@ export class View {
   private drawBody(b: number) {
     const L = this.parts[b]; if (!L) return; const N = this.now, j = b * 8, k = N[j + 7]; let cell = -1;
     for (const p of L) {
-      const c = this.cell[p]; if (c >= 0 && this.cells[c].slot >= 0) { if (c !== cell) { cell = c; this.batch.opaque.place(this.cells[c].slot, N[j], N[j + 1], N[j + 2], N[j + 3], N[j + 4], N[j + 5], N[j + 6], 1); } continue; }
-      const s = this.slot[p]; if (s < 0) continue; const B = this.glass[p] ? this.batch.glass : this.batch.opaque;
+      const c = this.cell[p]; if (c >= 0 && this.cells[c].slot >= 0) { if (c !== cell) { cell = c; this.of(p).place(this.cells[c].slot, N[j], N[j + 1], N[j + 2], N[j + 3], N[j + 4], N[j + 5], N[j + 6], 1); } continue; }
+      const s = this.slot[p]; if (s < 0) continue; const B = this.of(p);
       if (this.owner[p] & SINGLE) B.place(s, N[j], N[j + 1], N[j + 2], N[j + 3], N[j + 4], N[j + 5], N[j + 6], k); else { pmul(T, 0, N, j, this.loc, p * 7); B.place(s, T[0], T[1], T[2], T[3], T[4], T[5], T[6], k); }
     }
   }
