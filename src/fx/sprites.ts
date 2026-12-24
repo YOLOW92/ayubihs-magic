@@ -19,7 +19,7 @@ void main() {
   vec3 R = cross(vec3(0, 1, 0), V); float rl = length(R); R = rl > 1e-3 ? R / rl : vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 U = cross(V, R); U = normalize(mix(U, vec3(0, 1, 0), a1.w)); vec3 F = normalize(cross(R, U));
   float cs = cos(a0.w), sn = sin(a0.w); vec3 r2 = R * cs + U * sn; U = U * cs - R * sn; R = r2;
-  vec2 uv = mix(a3.xy, a3.zw, position.xy), q = uv - .5; q.x *= a5.y; q.x += a6.z * uv.y * uv.y; // a6.z：整体被风吹斜
+  vec2 uv = mix(a3.xy, a3.zw, position.xy), q = uv - vec2(.5, a5.w > 0. ? a5.w - 1. : .5); q.x *= a5.y; q.x += a6.z * uv.y * uv.y; // a6.z：整体被风吹斜
   vec3 P = C + R * (q.x * a1.x) + U * (q.y * a1.y); vec4 v = viewMatrix * vec4(P, 1.);
   vUv = vec3(uv, -v.z); vQ = (uv - .5) * 2.; vTex = a2; vCol = a4; vSz = a1.xy; vPar = vec4(a5.x, a5.z, a1.z, a5.w); gl_Position = projectionMatrix * v;
   // 六个方向各收到多少光：天光 + 夕阳 + 灯池里的火和灯
@@ -32,7 +32,7 @@ void main() {
   ivec2 gc; float soft = th * .8 + .4; if (a2.x >= 0. && gridCell(P, gc)) for (int t = 0; t < 2; t++) { uvec4 g = texelFetch(tGrid, ivec2(gc.x * 4 + t, gc.y), 0); bool fin = false;
     for (int k = 0; k < 4; k++) { if (g[k] == 255u) { fin = true; break; } int id = int(g[k]); vec4 a = texelFetch(tLights, ivec2(id, 0), 0), e = texelFetch(tLights, ivec2(id, 1), 0); vec3 d = a.xyz - P; float d2 = dot(d, d), r2 = a.w * a.w; if (d2 >= r2) continue;
       float w = d2 / r2; w = 1. - w * w; w *= w / (d2 + soft * soft); vec3 n = d / sqrt(d2 + soft * soft); if (e.w > -1.5) { vec4 sp = texelFetch(tLights, ivec2(id, 2), 0); w *= smoothstep(e.w, sp.w, dot(-n, sp.xyz)); }
-      c = e.rgb * (w * .22); l = vec3(dot(n, X), dot(n, U), dot(n, F)); s = l * l; float iso = (1. - dot(n, n)) * .25; // 光源在烟团里面：往四面八方透
+      c = e.rgb * (w * .22 * a6.y); l = vec3(dot(n, X), dot(n, U), dot(n, F)); s = l * l; float iso = (1. - dot(n, n)) * .25; // 光源在烟团里面：往四面八方透
       vPX += c * (iso + (l.x > 0. ? s.x : 0.)); vNX += c * (iso + (l.x < 0. ? s.x : 0.)); vPY += c * (iso + (l.y > 0. ? s.y : 0.)); vNY += c * (iso + (l.y < 0. ? s.y : 0.)); vPZ += c * (iso + (l.z > 0. ? s.z : 0.)); vNZ += c * (iso + (l.z < 0. ? s.z : 0.)); }
     if (fin) break; }
   // 和合成那边同一条雾
@@ -62,10 +62,11 @@ void main() {
   float dn = mix(grain((c - mf * (pg - .5)) * k + lay * .37 + .5), grain((c - mf * (ph - .5)) * k + lay * .37), 1. - abs(ph * 2. - 1.)) - .5;
   float op = vCol.a * fade, er = clamp(1. - op, 0., 1.) * .72, lo = clamp(er * (.75 + dn * 1.6) - dn * .22 * (1. - a), 0., .95);
   a = clamp((a - lo) / (1. - lo), 0., 1.); if (vPar.w > 0.) a *= smoothstep(0., .30, vUv.y + dn * .16); // 悬空的烟尘没有平底
+  float top = vPar.w < 0. ? smoothstep(1.04, .5, vUv.y + dn * .7) : 1.; a *= top; // 高柱子的顶端撕碎，不露出模拟域的边
   a = 1. - pow(1. - a * .985, max(op, 0.) * .55 + .45 * smoothstep(0., .22, op) + max(op - 1., 0.) * .45); float sh = 1. + dn * .42 * smoothstep(.1, .6, a);
-  vec3 L = A.r * vPX + A.g * vNX + A.b * vPY + B.r * vNY + B.g * vNZ + B.b * vPZ, col = L * sh * vCol.rgb * a;
+  vec3 L = A.r * vPX + A.g * vNX + A.b * vPY + B.r * vNY + B.g * vNZ + B.b * vPZ, k3 = vCol.rgb * mix(vec3(1.25), vec3(1.), smoothstep(.1, .3, vCol.g)), col = mix(pow(L, vec3(1.35)) * 1.35, L, smoothstep(.1, .3, vCol.g)) * sh * k3 * a; // 黑烟吸光多，明暗反差比尘土大
   float le = (B.a * 13. - 12.) * .6931, E = max(exp(le) - 3.4e-4, 0.);
-  if (vPar.x > 0. && E > 0.) { float K = vPar.y / (1. / 2200. - le / 23206.); col += chroma(K) * (E * vPar.x * fade); }
+  if (vPar.x > 0. && E > 0.) { float K = vPar.y / (1. / 2200. - le / 23206.); col += chroma(K) * (pow(E, 1.18) * vPar.x * fade * top * (1. + dn * .9)); }
   o = vec4(col * vFog.a + vFog.rgb * (a * (1. - vFog.a)), a);
 }`;
 
@@ -86,15 +87,13 @@ export class Sprites {
     const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: frag, uniforms: this.u, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; this.mesh.name = 'fx.sprites';
   }
-  begin() { this.n = 0; this.done = false; }
-  private done = true;
-  /** 预算、排序、上传。budget 是"相当于几张整屏"的填充量 */
-  end(cam: THREE.PerspectiveCamera, budget: number) {
-    if (this.done) return; this.done = true; // 一帧只排一次
-    const d = this.data, k = this.key, ix = this.idx, e = cam.matrixWorldInverse.elements, f = 1 / Math.tan(cam.fov * Math.PI / 360), as = cam.aspect; let n = 0;
+  begin() { this.n = 0; }
+  /** 预算、排序、上传；每个机位（主画面、水面倒影）各来一次。budget 是"相当于几张整屏"的填充量 */
+  end(cam: THREE.Camera & { projectionMatrix: THREE.Matrix4 }, budget: number) {
+    const d = this.data, k = this.key, ix = this.idx, e = cam.matrixWorldInverse.elements, f = cam.projectionMatrix.elements[5], as = f / cam.projectionMatrix.elements[0]; let n = 0;
     const cov = SCRATCH; let total = 0;
     for (let i = 0; i < this.n; i++) {
-      const o = i * STRIDE, x = d[o], y = d[o + 1], z = d[o + 2], vz = -(e[2] * x + e[6] * y + e[10] * z + e[14]), r = Math.max(d[o + 4], d[o + 5]) * .5;
+      const o = i * STRIDE, x = d[o], y = d[o + 1] + ((d[o + 13] + d[o + 15]) * .5 - (d[o + 23] > 0 ? d[o + 23] - 1 : .5)) * d[o + 5], z = d[o + 2], vz = -(e[2] * x + e[6] * y + e[10] * z + e[14]), r = Math.max(d[o + 4], d[o + 5]) * .5;
       if (vz < -r * .3) continue;
       const vx = e[0] * x + e[4] * y + e[8] * z + e[12], vy = e[1] * x + e[5] * y + e[9] * z + e[13], w = Math.max(vz, .5), sx = vx / w * f / as, sy = vy / w * f;
       const hx = d[o + 4] * (d[o + 14] - d[o + 12]) * .5 / w * f / as, hy = d[o + 5] * (d[o + 15] - d[o + 13]) * .5 / w * f, rx = Math.hypot(hx, hy * .3) + r * .1 / w, ry = Math.hypot(hy, hx * .3) + r * .1 / w;
@@ -102,13 +101,15 @@ export class Sprites {
       cov[i] = cx * cy * .25; k[i] = vz - d[o + 27]; ix[n++] = i;
     }
     // 先按屏幕面积从大到小累加，超预算的（远的、小的）渐隐掉
-    const a = ix.subarray(0, n); sortBy(a, cov, -1); let m = 0;
+    sortDesc(ix, n, cov, 6e5); let m = 0;
     for (let i = 0; i < n && i < DRAWN; i++) { const s = ix[i]; total += cov[s]; const w = Math.min(1 - Math.max(0, Math.min(1, (total - budget * .85) / (budget * .15))), n > DRAWN ? Math.min(1, (DRAWN - i) / 40) : 1); // 名额不够时末尾 40 张渐隐，不突然消失
-      if (w <= .01) continue; d[s * STRIDE + 19] *= w; d[s * STRIDE + 20] *= w; ix[m++] = s; }
-    sortBy(ix.subarray(0, m), k, -1); for (let i = 0; i < m; i++) this.out.set(d.subarray(ix[i] * STRIDE, ix[i] * STRIDE + STRIDE), i * STRIDE);
+      if (w <= .01) continue; FADE[s] = w; ix[m++] = s; }
+    sortDesc(ix, m, k, 6e3); const q = this.out; for (let i = 0; i < m; i++) { const o = i * STRIDE, p = ix[i] * STRIDE, w = FADE[ix[i]]; for (let j = 0; j < STRIDE; j++) q[o + j] = d[p + j]; q[o + 19] *= w; q[o + 20] *= w; }
     this.geo.instanceCount = this.drawn = m; this.coverage = Math.min(total, budget);
     if (m) { this.buf.clearUpdateRanges(); this.buf.addUpdateRange(0, m * STRIDE); this.buf.needsUpdate = true; }
   }
 }
-const SCRATCH = new Float32Array(MAX_SPRITES);
-function sortBy(a: Uint16Array, k: Float32Array, dir: number) { for (let i = 1; i < a.length; i++) { const v = a[i], q = k[v] * dir; let j = i - 1; while (j >= 0 && k[a[j]] * dir > q) { a[j + 1] = a[j]; j--; } a[j + 1] = v; } }
+const SCRATCH = new Float32Array(MAX_SPRITES), FADE = new Float32Array(MAX_SPRITES);
+const PACK = new Uint32Array(MAX_SPRITES);
+/** 按 key 从大到小排：量化成 22 位和下标拼在一个整数里，走原生排序 */
+function sortDesc(ix: Uint16Array, n: number, key: Float32Array, scale: number) { for (let i = 0; i < n; i++) PACK[i] = (4194303 - Math.max(0, Math.min(4194303, key[ix[i]] * scale | 0))) * 1024 + ix[i]; const a = PACK.subarray(0, n).sort(); for (let i = 0; i < n; i++) ix[i] = a[i] & 1023; }

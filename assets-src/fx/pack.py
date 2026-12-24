@@ -7,7 +7,7 @@ ORDER = ['fireA', 'fireB', 'dustUpA', 'dustUpB', 'surge', 'column', 'fire', 'fir
 def border(n, k): x = np.clip((np.arange(n)+.5)/(k*n), 0, 1); return x*x*(3-2*x)
 WX = border(C, .10)*border(C, .10)[::-1]; WY = border(C, .09)  # 图像第 0 行是顶：只收顶和两侧，底边贴地不收
 def one(name):
-    z = np.load(f'{src}/{name}.npz'); F = z['F'].astype(np.float32); n = len(F); wy = border(C, .30) if name in ('firenado', 'tornado') else border(C, .18) if name == 'column' else WY; win = (wy[:, None]*WX[None])[None]
+    z = np.load(f'{src}/{name}.npz'); F = z['F'].astype(np.float32); n = len(F); wy = border(C, .36) if name in ('firenado', 'tornado') else border(C, .34) if name == 'column' else WY; win = (wy[:, None]*WX[None])[None]
     F[..., 6] *= win; E = np.clip(F[..., 7]*win**2, 0, 2); F[..., 7] = np.clip((np.log2(np.maximum(E, 2**-12.))+12)/13, 0, 1)
     F[..., :6] = np.sqrt(np.clip(F[..., :6], 0, 1)); F[..., 6] = np.clip(F[..., 6], 0, 1); mv = F[..., 8:10]; m = np.maximum(np.percentile(np.abs(mv[F[..., 6] > .05]), 99.7, axis=0), 1e-4); rects = []
     A = np.zeros((G*C, G*C, 4), np.uint8); B = A.copy(); M = np.full((G*64, G*64, 2), 128, np.uint8)

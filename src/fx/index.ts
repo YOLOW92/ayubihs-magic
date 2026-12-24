@@ -6,14 +6,15 @@ import { Sprites } from './sprites';
 import { Bits } from './bits';
 import { Bolts, Cracks, Crystals } from './ribbon';
 import { U } from '../render/shared';
+import { Rock } from './rock';
 import { DEFS, DUST, used, type Env, type Inst, type LayerMeta } from './kinds';
 
 const KEEP = 62; // 死掉的特效再留这么久，供倒流
 const DUSTY: Partial<Record<MatKind, V3>> = { concrete: DUST, tile: [.36, .34, .31], brick: [.30, .19, .14], asphalt: [.17, .165, .16], soil: [.18, .14, .10], wood: [.30, .24, .18] };
 
 export function create(ctx: Ctx): Fx & { dbg(): unknown } {
-  const sp = new Sprites(), low = ctx.quality.level === 'low', bits = new Bits(low ? 1100 : 2200, low ? 1100 : 2200), bolts = new Bolts(), cracks = new Cracks(), ice = new Crystals(), list: Inst[] = [];
-  const E: Env = { ctx, sp, bits, bolts, cracks, ice, layers: [], id: {}, wind: [.9, 0, .35], now: 0, hot: 0, torAlive: false, spawn: (k, p, d = 0) => make(k, p, d) };
+  const sp = new Sprites(), low = ctx.quality.level === 'low', bits = new Bits(low ? 1100 : 2200, low ? 1100 : 2200), bolts = new Bolts(), cracks = new Cracks(), ice = new Crystals(), rock = new Rock(), list: Inst[] = [];
+  const E: Env = { ctx, sp, bits, bolts, cracks, ice, rock, layers: [], id: {}, wind: [.9, 0, .35], now: 0, hot: 0, torAlive: false, spawn: (k, p, d = 0) => make(k, p, d) };
   const cost = { sprites: 0, insts: 0, coverage: 0, ms: 0, sort: 0 }; let ready = false, budget = 26, warm = 4;
 
   function make(kind: FxKind, p: FxParams, delay = 0): Inst {
@@ -101,27 +102,27 @@ export function create(ctx: Ctx): Fx & { dbg(): unknown } {
     name: 'fx',
     async init() {
       const R = ctx.render; R.fxScene.add(sp.mesh); // 排序和剔除放到真正画之前做：那时机位才是最终的
-      R.fxScene.onBeforeRender = (_r, _s, c) => { const a = performance.now(); sp.end(c as THREE.PerspectiveCamera, budget); cost.sort = cost.sort * .9 + (performance.now() - a) * .1; cost.sprites = sp.drawn; cost.coverage = sp.coverage; }; R.scene.add(bits.solid, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh);
+      R.fxScene.onBeforeRender = (_r, _s, c) => { const a = performance.now(), main = c === R.camera; sp.end(c, main ? budget : budget * .35); cost.sort = cost.sort * .9 + (performance.now() - a) * .1; if (main) { cost.sprites = sp.drawn; cost.coverage = sp.coverage; } }; R.scene.add(rock.mesh, bits.solid, bits.glass, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh);
       // 几何原点都在世界原点，别让俯视高度图、环境图、水面反射把没展开的几何画进去：单独一层，只给主相机看
-      R.camera.layers.enable(2); for (const m of [bits.solid, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh]) { m.layers.set(2); m.userData.reflect = false; }
+      R.camera.layers.enable(2); for (const m of [bits.solid, bits.glass, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh]) { m.layers.set(2); m.userData.reflect = false; }
       sp.mesh.onBeforeRender = r => { const t = r.getRenderTarget(), w = t ? t.width : r.domElement.width, h = t ? t.height : r.domElement.height, v = sp.u.uRes.value; if (v.x !== w || v.y !== h) { v.set(w, h); (sp.mesh.material as THREE.RawShaderMaterial).uniformsNeedUpdate = true; } };
       try { await load(); ready = true; } catch (e) { console.error('特效图集没加载成：' + e); ready = true; } listen();
       // 预热：全部设成可见编译一次，避免第一次爆炸时卡
-      const all = [sp.mesh, bits.streak, bolts.mesh, bits.solid, cracks.mesh, cracks.blocks, ice.mesh], v = all.map(m => m.visible); all.forEach(m => m.visible = true); await Promise.all([R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]).catch(() => 0); all.forEach((m, i) => m.visible = v[i]);
+      const all = [sp.mesh, bits.glass, bits.streak, bolts.mesh, bits.solid, cracks.mesh, cracks.blocks, ice.mesh], v = all.map(m => m.visible); all.forEach(m => m.visible = true); await Promise.all([R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]).catch(() => 0); all.forEach((m, i) => m.visible = v[i]);
     },
     spawn(kind, p) { if (!DEFS[kind]) return { set() {}, stop() {}, alive: false }; const dup = p.seed === undefined && (kind === 'fireball' || kind === 'lightningBolt' || kind === 'dustSurge') ? near(kind, kind === 'lightningBolt' && p.to ? p.to : p.pos, Math.max(p.radius * .4, .5), .06) : null; return handle(dup ?? make(kind, p)); },
     update() { const now = ctx.time.now; E.now = now; if (!ctx.time.rewinding) flush(); },
     // 按年龄求值；此时法术、破坏都更新完了
     late() {
-      const a = performance.now(), now = ctx.time.now, cam = ctx.render.camera; E.now = now; E.torAlive = false; sp.begin(); for (const v of bits.u.uTor.value) v.w = 0;
+      const a = performance.now(), now = ctx.time.now, cam = ctx.render.camera; E.now = now; E.torAlive = false; rock.mesh.visible = false; sp.begin(); for (const v of bits.u.uTor.value) v.w = 0;
       for (let n = list.length - 1; n >= 0; n--) { const i = list[n]; if (now > Math.min(i.born + i.life, i.stop + i.fade) + KEEP) { drop(n); continue; } const t = now - i.born; if (t < 0 || t > i.life || now > i.stop + i.fade) continue; const vis = now > i.stop ? 1 - (now - i.stop) / i.fade : 1, d = DEFS[i.kind]; d.sprites?.(E, i, t, vis); d.tick?.(E, i, t, vis); }
       environment(); budget = ctx.quality.level === 'high' ? 26 : ctx.quality.level === 'medium' ? 16 : 10; sp.mesh.visible = sp.n > 0;
       bits.update(now, E.torAlive); bolts.u.uNow.value = cracks.u.uNow.value = ice.u.uNow.value = now; bolts.mesh.visible = bolts.ring.live(now); cracks.mesh.visible = cracks.seg.live(now); cracks.blocks.visible = cracks.slab.live(now); ice.mesh.visible = ice.ring.live(now);
       const D = ctx.render.depth.texture; sp.u.tDepth.value = D; sp.u.uHasDepth.value = D ? 1 : 0; bits.u.uPx.value = bolts.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(ctx.render.renderer.domElement.height * ctx.quality.scale, 270);
-      if (warm > 0) { warm--; for (const m of [sp.mesh, bits.solid, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh]) m.visible = true; } // 开头几帧空画一遍，把真正用到的着色器变体编译好
+      if (warm > 0) { warm--; for (const m of [sp.mesh, bits.solid, bits.glass, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh, rock.mesh]) m.visible = true; if (!rock.mesh.position.y) rock.mesh.position.y = -500; } // 开头几帧空画一遍，把真正用到的着色器变体编译好
       cost.ms = cost.ms * .9 + (performance.now() - a) * .1; cost.insts = list.length; if (!sp.n) cost.sprites = cost.coverage = 0;
     },
-    dbg: () => ({ n: sp.n, d: Array.from(sp.data.slice(0, 84)).map(x => +x.toFixed(2)), l: list.map(i => ({ k: i.kind, b: i.born, dur: i.dur, r: i.r, st: i.stop, tr: i.track.slice(0, 12), n: i.track.length })) }),
+    dbg: () => ({ n: sp.n, drawn: sp.drawn, layers: E.layers.length, id: E.id, d: Array.from(sp.data.slice(0, 84)).map(x => +x.toFixed(2)), l: list.map(i => ({ k: i.kind, b: i.born, dur: i.dur, r: i.r, st: i.stop, tr: i.track.slice(0, 12), n: i.track.length })) }),
     stats: () => ({ sprites: cost.sprites, insts: cost.insts, coverage: +cost.coverage.toFixed(1), ms: +(cost.ms + cost.sort).toFixed(2) }),
   };
 }

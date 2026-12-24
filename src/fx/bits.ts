@@ -31,7 +31,7 @@ type Ring = ReturnType<typeof ring>;
 export interface BitSpec { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; type: number; size: number; drag: number; grav: number; bounce: number; tint: number; ground: number; birth: number; wx?: number; wz?: number; orbit?: number }
 
 export class Bits {
-  readonly solid: THREE.Mesh; readonly streak: THREE.Mesh; readonly mat: THREE.MeshStandardMaterial;
+  readonly solid: THREE.Mesh; readonly glass: THREE.Mesh; readonly streak: THREE.Mesh;
   private rs: Ring; private rk: Ring; seed = 1;
   readonly u = { uNow: { value: 0 }, uTor: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uTorP: { value: Array.from({ length: 4 }, () => new THREE.Vector4(10, 1, 3, 4)) }, uAmb: { value: new THREE.Vector3(.75, .85, 1.0) }, uDt: { value: 1 / 60 }, uPx: { value: .001 } };
   constructor(nSolid: number, nStreak: number) {
@@ -44,16 +44,16 @@ export class Bits {
     for (let i = 0; i < 4; i++) { const x0 = i / 2 - 1, x1 = x0 + .5; paper.push(x0, 0, -.7, x0, 0, .7, x1, 0, .7, x0, 0, -.7, x1, 0, .7, x1, 0, -.7); }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(chunk, 3)); g.setAttribute('pB', new THREE.Float32BufferAttribute(glass, 3)); g.setAttribute('pC', new THREE.Float32BufferAttribute(paper, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(72).map((_, i) => +(i % 3 === 1)), 3));
     for (let i = 0; i < 5; i++) g.setAttribute('b' + i, new THREE.InterleavedBufferAttribute(this.rs.buf, 4, i * 4)); g.instanceCount = nSolid;
-    const m = this.mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, metalness: 0, flatShading: true, side: THREE.DoubleSide });
-    m.onBeforeCompile = s => {
+    // 同一批实例画两遍：不透明的碎块和纸；半透明的玻璃片
+    const make = (gl: boolean) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, metalness: 0, flatShading: true, side: THREE.DoubleSide, transparent: gl, depthWrite: !gl, premultipliedAlpha: true }); m.name = gl ? 'fx-glass' : 'fx-bits'; m.customProgramCacheKey = () => m.name; m.onBeforeCompile = s => {
       patchStandard(s as never);
       Object.assign(s.uniforms, { uNow: this.u.uNow, uTor: this.u.uTor, uTorP: this.u.uTorP });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 attribute vec3 pB, pC; attribute vec4 b0, b1, b2, b3, b4; uniform float uNow; flat varying vec4 vBit; varying float vEdge; ${common} ${orbit}
 mat3 spin(vec3 a, float t) { float c = cos(t), s = sin(t), i = 1. - c; return mat3(c + a.x*a.x*i, a.x*a.y*i + a.z*s, a.x*a.z*i - a.y*s, a.x*a.y*i - a.z*s, c + a.y*a.y*i, a.y*a.z*i + a.x*s, a.x*a.z*i + a.y*s, a.y*a.z*i - a.x*s, c + a.z*a.z*i); }`)
         .replace('#include <begin_vertex>', `float t = uNow - b0.w, sd = b2.z, vis = 1.; vec3 transformed = vec3(0.); vBit = vec4(b2.x, sd, b3.w, 0.); vEdge = b2.x > .5 && b2.x < 1.5 && gl_VertexID >= 6 ? 1. : 0.;
-if (t < 0. || t > b1.w && b4.z < .5) { transformed = vec3(0., -9999., 0.); } else {
-  vec3 q = b2.x < .5 ? position * vec3(.7 + .6 * h1(sd * 9.1), .5 + .5 * h1(sd * 4.7), .7 + .6 * h1(sd * 2.3)) : b2.x < 1.5 ? pB * vec3(1., 1., .5 + h1(sd * 6.1)) : pC + vec3(0., .22 * sin(pC.x * 2.2 + t * 7. + sd * 20.), 0.);
+if (t < 0. || t > b1.w && b4.z < .5 || ${gl ? '' : '!'}(abs(b2.x - 1.) > .5)) { transformed = vec3(0., -9999., 0.); } else {
+  vec3 q = b2.x < .5 ? position * vec3(.7 + .6 * h1(sd * 9.1), .5 + .5 * h1(sd * 4.7), .7 + .6 * h1(sd * 2.3)) : b2.x < 1.5 ? (pB + vec3(pB.z * (h1(sd * 3.9) - .5) * 1.1, 0., 0.)) * vec3(.6 + .7 * h1(sd * 8.7), 1., .5 + h1(sd * 6.1)) : pC + vec3(0., .22 * sin(pC.x * 2.2 + t * 7. + sd * 20.), 0.);
   vec3 ax = normalize(vec3(h1(sd * 1.7) - .5, h1(sd * 2.9) - .5, h1(sd * 3.3) - .5) + 1e-3); float w = (4. + 14. * h1(sd * 8.3)) * (b2.x > 1.5 ? .45 : 1.), rest = b2.w + hop(b1, b2, b3, b4), T = min(t, rest); vec3 p;
   if (b4.z > .5) { p = swirl(t, b1, b2, b4, vis); T = t; rest = 1e9; } else p = place(t, b0, b1, b2, b3, b4);
   if (b2.x > 1.5 && t < b2.w) p += vec3(sin(t * 3.1 + sd * 40.), 0., cos(t * 2.7 + sd * 31.)) * .35 * min(t, 1.);
@@ -61,14 +61,15 @@ if (t < 0. || t > b1.w && b4.z < .5) { transformed = vec3(0., -9999., 0.); } els
   float sc = b2.y * vis * (b4.z > .5 ? 1. : smoothstep(b1.w, b1.w * .85, t)); transformed = p + f * sc; if (t >= b2.w && b4.z < .5) transformed.y += b2.y * (b2.x < .5 ? .3 : .04); }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec4 vBit; varying float vEdge;')
         .replace('#include <color_fragment>', `#include <color_fragment>
-{ float r = fract(vBit.y * 17.31), g = fract(vBit.y * 91.7); vec3 k = vBit.x < .5 ? mix(vec3(.23, .22, .21), vec3(.42, .39, .35), r) * (.55 + .7 * g) : vBit.x < 1.5 ? mix(vec3(.10, .135, .125), vec3(.30, .52, .45), vEdge) : mix(vec3(.68, .66, .6), r < .3 ? vec3(.45, .2, .16) : vec3(.5, .56, .6), g * .6);
+{ float r = fract(vBit.y * 17.31), g = fract(vBit.y * 91.7); vec3 k = vBit.x < .5 ? mix(vec3(.23, .22, .21), vec3(.42, .39, .35), r) * (.55 + .7 * g) : vBit.x < 1.5 ? mix(vec3(.36, .44, .43), vec3(.38, .62, .55), vEdge) : mix(vec3(.68, .66, .6), r < .3 ? vec3(.45, .2, .16) : vec3(.5, .56, .6), g * .6);
   if (vBit.x < .5 && vBit.z > 0.) k = mix(k, vec3(.045, .04, .037), min(vBit.z, 1.)); diffuseColor.rgb = k; }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vBit.x > .5 && vBit.x < 1.5 ? .06 : .85;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (vBit.x > .5 && vBit.x < 1.5) { vec3 V = normalize(vViewPosition), wn = inverseTransformDirection(normal, viewMatrix), R = reflect(-inverseTransformDirection(V, viewMatrix), wn); float f = .22 + .78 * pow(1. - abs(dot(normal, V)), 3.); if (vEdge < .5 && ign(gl_FragCoord.xy + mod(uFrame, 32.) * 5.588) > .34 + f) discard; // 薄片大半透明；翻滚时一闪一闪：反射天光，偶尔扫过招牌和路灯
+if (vBit.x > .5 && vBit.x < 1.5) { vec3 V = normalize(vViewPosition), wn = inverseTransformDirection(normal, viewMatrix), R = reflect(-inverseTransformDirection(V, viewMatrix), wn); float f = .22 + .78 * pow(1. - abs(dot(normal, V)), 3.); // 薄片大半透明；翻滚时一闪一闪：反射天光，偶尔扫过招牌和路灯
+  diffuseColor.a = mix(clamp(.24 + f * .8, 0., 1.), .9, vEdge);
   totalEmissiveRadiance += vec3(.8, .95, 1.15) * f * smoothstep(-.15, .4, R.y) * 1.7 + mix(vec3(1.6, 1., .5), vec3(.7, 1.1, 1.6), fract(vBit.y * 7.7)) * 7. * pow(max(dot(R, normalize(vec3(sin(vBit.y * 90.), .35, cos(vBit.y * 90.)))), 0.), 90.); }`);
-    };
-    this.solid = new THREE.Mesh(g, m); this.solid.frustumCulled = false; this.solid.name = 'fx.bits';
+    }; return m; };
+    this.solid = new THREE.Mesh(g, make(false)); this.glass = new THREE.Mesh(g, make(true)); this.glass.frustumCulled = false; this.glass.name = 'fx.glass'; this.glass.renderOrder = 5; this.solid.frustumCulled = false; this.solid.name = 'fx.bits';
     const q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]);
     for (let i = 0; i < 5; i++) q.setAttribute('b' + i, new THREE.InterleavedBufferAttribute(this.rk.buf, 4, i * 4)); q.instanceCount = nStreak;
     this.streak = new THREE.Mesh(q, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -98,5 +99,5 @@ void main() { vec2 q = vQ.xy; float g = max(0., 1. - q.x * q.x) * max(0., 1. - q
   private mark(r: Ring, i: number) { const u = r.buf.updateRanges, q = u[u.length - 1]; if (q && q.start + q.count === i * S) q.count += S; else r.buf.addUpdateRange(i * S, S); r.buf.needsUpdate = true; }
   /** 倒流松手：now 之后造出来的作废。orbit>0 时改为只清某个龙卷的附庸 */
   purge(now: number, orbit = 0) { for (const r of [this.rs, this.rk]) for (let i = 0; i < r.n; i++) if (orbit ? r.arr[i * S + 18] === orbit : r.made[i] > now) { r.arr[i * S + 3] = 1e9; r.arr[i * S + 18] = 0; r.made[i] = -1e9; this.mark(r, i); } }
-  update(now: number, orbiting: boolean) { this.u.uNow.value = now; this.solid.visible = orbiting || now <= this.rs.last && now >= this.rs.first; this.streak.visible = orbiting || now <= this.rk.last && now >= this.rk.first; }
+  update(now: number, orbiting: boolean) { this.u.uNow.value = now; this.solid.visible = this.glass.visible = orbiting || now <= this.rs.last && now >= this.rs.first; this.streak.visible = orbiting || now <= this.rk.last && now >= this.rk.first; }
 }
