@@ -80,7 +80,7 @@ function tide(E: Env, i: Inst, t: number, vis: number, R: number, h0: number, ta
       put(E, L, i.pos[0] + ax * d + E.wind[0] * q * .35, i.gy - h * .03, i.pos[2] + az * d + E.wind[2] * q * .35, h, q * sp + .42 + sd(i, s + 7) * .5, op * (1 - row * .16) * tail * ss(0, .22, q), wide); } }
   if (disk > 0) { reset(); tint(c, i.wet ? .7 : .96); const u = 1 - Math.exp(-t / tau); disc(E, i.pos[0] + E.wind[0] * t * .35, i.gy + h0 * .22, i.pos[2] + E.wind[2] * t * .35, R * (r0 + (1 - r0) * u) * 1.12 + .3, h0 * .4 + .1, .35 + t * sp * .8, disk * tail * ss(0, .25, t), sd(i, 991) * PI2);
     // 前沿外面再探出一层贴着地皮的薄尘，平视也看得见：尘和地面的交界不是一条直线
-    O.view = -.01; O.lim = 2; disc(E, i.pos[0] + E.wind[0] * t * .5, i.gy + .12 + h0 * .03, i.pos[2] + E.wind[2] * t * .5, R * (r0 + (1 - r0) * u) * 1.34 + .3, .3 + h0 * .05, .45 + t * sp * .7, disk * .55 * tail * ss(0, .4, t), sd(i, 993) * PI2); O.view = 0; }
+    O.view = -.01; O.lim = 2; disc(E, i.pos[0] + E.wind[0] * t * .5, i.gy + .12 + h0 * .03, i.pos[2] + E.wind[2] * t * .5, R * (r0 + (1 - r0) * u) * 1.34 + .3, .3 + h0 * .05, .45 + t * sp * .7, disk * (i.wet ? .32 : .55) * tail * ss(0, .4, t), sd(i, 993) * PI2); O.view = 0; }
 }
 /** 一团往上翻的尘或雾，播完即散 */
 function puff(E: Env, i: Inst, t: number, layer: number, x: number, y: number, z: number, h: number, speed: number, op: number, n: number, life: number, wide = 1) {
@@ -144,7 +144,7 @@ export const DEFS: Record<FxKind, Def> = {
       const st = 1.5 / s0, L2 = i.life - st; if (t > st) for (let k = 0; k < 4; k++) { const q = t - st - k * .5; if (q <= 0) continue; const u = q / (L2 - k * .5), a = sd(i, k + 110) * PI2, d = r * .55 * sd(i, k + 115), h = r * (1.7 + .5 * sd(i, k + 120)) * (1 + 1.25 * u ** .7), v = .85 + .4 * sd(i, k + 125);
         reset(); tint(SMOKE, 1.12); O.mid = true; O.up = .25; O.th = h * .35; O.roll = (sd(i, k + 130) - .5) * 1.6 + u * .5; O.flip = sd(i, k + 135) < .5 ? -1 : 1; O.sun = .7; O.btm = .22; O.bias = -r * .4;
         put(E, k & 1 ? E.id.dustUpB : E.id.dustUpA, i.pos[0] + Math.cos(a) * d + E.wind[0] * q * v, (g ? i.gy : i.pos[1] - r * .8) + r * (1.55 + .65 * sd(i, k + 140)) + q * .30 * (1 - u * .4), i.pos[2] + Math.sin(a) * d + E.wind[2] * q * v, h * 1.35, 1.7 + q * .11, vis * f * .62 * ss(0, 1.8, q) * (1 - u) ** .8, 1.1 + .7 * u); }
-      if (g) { if (i.wet) tide(E, i, t, vis, r * 1.75, r * .17, .34, 2.8, .27, SPRAY, 12, 2, .40, .22, 5); else tide(E, i, t, vis, r * 1.9, r * .30, .42, 6.5, .62, i.col ?? DUST, 11, 3, .7, .22); }
+      if (g) { if (i.wet) tide(E, i, t, vis, r * 1.75, r * .17, .34, 2.3, .20, SPRAY, 12, 2, .34, .22, 5); else tide(E, i, t, vis, r * 1.9, r * .30, .42, 6.5, .62, i.col ?? DUST, 11, 3, .7, .22); }
       const y = i.pos[1] + r * (g ? .55 : .1) + t * .5; if (t < .35) { reset(); O.bias = r; halo(E, i.pos[0], y, i.pos[2], r * 7.5, 30 * f * Math.exp(-t * 15), HOT); halo(E, i.pos[0], y, i.pos[2], r * 3.2, 90 * f * Math.exp(-t * 26), HOT); O.bias = 0; } if (t < 3) { reset(); halo(E, i.pos[0], y, i.pos[2], r * 6, 1.1 * fireCurve(E, i, t) * f * vis, FIRE); }
       if (i.light && t < 3.2) { const sim = ballSim(t * s0); i.light.pos[1] = g ? i.gy + r * 4.4 * glowAt(E.layers[E.id.fireA], sim, 'glowY') : i.pos[1] + t * .4; }
     },

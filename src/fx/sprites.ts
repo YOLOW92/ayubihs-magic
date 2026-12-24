@@ -138,7 +138,7 @@ export class Sprites {
     const cov = SCRATCH; let total = 0; if (main) { this.hzN = 0; TW = 0; this.h.uTint.value.set(0, 0, 0); this.h.uP.value.set(1 / pm[0], 1 / pm[5], pm[8], pm[9]); }
     for (let i = 0; i < this.n; i++) {
       const o = i * STRIDE, lay = d[o + 8], lie = d[o + 28] < 0, ex = d[o + 4] * (d[o + 14] - d[o + 12]), ey = d[o + 5] * (d[o + 15] - d[o + 13]), x = d[o], y = lie ? d[o + 1] : d[o + 1] + ((d[o + 13] + d[o + 15]) * .5 - (d[o + 23] > 0 ? d[o + 23] - 1 : .5)) * d[o + 5], z = d[o + 2], vz = -(e[2] * x + e[6] * y + e[10] * z + e[14]), up = d[o + 7];
-      const dx = X - x, dy = Y - y, dz = Z - z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, sy = Math.abs(dy) / dist; let nearK = 1, vis = 1; if (!main && Math.max(ex, ey) < dist * .06) continue; // 倒影里不画小的
+      const dx = X - x, dy = Y - y, dz = Z - z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, sy = Math.abs(dy) / dist; let nearK = 1, vis = 1; if (!main && Math.max(ex, ey) < dist * .10) continue; // 倒影里不画小的
       if (!lie && lay >= 0) { const qy = Math.max(Math.abs(dy) - ey * .42 * up, 0), nk = Math.hypot(dx, qy, dz) / Math.max(.5 * (up * ex + (1 - up) * Math.max(ex, ey)), .05); if (nk < 1.25) { nearK = nk < .45 ? 0 : (nk - .45) / .8; nearK *= nearK * (3 - 2 * nearK); if (main) this.fog(o, 1 - nearK, x, y, z, ex, ey); } }
       const w7 = d[o + 31]; if (w7 && !lie) { let t = sy < .34 ? 0 : sy > .74 ? 1 : (sy - .34) / .4; t *= t * (3 - 2 * t); vis = w7 > 0 ? 1 - w7 + w7 * t : 1 + w7 * t; } vis *= nearK; if (vis <= .004) continue;
       const r = Math.max(ex, ey) * .5; if (vz < -r * (lie ? 1 : .3)) continue;
