@@ -156,7 +156,7 @@ def bus():
             if lay is None: hi = [a for a in q if a[:, 1].mean() > 2.55]; tone(B[k], hi, cream, cream, None); tone(B[k], [a for a in q if a[:, 1].mean() <= 2.55], cream, red, .98, lambda z: y0, .07)
             else: B[k].append(soup(q, lay, seed))
             B[k].append(soup(fo, RUST if lay is None else PAINT, sd(7)))
-    B['tail'] += ribs(rg, J[0], W2, H, y0, 1); B['mid'] += ribs(rg, J[1], W2, H, y0, 1); at = lambda z: 'nose' if z > 3.62 else 'mid' if z > -1.4 else 'tail'
+    B['tail'] += ribs(rg, J[0], W2, H, .75, 1); B['mid'] += ribs(rg, J[1], W2, H, 1.0, 1); at = lambda z: 'nose' if z > 3.62 else 'mid' if z > -1.4 else 'tail'
     for c in trim_: B[at(c.pts()[:, 2].mean())].append(c)
     # 顶灯、扶手、座椅、吊环、广告
     for a_, b_ in ((-4.8, -1.75), (-1.05, 3.25), (3.95, 4.7)): B[at((a_ + b_) / 2)] += [box(s_ * .55 - .07, s_ * .55 + .07, H - ic - .035, H - ic, a_, b_, PLASTIC, .006, {'-y': S(None, 1., BLANK, [0, 0, .14, b_ - a_])}, seed=sd(0)) for s_ in (-1, 1)] + [tube([(s_ * .60, 2.36, a_), (s_ * .60, 2.36, b_)], .014, 5, CAR, SILV) for s_ in (-1, 1)] + [box(s_ * (W2 - .075), s_ * (W2 - .065), 2.46, 2.72, q, q + .62, PLASTIC, 0, {'-x' if s_ > 0 else '+x': S(rg.choice(['h_english', 'h_seitai', 'h_dental', 'h_kissa', 'h_manga']), .10)}, seed=WH) for s_ in (-1, 1) for q in np.arange(a_ + .1, b_ - .6, .8)]
@@ -193,6 +193,6 @@ def bus():
     A.light, A.cap = 1.5, .5; A.lamps = [((s_ * .55, 2.86, z), .5) for s_ in (-1, 1) for z in np.arange(-4.5, 4.8, 1.5)]
     A.lights = [dict(pos=[s_ * .92, .74, L2 + .05], color=[1, .93, .82], intensity=220, range=24) for s_ in (1, -1)] + [dict(pos=[0, 2.2, 0], color=[1, .96, .88], intensity=18, range=6)] + [dict(pos=[s_ * 1.03, 1.1, -L2 - .1], color=[1, .08, .04], intensity=6, range=4) for s_ in (1, -1)]; return A
 WH = sd(0)
-SETS = dict(car_van=lambda: van(), car_van_b=lambda: van('car_van_b', sd(4), plate=11), car_van_open=lambda: van('car_van_open', sd(0), True), bus=bus)
+SETS = dict(car_van=lambda: van(), car_van_b=lambda: van('car_van_b', sd(4), plate=11), car_van_open=lambda: (lambda A: (setattr(A, 'share', 'car_van'), A)[1])(van('car_van_open', sd(0), True)), bus=bus)
 if __name__ == '__main__':
     for n in sys.argv[1:] or SETS: SETS[n]().finish(4)

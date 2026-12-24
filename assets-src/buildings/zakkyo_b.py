@@ -5,25 +5,27 @@ XS = [-3., 3.]; ZS = [-5.1, -1.7, 1.7, 5.1]; SX = [-3.3, -1.1, 1.1, 3.3]; SZ = [
 F = rcframe(A, xs=XS, zs=ZS, sx=SX, sz=SZ, n=n); ZF = 5.4; FR = 5.55; BZ = 6.05; BX = -2.05; CR = .65
 
 # ---- 侧墙 2.775 x 4，后墙 2.2 x 3（外挂 ALC 板，竖缝）----
-W = 2.775; hood = [cyl((2.4, 2.4, 0), (2.4, 2.4, .1), .09, 10, GALV), lathe([(.09, .1), (.1, .13), (.06, .17), (0, .18)], (2.4, 2.4, 0), 'z', 10, GALV)]
+W = 2.775; hood = [cyl((2.4, 2.4, 0), (2.4, 2.4, .1), .09, 8, PAINT, seed=sd(0)), lathe([(.09, .1), (.1, .13), (0, .175)], (2.4, 2.4, 0), 'z', 8, PAINT, sd(0))]
 for q in hood: q.detail()
 br = lambda w, h=H: grid_bars(w, h, -.075, 5, 6)
-A.proto('wall', 'wall', 'concrete', panel(W, H, .15, seed=PLS, flat=''), 1., 'box', 6, br(W), bar_r=.006)
+for k, uo, L_ in (('wall', (0, 0), [(.5, 3.1, 1.9, .09, .5), (2.2, 3.15, .7, .08, .45)]), ('wall_2', (.9, .7), [(1.3, 3.1, 2.5, .12, .5), (1.62, 3.1, .9, .05, .45), (2.6, 2.9, 1.2, .05, .4)]), ('wall_3', (1.7, 1.5), [(.3, 3.1, .6, .07, .5), (1.9, 2.2, 1.8, .06, .4)])): A.proto(k, 'wall', 'concrete', streak(panel(W, H, .15, seed=PLS, flat='', uo=uo), L_), 1., 'box', 6, br(W), bar_r=.006)
+wv = lambda *k: ('wall', 'wall_2', 'wall_3')[int(np.random.default_rng([98, *k]).integers(3))]
 fr, gl = sash(.8, 1.); mv = lambda c: [q.xf(t=(1., 1.1, -.03)) for q in c]
-A.proto('wall_w', 'wall', 'concrete', panel(W, H, .15, (1., 1.8, 1.1, 2.1), seed=PLS, flat='') + mv(fr) + hood, .9, 'box', 6, br(W)[:2] + br(W)[3:7], bar_r=.006)
+A.proto('wall_w', 'wall', 'concrete', panel(W, H, .15, (1., 1.8, 1.1, 2.1), seed=PLS, flat='', uo=(.4, .3)) + mv(fr) + hood, .9, 'box', 6, br(W)[:2] + br(W)[3:7], bar_r=.006)
 A.proto('glass_w', 'glass', 'glass', glass_body(mv(gl)), .1, 'none')
 A.proto('wall_t', 'wall', 'tile', panel(W, H, .15, ext=TILE_BR, seed=TS, bev=.004), 1.1, 'box', 6, br(W), bar_r=.006)
-A.proto('wall_b', 'wall', 'concrete', panel(2.2, H, .15, seed=PLS, flat=''), 1., 'box', 5, br(2.2), bar_r=.006)
+A.proto('wall_b', 'wall', 'concrete', streak(panel(2.2, H, .15, seed=PLS, flat='', uo=(.2, .9)), [(.6, 3.1, 1.4, .10, .5), (1.8, 3.1, .6, .06, .4)]), 1., 'box', 5, br(2.2), bar_r=.006)
+A.proto('wall_b2', 'wall', 'concrete', streak(panel(2.2, H, .15, seed=PLS, flat='', uo=(1.3, .1)), [(1.2, 3.1, 2.4, .12, .5), (.25, 2.6, .9, .05, .4)]), 1., 'box', 5, br(2.2), bar_r=.006)
 H1 = 3.79; A.proto('wall_1f', 'wall', 'concrete', [q.split('y', [.6]) for q in panel(W, H1, .15, seed=PLS, flat='')], 1.1, 'box', 6, br(W, H1), bar_r=.006)
 A.proto('wall_b1', 'wall', 'concrete', panel(2.2, H1, .15, seed=PLS, flat=''), 1.1, 'box', 5, br(2.2, H1), bar_r=.006)
 for f in range(n):
     y = 0 if f == 0 else F[f] - .16
     for i in range(4):
-        z = -5.55 + W * i; w = 'wall_1f' if f == 0 else 'wall_t' if i == 3 else 'wall_w' if (i + f) % 3 == 0 else 'wall'; A.put(w, (-3.45, y, z), -90, f)
+        z = -5.55 + W * i; w = 'wall_1f' if f == 0 else 'wall_t' if i == 3 else 'wall_w' if (i + f) % 3 == 0 else wv(1, f, i); A.put(w, (-3.45, y, z), -90, f)
         if w == 'wall_w': A.put('glass_w', (-3.45, y, z), -90, f)
-        z = 5.55 - W * i; w = 'wall_1f' if f == 0 else 'wall_t' if i == 0 else 'wall_w' if i == 2 else 'wall'; A.put(w, (3.45, y, z), 90, f)
+        z = 5.55 - W * i; w = 'wall_1f' if f == 0 else 'wall_t' if i == 0 else 'wall_w' if i == 2 else wv(2, f, i); A.put(w, (3.45, y, z), 90, f)
         if w == 'wall_w': A.put('glass_w', (3.45, y, z), 90, f)
-    for i in range(3): A.put('wall_b1' if f == 0 else 'wall_b', (3.3 - 2.2 * i, y, -5.55), 180, f)
+    for i in range(3): A.put('wall_b1' if f == 0 else ('wall_b', 'wall_b2')[(f * 2 + i * i) % 3 > 0], (3.3 - 2.2 * i, y, -5.55), 180, f)
 
 # ---- 正面左侧砖墙，每层一个小方窗 ----
 PWD = BX + 3.3; fr2, gl2 = sash(.5, .9, seed=sd(6), mull=0); m2 = lambda c: [q.xf(t=(.4, 1.0, -.03)) for q in c]
@@ -74,9 +76,9 @@ A.proto('pier_1f', 'wall', 'tile', [box(-.35, .35, 0, 3.64, ZF, FR, TILE_BR, .00
 q = dict(lay=PAINT, seed=sd(7), bev=.004); sw = SWD / 4; sf_, sg = [], []
 for i in range(4):
     a, b = i * sw, (i + 1) * sw; o = .05 if i in (1, 2) else 0
-    sf_ += [box(a, a + .05, 0, 2.5, z - .05 - o, z - o, **q), box(b - .05, b, 0, 2.5, z - .05 - o, z - o, **q), box(a + .05, b - .05, 0, .09, z - .05 - o, z - o, **q), box(a + .05, b - .05, 2.42, 2.5, z - .05 - o, z - o, **q)]; sg.append(card([(a + .05, .09, z - .025 - o), (b - .05, .09, z - .025 - o), (b - .05, 2.42, z - .025 - o), (a + .05, 2.42, z - .025 - o)], ROOM, em=3.5 / 16))
+    sf_ += [box(a, a + .05, 0, 2.5, z - .05 - o, z - o, **q), box(b - .05, b, 0, 2.5, z - .05 - o, z - o, **q), box(a + .05, b - .05, 0, .09, z - .05 - o, z - o, **q), box(a + .05, b - .05, 2.42, 2.5, z - .05 - o, z - o, **q)]; sg += pane(a + .05, b - .05, .09, 2.42, z - .025 - o)
 sf_ += [box(0, SWD, 2.5, 2.62, z - .09, z + .06, **q), box(0, SWD, 2.62, HS, z - .05, z + .02, PANEL, .006, seed=sd(6)), box(0, .56, HS, 3.64, ZF, FR, TILE_BR, 0, seed=TS), box(sw * 1.7, sw * 2.3, 2.52, 2.6, z + .06, z + .1, PLASTIC, .008, seed=sd(2)), box(sw + .1, sw * 2 - .1, 1.0, 1.25, z - .072, z - .07, PLASTIC, 0, {'+z': sub('f_drug', .02, .16, .52, .84, .3)}, seed=sd(0))]
-A.proto('shopfront', 'wall', 'steel', sf_, .5, 'box', 0, mass=210); A.proto('glass_shop', 'glass', 'glass', glass_body(sg), .1, 'none')
+A.proto('shopfront', 'wall', 'steel', sf_, .5, 'box', 0, mass=210); A.proto('glass_shop', 'glass', 'glass', sg, .1, 'none')
 A.proto('fascia', 'sign', 'plastic', signbox(5.3, .66, .2, 'f_drug', 1., seed=sd(6)), .3, mass=75)
 A.proto('soffit', 'slab', 'steel', [box(0, 4.85, 0, .05, ZF, BZ - .02, PANEL, .006, flat='+x', seed=sd(6))] + [k.xf(t=(-BX, 0, 0)) for k in fan(0, .05, PANEL, sd(6))] + [cyl((x, -.012, ZF + .35), (x, 0, ZF + .35), .07, 10, PAINT, seed=sd(0), em=0.) for x in (.6, 1.9, 3.2, 4.5)] + [cyl((x, -.014, ZF + .35), (x, -.0121, ZF + .35), .055, 10, BLANK, em=1.) for x in (.6, 1.9, 3.2, 4.5)], .5, 'box', 0, mass=85)
 A.put('pier_1f', (-2.95, y0, 0)); A.put('pier_1f', (3.1, y0, 0)) ; A.put('shopfront', (-2.6, y0, 0)); A.put('glass_shop', (-2.6, y0, 0)); A.put('fascia', (.05, y0 + 2.94, FR + .11)); A.put('soffit', (BX, F[1] + yS - .05, 0), 0, 1)
@@ -94,16 +96,18 @@ A.proto('sode_pole', 'prop', 'steel', [box(-.04, .04, 0, 3.56, -.04, .04, GALV, 
 for i in range(5): A.put('sode_pole', (-2.95, 4.62 + 3.56 * i, FR + .145), 0, 1 + int((4.62 + 3.56 * i - F[1]) / H))
 
 # ---- 设备 ----
-A.proto('ac', 'prop', 'steel', acunit() + [q.detail() for q in bracket()], .4, 'box', 0, mass=44); A.proto('pipe', 'prop', 'plastic', pipe(H), .2, 'box', 0, mass=7)
-def ac(x, y, z, yaw, f): A.put('ac', np.array([x, y, z]) + rot('y', yaw) @ [0, 0, .2], yaw, f)
+for k, m in ((0, 40), (1, 78), (2, 34)): A.proto(('ac', 'ac_2', 'ac_old')[k], 'prop', 'steel', acunit(k) + [q.detail() for q in bracket()], .4, 'box', 2, mass=m)
+A.proto('pipe', 'prop', 'plastic', pipe(H), .2, 'box', 0, mass=7)
+RA = np.random.default_rng(77)
+def ac(x, y, z, yaw, f): RA.random() > .24 and A.put(('ac', 'ac', 'ac_2', 'ac_old', 'ac_old')[int(RA.integers(5))], np.array([x, y + RA.uniform(-.05, .55), z]) + rot('y', yaw) @ [RA.uniform(-.25, .25), 0, .2], yaw, f)
 for f in range(1, n):
     for i in (0, 2): ac(3.3 - 2.2 * i - 1.1, F[f] + .4, -5.55, 180, f)
     if f % 2: ac(-3.45, F[f] + .5, -5.55 + W * 1.5, -90, f)
-    else: ac(3.45, F[f] + .4, 5.55 - W * 2.0, 90, f)
+    else: ac(3.45, F[f] + .4, 5.55 - W * 1.5, 90, f)
 for f in range(1, n + 1):
     for x, z, yw in ((-3.45, 2.6, -90), (3.45, -5.3, 90), (0.05, -5.55, 180)): A.put('pipe', (x, F[f] - H - .73, z), yw, f - 1)
 A.proto('duct', 'prop', 'steel', duct(H, .32), .4, 'box', 0, mass=30)
-for f in range(2, n + 1): A.put('duct', (3.45, F[f] - 1.4, -1.4), 90, min(f, n - 1))
+for f in range(2, n + 1): A.put('duct', (3.45, F[f] - 1.4, -.42), 90, min(f, n - 1))
 
 # ---- 室内：吊顶、隔墙、电梯井 ----
 A.proto('ceil', 'prop', 'concrete', ceiling(5.38, 3.28, ((-1.6, 0), (0, 0), (1.6, 0)), seed=sd(0)), .2, 'box', 5, mass=90)
@@ -136,7 +140,7 @@ A.proto('louver', 'prop', 'steel', lv, .6, 'box', 0, mass=110)
 A.put('louver', (1.4, Y, 1.2), 0, n); A.put('louver', (1.4, Y, -3.2), 180, n); A.put('louver', (-.3, Y, -1.0), -90, n)
 tk = [lathe([(0, .5), (.75, .5), (.8, .55), (.8, 2.2), (.74, 2.32), (.3, 2.45), (0, 2.47)], n=18, lay=GALV)] + [box(x - .05, x + .05, 0, .5, zz - .05, zz + .05, PAINT, 0, seed=sd(7)) for x in (-.5, .5) for zz in (-.5, .5)] + [tube([(.7, .7, 0), (1., .7, 0), (1., .05, 0), (1., .05, .9)], .035, 6, GALV)] + [lathe([(.81, y), (.825, y + .02), (.81, y + .04)], n=18, lay=GALV) for y in (1.0, 1.6)]
 A.proto('tank', 'prop', 'steel', tk, .6, 'box', 0, mass=1400); A.put('tank', (-2.1, Y, -4.), 0, n)
-for x in (.4, 1.5, 2.5): A.put('ac', (x, Y + .33, -.6), 0, n); A.put('ac', (x, Y + .33, -2.0), 0, n)
+for x, z, k in ((.4, -.6, 'ac_2'), (1.45, -.6, 'ac_2'), (2.45, -.62, 'ac'), (.5, -2.0, 'ac'), (1.6, -1.95, 'ac_old')): A.put(k, (x, Y + .34, z), 0, n)
 
 A.lights = [dict(pos=[0, 2.6, 7.2], color=[.92, 1, .97], intensity=90, range=11), dict(pos=[-2.95, 6.5, 7.2], color=[.85, 1, .9], intensity=40, range=9), dict(pos=[-2.95, 13.5, 7.2], color=[1, .75, .5], intensity=35, range=9), dict(pos=[-2.95, 18, 7.2], color=[1, .9, .4], intensity=45, range=9)]
 A.size = [6.9, 29.5, 12.1]; A.finish(9)

@@ -10,7 +10,7 @@ LN = ('concrete_wall concrete_rough concrete_broken tile_white tile_beige tile_b
 L = {n: i for i, n in enumerate(LN)}
 CON, ROUGH, BROKEN, TILE_W, TILE_BE, TILE_BR, BRICK, PLASTER, PANEL, GALV, PAINT, RUST, REBAR, ASPHALT = range(14)
 KERB, ROOF, WOOD, PLASTIC, RUBBER, CAR, IWALL, IFLOOR, ICEIL, SHUTTER, FABRIC, SIGN, SCREEN, ROOM, SOIL, BLANK = range(16, 32)
-INDOOR = {IWALL, IFLOOR, ICEIL}; LAMPY = {SIGN, SCREEN, BLANK, ROOM}; LITK = {IWALL: 1., IFLOOR: 1., ICEIL: 1., CON: .65, ROUGH: .5, RUBBER: 1.}  # LITK：各层吃多少室内灯光
+INDOOR = {IWALL, IFLOOR, ICEIL}; LAMPY = {SIGN, SCREEN, BLANK, ROOM}; LITK = {IWALL: 1., IFLOOR: 1., ICEIL: 1.7, CON: .65, ROUGH: .5, RUBBER: 1.}  # LITK：各层吃多少室内灯光
 DIRS = {'+x': (1, 0, 0), '-x': (-1, 0, 0), '+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1)}
 DIRS = {k: np.array(v, float) for k, v in DIRS.items()}
 rng = np.random.default_rng(7)
@@ -292,7 +292,7 @@ class Proto:
             elif c is not None:
                 for q in c: flat(q)
         flat(comps)
-        for a, b in stubs: q = tube([a, b], bar_r, 4, REBAR); q.f.pop(-2); s.comps.append(q)
+        for a, b in stubs: q = tube([a, b], bar_r, 3, REBAR); q.f.pop(-2); s.comps.append(q)
         s.chunks = []
     def center(s):
         P = np.concatenate([c.pts() for c in s.comps if c.body] or [c.pts() for c in s.comps]); lo, hi = P.min(0), P.max(0); s.c = (lo + hi) / 2; s.half = np.maximum((hi - lo) / 2, .004)
@@ -317,8 +317,10 @@ def moments(faces):
     if V < 1e-9: return V, None, None
     c = M / V; return V, c, np.sqrt(np.maximum(3 * (I / V - c * c), 1e-8))
 def seal(p, fs, box=1.):
-    """一块碎片收尾：不发光、以质心为原点、碰撞盒按惯量取"""
+    """一块碎片收尾：不发光、以质心为原点、碰撞盒按惯量取。压瘪的金属块面太多就减一半"""
     if not fs: return
+    n = sum(len(f.A) - 2 for f in fs)
+    if box < 1 and n > 700: a = [f for f in fs if f.lay in (SIGN, SCREEN)]; fs = a + decim([f for f in fs if f.lay not in (SIGN, SCREEN)], int(max(500, n * .5)), 2 * float(np.linalg.norm(p.half)))
     body = [f for f in fs if f.lay != REBAR] or fs
     for f in fs: f.A[:, 10] = 0
     Q = np.concatenate([f.A[:, :3] for f in body]); lo, hi = Q.min(0), Q.max(0); v, c, h = moments(body)
@@ -338,7 +340,7 @@ def deform(fs, fn):
     for f in fs:
         P, N = f.A[:, :3].copy(), f.A[:, 3:6].copy(); flat = np.abs(N - N[0]).max() < 1e-3; Q = fn(P)
         if not flat:
-            e = 1e-3; a = np.where(np.abs(N[:, 1:2]) < .9, [[0, 1., 0]], [[1., 0, 0]]); t = np.cross(a, N); t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9; b = np.cross(N, t); n = np.cross(fn(P + t * e) - Q, fn(P + b * e) - Q); f.A[:, 3:6] = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-12)
+            e = 1e-3; a = np.where(np.abs(N[:, 1:2]) < .9, [[0, 1., 0]], [[1., 0, 0]]); t = np.cross(a, N); t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9; b = np.cross(N, t); n = np.cross(fn(P + t * e) - Q, fn(P + b * e) - Q); l = np.linalg.norm(n, axis=1, keepdims=True); f.A[:, 3:6] = np.where(l > 1e-9, n / np.maximum(l, 1e-12), N)
         f.A[:, :3] = Q; renorm(f, flat)
     return fs
 def splitf(fs, n, cs):
@@ -471,6 +473,34 @@ def rough(P, amp):
             top = m + f(m); out += [np.array([q[i], q[(i + 1) % len(q)], top]) for i in range(len(q))]
     return [t for t in out if np.linalg.norm(newell(t)) > 1e-7]
 
+def lod(p, keep=.16, lo=24):
+    """远处用的低面数版：丢掉小零件，其余做二次误差减面，层号、颜色、法线从原网格最近的面抄回来"""
+    n0 = sum(len(f.A) - 2 for f in p.faces())
+    if n0 < 60: return None
+    big = 2 * float(np.linalg.norm(p.half)); fs = []; pic = []
+    for c in p.comps:
+        P = c.pts(); d = float(np.linalg.norm(P.max(0) - P.min(0))); hot = any(f.A[:, 10].max() > .5 and f.lay in LAMPY for f in c.f)
+        if d < min(.10, .06 * big) and not hot: continue
+        for f in c.f:
+            if f.hide or f.lay == REBAR or f.tag == 'gap' and d < .3: continue
+            (pic if f.lay in (SIGN, SCREEN) else fs).append(f)
+    if not fs: return pic or None
+    return pic + decim(fs, max(lo, int(n0 * keep) - len(pic) * 2), big)
+def decim(fs, tgt, big):
+    """面列表减到大约 tgt 个三角形"""
+    from fast_simplification import simplify; from scipy.spatial import cKDTree
+    T = np.concatenate([np.stack([np.repeat(f.A[None, 0], len(f.A) - 2, 0), f.A[1:-1], f.A[2:]], 1) for f in fs]); fi = np.repeat(np.arange(len(fs)), [len(f.A) - 2 for f in fs]); ar = np.linalg.norm(np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]), axis=1); ok = ar > 1e-10; T, fi = T[ok], fi[ok]
+    K = np.round(T[:, :, :3].reshape(-1, 3), 4); U, inv = np.unique(K, axis=0, return_inverse=True); I = inv.reshape(-1, 3); I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
+    if len(I) > tgt * 1.15:
+        c0 = U.mean(0); V, I = simplify((U - c0).astype(np.float32), I.astype(np.int32), target_count=tgt, agg=5.); V = V.astype(float) + c0
+    else: V = U
+    ct = T[:, :, :3].mean(1); fn = np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]); fn /= np.linalg.norm(fn, axis=1, keepdims=True); sc = .12 * big; tc = cKDTree(np.c_[ct, fn * sc]); VT = T.reshape(-1, 12); tv = cKDTree(np.c_[VT[:, :3], VT[:, 3:6] * sc * .7]); out = []
+    for t in I:
+        Q = V[t]; n = np.cross(Q[1] - Q[0], Q[2] - Q[0]); l = np.linalg.norm(n)
+        if l < 1e-9: continue
+        n /= l; f = fs[fi[tc.query(np.r_[Q.mean(0), n * sc])[1]]]; _, k = tv.query(np.c_[Q, np.repeat(n[None], 3, 0) * sc * .7]); A = VT[k].copy(); A[:, :3] = Q; bad = (A[:, 3:6] @ n) < .35; A[bad, 3:6] = n; uvbox(A, n, np.zeros(3)); out.append(Face(A, f.lay, f.seed))
+    return out
+
 STR = {('column', 'slab'): (5000, 900, 2500), ('beam', 'column'): (5000, 500, 1600), ('beam', 'slab'): (900, 150, 700), ('slab', 'slab'): (300, 30, 160), ('column', 'column'): (5000, 800, 2500), ('core', 'slab'): (2500, 200, 900), ('beam', 'core'): (3000, 300, 1200), ('core', 'core'): (2500, 300, 1500),
        ('slab', 'wall'): (260, 40, 150), ('beam', 'wall'): (160, 30, 120), ('column', 'wall'): (120, 20, 90), ('wall', 'wall'): (70, 6, 40), ('core', 'wall'): (120, 20, 90), ('beam', 'beam'): (3000, 100, 600), ('slab', 'stair'): (300, 40, 160), ('stair', 'stair'): (400, 50, 200), ('stair', 'wall'): (150, 12, 60), ('beam', 'stair'): (300, 40, 160), ('column', 'stair'): (300, 40, 160)}
 
@@ -537,7 +567,9 @@ class Asset:
             back = np.zeros(len(D), bool); back[hit] = (N[pid[hit]] * D[hit]).sum(1) > 0; occ = np.where(hit, np.clip(1 - tf / dm, 0, 1), 0).reshape(K, m); return occ.mean(1), back.reshape(K, m).mean(1)
         for p in s.protos.values():
             qs = [q for q in s.pieces if q['p'] == p.name]
-            if not qs: print('没用到的原型', s.name, p.name); continue
+            if not qs:
+                for f in p.faces(): f.A[:, 8] = .9; f.A[:, 9] = .15; f.A[:, 11] = .5
+                continue
             fs = p.faces()
             if not fs: continue
             cnt = np.array([len(f.A) for f in fs]); off = np.cumsum([0] + list(cnt)); V = np.concatenate([f.A for f in fs]); ctr = np.concatenate([np.repeat(f.A[:, :3].mean(0)[None], len(f.A), 0) for f in fs]); lay = np.repeat([f.lay for f in fs], cnt)
@@ -568,14 +600,15 @@ class Asset:
                 elif b_.all():  # 整面都埋在别的件里：借同朝向的面
                     m = ~bad & (V[:, 3:6] @ f.A[0, 3:6] > .9)
                     if m.any(): v[:] = acc[m].mean(0)
-                lit = len(Lp) and f.lay not in LAMPY and f.tag != 'gap' and v[:, 3].mean() < .05 and v[:, 2].mean() > .015  # 灯照得到、淋不着雨的面，不分层，按各层反光写进自发光
+                ins = np.clip(1.15 - v[:, 3] / .3, 0, 1); lit = len(Lp) and f.lay not in LAMPY and f.tag != 'gap' and ins.max() > .1 and v[:, 2].mean() > .012  # 灯照得到、淋不着雨的面，不分层，按各层反光写进自发光
                 f.A[:, 8] = np.clip(v[:, 0], .22 if lit else .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1] * (.35 if lit else 1)) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1) * (.15 if f.tag == 'dry' else 1)
                 if f.tag == 'gap': f.A[:, 8] = .04; f.A[:, 9] = .6; f.A[:, 11] = 0  # 缝里：黑、不湿、不反光
-                if f.lay in INDOOR or f.tag == 'in' or lit: f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light * LITK.get(f.lay, .8)), 0, s.cap)
+                if f.lay in INDOOR or f.tag == 'in' or lit: f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light * LITK.get(f.lay, .8) * (ins if f.tag != 'in' else 1)), 0, s.cap)
     def finish(s, seed=5, out=None):
         s.masses(); s.autolink(); s.bake(light=s.light); r = np.random.default_rng(seed)
         for p in s.protos.values():
             if p.nchunk: fracture(p, r)
+            p.low = lod(p) if p.kind != 'glass' and not os.environ.get('NOLOD') else None
         s.write(out or os.environ.get('CITY_OUT') or os.path.join(ROOT, 'public/assets/city'))
     def write(s, out):
         os.makedirs(out, exist_ok=True); g = Glb(); J = dict(name=s.name, glb=s.name + '.glb', size=None, protos={}, pieces=[], links=[list(l) for l in s.links]); r4 = lambda v: [round(float(x), 4) for x in v]
@@ -583,6 +616,7 @@ class Asset:
             g.mesh(p.name, p.faces()); tot = sum(c['vol'] for c in p.chunks) or 1; ch = []
             for i, c in enumerate(p.chunks): nm = f'{p.name}_c{i}'; g.mesh(nm, c['faces']); ch.append(dict(mesh=nm, pos=r4(c['pos']), half=r4(c['half']), mass=round(p.m * c['vol'] / tot, 3)))
             J['protos'][p.name] = dict(mesh=p.name, kind=p.kind, mat=p.mat, half=r4(p.half), mass=round(p.m, 3), toughness=p.tough, collider=p.collider, chunks=ch)
+            if getattr(p, 'low', None): g.mesh(p.name + '_l', p.low); J['protos'][p.name]['lod'] = p.name + '_l'
         lo, hi = np.full(3, 1e9), np.full(3, -1e9)
         for q in s.pieces:
             a, b = s.aabb(q); lo, hi = np.minimum(lo, a), np.maximum(hi, b); d = dict(p=q['p'], t=r4(q['t']))
@@ -592,9 +626,11 @@ class Asset:
             J['pieces'].append(d)
         J['size'] = r4(s.size if s.size is not None else hi - lo)
         if s.lights: J['lights'] = s.lights
-        J.update(s.extra)
-        g.save(os.path.join(out, s.name + '.glb')); json.dump(J, open(os.path.join(out, s.name + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-        tri = sum(g.tris[q['p']] for q in s.pieces); print(f"{s.name}: 构件 {len(s.pieces)} 原型 {len(s.protos)} 连接 {len(s.links)} 完整三角形 {tri} 碎块 {sum(len(p.chunks) for p in s.protos.values())} glb {os.path.getsize(os.path.join(out, s.name + '.glb')) / 1e6:.2f}MB")
+        J.update(s.extra); used = {q['p'] for q in J['pieces']}; al = getattr(s, 'alias', []); allp = J['protos']; J['protos'] = {k: v for k, v in allp.items() if k in used}; sh = getattr(s, 'share', None)
+        if sh: J['glb'] = sh + '.glb'
+        for nm, sw in al: Q = dict(J, name=nm, pieces=[dict(q, p=sw.get(q['p'], q['p'])) for q in J['pieces']]); u2 = {q['p'] for q in Q['pieces']}; Q['protos'] = {k: v for k, v in allp.items() if k in u2}; json.dump(Q, open(os.path.join(out, nm + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+        sh or g.save(os.path.join(out, s.name + '.glb')); json.dump(J, open(os.path.join(out, s.name + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+        tri = sum(g.tris[q['p']] for q in s.pieces); print(f"{s.name}: 构件 {len(s.pieces)} 原型 {len(s.protos)} 连接 {len(s.links)} 完整三角形 {tri} 远处 {sum(g.tris.get(q['p'] + '_l', g.tris[q['p']]) for q in s.pieces)} 碎块 {sum(len(p.chunks) for p in s.protos.values())} glb {os.path.getsize(os.path.join(out, J['glb'])) / 1e6 if os.path.exists(os.path.join(out, J['glb'])) else 0:.2f}MB")
 
 class Glb:
     def __init__(s): s.bin = bytearray(); s.views, s.acc, s.meshes, s.nodes, s.tris = [], [], [], [], {}
@@ -612,7 +648,7 @@ class Glb:
                 for st in range(k):
                     m = min(np.linalg.norm(np.cross(P[(st + i) % k] - P[st], P[(st + i + 1) % k] - P[st])) for i in range(1, k - 1))
                     if m > best: best, bi = m, st
-            tri = [(bi, (bi + i) % k, (bi + i + 1) % k) for i in range(1, k - 1)]; tri = [t for t in tri if np.linalg.norm(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]])) > 2e-9]
+            tri = [(bi, (bi + i) % k, (bi + i + 1) % k) for i in range(1, k - 1)]; tri = [t for t in tri if np.linalg.norm(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]])) > 2e-8]
             if tri: V.append(X); I += [(a + n, b + n, c + n) for a, b, c in tri]; n += k
         V = np.concatenate(V).astype(np.float32); I = np.array(I); K = np.round(V, 5); _, idx, inv = np.unique(K, axis=0, return_index=True, return_inverse=True); V = V[idx]; I = inv.reshape(-1)[I]
         N = V[:, 3:6]; N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)

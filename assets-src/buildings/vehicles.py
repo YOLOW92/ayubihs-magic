@@ -190,7 +190,9 @@ def arches(low, zs, r, W2, ins=.3):
             _, low, _, fo = carve(low, circ2((zc, r - .05), r, 18), 'side', pk, 0, .05); out.append(soup(fo, RUBBER, tag='gap')); th = np.radians(np.linspace(-5, 185, 11)); pr = [(zc + r * math.cos(a), r - .05 + r * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .02), s_ * (W2 - ins)
             for i in range(10): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; out.append(card(Q if s_ < 0 else Q[::-1], RUBBER)); out[-1].f[0].tag = 'gap'
             Q = [(x1, y, z) for z, y in pr]; out.append(Comp([Face(mk(Q if newell(np.array(Q)) @ (s_, 0, 0) > 0 else Q[::-1]), RUBBER)], False, False))
-    return low, out
+    k = [f.A for c in out for f in c.f if len(c.f) == 1]; B = [a.copy() for a in k]
+    for a in B: a[:, :3] -= a[:, 3:6] * .015
+    out.append(soup(flip(B), RUBBER)); return low, out  # 最后一件是轮罩朝里的一面
 def lens(x, y, z, w, h, lay, seed, em, s_=1, d=.03): return [box(x - w / 2 - .015, x + w / 2 + .015, y - h / 2 - .015, y + h / 2 + .015, z - s_ * .02, z + s_ * .008, RUBBER, 0), box(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z, z + s_ * d, lay, .008, seed=seed, em=em)]
 def platebox(z, y, idx, s_=1, x=0): u, v = (idx % 4) * .25, (idx // 4) * .5; return [c.xf(rot('y', 0 if s_ > 0 else 180), (x, 0, z)) for c in (box(-.165, .165, y - .0825, y + .0825, 0, .012, PLASTIC, 0, {'+z': sub('h_plates', u + .006, v + .02, u + .244, v + .48, .02 if s_ > 0 else .25)}, seed=sd(0)), box(-.18, .18, y - .095, y + .095, -.01, 0, RUBBER, 0))]
 

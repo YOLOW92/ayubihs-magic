@@ -163,6 +163,7 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
             th = np.radians(np.linspace(-14, 194, 19)); pr = [(zc + ra * math.cos(a), yc + ra * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .03), s_ * (W2 - .29)
             for i in range(18): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; body.append(card(Q if s_ < 0 else Q[::-1], RUBBER)); body[-1].f[0].tag = 'gap'
             Q = [(x1, y, z) for z, y in pr]; body.append(Comp([Face(mk(Q if (newell(np.array(Q)) @ (s_, 0, 0)) > 0 else Q[::-1]), RUBBER)], False, False))
+            g2 = body[-19:]; body.append(soup(flip([inset(f.A, .015) for c_ in g2 for f in c_.f]), FABRIC, sd(5)))  # 轮罩朝车里的一面
             th = np.radians(np.linspace(-9, 189, 25)); at = lambda r, up: [(lambda p, n: p + np.array([s_ * up, 0, 0]))(*side[s_](zc + r * math.cos(a), max(yc + r * math.sin(a), .20), s_)) for a in th]; R0, R1, R2 = at(ra + .034, .0005), at(ra + .012, .010), at(ra - .002, .007); R3 = [p - np.array([s_ * .03, 0, 0]) for p in R2]; lip = []
             for a, b in ((R0, R1), (R1, R2), (R2, R3)): lip += [np.array([a[i], a[i + 1], b[i + 1], b[i]]) for i in range(24)]
             lip = [f if (newell(f) @ (s_, 0, 0) > 0 if i < 48 else newell(f) @ (0, yc - f[:, 1].mean(), zc - f[:, 2].mean()) > 0) else f[::-1] for i, f in enumerate(lip)]; tone(body, smooth(lip, 45), paint, P2, yt)
@@ -170,11 +171,11 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
     # 座舱口：掏空顶板，露出里面；窗台内沿和门内板
     zr, zf = q['rb'] + g.get('shelf', .30), q['fb'] - .14; a_ = q['wb'] - .055; topf = lambda A: A[0, 4] > .3 and A[:, 1].mean() > .6
     ins, low, _, _ = carve(low, np.array([(-a_ - .05, q['rb'] + .02), (a_ + .05, q['rb'] + .02), (a_ + .05, zf - .06), (a_ - .08, zf + .10), (-a_ + .08, zf + .10), (-a_ - .05, zf - .06)]), 'top', topf)
-    _, sill, _, _ = carve(ins, np.array([(-a_, zr), (a_, zr), (a_, zf - .10), (a_ - .1, zf), (-a_ + .1, zf), (-a_, zf - .10)]), 'top', topf); fl = g.get('floor', .26); zz = np.linspace(zr, zf - .10, 9); trim = []
+    _, sill, _, _ = carve(ins, np.array([(-a_, zr), (a_, zr), (a_, zf - .10), (a_ - .1, zf), (-a_ + .1, zf), (-a_, zf - .10)]), 'top', topf); fl = g.get('floor', .26); arch_ = lambda z: min(abs(z - wb), abs(z + wb)) < ra + .10; fz_ = lambda z: yc + ra + .035 if arch_(z) else fl; zz = np.linspace(zr, zf - .10, 13); trim = []
     for s_ in (1, -1):
         for z0, z1 in zip(zz[:-1], zz[1:]):
             for f0, f1, x0, x1 in ((0, .42, 0, .012), (.42, .48, .012, -.02), (.48, 1, -.02, -.01)):
-                yy = lambda z, f: ys(z) + .005 - (ys(z) - fl) * f; Q = np.array([(s_ * (a_ + x0), yy(z0, f0), z0), (s_ * (a_ + x0), yy(z1, f0), z1), (s_ * (a_ + x1), yy(z1, f1), z1), (s_ * (a_ + x1), yy(z0, f1), z0)]); trim.append(mk(Q if newell(Q)[0] * s_ < 0 else Q[::-1]))
+                b0 = fz_((z0 + z1) / 2); yy = lambda z, f, b0=b0: ys(z) + .005 - (ys(z) - b0) * f; Q = np.array([(s_ * (a_ + x0), yy(z0, f0), z0), (s_ * (a_ + x0), yy(z1, f0), z1), (s_ * (a_ + x1), yy(z1, f1), z1), (s_ * (a_ + x1), yy(z0, f1), z0)]); trim.append(mk(Q if newell(Q)[0] * s_ < 0 else Q[::-1]))
     for A_ in trim: uvbox(A_, A_[0, 3:6], np.zeros(3))
     # 侧窗：整条黑色窗区里开玻璃
     seals = []; dlo = {}
@@ -233,7 +234,7 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
         lid('trunk', g['trunk']); rs0 = Surf([a for a in low if a[0, 5] < -.1], 'front')
         for s_ in (1, -1): P = [rs0(s_ * g['tseam'], y, -1) for y in np.linspace(g['bumpr'] + .003, g['trunk_y'], 7)]; body += [card(Q if newell(Q)[2] < 0 else Q[::-1], RUBBER) for (a, na), (b, nb) in zip(P[:-1], P[1:]) for Q in (np.array([a + na * .0012 - (.0025, 0, 0), a + na * .0012 + (.0025, 0, 0), b + nb * .0012 + (.0025, 0, 0), b + nb * .0012 - (.0025, 0, 0)]),)]
     # 机舱：散热器、发动机、电瓶、管子（机盖飞了能看见）
-    ye = ys(L2 - .5) - .17; body += [box(-.62, .62, .34, ye - .02, L2 - .36, L2 - .31, PAINT, 0, seed=sd(5)), box(-.62, .62, .28, .36, q['fb'] + .05, L2 - .34, RUBBER, 0), box(-.34, .30, .36, ye, L2 - .92, L2 - .48, PAINT, .03, seed=sd(7)), box(-.28, .24, ye, ye + .045, L2 - .86, L2 - .54, PLASTIC, .02, seed=BLK), box(.40, .60, .40, ye - .01, L2 - .78, L2 - .52, PLASTIC, .012, seed=BLK), box(.42, .58, ye - .01, ye + .008, L2 - .76, L2 - .54, PLASTIC, .004, seed=sd(1)), box(-.60, -.42, .42, ye - .05, L2 - .98, L2 - .70, PLASTIC, .03, seed=sd(0)), tube([(.2, ye - .03, L2 - .5), (.3, ye + .01, L2 - .42), (.36, ye - .06, L2 - .34)], .022, 6, RUBBER), tube([(-.3, ye - .02, L2 - .7), (-.44, ye + .02, L2 - .62), (-.5, ye - .10, L2 - .36)], .028, 6, RUBBER), box(-.70, .70, .40, ye + .02, q['fb'] + .02, q['fb'] + .05, PAINT, 0, seed=sd(5))]
+    ye = ys(L2 - .5) - .17; ks = min(1., (W2 - .33) / .62); body += [q.xf(sc=np.array([ks, 1, 1])) for q in [box(-.62, .62, .34, ye - .02, L2 - .36, L2 - .31, PAINT, 0, seed=sd(5)), box(-.62, .62, .28, .36, q['fb'] + .05, L2 - .34, RUBBER, 0), box(-.34, .30, .36, ye, L2 - .92, L2 - .48, PAINT, .03, seed=sd(7)), box(-.28, .24, ye, ye + .045, L2 - .86, L2 - .54, PLASTIC, .02, seed=BLK), box(.40, .60, .40, ye - .01, L2 - .78, L2 - .52, PLASTIC, .012, seed=BLK), box(.42, .58, ye - .01, ye + .008, L2 - .76, L2 - .54, PLASTIC, .004, seed=sd(1)), box(-.60, -.42, .42, ye - .05, L2 - .98, L2 - .70, PLASTIC, .03, seed=sd(0)), tube([(.2, ye - .03, L2 - .5), (.3, ye + .01, L2 - .42), (.36, ye - .06, L2 - .34)], .022, 6, RUBBER), tube([(-.3, ye - .02, L2 - .7), (-.44, ye + .02, L2 - .62), (-.5, ye - .10, L2 - .36)], .028, 6, RUBBER), box(-.70, .70, .40, ye + .02, q['fb'] + .02, q['fb'] + .05, PAINT, 0, seed=sd(5))]]
     # ---- 保险杠 ----
     fr0, rest, rear = [], [], []; zf_, zr_ = wb + wr + .10, -(wb + wr + .115); yf, yr_ = g['bump'], g['bumpr']
     for A_ in low:
@@ -247,7 +248,7 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
     for c in fb: (fbp if c.pts()[:, 1].mean() < yf - .01 else body).append(c)
     for c in rb: (rbp if c.pts()[:, 1].mean() < yr_ - .01 else body).append(c)
     # ---- 小件 ----
-    fbp += plate_(fs_(0, g['pf'])[0][2] + .020, g['pf'], 1, plate); pr = plate_(rs_(0, g['pr'], -1)[0][2] - .020, g['pr'], -1, plate); (rbp if g['pr'] < yr_ else body).extend(pr + [box(-.24, .24, g['pr'] + .105, g['pr'] + .13, rs_(0, g['pr'] + .12, -1)[0][2] - .035, rs_(0, g['pr'] + .12, -1)[0][2] + .01, PLASTIC if g['H'] > 1.5 else CAR, .008, seed=BLK if g['H'] > 1.5 else SILV).detail()])
+    PL = plate if isinstance(plate, tuple) else (plate,); pz = fs_(0, g['pf'])[0][2] + .020, rs_(0, g['pr'], -1)[0][2] - .020; (rbp if g['pr'] < yr_ else body).extend([box(-.24, .24, g['pr'] + .105, g['pr'] + .13, rs_(0, g['pr'] + .12, -1)[0][2] - .035, rs_(0, g['pr'] + .12, -1)[0][2] + .01, PLASTIC if g['H'] > 1.5 else CAR, .008, seed=BLK if g['H'] > 1.5 else SILV).detail()])
     for s_ in (1, -1): p, n_ = rs_(s_ * g['W'] * .36, g['bumpr'] - .16, -1); rbp += [box(p[0] - .055, p[0] + .055, p[1] - .015, p[1] + .015, p[2] - .006, p[2] + .02, PLASTIC, .004, seed=sd(3)).detail()]
     rbp += [tube([(-.48, .235, -L2 + .30), (-.48, .235, -L2 + .035)], .027, 10, CAR, DARK, ends=False), tube([(-.48, .235, -L2 + .036), (-.48, .235, -L2 + .30)], .021, 8, RUBBER, ends=True)]
     for s_, sd_ in ((1, 'l'), (-1, 'r')):
@@ -261,10 +262,10 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
     p, _ = Surf([f.A for c in G['rw'] for f in c.f], 'front')(0, max(p[1] for p in g['rw']) - .05, -1); body.append(box(-.13, .13, p[1] - .010, p[1] + .012, p[2] - .008, p[2] + .02, PLASTIC, .003, {'-z': PLASTIC}, seed=sd(3)).detail())
     for s_ in (1, -1): body.append(plast([mk(np.array(Q)[::s_]) for z0, z1 in zip(np.linspace(-wb + wr + .06, wb - wr - .06, 7)[:-1], np.linspace(-wb + wr + .06, wb - wr - .06, 7)[1:]) for Q in ([(s_ * (W2 - .10), .19, z1), (s_ * (W2 - .10), .19, z0), (s_ * (W2 - .04), .235, z0), (s_ * (W2 - .04), .235, z1)],)]))
     # ---- 内饰和底盘 ----
-    xs_ = a_ - .02; body += [box(-xs_, xs_, fl - .03, fl, -wb + wr - .02, zf, FABRIC, 0, seed=sd(5)), box(-xs_ + .2, xs_ - .2, fl - .03, fl + g.get('rise', .12), -L2 + .30, -wb + wr - .02, FABRIC, 0, seed=sd(5)), box(-xs_, xs_, .16, fl - .03, -wb + wr + .06, wb - wr - .06, RUBBER, 0), box(-.52, .52, .18, fl - .02, -L2 + .28, L2 - .35, RUBBER, 0), box(-xs_ + .16, xs_ - .16, .18, .22, wb - wr - .06, wb + wr + .04, RUBBER, 0)]
+    xs_ = a_ - .02; zn = wb - ra - .06; body += [box(-xs_, xs_, fl - .03, fl, -wb + ra + .06, min(zn, zf), FABRIC, 0, seed=sd(5))] + ([box(-W2 + .32, W2 - .32, fl - .03, fl, zn, zf, FABRIC, 0, seed=sd(5))] if zf > zn else []) + [ box(-W2 + .33, W2 - .33, fl - .03, fl + g.get('rise', .12), -L2 + .30, -wb + ra + .06, FABRIC, 0, seed=sd(5)), box(-xs_, xs_, .16, fl - .03, -wb + wr + .06, wb - wr - .06, RUBBER, 0), box(-.52, .52, .18, fl - .02, -L2 + .28, L2 - .35, RUBBER, 0), box(-W2 + .33, W2 - .33, .18, .22, wb - wr - .06, wb + wr + .04, RUBBER, 0)]
     body += [tube([(.3, .17, wb - .2), (.28, .15, 0), (.32, .17, -wb + .3), (-.4, .2, -L2 + .5), (-.48, .235, -L2 + .30)], .024, 6, RUST), box(-.55, -.15, .14, .24, -L2 + .28, -L2 + .52, RUST, .03)]
     dz = zf - .02; yd = float(ys(dz)); dash = [(dz + .06, yd + .005), (dz - .20, yd + .02), (dz - .30, yd - .03), (dz - .31, yd - .16), (dz - .22, yd - .30), (dz + .06, yd - .32)]
-    body += [prism(dash, 'x', -xs_, xs_, PLASTIC, seed=BLK, bev=.015), pillow(-.36, yd + .02, dz - .20, .17, .045, .10, PLASTIC, BLK, .5, 12, 4), box(-.48, -.24, yd - .055, yd + .025, dz - .312, dz - .30, BLANK, 0, {'-z': S(None, .10, BLANK, [0, 0, .24, .1])}, seed=.5), box(-.10, .16, yd - .13, yd - .005, dz - .325, dz - .30, PLASTIC, .006, seed=BLK), card([(.15, yd - .12, dz - .3262), (-.09, yd - .12, dz - .3262), (-.09, yd - .02, dz - .3262), (.15, yd - .02, dz - .3262)], S(None, .22, SIGN, sub('p_map', .05, .1, .95, .5).rect)), box(-.08, .08, fl, fl + .22, zf - .95, dz - .20, PLASTIC, .02, seed=BLK), tube([(0, fl + .2, zf - .52), (0, fl + .33, zf - .55)], .010, 6, PLASTIC, BLK), pillow(0, fl + .34, zf - .55, .024, .032, .024, PLASTIC, BLK, .8, 8, 4)] + [box(x - .055, x + .055, yd - .075, yd - .03, dz - .322, dz - .30, PLASTIC, .004, seed=sd(1)) for x in (.34, .52, -.56)] + steering(-.36, yd - .06, dz - .42)
+    body += [prism(dash, 'x', -xs_ + (.0 if zf < zn else 0), xs_, PLASTIC, seed=BLK, bev=.015), pillow(-.36, yd + .02, dz - .20, .17, .045, .10, PLASTIC, BLK, .5, 12, 4), box(-.48, -.24, yd - .055, yd + .025, dz - .312, dz - .30, BLANK, 0, {'-z': S(None, .10, BLANK, [0, 0, .24, .1])}, seed=.5), box(-.10, .16, yd - .13, yd - .005, dz - .325, dz - .30, PLASTIC, .006, seed=BLK), card([(.15, yd - .12, dz - .3262), (-.09, yd - .12, dz - .3262), (-.09, yd - .02, dz - .3262), (.15, yd - .02, dz - .3262)], S(None, .22, SIGN, sub('p_map', .05, .1, .95, .5).rect)), box(-.08, .08, fl, fl + .22, zf - .95, dz - .20, PLASTIC, .02, seed=BLK), tube([(0, fl + .2, zf - .52), (0, fl + .33, zf - .55)], .010, 6, PLASTIC, BLK), pillow(0, fl + .34, zf - .55, .024, .032, .024, PLASTIC, BLK, .8, 8, 4)] + [box(x - .055, x + .055, yd - .075, yd - .03, dz - .322, dz - .30, PLASTIC, .004, seed=sd(1)) for x in (.34, .52, -.56)] + steering(-.36, yd - .06, dz - .42)
     for x in (-.36, .36): body += chair(x, g['seats'][0], fl)
     body += bench(g['seats'][1], fl + .02, a_ - .06, high=True) + ([box(-.03, .03, yd + .25, yd + .30, zf - .22, zf - .2, PLASTIC, .01, seed=BLK)] if False else [])
     if extra: extra(A, g, body, parts, cab)
@@ -285,14 +286,18 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
         door = 'door_' + k if 'door_' + k in lk else 'body'; A.proto('g_' + k, 'glass', 'glass', c, .1, 'none'); i = A.put('g_' + k, pv - R @ pv, R=R) if openl and door == 'door_fr' else A.put('g_' + k); A.link(lk[door], i, 1.)
     for k in parts: A.link(lk['body'], lk[k], 9 if 'door' in k else 6)
     A.link(lk['body'], lk['bumper_f'], 4); A.link(lk['body'], lk['bumper_r'], 4)
+    for n_ in PL:  # 每个号码一对牌，换号的变体共用同一个 GLB
+        for t, z, y, s_ in (('f', pz[0], g['pf'], 1), ('r', pz[1], g['pr'], -1)): A.proto(f'plate{n_}{t}', 'prop', 'steel', plate_(z, y, s_, n_), .3, 'box', 0, mass=.5, brk='keep')
+    lk['plate_f'] = A.put(f'plate{PL[0]}f'); lk['plate_r'] = A.put(f'plate{PL[0]}r'); A.link(lk['bumper_f'], lk['plate_f'], 1.5); A.link(lk['bumper_r' if g['pr'] < yr_ else 'body'], lk['plate_r'], 1.5)
     if 'rooflamp' in A.protos:
         for n_, k in (('rooflamp', 3),): A.link(lk['body'], A.put(n_, g['lampat']), k)
     hb_ = g['bulb'][0]; tb = g['tll'][0]; A.lights = [dict(pos=[s_ * hb_[0], hb_[1], L2 + .02], color=[1, .93, .82], intensity=200, range=22) for s_ in (1, -1)] + [dict(pos=[s_ * (tb[0] + tb[1]) / 2, tb[2], -L2 - .05], color=[1, .08, .04], intensity=6, range=4) for s_ in (1, -1)]
     A.nolinks = True; return A
 
-def plate_(z, y, s_, idx): u, v, w, h = plate_uv(idx); k = [box(-.165, .165, y - .0825, y + .0825, -.012, .0, PLASTIC, .003, {'+z': sub('h_plates' if idx < 8 else 'h_vend', u, v, w, h, .02 if s_ > 0 else .22)}, seed=sd(0)), box(-.18, .18, y - .095, y + .095, -.030, -.012, PLASTIC, .004, seed=BLK)] + [cyl((x, y + .058, -.001), (x, y + .058, .003), .007, 6, CAR, seed=SILV).detail() for x in (-.105, .105)]; return [c.xf(rot('y', 0 if s_ > 0 else 180), (0, 0, z)) for c in k]
+def plate_(z, y, s_, idx): u, v, w, h = plate_uv(idx); k = [box(-.165, .165, y - .0825, y + .0825, -.012, .0, PLASTIC, .003, {'+z': sub('h_plates' if idx < 8 else 'h_vend' if idx < 12 else 'h_taxi', u, v, w, h, .02 if s_ > 0 else .22)}, seed=sd(0)), box(-.18, .18, y - .095, y + .095, -.030, -.012, PLASTIC, .004, seed=BLK)] + [cyl((x, y + .058, -.001), (x, y + .058, .003), .007, 6, CAR, seed=SILV).detail() for x in (-.105, .105)]; return [c.xf(rot('y', 0 if s_ > 0 else 180), (0, 0, z)) for c in k]
 def plate_uv(i):
     if i < 8: u, v = (i % 4) * .25, (i // 4) * .5; return u + .006, v + .02, u + .244, v + .48
+    if i == 12: return .756, .52, .994, .98
     i -= 8; u, v = .5 + (i % 2) * .25, (i // 2) * .5; return u + .006, v + .02, u + .244, v + .48
 
 def crush(belt, q, H, hz, L2):
@@ -358,7 +363,11 @@ MINI = scaled(TAXI, 1.02, 1.05, 1.075, wr=.335, ww=.21, rim=.68); MINI.pop('two'
 def taxi_extra(A, g, body, parts, cab):
     A.proto('rooflamp', 'sign', 'plastic', [box(-.23, .23, .015, .2, -.08, .08, PLASTIC, .035, {'+z': sub('h_taxi', .01, .04, .49, .96, 1.), '-z': sub('h_taxi', .01, .04, .49, .96, 1.)}, seed=sd(0)), box(-.27, .27, -.02, .018, -.1, .1, PLASTIC, .008, seed=BLK)], .2, 'box', 2, mass=3)
     for sg, k in ((1, 'l'), (-1, 'r')): D = parts['door_b' + k]; D += decal([f.A for c in list(D) for f in c.f if f.lay == CAR and not c.convex and f.A[0, 3] * sg > .3], (-.86, -.22, .60, .73), 'side', sg, sub('h_taxi', .52, .05, .98, .45, 0))
-SETS = dict(car_sedan=(SEDAN, sd(2), None, 0), car_sedan_b=(SEDAN, sd(0), None, 1), car_sedan_c=(SEDAN, sd(4), None, 4), car_sedan_open=(SEDAN, sd(3), None, 6, True), car_taxi=(TAXI, sd(7), sd(5), 2, False, taxi_extra), car_taxi_open=(TAXI, sd(7), sd(5), 5, True, taxi_extra), car_taxi_b=(TAXI, sd(6), None, 8, False, taxi_extra), car_kei=(KEI, sd(7), None, 7), car_kei_b=(KEI, sd(4), None, 3), car_minivan=(MINI, sd(1), None, 9))
-def make(n): g, c, t, p, *o = SETS[n]; g = {k: v for k, v in g.items() if v is not None}; return passenger(n, g, c, t, p, *o)
+SETS = dict(car_sedan=(SEDAN, sd(2), None, 0), car_sedan_b=(SEDAN, sd(0), None, 1), car_sedan_c=(SEDAN, sd(4), None, 4), car_sedan_open=(SEDAN, sd(2), None, 0, True), car_taxi=(TAXI, sd(7), sd(5), (2, 5, 12), False, taxi_extra), car_taxi_open=(TAXI, sd(7), sd(5), (5, 2, 12), True, taxi_extra), car_taxi_b=(TAXI, sd(6), None, 8, False, taxi_extra), car_kei=(KEI, sd(7), None, 7), car_kei_b=(KEI, sd(4), None, 3), car_minivan=(MINI, sd(1), None, 9))
+SHARE = dict(car_sedan_open='car_sedan', car_taxi_open='car_taxi', car_van_open='car_van')  # 开门版和关门版共用一份网格
+def make(n):
+    g, c, t, p, *o = SETS[n]; g = {k: v for k, v in g.items() if v is not None}; A = passenger(n, g, c, t, p, *o); A.share = SHARE.get(n)
+    if n == 'car_taxi': A.alias = [('car_taxi_c', {'plate2f': 'plate12f', 'plate2r': 'plate12r'})]
+    return A
 if __name__ == '__main__':
     for n in sys.argv[1:] or SETS: make(n).finish(4)

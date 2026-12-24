@@ -43,7 +43,7 @@ def material(l, glass=False):
     K.new(base, P.inputs['Emission Color']); es = N.new('ShaderNodeMath'); es.operation = 'MULTIPLY'; es.inputs[1].default_value = estr; K.new(sp.outputs[2], es.inputs[0]); K.new(es.outputs[0], P.inputs['Emission Strength']); return m
 C2 = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)  # 游戏 Y 上 → Blender Z 上
 def load(name):
-    raw = open(CITY + name + '.glb', 'rb').read(); jl = struct.unpack('<I', raw[12:16])[0]; J = json.loads(raw[20:20 + jl]); B = raw[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
+    raw = open(CITY + json.load(open(CITY + name + '.json'))['glb'], 'rb').read(); jl = struct.unpack('<I', raw[12:16])[0]; J = json.loads(raw[20:20 + jl]); B = raw[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
     def acc(i): x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]; return np.frombuffer(B, ty[x['componentType']], x['count'] * nc[x['type']], v['byteOffset']).reshape(-1, nc[x['type']])
     return {m['name']: {**{k: acc(i) for k, i in m['primitives'][0]['attributes'].items()}, 'I': acc(m['primitives'][0]['indices']).reshape(-1, 3)} for m in J['meshes']}
 def mesh(name, d, glass):

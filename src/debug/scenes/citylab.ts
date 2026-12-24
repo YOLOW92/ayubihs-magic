@@ -1,5 +1,5 @@
 // 建模调试：不经过物理，直接读 JSON + GLB 摆整件。
-// ?scene=citylab&a=zakkyo_a;car_taxi@-6,12,1.6   名字@x,z,朝向（弧度）,y   &chunks=1.3 换成碎块并撑开 &light=1 点上资产自带的灯
+// ?scene=citylab&a=zakkyo_a;car_taxi@-6,12,1.6   名字@x,z,朝向（弧度）,y   &chunks=1.3 换成碎块并撑开 &light=1 点上资产自带的灯   &lod=1 换成远处网格
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BuildingAsset, Ctx } from '../../core/contracts';
@@ -18,7 +18,7 @@ export default async function (ctx: Ctx, _game: Game) {
   const items = (P.get('a') ?? 'zakkyo_a').split(';').map(s => { const [n, r] = s.split('@'), v = (r ?? '').split(',').map(Number); return { n, x: v[0] || 0, z: v[1] || 0, yaw: v[2] || 0, y: v[3] || 0 }; });
   const names = [...new Set(items.map(i => i.n))], L = new GLTFLoader(), A = new Map<string, { j: BuildingAsset; g: Map<string, Geo> }>();
   await Promise.all(names.map(async n => {
-    const [j, f] = await Promise.all([fetch(base + n + '.json').then(r => r.json() as Promise<BuildingAsset>), L.loadAsync(base + n + '.glb')]), g = new Map<string, Geo>();
+    const j = await fetch(base + n + '.json').then(r => r.json() as Promise<BuildingAsset>), f = await L.loadAsync(base + (j.glb || n + '.glb')), g = new Map<string, Geo>();
     f.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) g.set(m.name, m.geometry); }); A.set(n, { j, g });
   }));
   // 一份不透明、一份玻璃
@@ -27,7 +27,7 @@ export default async function (ctx: Ctx, _game: Game) {
     const { j, g } = A.get(it.n)!, W = new THREE.Matrix4().compose(new THREE.Vector3(it.x, it.y, it.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.yaw), one);
     for (const p of j.pieces) {
       const q = j.protos[p.p], M = new THREE.Matrix4().compose(new THREE.Vector3(...p.t), new THREE.Quaternion(...(p.q ?? [0, 0, 0, 1])), one).premultiply(W);
-      const parts = ex && q.chunks.length ? q.chunks.map(c => ({ m: c.mesh, o: new THREE.Vector3(...c.pos).multiplyScalar(ex) })) : [{ m: q.mesh, o: new THREE.Vector3() }];
+      const far = P.has('lod') && q.lod, parts = far ? [{ m: q.lod!, o: new THREE.Vector3() }] : ex && q.chunks.length ? q.chunks.map(c => ({ m: c.mesh, o: new THREE.Vector3(...c.pos).multiplyScalar(ex) })) : [{ m: q.mesh, o: new THREE.Vector3() }];
       for (const c of parts) { const k = g.get(c.m); if (!k) { miss++; continue; } tris += k.index!.count / 3; (q.kind === 'glass' ? all.glass : all.opaque).push({ g: k, m: M.clone().multiply(new THREE.Matrix4().makeTranslation(c.o)) }); }
     }
     if (P.has('light')) for (const l of j.lights ?? []) if (l.intensity > 0) ctx.lights.flash({ pos: new THREE.Vector3(...l.pos).applyMatrix4(W).toArray(), color: l.color, intensity: l.intensity, range: l.range, duration: Infinity, ...(l.intensity >= 150 ? { dir: [Math.sin(it.yaw), -0.12, Math.cos(it.yaw)] as [number, number, number], angle: 0.6 } : {}) });
