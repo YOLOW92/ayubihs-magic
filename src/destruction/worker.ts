@@ -1,4 +1,5 @@
 // 物理线程：收命令、按游戏时间补步、把活动体的位姿传回去。算不过来就降到 30Hz，再不行就让物理时间变慢，绝不堆积
+import '../core/hypot';
 import RAPIER from '@dimforge/rapier3d-simd-compat';
 import { type AssetDef, type FromWorker, type ToWorker } from './defs';
 import { Sim } from './sim/sim';
