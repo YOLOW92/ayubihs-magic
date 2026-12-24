@@ -26,12 +26,12 @@ def sloft(st, n=12, lay=PAINT, seed=.5, e=.75, ang=50, axis='z'):
     for q in c.f: q.A[:, 6:8] *= .2
     return c
 def leaf(p, d, up, L_, w, lay, seed):
-    """一片叶子：沿中脉折一下、叶尖下垂，两面都有。每片 4 个三角"""
-    d = unit(d); s_ = unit(np.cross(d, up)); n = np.cross(s_, d); t = p + d * L_ - n * L_ * .18; l, r = p + d * L_ * .45 + s_ * w + n * w * .5, p + d * L_ * .45 - s_ * w + n * w * .5; fs = []; u = unit(n + np.array([0, .4, 0]))
-    for T in ([p, t, l], [p, r, t]):
-        A = mk(np.array(T)); nn = A[0, 3:6]; nn = nn if nn @ n > 0 else -nn; A = A if newell(A[:, :3]) @ n > 0 else A[::-1].copy(); A[:, 3:6] = unit(nn * .6 + u * .4); A[:, 6:8] = [[0, 0], [.03, 0], [.03, .03]]; B = A[::-1].copy(); B[:, 3:6] *= -1; fs += [Face(A, lay, seed, 'dry'), Face(B, lay, seed, 'dry')]
+    """一片叶子：沿中脉折一下、叶尖下垂，两面都有。每片 8 个三角"""
+    d = unit(d); s_ = unit(np.cross(d, up)); n = np.cross(s_, d); t = p + d * L_ - n * L_ * .20; q0 = lambda k, a, sg: p + d * L_ * k + s_ * w * a * sg + n * (w * a * .42 - L_ * .20 * k * k); l, l2, r, r2 = q0(.28, .92, 1), q0(.68, .78, 1), q0(.28, .92, -1), q0(.68, .78, -1); fs = []; u = unit(n + np.array([0, .4, 0]))
+    for T in ([p, t, l2, l], [p, r, r2, t]):
+        A = mk(np.array(T)); nn = A[0, 3:6]; nn = nn if nn @ n > 0 else -nn; A = A if newell(A[:, :3]) @ n > 0 else A[::-1].copy(); A[:, 3:6] = unit(nn * .6 + u * .4); A[:, 6:8] = [[0, 0], [.03, 0], [.03, .03], [0, .03]]; B = A[::-1].copy(); B[:, 3:6] *= -1; fs += [Face(A, lay, seed, 'dry'), Face(B, lay, seed, 'dry')]
     return fs
-GREEN = [(FABRIC, sd(1, .3)), (FABRIC, sd(1, .8)), (PLASTIC, sd(6, .2)), (PLASTIC, sd(6, .9)), (FABRIC, sd(1, .5))]
+GREEN = [(FABRIC, sd(1, .3)), (FABRIC, sd(1, .9)), (PLASTIC, sd(6, .1)), (PLASTIC, sd(6, .5)), (PLASTIC, sd(6, .95)), (PAINT, sd(1, .9))]
 def shrub(r, base, H, spread, n1=5, n2=4, leaves=7, L_=.06, r0=.012, trunk=.35, wid=.36):
     """灌木：主干 → 分枝 → 细枝，叶子只长在细枝上、互生，朝外朝上"""
     base = np.array(base, float); wood, lf = [], []; top = base + (r.uniform(-.03, .03), H, r.uniform(-.03, .03)); mid = base + (top - base) * .5 + r.normal(size=3) * .02; wood.append(tube(spl([base, mid, top], 3), np.linspace(r0, r0 * .3, 7), 5, WOOD, sd(4)))

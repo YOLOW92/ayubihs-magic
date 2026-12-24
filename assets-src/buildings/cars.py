@@ -49,9 +49,9 @@ def chair(x, z, y, s=sd(5), w=.25, head=True):
     k += [pillow(*up((0, .29, 0)), w * .78, .30, .065, seed=s, R=R), pillow(*up((-w * .84, .26, .03)), .05, .27, .075, seed=s, R=R, nu=8, nv=4), pillow(*up((w * .84, .26, .03)), .05, .27, .075, seed=s, R=R, nu=8, nv=4), box(x - w * .8, x + w * .8, y, y + .09, z - .22, z + .22, PLASTIC, 0, seed=BLK, hide='-y')]
     if head: k += [pillow(*up((0, .69, .01)), .125, .085, .05, seed=s, R=R, nu=8, nv=4)] + [tube([up((q, .56, 0)), up((q, .64, .0))], .007, 4, CAR, SILV) for q in (-.05, .05)]
     return k
-def bench(z, y, w, s=sd(5), high=False):
+def bench(z, y, w, s=sd(5), high=False, hr=.66):
     R = rot('x', -20); up = lambda v: np.array([0, y + .20, z - .24]) + R @ np.array(v, float); k = [pillow(q * w * .5, y + .14, z + .02, w * .5, .085, .25, seed=s, nu=10) for q in (-1, 1)] + [pillow(*up((q * w * .5, .29, 0)), w * .5, .30, .075, seed=s, R=R, nu=10) for q in (-1, 1)] + [box(-w, w, y - .02, y + .1, z - .2, z + .2, PLASTIC, 0, seed=BLK)]
-    if high: k += [pillow(*up((q * w * .55, .66, .01)), .12, .07, .05, seed=s, R=R, nu=8, nv=4) for q in (-1, 1)]
+    if high: k += [pillow(*up((q * w * .55, hr, .01)), .12, .065, .05, seed=s, R=R, nu=8, nv=4) for q in (-1, 1)]
     return k
 def torus(c, ax, R, r, lay, seed, n=20, m=6):
     a, b, d = frame_of(unit(ax)); c = np.asarray(c, float); return tube([c + R * (a * math.cos(t) + b * math.sin(t)) for t in np.linspace(0, 2 * math.pi, n + 1)], r, m, lay, seed, ends=False).detail()
@@ -249,7 +249,8 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
     for c in rb: (rbp if c.pts()[:, 1].mean() < yr_ - .01 else body).append(c)
     # ---- 小件 ----
     PL = plate if isinstance(plate, tuple) else (plate,); pz = fs_(0, g['pf'])[0][2] + .020, rs_(0, g['pr'], -1)[0][2] - .020; (rbp if g['pr'] < yr_ else body).extend([box(-.24, .24, g['pr'] + .105, g['pr'] + .13, rs_(0, g['pr'] + .12, -1)[0][2] - .035, rs_(0, g['pr'] + .12, -1)[0][2] + .01, PLASTIC if g['H'] > 1.5 else CAR, .008, seed=BLK if g['H'] > 1.5 else SILV).detail()])
-    for s_ in (1, -1): p, n_ = rs_(s_ * g['W'] * .36, g['bumpr'] - .16, -1); rbp += [box(p[0] - .055, p[0] + .055, p[1] - .015, p[1] + .015, p[2] - .006, p[2] + .02, PLASTIC, .004, seed=sd(3)).detail()]
+    for s_ in (1, -1):  # 后反光片，贴着保险杠弧面
+        x_, y_ = s_ * g['W'] * .37, g['bumpr'] - .16; rbp += decal(rear, (x_ - .062, x_ + .062, y_ - .019, y_ + .019), 'front', -1, S(None, 0., PLASTIC, [0, 0, .1, .03]), .0015, BLK) + decal(rear, (x_ - .056, x_ + .056, y_ - .014, y_ + .014), 'front', -1, S(None, .02, PLASTIC, [0, 0, .1, .03]), .0035, sd(3))
     rbp += [tube([(-.48, .235, -L2 + .30), (-.48, .235, -L2 + .035)], .027, 10, CAR, DARK, ends=False), tube([(-.48, .235, -L2 + .036), (-.48, .235, -L2 + .30)], .021, 8, RUBBER, ends=True)]
     for s_, sd_ in ((1, 'l'), (-1, 'r')):
         for k, (z, y) in g['handles'].items(): p, n_ = sa[s_](z, y, s_); x = p[0]; parts['door_' + k + sd_] += [box(x + s_ * .012, x + s_ * .034, y - .012, y + .012, z - .10, z + .10, CAR, .009, seed=g.get('hand', paint)).detail(), box(x - s_ * .01, x + s_ * .0135, y - .021, y + .021, z - .062, z + .062, PLASTIC, .004, seed=BLK).detail(), cyl((x - s_ * .004, y - .001, z - .128), (x + s_ * .0065, y - .001, z - .128), .012, 10, CAR, seed=SILV).detail()]
@@ -267,7 +268,7 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
     dz = zf - .02; yd = float(ys(dz)); dash = [(dz + .06, yd + .005), (dz - .20, yd + .02), (dz - .30, yd - .03), (dz - .31, yd - .16), (dz - .22, yd - .30), (dz + .06, yd - .32)]
     body += [prism(dash, 'x', -xs_ + (.0 if zf < zn else 0), xs_, PLASTIC, seed=BLK, bev=.015), pillow(-.36, yd + .02, dz - .20, .17, .045, .10, PLASTIC, BLK, .5, 12, 4), box(-.48, -.24, yd - .055, yd + .025, dz - .312, dz - .30, BLANK, 0, {'-z': S(None, .10, BLANK, [0, 0, .24, .1])}, seed=.5), box(-.10, .16, yd - .13, yd - .005, dz - .325, dz - .30, PLASTIC, .006, seed=BLK), card([(.15, yd - .12, dz - .3262), (-.09, yd - .12, dz - .3262), (-.09, yd - .02, dz - .3262), (.15, yd - .02, dz - .3262)], S(None, .22, SIGN, sub('p_map', .05, .1, .95, .5).rect)), box(-.08, .08, fl, fl + .22, zf - .95, dz - .20, PLASTIC, .02, seed=BLK), tube([(0, fl + .2, zf - .52), (0, fl + .33, zf - .55)], .010, 6, PLASTIC, BLK), pillow(0, fl + .34, zf - .55, .024, .032, .024, PLASTIC, BLK, .8, 8, 4)] + [box(x - .055, x + .055, yd - .075, yd - .03, dz - .322, dz - .30, PLASTIC, .004, seed=sd(1)) for x in (.34, .52, -.56)] + steering(-.36, yd - .06, dz - .42)
     for x in (-.36, .36): body += chair(x, g['seats'][0], fl)
-    body += bench(g['seats'][1], fl + .02, a_ - .06, high=True) + ([box(-.03, .03, yd + .25, yd + .30, zf - .22, zf - .2, PLASTIC, .01, seed=BLK)] if False else [])
+    body += bench(g['seats'][1], fl + g.get('ry', .02), a_ - .06, high=True, hr=g.get('rh', .66)) + ([box(-.03, .03, yd + .25, yd + .30, zf - .22, zf - .2, PLASTIC, .01, seed=BLK)] if False else [])
     if extra: extra(A, g, body, parts, cab)
     # ---- 登记 ----
     lk = {}; belt = lambda z: float(ys(cz(z))); add = lambda n, kind, mat, cs, t, m, col='hull', **k: (A.proto(n, kind, mat, cs, t, col, k.pop('chunks', 0), mass=m, **k), lk.__setitem__(n, A.put(n)))
@@ -315,7 +316,7 @@ def crush(belt, q, H, hz, L2):
             if L_: seal(p, deform(L_, D), .85)
     return fn
 
-def decal(As, rect, view, sg, face, up=.0025):
+def decal(As, rect, view, sg, face, up=.0025, seed=.5):
     """把图集一格贴在曲面上：rect=(a0,a1,b0,b1) 是投影平面里的范围"""
     a, b = AX[view]; a0, a1, b0, b1 = rect; PL = planes(np.array([(a0, b0), (a1, b0), (a1, b1), (a0, b1)], float), view); ax = 3 - a - b; r = face.rect; out = []
     rev = (view == 'side') == (sg > 0)  # 从外面看，横轴方向和文字方向相反时翻一下
@@ -325,7 +326,7 @@ def decal(As, rect, view, sg, face, up=.0025):
             A, _ = clip(A, n, o)
             if A is None: break
         if A is None: continue
-        A = A.copy(); u = (A[:, a] - a0) / (a1 - a0); u = 1 - u if rev else u; A[:, 6] = r[0] + (r[2] - r[0]) * u; A[:, 7] = r[3] - (r[3] - r[1]) * (A[:, b] - b0) / (b1 - b0); A[:, :3] += A[:, 3:6] * up; A[:, 10] = face.em; out.append(Face(A, face.layer, .5))
+        A = A.copy(); u = (A[:, a] - a0) / (a1 - a0); u = 1 - u if rev else u; A[:, 6] = r[0] + (r[2] - r[0]) * u; A[:, 7] = r[3] - (r[3] - r[1]) * (A[:, b] - b0) / (b1 - b0); A[:, :3] += A[:, 3:6] * up; A[:, 10] = face.em; out.append(Face(A, face.layer, seed))
     return [Comp(out, False).detail()] if out else []
 
 SEDAN = dict(L=4.58, W=1.76, H=1.44, wb=2.66, wr=.325, ww=.205, rf=.36, rr=.33, bf=.12, br=.07, crown=.035, mass=840, rim=.67,
@@ -336,7 +337,7 @@ SEDAN = dict(L=4.58, W=1.76, H=1.44, wb=2.66, wr=.325, ww=.205, rf=.36, rr=.33, 
   doors=dict(f=[(.88, .25), (.92, .83), (.73, .945), (.165, 1.365), (-.43, 1.383), (-.43, .25)], b=[(-.437, .25), (-.437, 1.383), (-.92, 1.362), (-1.37, 1.11), (-1.345, 1.02), (-.93, .42), (-.72, .25)]),
   hl=[(.47, .600), (.86, .628), (.87, .738), (.52, .712)], tl=[(.42, .715), (.86, .705), (.86, .885), (.46, .875)], tzone=(.70, .752), bulb=[(.60, .660, .030), (.715, .674, .027)], drl=[(.52, .84, .618, .642)], tll=[(.50, .82, .815, .838)],
   grille=[([(-.40, .550), (.40, .550), (.445, .672), (-.445, .672)], 5, True), ([(-.56, .285), (.56, .285), (.51, .40), (-.51, .40)], 3, False)], fog=[(.68, .355, .036)], badge=.612, hoodz=(1.17, 2.105, .71, .60, .10), trunk=[(-.64, -1.82), (.64, -1.82), (.59, -2.095), (-.59, -2.095)], tseam=.385, trunk_y=.90,
-  bump=.525, bumpr=.60, pf=.462, pr=.705, handles=dict(f=(-.29, .80), b=(-1.05, .83)), mirror=(.62, .955), mx=.79, seats=(.08, -.80), lidz=(-1.70, .80), fin=True)
+  bump=.525, bumpr=.60, pf=.462, pr=.705, handles=dict(f=(-.29, .80), b=(-1.05, .83)), mirror=(.62, .955), mx=.79, seats=(.10, -.70), rh=.575, ry=-.03, lidz=(-1.70, .80), fin=True)
 TAXI = dict(L=4.40, W=1.70, H=1.76, wb=2.75, wr=.315, ww=.185, rf=.38, rr=.26, bf=.10, br=.045, crown=.04, mass=980, rim=.64, spokes=10,
   belt=([-2.2, -2.0, -1.5, -.6, .5, 1.05, 1.6, 2.0, 2.2], [1.02, 1.045, 1.05, 1.03, 1.0, .985, .92, .845, .795]),
   cab=dict(wb=.785, wt=.665, fb=1.42, ft=.62, rb=-2.13, rt=-1.88, bow=.14, rbow=.05, cr=.12, cr2=.13, roof=1.71), shelf=.12, floor=.28,

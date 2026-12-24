@@ -88,7 +88,7 @@ def train_car():
     for A_ in fc + fb: uvbox(A_, A_[0, 3:6], np.zeros(3))
     J = [jag(rg, z, W2, y0, H, .10) for z in (-4.925, 0, 4.925)]; NM = ('seg_b', 'seg_mb', 'seg_ma', 'seg_a'); B = {k: [] for k in NM}; at = lambda z: NM[0 if z < -4.925 else 1 if z < 0 else 2 if z < 4.925 else 3]
     bands = [(.0, 1.32, SV), (1.32, 1.62, teal), (1.62, 1.70, org), (1.70, 2.98, SV), (2.98, 3.12, teal), (3.12, 9, SV)]; e = np.array([0, 1., 0])
-    for As, lay, seed, d in ((src, None, 0, ic), (inn, IWALL, sd(2), 0), (fc, PLASTIC, sd(7), .13), (fb, PAINT, sd(5), 0)):
+    for As, lay, seed, d in ((src, None, 0, ic), (inn, PLASTIC, sd(0), 0), (fc, PLASTIC, sd(7), .13), (fb, PAINT, sd(5), 0)):
         for k, (q, fo) in zip(NM, segs(As, J, d)):
             B[k].append(soup(fo, RUST if lay is None else PAINT, sd(7)))
             if lay is not None: B[k].append(soup(q, lay, seed)); continue
@@ -103,7 +103,7 @@ def train_car():
     for u, v, w_ in WN:
         k = at((u + v) / 2); bb = B[k]; m = (u + v) / 2
         if w_ == 'c':
-            zp = math.copysign(8.13, m); s2 = math.copysign(1, m); bb += [box(x0, x1, ya, yb, zp - .03, zp + .03, IWALL, .004, seed=sd(6)) for x0, x1, ya, yb in ((-W_, -.42, fl, 1.95), (.42, W_, fl, 1.95), (-W_, -1.12, 1.95, 2.8), (1.12, W_, 1.95, 2.8), (-.50, -.42, 1.95, 2.8), (.42, .50, 1.95, 2.8), (-W_, W_, 2.8, H - ic))] + [box(-.42, .42, fl, 1.9, zp - .02, zp + .02, CAR, .004, seed=SV), box(.28, .36, 1.95, 2.05, zp - .04, zp + .04, CAR, .008, seed=SV), prism([(zp + s2 * 1.55, 1.95), (zp + s2 * 1.10, 1.92), (zp + s2 * 1.0, 1.80), (zp + s2 * 1.1, fl), (zp + s2 * 1.55, fl)][::1], 'x', -1.25, -.45, PLASTIC, seed=sd(1), bev=.02), prism([(zp + s2 * 1.55, 1.95), (zp + s2 * 1.10, 1.92), (zp + s2 * 1.0, 1.80), (zp + s2 * 1.1, fl), (zp + s2 * 1.55, fl)], 'x', .45, 1.25, PLASTIC, seed=sd(1), bev=.02)]; continue
+            zp = math.copysign(8.13, m); s2 = math.copysign(1, m); bb += [box(x0, x1, ya, yb, zp - .03, zp + .03, PLASTIC, .004, seed=sd(7)) for x0, x1, ya, yb in ((-W_, -.42, fl, 1.95), (.42, W_, fl, 1.95), (-W_, -1.12, 1.95, 2.8), (1.12, W_, 1.95, 2.8), (-.50, -.42, 1.95, 2.8), (.42, .50, 1.95, 2.8), (-W_, W_, 2.8, H - ic))] + [box(-.42, .42, fl, 1.9, zp - .02, zp + .02, CAR, .004, seed=SV), box(.28, .36, 1.95, 2.05, zp - .04, zp + .04, CAR, .008, seed=SV), prism([(zp + s2 * 1.55, 1.95), (zp + s2 * 1.10, 1.92), (zp + s2 * 1.0, 1.80), (zp + s2 * 1.1, fl), (zp + s2 * 1.55, fl)][::1], 'x', -1.25, -.45, PLASTIC, seed=sd(1), bev=.02), prism([(zp + s2 * 1.55, 1.95), (zp + s2 * 1.10, 1.92), (zp + s2 * 1.0, 1.80), (zp + s2 * 1.1, fl), (zp + s2 * 1.55, fl)], 'x', .45, 1.25, PLASTIC, seed=sd(1), bev=.02)]; continue
         u2, v2 = u - .10, v + .10
         for s_ in (-1, 1):
             kk = '+x' if s_ < 0 else '-x'; X = lambda a, b: (s_ * (W_ - a), s_ * (W_ - b)); n = 3
@@ -131,7 +131,7 @@ def train_car():
     A.proto('panto', 'prop', 'steel', pt, .5, 'box', 3, mass=140, bend=40); A.link(ids['seg_a'], A.put('panto', (0, 0, 7.0)), 5)
     r = np.random.default_rng(5); ub = [box(s_ * .55, s_ * 1.28, .42 + r.uniform(0, .1), .82, z, z + w, PAINT, .025, seed=sd(int(r.choice([5, 7])))) for s_ in (-1, 1) for z, w in ((-4.6, 1.5), (-2.9, 2.2), (-.5, 1.1), (.9, 1.9), (3.1, 1.4))] + [box(-.5, .5, .55, .82, -4.4, 4.4, PAINT, 0, seed=sd(5)), tube([(.2, .7, -5.8), (.2, .7, 5.8)], .04, 6, RUST)]
     A.proto('under', 'prop', 'steel', ub, 1., 'box', 3, mass=3400, bend=10); iu = A.put('under'); A.link(ids['seg_ma'], iu, 30); A.link(ids['seg_mb'], iu, 30)
-    A.light, A.cap = 1.6, .5; A.lamps = [((s_ * .52, 3.44, z), .55) for s_ in (-1, 1) for z in np.arange(-9, 9.1, 1.5)]; A.lights = [dict(pos=[0, 2.6, z], color=[1, .98, .92], intensity=16, range=6) for z in (-5, 5)] + [dict(pos=[0, 1.38, 9.95], color=[1, .95, .86], intensity=160, range=24), dict(pos=[0, 1.38, -9.95], color=[1, .08, .04], intensity=8, range=5)]; A.size = [2.8, 3.93, 19.7]; return A
+    A.light, A.cap = 1.0, .26; A.lamps = [((s_ * .52, 3.44, z), .55) for s_ in (-1, 1) for z in np.arange(-9, 9.1, 1.5)]; A.lights = [dict(pos=[0, 2.6, z], color=[1, .98, .92], intensity=16, range=6) for z in (-5, 5)] + [dict(pos=[0, 1.38, 9.95], color=[1, .95, .86], intensity=160, range=24), dict(pos=[0, 1.38, -9.95], color=[1, .08, .04], intensity=8, range=5)]; A.size = [2.8, 3.93, 19.7]; return A
 
 if __name__ == '__main__':
     for n, f in (('rail_segment', rail_segment), ('train_car', train_car)):

@@ -151,7 +151,7 @@ def bus():
     box_ = [q for s_ in (1, -1) for zc in wz for q in (mk(np.array([(s_ * xa, 1.04, zc - .6), (s_ * xa, 1.04, zc + .6), (s_ * (W2 - ic), 1.04, zc + .6), (s_ * (W2 - ic), 1.04, zc - .6)])[::s_]), mk(np.array([(s_ * xa, fl, zc - .6), (s_ * xa, fl, zc + .6), (s_ * xa, 1.04, zc + .6), (s_ * xa, 1.04, zc - .6)])[::s_]), mk(np.array([(s_ * (W2 - ic), fl, zc + .6), (s_ * (W2 - ic), 1.04, zc + .6), (s_ * xa, 1.04, zc + .6), (s_ * xa, fl, zc + .6)])[::s_]), mk(np.array([(s_ * xa, fl, zc - .6), (s_ * xa, 1.04, zc - .6), (s_ * (W2 - ic), 1.04, zc - .6), (s_ * (W2 - ic), fl, zc - .6)])[::s_]))]
     for A_ in box_: uvbox(A_, A_[0, 3:6], np.zeros(3))
     J = [jag(rg, -1.40, W2, y0, H), jag(rg, 3.62, W2, y0, H)]; NM = ('tail', 'mid', 'nose'); B = {k: [] for k in NM}; ends = ((None, J[0]), (J[0], J[1]), (J[1], None))
-    for As, lay, seed, d in ((src, None, 0, ic), (lo_, IWALL, sd(2), 0), (up_, IWALL, sd(0), 0), (top, IFLOOR, sd(2), .07), (bot, RUBBER, .5, 0), (box_, IFLOOR, sd(6), 0)):
+    for As, lay, seed, d in ((src, None, 0, ic), (lo_, PLASTIC, sd(1), 0), (up_, PLASTIC, sd(0), 0), (top, IFLOOR, sd(2), .07), (bot, RUBBER, .5, 0), (box_, IFLOOR, sd(6), 0)):
         for k, (q, fo) in zip(NM, segs(As, J, d)):
             if lay is None: hi = [a for a in q if a[:, 1].mean() > 2.55]; tone(B[k], hi, cream, cream, None); tone(B[k], [a for a in q if a[:, 1].mean() <= 2.55], cream, red, .98, lambda z: y0, .07)
             else: B[k].append(soup(q, lay, seed))
@@ -190,7 +190,7 @@ def bus():
     A.proto('wheel', 'prop', 'plastic', wheel(r, .28, .62, steel=True, seed=WH), 1., 'hull', 0, mass=68, brk='keep')
     for s_ in (1, -1):
         for zc in wz: A.link(ids['mid' if zc > 0 else 'tail'], A.put('wheel', (s_ * (W2 - .16), r, zc), 0 if s_ > 0 else 180), 45)
-    A.light, A.cap = 1.5, .5; A.lamps = [((s_ * .55, 2.86, z), .5) for s_ in (-1, 1) for z in np.arange(-4.5, 4.8, 1.5)]
+    A.light, A.cap = 1.0, .26; A.lamps = [((s_ * .55, 2.86, z), .5) for s_ in (-1, 1) for z in np.arange(-4.5, 4.8, 1.5)]
     A.lights = [dict(pos=[s_ * .92, .74, L2 + .05], color=[1, .93, .82], intensity=220, range=24) for s_ in (1, -1)] + [dict(pos=[0, 2.2, 0], color=[1, .96, .88], intensity=18, range=6)] + [dict(pos=[s_ * 1.03, 1.1, -L2 - .1], color=[1, .08, .04], intensity=6, range=4) for s_ in (1, -1)]; return A
 WH = sd(0)
 SETS = dict(car_van=lambda: van(), car_van_b=lambda: van('car_van_b', sd(4), plate=11), car_van_open=lambda: (lambda A: (setattr(A, 'share', 'car_van'), A)[1])(van('car_van_open', sd(0), True)), bus=bus)
