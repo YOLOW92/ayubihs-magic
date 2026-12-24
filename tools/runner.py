@@ -23,8 +23,8 @@ def grab(f,nb=False):
     try: fcntl.flock(f,fcntl.LOCK_EX|(fcntl.LOCK_NB if nb else 0)); return True
     except BlockingIOError: return False
 if bench: grab(slots[0]); grab(slots[1])
-else:
-    while not (grab(slots[0],True) or grab(slots[1],True)): time.sleep(.3)
+else: # 都占着就老实排一个（内核按先来后到给），反复试探会一直被测帧的人插队
+    grab(slots[0],True) or grab(slots[1],True) or grab(slots[os.getpid()%2])
 res={'waited_s':round(time.time()-t,1),'console':[],'bench':{},'eval':[],'shots':[]}
 W,Hh=spec.get('size',[1920,1080]); t0=time.time()
 BENCH="""async([sec,during])=>{const g=window.__game;const d=[];if(during)await (0,eval)('(async()=>{'+during+'})()');
@@ -40,8 +40,8 @@ with sync_playwright() as p:
     g.on('pageerror',lambda e:con('pageerror',str(e)+' '+(e.stack or '')[:300])); g.on('requestfailed',lambda r:con('net',r.url))
     g.on('response',lambda r:con('http',f'{r.status} {r.url}') if r.status>=400 else None)
     try:
-        g.goto(f"http://127.0.0.1:{port}/index.html?test=1&{spec.get('query','')}")
-        g.wait_for_function('window.__game&&window.__game.ready',timeout=spec.get('ready_ms',60000)); res['ready_s']=round(time.time()-t0,1)
+        g.goto(f"http://127.0.0.1:{port}/index.html?test=1&{'warm=1&' if bench else ''}{spec.get('query','')}")
+        g.wait_for_function('window.__game&&window.__game.ready',timeout=spec.get('ready_ms',150000)); res['ready_s']=round(time.time()-t0,1)
         for s in spec['steps']:
             if 'wait' in s: g.wait_for_timeout(s['wait']*1000)
             elif 'until' in s: g.wait_for_function(s['until'],timeout=s.get('max',30)*1000)

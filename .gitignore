@@ -2,3 +2,6 @@ node_modules
 dist
 dist-*
 .run
+release
+release-0
+.release-new

@@ -1,32 +1,44 @@
-import type { Ctx, System, Render, Destruction, Fx, Lights, Player, Audio3, Quality } from './core/contracts';
+import type { Ctx, System, Render, Destruction, Fx, Lights, Player, Audio3, Quality, V3 } from './core/contracts';
 import { createBus, mulberry } from './core/bus';
 import { createInput } from './core/input';
 import { create as createRender } from './render';
-import { create as createDestruction } from './destruction';
+import { create as createDestruction, rehearse } from './destruction';
 import { create as createLights } from './render/lights';
 import { create as createFx } from './fx';
 import { create as createPlayer } from './character';
 import { create as createSpells } from './spells';
-import { create as createCity } from './city';
+import { create as createCity, layout } from './city';
 import { create as createAudio } from './audio';
 import { create as createUi } from './ui';
+import { createBoot } from './ui/boot';
+import { saved } from './ui/settings';
 
 const params = new URLSearchParams(location.search), app = document.getElementById('app')!;
-const level = (params.get('q') ?? 'high') as Quality['level'];
-const quality: Quality = { level, auto: !params.has('q') && !params.has('test'), scale: 1, shadows: level === 'low' ? 1024 : 2048, fxScale: level === 'high' ? 0.5 : 0.35, maxBodies: level === 'low' ? 500 : level === 'medium' ? 900 : 1400, reflections: level !== 'low', ao: level !== 'low' };
+// 测试（?test=1）不出加载画面、不用点击、不锁鼠标、不排练塌楼；&intro=1 走真人那套，&warm=1 只加排练
+const test = params.has('test'), human = !test || params.has('intro'), boot = createBoot();
+if (!await boot.check()) await new Promise(() => {});
+const level = (params.get('q') ?? (test || saved.q === 'auto' ? 'high' : saved.q)) as Quality['level'];
+const quality: Quality = { level, auto: !params.has('q') && !test && saved.q === 'auto', scale: 1, shadows: level === 'low' ? 1024 : 2048, fxScale: level === 'high' ? 0.5 : 0.35, maxBodies: level === 'low' ? 500 : level === 'medium' ? 900 : 1400, reflections: level !== 'low', ao: level !== 'low' };
 const input = createInput(app), slow = new Map<string, { scale: number; until: number }>();
 const ctx = { time: { now: 0, dt: 0, real: 0, realDt: 0, scale: 1, rewinding: false, frame: 0 }, bus: createBus(), quality, tuning: {}, rand: mulberry(+(params.get('seed') ?? 7)), input, params,
   slowmo(n: string, scale: number, s: number) { slow.set(n, { scale, until: ctx.time.real + s }); } } as unknown as Ctx;
 
 ctx.render = createRender(ctx) as Render; ctx.lights = createLights(ctx) as Lights; ctx.destruction = createDestruction(ctx) as Destruction;
 ctx.fx = createFx(ctx) as Fx; ctx.audio = createAudio(ctx) as Audio3; ctx.player = createPlayer(ctx) as Player;
+/** 出生点：斜对着街角那栋能拆塌的杂居楼，准星正好落在它二楼外墙上。按摆放表里那栋楼的正面推出来，街区挪楼它跟着走 */
+const START = ((): { pos: V3; yaw: number; pitch: number } => {
+  const b = layout.buildings.find(b => b.a === 'zakkyo_a') ?? layout.buildings.find(b => b.a.startsWith('zakkyo')); if (!b) return { pos: [0, 0, 0], yaw: 0, pitch: 0.05 };
+  const nx = Math.sin(b.yaw), nz = Math.cos(b.yaw), d = 23, side = 4.5, x = b.front[0] + nx * d + nz * side, z = b.front[1] + nz * d - nx * side; return { pos: [x, 0, z], yaw: Math.atan2(x - b.front[0], z - b.front[1]), pitch: 0.15 };
+})();
+/** 让浏览器喘口气，把加载画面的动画交给合成线程 */
+const breath = () => new Promise<void>(r => requestAnimationFrame(() => setTimeout(r, 0)));
 // 顺序即 update 顺序；render 最后
-const systems: System[] = [ctx.player, createSpells(ctx), ctx.destruction, createCity(ctx), ctx.fx, ctx.lights, ctx.audio, createUi(ctx), ctx.render];
-const cost: Record<string, number> = {}; let stepMode = false, last = 0, rewindFor = 0;
+const ui = createUi(ctx), systems: System[] = [ctx.player, createSpells(ctx), ctx.destruction, createCity(ctx), ctx.fx, ctx.lights, ctx.audio, ui, ctx.render];
+const cost: Record<string, number> = {}; let stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
 
 function frame(realDt: number) {
-  const t = ctx.time; t.realDt = realDt; t.real += realDt; t.frame++;
-  let target = 1; for (const [k, s] of slow) { if (s.until < t.real) slow.delete(k); else target = Math.min(target, s.scale); }
+  const t = ctx.time, m = input.mouse, k = ctx.tuning['镜头.灵敏度']?.value ?? 1; m.dx *= k; m.dy *= k; t.realDt = realDt; t.real += realDt; t.frame++;
+  let target = ctx.tuning['时间.流速']?.value ?? 1; for (const [k, s] of slow) { if (s.until < t.real) slow.delete(k); else target = Math.min(target, s.scale); }
   t.scale += (target - t.scale) * (1 - Math.exp(-realDt * 14));
   const want = input.down('KeyR') && ctx.destruction.rewindDepth > 0.02;
   if (want !== t.rewinding) { t.rewinding = want; rewindFor = 0; ctx.bus.emit('rewind', { active: want }); }
@@ -38,7 +50,7 @@ function frame(realDt: number) {
   const a = performance.now(); ctx.render.render(); cost.draw = (cost.draw ?? 0) * 0.9 + (performance.now() - a) * 0.1;
   input.endFrame();
 }
-function loop(ms: number) { requestAnimationFrame(loop); const dt = Math.min((ms - last) / 1000, 0.1); last = ms; if (!stepMode && dt > 0) frame(dt); }
+function loop(ms: number) { requestAnimationFrame(loop); const dt = Math.min((ms - last) / 1000, 0.1); last = ms; if (stepMode || dead || dt <= 0) return; if (!ui.paused) frame(dt); else if (redraw) { redraw = false; frame(0); } }
 
 const game = {
   ready: false, ctx,
@@ -51,11 +63,24 @@ const game = {
 };
 (window as unknown as { __game: typeof game }).__game = game;
 
-// 调试场景：src/debug/scenes/<名字>.ts，默认导出 async (ctx, game) => void，在各系统 init 之后执行
-const scenes = import.meta.glob('./debug/scenes/*.ts');
-for (const s of systems) await s.init?.(ctx);
-const name = params.get('scene'), sc = name && scenes[`./debug/scenes/${name}.ts`];
-if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
-if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
+const scenes = import.meta.glob('./debug/scenes/*.ts'), name = params.get('scene'), sc = name && scenes[`./debug/scenes/${name}.ts`];
 export type Game = typeof game;
-frame(1 / 60); game.ready = true; last = performance.now(); requestAnimationFrame(loop);
+
+// 暂停时画面停在最后一帧；窗口尺寸变了要补画一帧，不然是黑的
+addEventListener('resize', () => { redraw = true; });
+ctx.render.renderer.domElement.addEventListener('webglcontextlost', () => { dead = true; if (document.pointerLockElement) document.exitPointerLock(); boot.fail('显卡重置了画面', '多半是显卡驱动重启、电脑刚睡醒，或者显存不够了。重新载入就好，这一局从头来。'); });
+
+try {
+  for (const s of systems) { boot.stage(s.name); await s.init?.(ctx); }
+  // 调试场景：src/debug/scenes/<名字>.ts，默认导出 async (ctx, game) => void，在各系统 init 之后执行
+  if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
+  if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
+  else (ctx.player as Player & { warp?(p: V3, yaw: number, pitch: number): void }).warp?.(START.pos, START.yaw, START.pitch);
+  boot.stage('first'); if (human && !sc) { await breath(); for (let i = 0; i < 4; i++) { frame(1 / 60); await breath(); } } else frame(1 / 60);
+  // 在加载画面后面真塌一次楼再复原，第一次塌楼就不会一顿一顿的
+  if (!sc && (human || params.has('warm')) && !params.has('cold')) { boot.stage('rehearse'); await rehearse(ctx, game.step); }
+  boot.ready(); if (test) console.log('@载入 ' + JSON.stringify(boot.times));
+  game.ready = true; last = performance.now(); requestAnimationFrame(loop);
+  if (human && !sc) await boot.click(() => { ctx.audio.unlock(); ui.begin(true); }); else ui.begin(false);
+  boot.gone();
+} catch (e) { dead = true; console.error(e); boot.fail('没能载入', '有文件没读到或者出错了：' + String((e as Error)?.message ?? e).slice(0, 160)); }

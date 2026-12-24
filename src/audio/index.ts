@@ -27,9 +27,10 @@ export function create(g: Ctx): Audio3 & { lab: AudioLab } {
   function boot() {
     if (en || !ready) return; ac = new AudioContext({ sampleRate: 48000, latencyHint: 0.05 }) /* 10 毫秒缓冲在核少的机器上会断续，50 毫秒听不出差别 */; en = new Engine(ac, bank); en.master.gain.value = 0; di = new Director(en, { time: g.time, cars, occl }, g.bus); for (const x of early) if (!x.dead) x.h = di.loop(x.name, x.o.pos, x.o.gain, x.o.rate); early.length = 0;
     void ac.resume(); if (!lazy) { lazy = true; void bank.loadAll({ par: 2 }).then(() => setTimeout(() => { settled = true; }, 1500)); }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) void ac!.suspend(); else void ac!.resume(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) void ac!.suspend(); else if (!held) void ac!.resume(); });
   }
-  const unlock = () => { wantUnlock = true; boot(); if (ac && ac.state === 'suspended' && !document.hidden) void ac.resume(); };
+  const unlock = () => { wantUnlock = true; boot(); if (ac && ac.state === 'suspended' && !document.hidden && !held) void ac.resume(); };
+  /** 暂停页开着：整个声音挂起，继续时从断的地方接着响 */ let held = false;
   function ambient() {
     if (!en) return; const alive = (v: Voice | null, n: string) => v && v.state === 1 && v.name === n;
     if (!alive(city, 'amb_city')) city = en.start('amb_city', { fadeIn: 2.5, force: true }); if (!alive(drip, 'amb_drip')) drip = en.start('amb_drip', { fadeIn: 3, force: true });
@@ -50,7 +51,7 @@ export function create(g: Ctx): Audio3 & { lab: AudioLab } {
       if (!en || !di) { if (!loop) return { stop() {} }; const x: (typeof early)[number] = { name, o, h: null, dead: false }; early.push(x); return { stop(f = 0.4) { x.dead = true; x.h?.stop(f); } }; }
       if (loop) return di.loop(name, o.pos, o.gain, o.rate, o.delay ?? 0); di.at(name, o.pos ?? null, { gain: o.gain, rate: o.rate }, o.delay ?? 0); return { stop() {} };
     },
-    unlock,
+    unlock, pause(on) { held = on; if (ac) void (on ? ac.suspend() : ac.resume()); },
     late(_c, dt) {
       if (!en || !di || !ac) return; const cam = g.render.camera; cam.updateMatrixWorld(); cam.matrixWorld.decompose(p, q, s); f.set(0, 0, -1).applyQuaternion(q); u.set(0, 1, 0).applyQuaternion(q);
       const t = g.tuning, m = t.vol_master.value, a = t.vol_amb.value, x = t.vol_fx.value; if (m !== vm) { vm = m; en.master.gain.setTargetAtTime(m, ac.currentTime, 0.15); } if (a !== va || x !== ve) { va = a; ve = x; en.volAmb.gain.setTargetAtTime(a, ac.currentTime, 0.1); en.volFx.gain.setTargetAtTime(x, ac.currentTime, 0.1); }

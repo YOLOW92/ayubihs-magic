@@ -171,3 +171,4 @@
 - 角色走、快走、小跑、跑、跳的动作：CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu，可自由使用），BVH 转换 Bruce Hahne（cgspeed），https://github.com/una-dinosauria/cmu-mocap ，用了 07_01 07_12 35_18 16_45 16_07
 - 角色站立动作：100STYLE Dataset（Neutral_ID），Ian Mason、Sebastian Starke、Taku Komura，https://zenodo.org/records/8127870 ，CC BY 4.0
 - 招牌、大屏图集里的字：Noto Sans CJK JP、Noto Serif CJK JP，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用来画图，没有分发字体文件）
+- 加载图 public/assets/ui/cover.webp：本作出生点实拍（tools/release.sh --cover 生成）。界面图标和准星为手写 SVG。

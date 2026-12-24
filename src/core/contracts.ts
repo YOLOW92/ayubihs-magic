@@ -142,7 +142,7 @@ export interface Player extends System {
   pose(name: 'idle' | 'cast' | 'hold' | 'slam' | 'raise' | 'rewind', weight?: number): void;
   enabled: boolean;
 }
-export interface Audio3 extends System { play(name: string, o?: { pos?: V3; gain?: number; rate?: number; loop?: boolean; delay?: number }): { stop(fade?: number): void }; unlock(): void }
+export interface Audio3 extends System { play(name: string, o?: { pos?: V3; gain?: number; rate?: number; loop?: boolean; delay?: number }): { stop(fade?: number): void }; unlock(): void; /** 暂停页开着时挂起全部声音 */ pause?(on: boolean): void }
 
 export interface Quality { level: 'low' | 'medium' | 'high'; auto: boolean; scale: number; shadows: number; fxScale: number; maxBodies: number; reflections: boolean; ao: boolean }
 export interface Tuning { [k: string]: { value: number; min: number; max: number; label: string } }

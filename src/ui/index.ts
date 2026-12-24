@@ -1,2 +1,84 @@
-import type { Ctx, System } from '../core/contracts';
-export function create(_: Ctx): System { return { name: 'ui' }; }
+// 界面：准星、底部图标、倒流提示、体力条、暂停页、调节面板。只在数值变了时才碰 DOM，平时每帧几乎不花时间。
+import type { Ctx, SpellId, System } from '../core/contracts';
+import { RING, icon, reticle } from './icons';
+import { createPanel } from './panel';
+import { saved, scan } from './settings';
+
+/** 一句操作提示。法术自己写了 hint 就用它的 */
+const HINT: Record<SpellId, string> = {
+  blast: '点一下打出去，按住能攒大一倍', quake: '拍地，裂缝朝准星撕过去，从楼底下过楼就塌', gravity: '按住把东西吸成一团，松手砸出去', lightning: '劈在准星上，附近会停电', wind: '按住起龙卷，跟着准星走，松手甩出去',
+  frost: '霜从准星处爬开，冻过的东西一碰就碎', firestorm: '按住放火龙卷，跟着准星走', shatter: '冻住整个街角，再一掌震碎', meteor: '叫一颗陨石砸向准星，站远一点',
+};
+const KEYS: [string, string][] = [['左键', '放魔法，有些要按住'], ['1 到 9、滚轮', '换魔法'], ['W A S D', '走，按住 Shift 跑'], ['空格', '跳'], ['E', '按住腾空'], ['R', '按住倒流时间'], ['Backspace', '整条街恢复原样'], ['Tab', '调节面板'], ['H', '隐藏界面，拍照用'], ['Esc', '暂停']];
+
+export interface Ui extends System {
+  /** 暂停中：主循环不推进也不画 */
+  readonly paused: boolean;
+  /** 玩家点了开始：显示界面。real=false 是测试，不锁鼠标 */
+  begin(real: boolean): void;
+  pause(): void;
+}
+
+export function create(ctx: Ctx): Ui {
+  const root = document.getElementById('ui')!, app = document.getElementById('app')!; root.className = 'off';
+  root.innerHTML = `<div class="rew"><p><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 6v12l-8-6zM20 6v12l-8-6z"/></svg><b>0.0</b> 秒</p></div>
+<div class="aim"><svg class="dot" viewBox="0 0 64 64"><circle cx="32" cy="32" r="2.4" fill="#000" fill-opacity=".35"/><circle cx="32" cy="32" r="1.4" fill="currentColor"/></svg><div class="ret"></div><svg class="ring" viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="17" stroke="#fff" stroke-opacity=".16" stroke-width="1.6"/><circle class="arc" cx="32" cy="32" r="17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg><div class="fly"><b></b></div></div>
+<div class="bar"><p class="now"><b></b><span></span></p><div class="cells"></div></div><p class="tip"></p><p class="fps"></p>`;
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!, rew = $('.rew'), rewN = $('.rew b'), ret = $('.ret'), aim = $('.aim'), arc = $<SVGCircleElement>('.arc'), fly = $('.fly'), flyB = $('.fly b'), bar = $('.bar'), cells = $('.cells'), nowB = $('.now b'), nowS = $('.now span'), tip = $('.tip'), fps = $('.fps');
+  const stop = document.createElement('section'); stop.className = 'pause'; stop.innerHTML = `<div><h2>暂停</h2><button class="go">继续</button><dl>${KEYS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><p class="err"></p></div>`; root.append(stop); const err = stop.querySelector<HTMLElement>('.err')!;
+
+  // 自己登记的旋钮
+  ctx.tuning['时间.流速'] ??= { value: 1, min: 0.05, max: 1, label: '时间流速（慢动作）' };
+  ctx.tuning['镜头.灵敏度'] ??= { value: 1, min: 0.2, max: 3, label: '鼠标灵敏度' };
+  ctx.tuning['镜头.震动'] ??= { value: 1, min: 0, max: 1.5, label: '镜头震动' };
+
+  let playing = false, real = false, paused = false, hidden = false, cell: { e: HTMLElement; id: SpellId; cd: number }[] = [], cur: SpellId | '' = '', awake = 0, tipUntil = 0, wantLock = 0;
+  const panel = createPanel(ctx, root, () => tuneOff());
+
+  // ---- 鼠标锁定、暂停
+  const lock = () => { if (!real) return; const mine = ++wantLock, until = performance.now() + 2500; const go = async () => { if (mine !== wantLock || document.pointerLockElement === app) return; try { await (app.requestPointerLock() as unknown as Promise<void> | undefined); } catch { /* 按 Esc 退出后浏览器有一秒多不让再锁，隔一会儿再试 */ if (performance.now() < until) setTimeout(go, 180); else if (!paused) pause('浏览器没有让出鼠标，再点一次“继续”。'); } }; void go(); };
+  function pause(why = '') { if (!playing || paused) { err.textContent = why; return; } paused = true; wantLock++; err.textContent = why; panel.hide(); root.classList.remove('tuning'); stop.classList.add('on'); root.classList.add('paused'); if (document.pointerLockElement) document.exitPointerLock(); hush(true); }
+  function resume() { if (!paused) return; paused = false; err.textContent = ''; stop.classList.remove('on'); root.classList.remove('paused'); hush(false); (ctx.input as unknown as { endFrame?(): void }).endFrame?.(); lock(); }
+  const hush = (on: boolean) => ctx.audio.pause?.(on);
+  function tuneOn() { if (paused) resume(); wantLock++; panel.show(); root.classList.add('tuning'); if (document.pointerLockElement) document.exitPointerLock(); }
+  function tuneOff() { panel.hide(); root.classList.remove('tuning'); lock(); }
+  document.addEventListener('pointerlockchange', () => { if (real && playing && !document.pointerLockElement && !panel.open) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && real) pause(); });
+  addEventListener('keydown', e => { if (!playing || e.repeat) return; if (e.code === 'Escape' && panel.open) tuneOff(); else if (paused && (e.code === 'Enter' || e.code === 'Tab')) { e.preventDefault(); if (e.code === 'Tab') tuneOn(); else resume(); } });
+  stop.querySelector<HTMLElement>('.go')!.onclick = () => resume();
+  app.addEventListener('pointerdown', () => { if (!playing || !real || paused) return; if (panel.open) tuneOff(); else if (document.pointerLockElement !== app) lock(); });
+
+  // ---- 底部图标
+  const wake = (s: number) => { awake = Math.max(awake, ctx.time.real + s); };
+  function fill() { cells.textContent = ''; cell = (ctx.spells?.list ?? []).map((s, i) => { const e = document.createElement('i'); e.innerHTML = `${icon(s.id)}${icon(s.id)}<em>${i + 1}</em>`; cells.append(e); return { e, id: s.id, cd: 0 }; }); }
+  const text = (e: HTMLElement, v: string) => { if (e.textContent !== v) e.textContent = v; };
+  const put = (e: Element, c: string, on: boolean, was: boolean) => { if (on !== was) e.classList.toggle(c, on); return on; };
+  const S = { bar: false, rew: false, fly: false, tip: false, dim: false, hold: false, fps: false, arc: -1, flyQ: -1, rewQ: -1 };
+  const say = (t: string, s: number) => { text(tip, t); tipUntil = ctx.time.real + s; };
+  let fN = 0, fT = 0, fMax = 0;
+
+  return {
+    name: 'ui', get paused() { return paused; }, pause: () => pause(),
+    init() { scan(ctx); fill(); },
+    begin(r) { real = r; playing = true; scan(ctx); root.classList.remove('off'); if (r) { lock(); say('左键放魔法　数字键换一个　按住 R 倒流　Tab 调节', 9); wake(9); } },
+    update() {
+      if (!playing) return; const t = ctx.time, i = ctx.input, sp = ctx.spells, now = t.real;
+      if (i.pressed('KeyH')) { hidden = !hidden; root.classList.toggle('bare', hidden); if (hidden && panel.open) tuneOff(); }
+      if (i.pressed('Tab')) { if (panel.open) tuneOff(); else { if (hidden) { hidden = false; root.classList.remove('bare'); } tuneOn(); } }
+      if (saved.fps) { fN++; fT += t.realDt; fMax = Math.max(fMax, t.realDt); if (fT > 0.5) { text(fps, `${Math.round(fN / fT)} 帧　最慢 ${(fMax * 1000).toFixed(1)} 毫秒`); fN = fT = fMax = 0; } } S.fps = put(fps, 'on', saved.fps, S.fps);
+      if (hidden || !sp) return;
+      // 法术
+      if (sp.current !== cur) { const first = !cur; cur = sp.current; ret.innerHTML = reticle(cur); const s = sp.list.find(x => x.id === cur) as { name: string; hint?: string } | undefined; text(nowB, s?.name ?? ''); text(nowS, s?.hint ?? HINT[cur]); for (const c of cell) c.e.classList.toggle('on', c.id === cur); if (!first || !real) wake(4); }
+      let busy = 0; for (const c of cell) { const q = Math.ceil(sp.cooldown(c.id) * 30); if (c.id === cur) busy = q; if (q !== c.cd) { c.cd = q; c.e.style.setProperty('--cd', `${(q / 30 * 100).toFixed(0)}%`); } }
+      if (i.mouse.leftPressed && busy && busy < 28) wake(1.6);
+      const hold = sp.holding, ch = hold ? Math.round(sp.charge * 60) : 0; S.hold = put(aim, 'hold', hold && ch > 0, S.hold); if (ch !== S.arc) { S.arc = ch; arc.style.strokeDashoffset = String((RING * (1 - ch / 60)).toFixed(1)); } S.dim = put(aim, 'dim', busy > 0 && !hold, S.dim);
+      S.bar = put(bar, 'on', (now < awake || panel.open) && !t.rewinding, S.bar); S.tip = put(tip, 'on', now < tipUntil && !t.rewinding, S.tip);
+      // 腾空体力：没满或正在飞才出现
+      const g = (ctx.player as unknown as { gait?: { energy: number; hover: boolean } }).gait, en = g?.energy ?? 1, fq = Math.round(en * 80); S.fly = put(fly, 'on', en < 0.985 || !!g?.hover, S.fly); if (fq !== S.flyQ) { S.flyQ = fq; flyB.style.transform = `scaleX(${fq / 80})`; }
+      // 倒流
+      S.rew = put(rew, 'on', t.rewinding, S.rew); if (t.rewinding) { const d = Math.round(ctx.destruction.rewindDepth * 10); if (d !== S.rewQ) { S.rewQ = d; text(rewN, (d / 10).toFixed(1)); } }
+      else if (i.pressed('KeyR') && ctx.destruction.rewindDepth <= 0.02) say('已经倒到头了', 1.6);
+    },
+    stats: () => ({ 状态: !playing ? '未开始' : paused ? '暂停' : panel.open ? '调节' : '玩', 锁鼠标: document.pointerLockElement === app ? 1 : 0 }),
+  };
+}
