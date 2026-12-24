@@ -32,4 +32,4 @@ export function setQuality(ctx: Ctx, q: QualityChoice) {
 
 const GROUPS: [RegExp, string][] = [[/^时间\./, '时间'], [/^画面\./, '画面'], [/^镜头\./, '镜头'], [/^(vol_|声音\.)/, '声音']];
 export const groupOf = (k: string) => GROUPS.find(g => g[0].test(k))?.[1] ?? '法术';
-export const ORDER = ['时间', '法术', '画面', '镜头', '声音'];
+export const ORDER = ['时间', '镜头', '声音', '法术', '画面'];

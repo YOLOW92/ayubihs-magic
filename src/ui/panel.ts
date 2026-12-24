@@ -27,7 +27,7 @@ export function createPanel(ctx: Ctx, root: HTMLElement, onClose: () => void) {
   }
   function build() {
     scan(ctx); rows.length = 0; body.textContent = ''; const by = new Map<string, string[]>(); for (const k in ctx.tuning) { const g = groupOf(k); (by.get(g) ?? by.set(g, []).get(g)!).push(k); }
-    for (const g of ORDER) { const ks = by.get(g); if (g === '法术') body.append(quality()); if (!ks) continue; const f = el('fieldset'); f.append(el('legend', '', g)); for (const k of ks) f.append(knob(k)); body.append(f); }
+    for (const g of ORDER) { const ks = by.get(g); if (g === '镜头') body.append(quality()); if (!ks) continue; const f = el('fieldset'); f.append(el('legend', '', g)); for (const k of ks) f.append(knob(k)); body.append(f); }
   }
   return { get open() { return open; }, show() { if (open) return; build(); open = true; box.classList.add('on'); }, hide() { if (!open) return; open = false; box.classList.remove('on'); (document.activeElement as HTMLElement | null)?.blur?.(); } };
 }
