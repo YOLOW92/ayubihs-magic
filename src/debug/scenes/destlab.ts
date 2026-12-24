@@ -12,5 +12,10 @@ export default async function (ctx: Ctx, game: { key(c: string, d: boolean): voi
     grab() { if (field) { D.removeField(field); field = 0; D.damage({ shape: 'sphere', pos: [0, 9, W[2] / 2 + 9], radius: 7, amount: 0.3, kind: 'blast', impulse: 22, dir: [0.3, 0.1, 1] }); } else field = D.addField({ type: 'attract', pos: [0, 9, W[2] / 2 + 9], radius: 16, strength: 32, hold: 2, maxMass: 9000 }); },
   };
   const keys: Record<string, string> = { Digit1: 'wall', Digit2: 'corner', Digit3: 'row', Digit4: 'grab' };
-  addEventListener('keydown', e => { if (e.repeat) return; if (keys[e.code]) act[keys[e.code]](); if (e.code === 'Digit5') game.key('KeyR', true); }); addEventListener('keyup', e => { if (e.code === 'Digit5') game.key('KeyR', false); }); Object.assign(window, { __lab: act });
+  addEventListener('keydown', e => { if (e.repeat) return; if (keys[e.code]) act[keys[e.code]](); if (e.code === 'Digit5') game.key('KeyR', true); }); addEventListener('keyup', e => { if (e.code === 'Digit5') game.key('KeyR', false); });
+  // 给场景 JSON 里的断言用：楼现在多高、几件不在原位、离原位最远多少毫米
+  const V = (window as unknown as { __destr: { view: { insts: { id: number; name: string; base: number; nP: number; nParts: number }[]; owner: Int32Array; rest: Float64Array; now: Float64Array; movers: number[]; partPose(p: number, o: Float64Array): void } } }).__destr.view, P = new Float64Array(7);
+  const state = () => { const n = V.insts[id]; let top = 0, away = 0, mm = 0; for (const i of V.insts) if (i) for (let p = i.base; p < i.base + i.nP; p++) { const o = V.owner[p]; if (i.id === id && o !== -1) away++; if (o === -2) { mm = 1e6; continue; } V.partPose(p, P); mm = Math.max(mm, 1000 * Math.hypot(P[0] - V.rest[p * 7], P[1] - V.rest[p * 7 + 1], P[2] - V.rest[p * 7 + 2])); } for (let p = n.base; p < n.base + n.nParts; p++) if (V.owner[p] !== -2) { V.partPose(p, P); top = Math.max(top, P[1]); } return { top: +top.toFixed(2), away, mm: +mm.toFixed(3), pieces: n.nP }; };
+  const must = (ok: boolean, name: string, info: unknown) => { if (!ok) throw new Error('不过：' + name + ' ' + JSON.stringify(info)); return '通过：' + name + ' ' + JSON.stringify(info); };
+  Object.assign(window, { __lab: { ...act, state, must, stats: () => D.stats!() } });
 }
