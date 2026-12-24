@@ -132,4 +132,6 @@
 
 ## 角色 → 渲染（角色模块，12-25 返工）
 - contracts.ts 的 Render 新增可选 `mover(pos, delta, radius, height)`。原因：TAA 只按相机矩阵重投影，角色跟镜头一起快速移动时历史全部错位，衣边出现梳齿状锯齿（审查实锤，`rev-character-e/hoverfront.jpg`）。角色模块已经每帧调用 `ctx.render.mover?.()`，没实现时不影响。
-- 渲染这边的改法（约三行，不加任何缓冲）：TAA 着色器加 `uniform vec4 uMvA,uMvB;`，算出 `wp/=wp.w` 之后插一句 `vec3 q=wp.xyz-uMvA.xyz; if(q.y>.02&&q.y<uMvB.w&&dot(q.xz,q.xz)<uMvA.w*uMvA.w) wp.xyz-=uMvB.xyz;`；`mover()` 里把 `uMvA=(pos, radius)`、`uMvB=(delta, height)` 写进去，每帧 TAA 跑完把 delta 清零。
+- 渲染这边的改法（约三行，不加任何缓冲）：TAA 着色器加 `uniform vec4 uMvA,uMvB;`，算出 `wp/=wp.w` 之后插一句 `vec3 mq=wp.xyz-uMvA.xyz; if(mq.y>.02&&mq.y<uMvB.w&&dot(mq.xz,mq.xz)<uMvA.w*uMvA.w) wp.xyz-=uMvB.xyz;`；`mover()` 里把 `uMvA=(pos, radius)`、`uMvB=(delta, height)` 写进去，每帧 TAA 跑完把 delta 清零。
+- 统筹核对（02:15）：变量名原写 `q`，TAA 的 main 里后面已有 `vec3 q=abs(dv/ex)`，同名会编译失败，已改成 `mq`。另外要做到：瞬移、重置、倒流跳变时 delta 归零（单帧位移过大也归零）；圆柱会把贴身的墙和碎块一起算成在动，验收除了快速平移的衣边，还要看贴墙跑和站在碎块堆里时墙面、碎块有没有拖影。
+- 核对时 `src/character` 里还没有 `mover` 调用，以角色返工最后一次提交为准；渲染验收前先确认调用已经在。
