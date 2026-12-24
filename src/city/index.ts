@@ -70,7 +70,7 @@ export function create(_: Ctx): System {
         const w = watching(p), y = p.item.yaw, car = !p.item.a.startsWith('train'); if (car && !p.item.lights) continue;
         // 左右一对并成一盏，格子灯总数要给法术留余地（渲染最多同时 192 盏）
         const L = p.asset.lights ?? [], pick = car ? [L.filter(l => l.intensity > 100), L.filter(l => l.intensity <= 10), L.filter(l => l.intensity > 10 && l.intensity <= 100)] : [L];
-        for (const g of pick) { if (!g.length) continue; const head = g[0].intensity > 100, c: V3 = [0, 1, 2].map(k => g.reduce((s, l) => s + l.pos[k], 0) / g.length) as V3; lamp(ctx, at(p.item.p, y, c), g[0].color, head ? 170 : g[0].intensity * Math.min(g.length, 2), g[0].range, w, { car, ...(head ? { dir: [Math.sin(y), -0.07, Math.cos(y)] as V3, angle: 0.46 } : {}) }); }
+        for (const g of pick) { if (!g.length) continue; const head = g[0].intensity > 100, tail = car && !head && g[0].intensity <= 10, c: V3 = [0, 1, 2].map(k => g.reduce((s, l) => s + l.pos[k], 0) / g.length) as V3; if (tail) c[2] -= 0.3; /* 尾灯挪到车外、朝后照，不然整个车厢都是红的 */ lamp(ctx, at(p.item.p, y, c), g[0].color, head ? 170 : g[0].intensity * Math.min(g.length, 2), g[0].range, w, { car, ...(head ? { dir: [Math.sin(y), -0.07, Math.cos(y)] as V3, angle: 0.46 } : tail ? { dir: [-Math.sin(y), -0.35, -Math.cos(y)] as V3, angle: 1.1 } : {}) }); }
       }
       // 电线：电杆之间，三根一组
       const poles = layout.items.filter(q => q.wire), hasPole = placed.find(p => p.item.a === 'utility_pole'), spans: { a: V3; b: V3; sag: number; r: number }[] = [];

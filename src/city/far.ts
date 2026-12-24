@@ -81,14 +81,16 @@ void main() {`)
 export interface Far { group: THREE.Group; tris: number; material: THREE.MeshStandardMaterial }
 export async function buildFar(ctx: Ctx): Promise<Far> {
   const [buf, meta] = await Promise.all([bin('far.bin.gz'), json<Meta>(BASE + 'far.json')]); const group = new THREE.Group(), material = farMaterial(); let tris = 0; group.name = 'far';
+  // 顶点合成一份，三角形按绕路口的方位分成十四瓣：人总在中间，镜头只看得见其中四五瓣，剩下的整瓣剔掉
+  const N = meta.chunks.reduce((s, c) => s + c.n, 0), SEC = 14, sec: number[][] = Array.from({ length: SEC }, () => []), pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), at = new Uint8Array(N * 4), nor = new Int8Array(N * 4); let o = 0;
   for (const c of meta.chunks) {
-    const n = c.n, p = new Int16Array(buf, c.off, n * 3), u = new Int16Array(buf, c.off + n * 6, n * 2), a = new Uint8Array(buf, c.off + n * 10, n * 4), r = new Int8Array(buf, c.off + n * 14, n * 3), d = new Int32Array(buf, c.ioff, c.i);
-    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), at = new Uint8Array(n * 4), nor = new Int8Array(n * 4), idx = new Uint32Array(c.i);
-    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { pos[i * 3 + k] = p[k * n + i] * meta.scale; nor[i * 4 + k] = r[k * n + i]; } uv[i * 2] = u[i] * meta.uvScale; uv[i * 2 + 1] = u[n + i] * meta.uvScale; for (let k = 0; k < 4; k++) at[i * 4 + k] = a[k * n + i]; }
-    for (let i = 0, v = 0; i < c.i; i++) idx[i] = v += d[i];
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('fuv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('fat', new THREE.BufferAttribute(at, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; m.renderOrder = 5; group.add(m); tris += c.i / 3;
+    const n = c.n, p = new Int16Array(buf, c.off, n * 3), u = new Int16Array(buf, c.off + n * 6, n * 2), a = new Uint8Array(buf, c.off + n * 10, n * 4), r = new Int8Array(buf, c.off + n * 14, n * 3), d = new Int32Array(buf, c.ioff, c.i), idx = new Uint32Array(c.i);
+    for (let i = 0, k = o; i < n; i++, k++) { for (let q = 0; q < 3; q++) { pos[k * 3 + q] = p[q * n + i] * meta.scale; nor[k * 4 + q] = r[q * n + i]; } uv[k * 2] = u[i] * meta.uvScale; uv[k * 2 + 1] = u[n + i] * meta.uvScale; for (let q = 0; q < 4; q++) at[k * 4 + q] = a[q * n + i]; }
+    for (let i = 0, v = o; i < c.i; i++) idx[i] = v += d[i];
+    for (let i = 0; i < c.i; i += 3) { let x = 0, z = 0; for (let q = 0; q < 3; q++) { x += pos[idx[i + q] * 3]; z += pos[idx[i + q] * 3 + 2]; } sec[Math.min(SEC - 1, Math.floor((Math.atan2(z, x) / 6.28319 + 0.5) * SEC))].push(idx[i], idx[i + 1], idx[i + 2]); } o += n; tris += c.i / 3;
   }
+  const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), fuv: new THREE.BufferAttribute(uv, 2), fat: new THREE.BufferAttribute(at, 4) }, v = new THREE.Vector3();
+  for (const l of sec) { if (!l.length) continue; const g = new THREE.BufferGeometry(), box = new THREE.Box3(); for (const [k, a] of Object.entries(A)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(new Uint32Array(l), 1)); for (const i of l) box.expandByPoint(v.fromArray(pos, i * 3)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; m.renderOrder = 5; group.add(m); }
   if (meta.beacons?.length) group.add(beacons(meta.beacons));
   ctx.render.scene.add(group); return { group, tris, material };
 }

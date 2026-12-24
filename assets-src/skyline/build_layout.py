@@ -170,7 +170,7 @@ def group(cx, cz, yw, L):
     c, s = math.cos(yw), math.sin(yw)
     for a, dx, dz, dy in L:
         x, z = cx+dx*c+dz*s, cz-dx*s+dz*c
-        if P['walk'].contains(Point(x, z)) and road.distance(Point(x, z)) > .5 and allf.distance(Point(x, z)) > .3 and all(math.hypot(x-p, z-q) > .55 for p, q in have): add(a, x, z, yw+dy)
+        if TACT.distance(Point(x, z)) > (.95 if a == 'bicycle' else .5) and P['walk'].contains(Point(x, z)) and road.distance(Point(x, z)) > .5 and allf.distance(Point(x, z)) > .3 and all(math.hypot(x-p, z-q) > .55 for p, q in have): add(a, x, z, yw+dy)
         else: print('摆不下', a, round(x, 1), round(z, 1))
 group(-31.5, 30.0, rad(79), [('planter', -2.4, 0, 0), ('planter', -.7, 0, 0), ('planter', 1.0, 0, 0), ('trash', 2.6, -.2, 1), ('recycle_bin', -3.8, 0, 0)])
 group(-30.2, 13.0, rad(35), [('planter', 0, 0, 0), ('cone', 1.4, .3, 0), ('nobori', -1.3, .2, .2), ('stand_sign', -1.9, .9, .3)])
@@ -178,6 +178,18 @@ group(-34.8, 20.5, rad(79), [('crates', 0, 0, 0), ('nobori', -1.4, .4, 0), ('nob
 group(1.0, -24.6, rad(8), [('planter', -3.2, 0, 0), ('planter', 0, 0, 0), ('stand_sign', 1.8, .5, .2), ('nobori', 2.8, 0, 0), ('recycle_bin', -5.4, -.3, 0)])
 group(28.6, -11.2, rad(-60), [('planter', 0, 0, 0), ('nobori', 1.6, .3, 0), ('cone', -1.5, .4, 0), ('stand_sign', 2.6, .9, .3)])
 group(34.2, -8.6, rad(-5), [('bicycle', 0, 0, .1), ('bicycle', .6, 0, 0), ('bicycle', 1.2, .05, -.1), ('scooter', 2.3, 0, .1), ('dist_box', 4.2, .3, math.pi), ('trash', 6.0, .2, 0)])
+# 广场、中心街口、道玄坂一侧：自行车停成一排、灯箱和旗子挤在店门口、施工围挡
+group(17.4, 25.6, rad(12), [('bicycle', i*.58, rng.normal(0, .05), rng.normal(0, .07)) for i in range(9)]+[('road_sign', -1.0, .1, 0), ('cone', 5.6, .2, 0)])
+group(35.4, 30.2, rad(-85), [('vending', -1.1, 0, 0), ('vending_b', 0, 0, 0), ('vending', 1.1, 0, 0), ('recycle_bin', 2.1, .05, 0), ('recycle_bin', -2.2, .05, .06)])
+group(29.0, 21.8, rad(8), [('planter', -2.6, 0, 0), ('planter', -.8, 0, 0), ('planter', 1.0, 0, 0), ('stand_sign', 2.6, .3, .4), ('nobori', -4.0, .2, .1)])
+group(14.8, 26.8, rad(20), [('postbox', 0, 0, 0), ('dist_box', 1.6, -.1, 0), ('trash', 3.0, .1, 1)])
+group(-24.6, -20.8, rad(40), [('stand_sign', 0, 0, .2), ('nobori', 2.0, .1, 0), ('pots', -1.6, .1, 0), ('scooter', 3.6, .1, .2)])
+group(-31.0, -39.0, rad(143), [('crates', 0, 0, 0), ('trash', 1.8, .1, 2), ('scooter', 3.4, 0, .1), ('stand_sign', -1.5, .5, .2), ('bicycle', 4.8, 0, .1), ('bicycle', 5.4, 0, 0)])
+group(-46.5, -50.5, rad(143), [('stand_sign', 0, 0, 0), ('pots', 1.6, 0, 0), ('trash', -1.8, 0, 1), ('scooter', 3.2, .1, .2)])
+group(-52.0, 12.4, rad(180), [('bicycle', i*.58, rng.normal(0, .05), rng.normal(0, .08)) for i in range(6)]+[('stand_sign', -1.4, .6, .2), ('nobori', -2.3, .3, 0)])
+group(-70.5, -19.4, rad(5), [('stand_sign', 0, .4, .1), ('nobori', 1.2, 0, 0), ('nobori', 2.1, 0, .1), ('vending', 3.6, -.2, 0), ('recycle_bin', 4.6, -.2, 0)])
+group(6.0, -33.0, rad(100), [('scooter', 0, 0, .1), ('scooter', 1.1, .05, -.05), ('scooter', 2.2, 0, .1), ('cone', 3.2, 0, 0)])
+group(38.0, 17.2, rad(180), [('cone', i*1.25, rng.normal(0, .08), 0) for i in range(5)])
 print('自动补', cnt)
 trees = [[11.6, 31.4, 8.4], [9.4, 38.2, 9.6], [13.4, 41.6, 7.2], [6.6, 46.4, 8.8], [10.8, 50.2, 7.6], [23.0, 34.5, 9.2], [31.4, 33.6, 8.0], [40.2, 34.6, 8.8], [22.0, 53.0, 9.0], [30.6, 24.2, 7.4], [39.6, 22.6, 7.8]]
 for x, z in [(12.0, -38), (17.3, -62), (22.4, -86), (26.4, -43), (31.2, -65), (-59, -16.4), (-84, -17), (-60, 4), (-86, 4)]: q, _ = kerb(x, z, .95); trees.append([r2(q[0]), r2(q[1]), r2(rng.uniform(6.2, 8.2))])

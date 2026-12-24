@@ -40,7 +40,7 @@ function proto(seed: number) {
     const seg = dep === 1 ? 6 : dep === 2 ? 4 : 2, pts = [p.clone()], rs = [rad], bs = [bend], q = p.clone(), e = d.clone(); const kids: [THREE.Vector3, THREE.Vector3, number, number, number][] = [];
     for (let k = 1; k <= seg; k++) { e.add(v((r() - 0.5) * 0.24, dep === 1 ? 0.045 : dep > 1 ? 0.02 : 0.02, (r() - 0.5) * 0.24)).normalize(); q.addScaledVector(e, len / seg); pts.push(q.clone()); rs.push(rad * (1 - 0.62 * k / seg)); bs.push(bend + (dep + 1) * 0.04 * k / seg); if (dep === 1 ? k > 1 : true) kids.push([q.clone(), e.clone(), rs[k], bs[k], k / seg]); }
     pts.unshift(dep === 1 ? v(p.x * 0.35, p.y - 0.4, p.z * 0.35) : p.clone().addScaledVector(d, -rad * 1.8)); rs.unshift(rad * (dep === 1 ? 0.7 : 0.85)); bs.unshift(bend); rs[1] *= dep === 1 ? 1.12 : 1.05; // 分枝的第一截往回埋进父枝
-    tube(W, pts, rs, [9, 9, 5, 3][dep], bs); if (dep < 3) { const h = (_: unknown, k: number) => k % 2 === 0 || k === pts.length - 1; tube(F, pts.filter(h), rs.filter(h), [4, 4, 3][dep], bs.filter(h)); }
+    tube(W, pts, rs, [9, 8, 4, 3][dep], bs); if (dep < 3) { const h = (_: unknown, k: number) => (dep === 1 ? k % 2 === 0 : k === 0) || k === pts.length - 1; tube(F, pts.filter(h), rs.filter(h), [4, 4, 3][dep], bs.filter(h)); }
     for (const [at, dir, rr, bb, f] of kids) {
       const n = dep === 1 ? (r() < 0.6 ? 2 : 1) : dep === 2 ? 1 : 0, base = r() * 6.28;
       for (let j = 0; j < n; j++) { const t = base + j * 6.2832 / n + (r() - 0.5) * 0.7, spread = 0.5 + r() * 0.5, s = v(Math.cos(t), 0, Math.sin(t)); s.addScaledVector(dir, -s.dot(dir)).normalize(); grow(at, dir.clone().multiplyScalar(Math.cos(spread)).addScaledVector(s, Math.sin(spread)).normalize(), (dep === 1 ? 1.75 * (1.15 - f * 0.4) : 0.62) * (0.75 + r() * 0.42), rr * (dep === 1 ? 0.5 : 0.45), dep + 1, bb); }
@@ -75,7 +75,7 @@ function vert(s: { vertexShader: string }, leaf: boolean, lit: boolean) {
 }
 /** 叶子在不在：掉了的、烧掉的丢开。每片叶子一个编号，枝梗的编号是 1，不掉 */
 const GONE = /* glsl */`
- vec4 lfN=texture(uLeafN,vMapUv); float rid=lfN.b; { float lo=clamp(length(fwidth(vMapUv))*260.-.4,0.,1.); rid=rid>.985?1.:mix(rid,fract(vTB.z*7.31+floor(vMapUv.x*9.)*.37+floor(vMapUv.y*9.)*.61),lo*.8); } float bAge=vTS.y-fract(rid*5.7)*1.1;
+ vec4 lfN=texture(uLeafN,vMapUv); float rid=lfN.b; { float lo=smoothstep(.007,.016,length(fwidth(vMapUv))); rid=rid>.985?1.:mix(rid,fract(vTB.z*7.31+floor(vMapUv.x*9.)*.37+floor(vMapUv.y*9.)*.61),lo*.8); } float bAge=vTS.y-fract(rid*5.7)*1.1;
  if(rid<vTS.x) discard; if(bAge>.75&&rid<.985&&fract(rid*13.7)>.10) discard;`;
 export async function buildTrees(ctx: Ctx, list: [number, number, number][], shrubs: { pos: V3; s: number }[]) {
   const load = async (f: string, srgb: boolean, rep = false) => { const t = new THREE.Texture(await bitmap(BASE + f)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
