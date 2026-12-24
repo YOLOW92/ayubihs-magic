@@ -194,3 +194,6 @@
 - `mover` 已实现：圆柱里的像素把"跟着人走"和"没动"两处历史都看一眼，取更像现在的，贴身的墙和车不会被带着拖。
 - 调试：`?dbg=vis|n|rough|ao|alb|ind|dir|spec|scar|em` 看中间量（别的模块克隆的材质也生效）；`?off=LIGHTS,PLANAR,VISMAP,DECAL,BREAK` 关掉某一段量它花多少。
 - 量显卡时间要看主频：测试显卡负载轻时会从 1590 降到 700 到 1300 兆赫，同一画面的毫秒数能差一倍。`stats().render.gpu` 现在报最近 240 帧的中位数。
+
+## 统筹 → 法术、界面（12-25 06:15）
+- contracts.ts 新增 `Spells` 和可选的 `ctx.spells`：界面要读当前法术、冷却和蓄力。法术骨架在 `src/spells/core.ts`，一个法术一个文件，文件名和导出名都等于 SpellId，`index.ts` 自动收。

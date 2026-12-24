@@ -147,12 +147,22 @@ export interface Audio3 extends System { play(name: string, o?: { pos?: V3; gain
 export interface Quality { level: 'low' | 'medium' | 'high'; auto: boolean; scale: number; shadows: number; fxScale: number; maxBodies: number; reflections: boolean; ao: boolean }
 export interface Tuning { [k: string]: { value: number; min: number; max: number; label: string } }
 
+/** 法术模块给界面和测试用的只读状态 */
+export interface Spells {
+  readonly list: { id: SpellId; name: string }[]; readonly current: SpellId;
+  /** 正按着左键蓄力或控制 */
+  readonly holding: boolean; readonly charge: number;
+  select(id: SpellId): void;
+  /** 剩余冷却 0..1，0 = 可放 */
+  cooldown(id: SpellId): number;
+}
+
 export interface Ctx {
   time: GameTime; bus: Bus; quality: Quality; tuning: Tuning;
   /** 用它，不用 Math.random：测试时可复现 */
   rand: () => number;
   render: Render; destruction: Destruction; fx: Fx; lights: Lights; player: Player; audio: Audio3;
-  input: Input; params: URLSearchParams;
+  input: Input; params: URLSearchParams; spells?: Spells;
   /** 时间缩放请求：慢镜头。同名覆盖，过期自动失效 */
   slowmo(name: string, scale: number, realSeconds: number): void;
 }
