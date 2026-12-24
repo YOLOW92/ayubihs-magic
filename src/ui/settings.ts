@@ -4,8 +4,8 @@ import type { Ctx, Quality } from '../core/contracts';
 export type QualityChoice = 'auto' | Quality['level'];
 interface Saved { q: QualityChoice; fps: boolean; t: Record<string, number> }
 const KEY = 'shibuya.settings.1';
-/** 能当场切的部分：[渲染比例, 特效比例, 反射, 遮蔽]，和 render/quality.ts 的第 0、2、4 档一致 */
-const LIVE: Record<Quality['level'], [number, number, boolean, boolean]> = { high: [0.9, 0.5, true, true], medium: [0.76, 0.45, true, true], low: [0.65, 0.35, true, false] };
+/** 能当场切的部分：[渲染比例, 特效比例, 倒影, 遮蔽]，和 render/quality.ts 的第 0、2、4 档一致 */
+const LIVE: Record<Quality['level'], [number, number, boolean, boolean]> = { high: [0.9, 0.5, true, true], medium: [0.75, 0.45, true, true], low: [0.61, 0.38, false, false] };
 /** 每次进游戏都从默认开始的旋钮 */
 const FORGET = new Set(['时间.流速']);
 
@@ -27,7 +27,7 @@ export function setKnob(ctx: Ctx, k: string, v: number) { const o = ctx.tuning[k
 export function resetAll(ctx: Ctx) { for (const [k, v] of defaults) if (ctx.tuning[k]) ctx.tuning[k].value = v; saved.t = {}; save(); }
 
 export function setQuality(ctx: Ctx, q: QualityChoice) {
-  saved.q = q; save(); const Q = ctx.quality; Q.auto = q === 'auto'; [Q.scale, Q.fxScale, Q.reflections, Q.ao] = LIVE[q === 'auto' ? 'high' : q];
+  saved.q = q; save(); const Q = ctx.quality; Q.auto = q === 'auto'; [Q.scale, Q.fxScale, Q.reflections, Q.ao] = LIVE[q === 'auto' ? 'high' : q]; Q.lite = 0;
 }
 
 const GROUPS: [RegExp, string][] = [[/^时间\./, '时间'], [/^画面\./, '画面'], [/^镜头\./, '镜头'], [/^(vol_|声音\.)/, '声音']];
