@@ -166,10 +166,10 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
     # 轮拱
     for s_, pk in ((1, right), (-1, left)):
         for zc in (wb, -wb):
-            c = circ2((zc, wr + .01), wr + .052, 22); _, low, _, fo = carve(low, c, 'side', pk, 0, .05); body.append(soup(fo, RUBBER))
+            c = circ2((zc, wr + .01), wr + .052, 22); _, low, _, fo = carve(low, c, 'side', pk, 0, .05); body.append(soup(fo, RUBBER, tag='gap'))
             _, lin, _, _ = carve(lin, circ2((zc, wr + .01), wr + .06, 14), 'side', lambda A, s_=s_: A[:, 3].mean() * s_ < -.3)
             th = np.radians(np.linspace(-12, 192, 13)); R_ = wr + .055; pr = [(zc + R_ * math.cos(a), wr + .01 + R_ * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .03), s_ * (W2 - .27)
-            for i in range(12): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; Q = Q if s_ < 0 else Q[::-1]; body.append(card(Q, RUBBER))
+            for i in range(12): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; Q = Q if s_ < 0 else Q[::-1]; body.append(card(Q, RUBBER)); body[-1].f[0].tag = 'gap'
             Q = [(x1, y, z) for z, y in pr]; body.append(Comp([Face(mk(Q if (newell(np.array(Q)) @ (s_, 0, 0)) > 0 else Q[::-1]), RUBBER)], False, False))
     # 车窗（先切玻璃再切门，缝才会贯通）
     def window(src, poly, view, pk, key, em=0.):
@@ -324,7 +324,7 @@ TAXI = dict(L=4.42, W=1.70, H=1.76, wb=2.75, wr=.315, ww=.185, rf=.36, rr=.24, b
   ws=[(-.68, 1.05), (.68, 1.05), (.58, 1.655), (-.58, 1.655)], rw=[(-.62, 1.13), (.62, 1.13), (.55, 1.61), (-.55, 1.61)],
   doors=dict(f=[(1.02, .28), (1.06, .93), (.94, 1.10), (.42, 1.645), (-.02, 1.665), (-.02, .28)], b=[(-.03, .28), (-.03, 1.665), (-1.08, 1.665), (-1.08, .72), (-.94, .28)]),
   hl=[(.46, .66), (.88, .68), (.88, .82), (.50, .79)], tl=[(.60, .74), (.90, .74), (.90, 1.0), (.66, 1.0)], bulb=[(.60, .73, .042)], drl=[(.70, .78, .70, .775)], tll=[(.69, .79, .78, .95)],
-  grille=[[(-.40, .62), (.40, .62), (.43, .77), (-.43, .77)], [(-.60, .32), (.60, .32), (.56, .45), (-.56, .45)]], slats=(.65, .685, .72, .75), slw=.39, hood=[(-.70, 1.36), (.70, 1.36), (.62, 1.86), (.48, 2.02), (-.48, 2.02), (-.62, 1.86)],
+  grille=[[(-.40, .62), (.40, .62), (.43, .77), (-.43, .77)], [(-.60, .32), (.60, .32), (.56, .45), (-.56, .45)]], slats=(.65, .685, .72, .75), slw=.39, hood=[(-.70, 1.36), (.70, 1.36), (.60, 1.78), (.46, 1.92), (-.46, 1.92), (-.60, 1.78)],
   bump=.60, bumpr=.64, pf=.53, pr=.86, handles=dict(f=(.13, .93), b=(-.92, .93)), mirror=(.98, 1.05), mx=.79, seats=(.38, -.98), two=.80)
 def scaled(g, sx, sy, sz, **kw):
     """按三个方向缩放尺寸表，派生轻自动车、厢式车"""
@@ -339,7 +339,7 @@ KEI = scaled(TAXI, .868, .945, .768, wr=.275, ww=.155, rim=.60, steelw=True); KE
 MINI = scaled(TAXI, 1.02, 1.05, 1.075, wr=.325, ww=.205); MINI.pop('two')
 def taxi_extra(A, lk, g, body):
     a = [box(-.23, .23, 0, .2, -.08, .08, PLASTIC, .03, {'+z': sub('h_taxi', .01, .04, .49, .96, 1.), '-z': sub('h_taxi', .01, .04, .49, .96, 1.)}, seed=sd(0)), box(-.3, .3, -.02, .012, -.1, .1, PLASTIC, .008, seed=sd(2))]; A.proto('rooflamp', 'sign', 'plastic', a, .2, 'box', mass=3); i = A.put('rooflamp', (0, 1.775, .12)); A.link(lk['body'], i, 3)
-    d = lambda s_: [card([(-.32, 0, 0), (.32, 0, 0), (.32, .13, 0), (-.32, .13, 0)], sub('h_taxi', .52, .05, .98, .45, 0)).xf(rot('y', 90 * s_), (s_ * (g['W'] / 2 + .0105), .60, -.52))]
+    d = lambda s_: [card([(-.32, 0, 0), (.32, 0, 0), (.32, .13, 0), (-.32, .13, 0)], sub('h_taxi', .52, .05, .98, .45, 0)).xf(rot('y', 90 * s_), (s_ * (g['W'] / 2 + .019), .60, -.52))]
     A.proto('livery', 'sign', 'plastic', d(1) + d(-1) + [box(-.1, .1, 1.13, 1.2, 1.0, 1.02, PLASTIC, 0, {'+z': sub('h_taxi', .535, .51, .745, .93, 1.)}, seed=sd(2))], .1, 'none', mass=.1); i = A.put('livery'); A.link(lk['body'], i, 1)
 
 
@@ -366,8 +366,8 @@ def arches(low, zs, r, W2, ins=.3):
     out = []
     for s_, pk in ((1, right), (-1, left)):
         for zc in zs:
-            _, low, _, fo = carve(low, circ2((zc, r - .05), r, 18), 'side', pk, 0, .05); out.append(soup(fo, RUBBER)); th = np.radians(np.linspace(-5, 185, 11)); pr = [(zc + r * math.cos(a), r - .05 + r * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .02), s_ * (W2 - ins)
-            for i in range(10): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; out.append(card(Q if s_ < 0 else Q[::-1], RUBBER))
+            _, low, _, fo = carve(low, circ2((zc, r - .05), r, 18), 'side', pk, 0, .05); out.append(soup(fo, RUBBER, tag='gap')); th = np.radians(np.linspace(-5, 185, 11)); pr = [(zc + r * math.cos(a), r - .05 + r * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .02), s_ * (W2 - ins)
+            for i in range(10): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; out.append(card(Q if s_ < 0 else Q[::-1], RUBBER)); out[-1].f[0].tag = 'gap'
             Q = [(x1, y, z) for z, y in pr]; out.append(Comp([Face(mk(Q if newell(np.array(Q)) @ (s_, 0, 0) > 0 else Q[::-1]), RUBBER)], False, False))
     return low, out
 def lens(x, y, z, w, h, lay, seed, em, s_=1, d=.03): return [box(x - w / 2 - .015, x + w / 2 + .015, y - h / 2 - .015, y + h / 2 + .015, z - s_ * .02, z + s_ * .008, RUBBER, 0), box(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z, z + s_ * d, lay, .008, seed=seed, em=em)]
