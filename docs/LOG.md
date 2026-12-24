@@ -208,7 +208,7 @@
 - 不用显卡看界面：`src/ui/lab/shoot.sh [底图.jpg]`，在 sim 上用假数据截八张，结果在 `.run/out/uilab/`。
 - contracts.ts 的 Audio3 新增可选 `pause(on)`，`src/audio/index.ts` 加了三处小改动实现它（挂起、恢复 AudioContext）。原因：暂停页开着时声音要停住，继续时从断的地方接着响。
 - 云上排队改成先来后到（`tools/runner.py`）：先排 `/tmp/gpuq.lock`，轮到再占槽，测帧的不再插队，两个槽也不会一边挤一边空。等待时间算在 `T`（默认 560 秒）里，人多时请给大一点。
-- 加载次序变了（`src/main.ts`）：`render.init` 和 `fx.init` 同时跑（烘材质用主线程，特效着色器在后台编译），独占 测试显卡上从约 48.6 秒降到 44 秒（各测两次）。因此 `render.init` 里动 GL 的段落（Baker 的 begin 到 end 之间）不能有 await，现在就是这样，以后也请保持。
+- 加载次序变了（`src/main.ts`）：`render.init` 和 `fx.init` 同时跑（烘材质用主线程，特效着色器在后台编译），独占 测试显卡各测四次，平均从 49.2 秒降到 46.2 秒，单次波动有正负五秒，差别不算铁证。因此 `render.init` 里动 GL 的段落（Baker 的 begin 到 end 之间）不能有 await，现在就是这样，以后也请保持。
 - `tools/gpu.sh play` 用法不变，排队期间不再占着 ssh 会话（云机器同时只许十个，挤满后谁都连不上）：任务在云上后台跑，这边隔五秒看一眼。看云机器偶尔报 `Session open refused by peer` 就是会话满了，隔几秒再试。
 - 加载慢在哪：`tools/loadprof.py`。独占 测试显卡（两核）一次 46 秒：街区 16、特效 8（其中 6.4 秒在等显卡编译着色器）、排练塌楼 11.7、首帧 3.7、材质 3。**破坏**：街区那段里 `asset.ts` 的 normalize 占 1.6 秒（逐分量 getComponent，改成直接搬类型数组能省一多半），BatchedMesh 反复 setGeometrySize 占 0.7 秒（一开始就按总量开够）。
 
