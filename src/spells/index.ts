@@ -9,6 +9,8 @@ export function create(ctx: Ctx): System {
   const drop = (cancel: boolean) => { if (t0 < 0) return; const t = ctx.time.real - t0; t0 = -1; cur.release?.(t, cancel); if (!cancel) ready.set(cur.id, ctx.time.real + cur.cooldown); };
   const select = (id: SpellId) => { const s = list.find(x => x.id === id); if (!s || s === cur) return; drop(true); cur = s; };
   ctx.bus.on('rewind', e => { if (e.active) drop(true); }); ctx.bus.on('reset', () => { drop(true); ready.clear(); });
+  // 整栋楼开始塌：慢一口气，看清它歪过去。十几秒内只来一次，免得拆多了烦
+  let slowAt = -99; ctx.bus.on('collapse', e => { const p = ctx.render.camera.position; if (e.size[1] < 9 || e.mass < 250 || ctx.time.rewinding || ctx.time.real - slowAt < 14 || Math.hypot(e.pos[0] - p.x, e.pos[2] - p.z) > 70) return; slowAt = ctx.time.real; ctx.slowmo('collapse', .38, 1.1); });
   const api: Spells = { get list() { return list; }, get current() { return cur.id; }, get holding() { return t0 >= 0; }, get charge() { return t0 >= 0 ? cur.charge?.() ?? 0 : 0; }, select,
     cooldown: id => { const s = list.find(x => x.id === id), l = (ready.get(id) ?? 0) - ctx.time.real; return s && l > 0 ? l / s.cooldown : 0; } };
   ctx.spells = api;

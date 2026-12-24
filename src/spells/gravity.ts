@@ -23,29 +23,28 @@ export const gravity: Make = (ctx, core) => {
         spot(far, q); q.sub(at); vel.multiplyScalar(Math.exp(-9 * dt)).addScaledVector(q, 42 * dt); const sp = vel.length(); if (sp > 17) vel.multiplyScalar(17 / sp); at.addScaledVector(vel, dt); hum[0] = at.x; hum[1] = at.y; hum[2] = at.z;
         // 先颤：力一下有一下没有，东西在原地哆嗦；再越来越稳地往上提
         const up = ss(SHAKE, RISE, age), jit = Math.sin(age * 58) + .6 * Math.sin(age * 91 + 1) > .1 ? 1 : 0, on = age < SHAKE ? jit * ss(0, .3, age) * .8 : 1; D.updateField(field, { pos: v3(at), radius: on ? R * (.55 + .45 * up) : .1, strength: A * (age < SHAKE ? .42 : .38 + .62 * up) });
-        ctx.player.pose('hold', ss(.1, 2, age)); lens?.set({ pos: v3(at), radius: 4.6 + 3.4 * up, intensity: .28 * ss(0, .4, age) + .62 * up });
+        ctx.player.pose('hold', ss(.1, 2, age)); lens?.set({ pos: v3(at), radius: 4.6 + 3.4 * up, intensity: .22 * ss(0, .4, age) + (.40 + .05 * Math.sin(age * 2.3)) * up });
         if (age > shook) { shook = age + .5; ctx.bus.emit('shake', { pos: v3(at), amount: .10 + .13 * up, duration: .7 }); }
         if (age > grit && age > .15) { grit = age + .3 + .3 * ctx.rand(); const an = ctx.rand() * 6.28, r = R * .55 * Math.sqrt(ctx.rand()), x = at.x + Math.cos(an) * r, z = at.z + Math.sin(an) * r; ctx.fx.spawn('dustPuff', { pos: [x, D.groundHeight(x, z), z], radius: .7 + .6 * ctx.rand(), intensity: .3, vel: [(at.x - x) * .35, 2.2, (at.z - z) * .35] }); }
         // 撕楼面：从中心往四周探，碰到墙就揭一块，越按越狠
         if (age > 1.3 && age > ripT) { ripT = age + clamp(.42 - .05 * (age - 1.3), .16, .42); for (let n = 0; n < 5; n++) { d.set(ctx.rand() - .5, (ctx.rand() - .42) * .9, ctx.rand() - .5).normalize(); const h = D.raycast(at, d, R * .82); if (!h || h.kind !== 'piece') continue; const p = v3(h.point), e: V3 = [-d.x, -d.y + .25, -d.z]; D.damage({ shape: 'sphere', pos: p, radius: 2, amount: 2.1 * core.tune('引力强度'), kind: 'crush', impulse: 5, dir: e }); break; } }
       },
-      draw(age) { if (!ctx.time.rewinding) track.put(now(), at.x, at.y, at.z); track.at(now(), P); const up = ss(.05, RISE, age); core.kit.motes(1, { pos: P, radius: R * (.5 + .35 * up), amount: up, ground: D.groundHeight(P[0], P[2]), size: 2.6, warm: 0, since: a.birth, period: 1.5, stop: 1.1 }); },
+      draw(age) { if (!ctx.time.rewinding) track.put(now(), at.x, at.y, at.z); track.at(now(), P); const up = ss(.05, RISE, age); core.kit.motes(1, { pos: P, radius: R * (.5 + .35 * up), amount: up, ground: D.groundHeight(P[0], P[2]), size: 4.5, warm: 0, since: a.birth, period: 1.3, stop: 1.1 }); },
     }); a.throw = () => fling(at.clone(), a.dur); return a;
   }
   /** 松手：整团朝准星砸过去 */
   function fling(c: THREE.Vector3, held: number) {
     const k = core.tune('砸出力度'), pw = .55 + .45 * ss(.4, 1.8, held); ctx.render.camera.getWorldDirection(d); const dir = d.clone(), D = ctx.destruction; let to: V3 | null = null, T = 9; const from = v3(c), V = 44 * k * pw;
     // 准星指着哪就砸哪：从团的外沿往前找落点，把方向从团心重新对过去，抬高一点抵掉下坠
-    const h = D.raycast(o.copy(c).addScaledVector(dir, 2.5), dir, 90); if (h) { to = v3(h.point); T = c.distanceTo(h.point) / (V * .72); const g = 4.9 * T * T; dir.set(to[0] - c.x, to[1] - c.y + g * .8, to[2] - c.z).normalize(); } const n: V3 = h ? v3(h.normal) : [0, 1, 0], wall = !!h && h.kind === 'piece'; let mass = 0;
+    const h = D.raycast(o.copy(c).addScaledVector(dir, 2.5), dir, 90); if (h) { to = v3(h.point); T = c.distanceTo(h.point) / (V * .72); const g = 4.9 * T * T; dir.set(to[0] - c.x, to[1] - c.y + g * .8, to[2] - c.z).normalize(); } const n: V3 = h ? v3(h.normal) : [0, 1, 0], wall = !!h && h.kind === 'piece'; 
     const act: Act = core.play({ id: 'gravity', dur: 4, cues: [[0, () => {
-      const L = D.nearbyBodies(from, 7, 200); mass = 0; for (const b of L) mass += Math.min(3, b.size) ** 3;
       D.damage({ shape: 'sphere', pos: from, radius: 10, amount: .12, kind: 'wind', impulse: V * 1.3, dir: v3(dir) }); ctx.bus.emit('spell', { id: 'gravity', phase: 'release', pos: from }); ctx.bus.emit('shake', { pos: v3(ctx.player.pos), amount: .55 * pw, duration: .4 }); ctx.player.pose('cast');
-      const g = D.groundHeight(from[0], from[2]); ctx.fx.spawn('groundDust', { pos: [from[0], g, from[2]], radius: 7, intensity: .6 }); if (to && T < 3 && !act.cues[1]) { act.cues.push([T, () => slam(to!, n, wall, dir)], [T + .14, () => slam(to!, n, wall, dir, .6)]); }
+      const g = D.groundHeight(from[0], from[2]); ctx.fx.spawn('groundDust', { pos: [from[0], g, from[2]], radius: 7, intensity: .6 }); for (let i = 0; i < 3; i++) ctx.fx.spawn('dustPuff', { pos: [from[0] + dir.x * i * 1.6, from[1] + dir.y * i * 1.6, from[2] + dir.z * i * 1.6], dir: v3(dir), radius: 1.5 + .4 * i, intensity: .5 * pw, vel: [dir.x * 14, dir.y * 14, dir.z * 14] }); if (to && T < 3 && !act.cues[1]) { act.cues.push([T, () => slam(to!, n, wall, dir)], [T + .14, () => slam(to!, n, wall, dir, .6)]); }
     }]], draw(age) { if (age > .4) return; const u = age / .4; ctx.render.distort({ pos: from, radius: 2 + 9 * (1 - (1 - u) ** 2), strength: (1 - u) ** 1.5, kind: 'ring' }); } });
     /** 到点了：看真有多少东西砸到，按量给墙补一下 */
     function slam(p: V3, n: V3, wall: boolean, dir: THREE.Vector3, s = 1) {
       let m = 0; for (const b of D.nearbyBodies(p, 6, 200)) if (Math.hypot(...b.vel) > 6) m += Math.min(3, b.size) ** 3; if (m < .4) return; const e = clamp(Math.cbrt(m), .8, 3.2) * s; ctx.bus.emit('shake', { pos: p, amount: .3 * e, duration: .5 });
-      if (wall) D.damage({ shape: 'sphere', pos: [p[0] - n[0] * .4, p[1], p[2] - n[2] * .4], radius: 1.6 + 1.1 * e, amount: 1.3 * e * k, kind: 'crush', impulse: 9, dir: v3(dir) }); else ctx.bus.emit('dust', { pos: p, radius: 1 + .8 * e, density: .8, vel: [0, 1, 0] });
+      if (wall) D.damage({ shape: 'sphere', pos: [p[0] - n[0] * .4, p[1], p[2] - n[2] * .4], radius: 1.6 + 1.1 * e, amount: 1.3 * e * k, kind: 'crush', impulse: 9, dir: v3(dir) });
     }
   }
   return {

@@ -28,21 +28,21 @@ export const blast: Make = (ctx, core) => {
 
   /** 出手：缩一下 → 飞出去 → 炸。s 是半径倍数 */
   function fire(s: number) {
-    const from: V3 = [0, 0, 0], to: V3 = [0, 0, 0], n: V3 = [0, 1, 0], lamp: V3 = [0, 0, 0], palm = new Track(), dir: V3 = [0, 0, 0], r = .13 + .13 * (s - 1); let wall = false, solid = false, fly = -1;
+    const from: V3 = [0, 0, 0], to: V3 = [0, 0, 0], n: V3 = [0, 1, 0], lamp: V3 = [0, 0, 0], palm = new Track(), dir: V3 = [0, 0, 0], r = .16 + .14 * (s - 1); let wall = false, solid = false, fly = -1;
     ctx.player.pose('cast');
     const a: Act = core.play({ id: 'blast', dur: 3, cues: [[WIND, () => {
       if (fly < 0) { // 目标只定一次：倒流回来再放，还是这一发
         const h = core.hand(), t = core.aim(90); v3to(from, h); v3to(to, t.point); v3to(n, t.normal); solid = !!t.hit; wall = solid && Math.abs(n[1]) < .5; const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1; for (let k = 0; k < 3; k++) dir[k] = (to[k] - from[k]) / d; fly = d / SPEED; const T = WIND + fly;
         a.cues.push([T, () => burst(s, to, n, wall, solid)]); for (const q of [7, 11, 15.5, 20.5, 26, 32]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'blast', impulse: 0 })]); }
       }
-      v3to2(lamp, from); ctx.lights.flash({ pos: lamp, color: [1, .56, .22], intensity: 420 * s * s, range: 15 + 6 * s, duration: fly + .02 });
+      v3to2(lamp, from); ctx.lights.flash({ pos: lamp, color: [1, .56, .22], intensity: 700 * s * s, range: 18 + 6 * s, duration: fly + .02 });
       ctx.bus.emit('spell', { id: 'blast', phase: 'release', pos: [...from] }); ctx.bus.emit('shake', { pos: [...from], amount: .16 * s, duration: .18 });
       ctx.fx.spawn('embers', { pos: [...from], radius: .2, intensity: .25 * s, duration: .1 });
     }]],
       draw(age) {
         if (age < WIND) { if (!ctx.time.rewinding) { ctx.player.hand(hv); palm.put(ctx.time.now, hv.x, hv.y, hv.z); } palm.at(ctx.time.now, P); const u = age / WIND; core.kit.fire(P[0], P[1], P[2], r * (1.25 - .75 * u), .9 + 2.4 * u * u, 0, 1, 0, .3, .37); ctx.render.distort({ pos: P, radius: 1.1 * s * (1.15 - u), strength: .55 * u, kind: 'ring' }); return; }
         const u = age - WIND; if (u < .16 && fly >= 0) { const q = u / .16; ctx.render.distort({ pos: from, radius: .3 + 2.2 * s * q, strength: .8 * (1 - q) * (1 - q), kind: 'ring' }); core.kit.fire(from[0], from[1], from[2], r * (1 + 2 * q), 1.7 * (1 - q) ** 3, dir[0], dir[1], dir[2], .2, .7); }
-        if (u > fly || fly < 0) return; const d = u * SPEED; for (let k = 0; k < 3; k++) P[k] = lamp[k] = from[k] + dir[k] * d; core.kit.fire(P[0], P[1], P[2], r * (1.15 + .1 * Math.sin(age * 90)), 1.5, dir[0], dir[1], dir[2], Math.min(9, d / r), .37); ctx.render.distort({ pos: P, radius: 1.1 * s, strength: .9, kind: 'haze' });
+        if (u > fly || fly < 0) return; const d = u * SPEED; for (let k = 0; k < 3; k++) P[k] = lamp[k] = from[k] + dir[k] * d; const g = r * (1.2 + 1.5 * ss(0, .22, u) + .1 * Math.sin(age * 90)); core.kit.fire(P[0], P[1], P[2], g, 2, dir[0], dir[1], dir[2], Math.min(8, d / g), .37); ctx.render.distort({ pos: P, radius: 1.1 * s, strength: .9, kind: 'haze' });
       } });
   }
 
@@ -76,7 +76,7 @@ export const blast: Make = (ctx, core) => {
 
   return {
     id: 'blast', name: '爆炎', cooldown: .42,
-    press() { cur = hold(); },
+    press() { cur = hold(); ctx.player.pose('hold', 0); },
     release(_t, cancel) { const a = cur; cur = null; if (!a) return; const s = 1 + (core.tune('蓄力倍数') - 1) * grow(ctx.time.now - a.birth); core.finish(a); if (cancel) { ctx.player.pose('idle'); return; } fire(s); },
     charge: () => cur ? grow(ctx.time.now - cur.birth) : 0,
   };

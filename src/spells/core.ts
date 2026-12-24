@@ -40,10 +40,12 @@ export interface Spell {
 export type Make = (ctx: Ctx, core: Core) => Spell;
 
 export class Core {
+  /** 倒流收掉的按住型。灯和特效会把“停在以后”撤销成没停，所以等它们处理完，下一次 update 再 stop 一遍 */
+  private dead: Act[] = [];
   acts: Act[] = []; readonly kit: Kit;
   constructor(readonly ctx: Ctx) {
     this.kit = new Kit(ctx);
-    ctx.bus.on('rewind', e => { if (e.active) for (const a of this.acts) this.off(a); else { const n = ctx.time.now; this.acts = this.acts.filter(a => a.birth <= n && !(a.held && a.birth + a.dur > n)); } });
+    ctx.bus.on('rewind', e => { if (e.active) for (const a of this.acts) this.off(a); else { const n = ctx.time.now; this.acts = this.acts.filter(a => { if (a.birth > n) return false; if (a.held && a.birth + a.dur > n) { this.dead.push(a); return false; } return true; }); } });
     ctx.bus.on('reset', () => { for (const a of this.acts) this.off(a); this.acts.length = 0; });
   }
   private off(a: Act) { if (a.on) { a.on = false; a.stop?.(); } }
@@ -52,7 +54,7 @@ export class Core {
   finish(a: Act, tail = 0) { a.dur = this.ctx.time.now - a.birth + tail; if (!tail) this.off(a); }
   update(dt: number) { this.run(dt); const now = this.ctx.time.now, k = this.kit; k.begin(); for (const a of this.acts) if (a.draw) { const age = now - a.birth; if (age >= 0 && age <= a.dur + (a.linger ?? 0)) a.draw(age); } k.end(); }
   private run(dt: number) {
-    const now = this.ctx.time.now;
+    const now = this.ctx.time.now; if (this.dead.length) { for (const a of this.dead) a.stop?.(); this.dead.length = 0; }
     if (this.ctx.time.rewinding) { for (const a of this.acts) a.at = Math.min(a.at!, now - a.birth); return; }
     for (const a of [...this.acts]) {
       const age = now - a.birth; if (age < 0) continue; const from = a.at!; a.at = age;

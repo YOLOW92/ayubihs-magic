@@ -11,7 +11,7 @@ export const quake: Make = (ctx, core) => {
   const G = (x: number, z: number) => ctx.destruction.groundHeight(x, z);
   function crossing(ox: number, oz: number, dx: number, dz: number, L: number) {
     const out: Cross[] = []; for (const p of placedList()) {
-      if (!/^(zakkyo|tower|rail_seg)/.test(p.item.a)) continue; const [sx, sy, sz] = p.asset.size, hx = sx / 2 + .6, hz = sz / 2 + .6, c = Math.cos(p.item.yaw), s = Math.sin(p.item.yaw), rx = ox - p.item.p[0], rz = oz - p.item.p[2]; // 转进楼自己的坐标
+      if (!/^(zakkyo|tower|rail_seg)/.test(p.item.a)) continue; const [sx, sy, sz] = p.asset.size, hx = sx / 2 + 2, hz = sz / 2 + 2, c = Math.cos(p.item.yaw), s = Math.sin(p.item.yaw), rx = ox - p.item.p[0], rz = oz - p.item.p[2]; // 转进楼自己的坐标。擦着墙边 2 米内过去也算，那一侧的柱子照断
       const lx = rx * c - rz * s, lz = rx * s + rz * c, ex = dx * c - dz * s, ez = dx * s + dz * c; let t0 = 0, t1 = L; for (const [o, d, h] of [[lx, ex, hx], [lz, ez, hz]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) t1 = -1; continue; } const u = (-h - o) / d, v = (h - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
       if (t1 > t0 + .5) out.push({ a: t0, b: t1, soft: !/^tower/.test(p.item.a), at: p.item.p, size: [sx, sy, sz], yaw: p.item.yaw });
     } return out;
