@@ -390,7 +390,7 @@ STR = {('column', 'slab'): (5000, 900, 2500), ('beam', 'column'): (5000, 500, 16
        ('slab', 'wall'): (260, 40, 150), ('beam', 'wall'): (160, 30, 120), ('column', 'wall'): (120, 20, 90), ('wall', 'wall'): (70, 6, 40), ('core', 'wall'): (120, 20, 90), ('beam', 'beam'): (3000, 100, 600), ('slab', 'stair'): (300, 40, 160), ('stair', 'stair'): (400, 50, 200), ('stair', 'wall'): (150, 12, 60), ('beam', 'stair'): (300, 40, 160), ('column', 'stair'): (300, 40, 160)}
 
 class Asset:
-    def __init__(s, name, size=None): s.name, s.size, s.protos, s.pieces, s.links, s.lights, s.lamps, s.nolink, s.occ, s.force, s.extra = name, size, {}, [], [], [], [], set(), [], {}, {}
+    def __init__(s, name, size=None): s.name, s.size, s.protos, s.pieces, s.links, s.lights, s.lamps, s.nolink, s.occ, s.force, s.extra, s.dirt = name, size, {}, [], [], [], [], set(), [], {}, {}, 1.
     def proto(s, *a, **k): p = Proto(*a, **k); p.center(); assert p.name not in s.protos, p.name; s.protos[p.name] = p; return p
     def put(s, name, t=(0, 0, 0), yaw=0, floor=0, anchored=False, R=None):
         """t 是建模原点的位置（不是盒中心）"""
@@ -474,7 +474,7 @@ class Asset:
                 elif b_.all():  # 整面都埋在别的件里：借同朝向的面
                     m = ~bad & (V[:, 3:6] @ f.A[0, 3:6] > .9)
                     if m.any(): v[:] = acc[m].mean(0)
-                f.A[:, 8] = np.clip(v[:, 0], .04, 1) ** 1.15; f.A[:, 9] = np.clip(f.A[:, 9] + v[:, 1], 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1)
+                f.A[:, 8] = np.clip(v[:, 0], .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1]) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1)
                 if f.lay in INDOOR or f.tag == 'in': f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light), 0, .45)
     def finish(s, seed=5, out=None):
         s.masses(); s.autolink(); s.bake(); r = np.random.default_rng(seed)
