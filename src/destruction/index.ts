@@ -8,7 +8,7 @@ import { View } from './view';
 
 export function create(ctx: Ctx): Destruction {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); const send = (m: ToWorker, t?: Transferable[]) => worker.postMessage(m, t ?? []);
-  let view!: View, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 0, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', syncId = 0, wasRew = false, lastStats: Record<string, number> = {}, underrun = 0; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), ext = new Map<number, number>();
+  let view!: View, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 0, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', syncId = 0, wasRew = false, lastStats: Record<string, number> = {}, underrun = 0, mainMax = 0, mainSum = 0, mainN = 0, workMax = 0; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), ext = new Map<number, number>();
   let ready!: () => void; const up = new Promise<void>(r => { ready = r; }); const mats = MATS as MatKind[];
   worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') queue.push(m); else if (m.k === 'ready') ready(); else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
   worker.onerror = e => { err = e.message; console.error('物理线程起不来：' + e.message); ready(); for (const f of syncs.values()) f(); syncs.clear(); };
@@ -40,7 +40,12 @@ export function create(ctx: Ctx): Destruction {
     setGround(g) { q.ground = g; send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'ground', ...g }] }); },
     addStatic(b) { q.addStatic(b); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'static', boxes: b }] }); },
     sync() { det = true; if (err && !queue.length) return Promise.resolve(); const id = ++syncId; return new Promise(r => { syncs.set(id, r); send({ k: 'sync', id }); }); },
-    update(c) {
+    update(c) { const t0 = performance.now(); step(c); const ms = performance.now() - t0; if (ms > mainMax) mainMax = ms; mainSum += ms; mainN++; if (lastStats.last_ms > workMax) workMax = lastStats.last_ms; },
+    stats() {
+      const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, shown: view.batch.opaque.shown + view.batch.glass.shown, depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; mainMax = mainSum = mainN = workMax = underrun = 0; return o;
+    },
+  };
+  function step(c: Ctx) {
       const t = c.time, e = c.render.camera.position; send({ k: 'frame', now: t.now, rewinding: t.rewinding, det, cmds, eye: [e.x, e.y, e.z] }); if (cmds.length) cmds = [];
       if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) fields.clear(); }
       if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); return; }
@@ -48,9 +53,7 @@ export function create(ctx: Ctx): Destruction {
       const newest = queue.length ? queue[queue.length - 1].t : view.tB, lag = t.now - newest; if (det) delay = 1 / 60; else { const want = Math.min(0.12, Math.max(lag + 0.004, 0.018)); delay += (want - delay) * (want > delay ? 0.35 : 0.01); }
       const at = t.now - delay; while (queue.length && (view.tB < at - 1e-6 || queue[0].reset || queue[0].rew)) eat(queue.shift()!); if (view.tB < at - 0.001 && !settled) underrun++;
       const w = view.tB - view.tA; view.pose(w > 1e-6 ? Math.max(0, Math.min(1, (at - view.tA) / w)) : 1);
-    },
-    stats() { const s = lastStats; return { ...s, delay_ms: +(delay * 1000).toFixed(1), underrun, shown: view.batch.opaque.shown + view.batch.glass.shown, depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; },
-  };
+  }
   // 自动检查要看里面：每块离原位多远、归谁
   (window as unknown as Record<string, unknown>).__destr = { get view() { return view; }, THREE, get q() { return q; }, send };
   return D;

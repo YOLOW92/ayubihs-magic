@@ -21,6 +21,8 @@ export interface Bld {
   storeys: { cols: number[]; y: number; k: Float32Array; cap: Float32Array }[];
   storeyMass: number; mass: number;
   dirty: boolean; hot: number; pending: number; releasedAt: number; car: boolean;
+  /** 按层开关静止碰撞体：附近没有动的东西就不放进物理世界，几千个静止盒子每步也要几毫秒 */
+  cells: { floor: number; parts: number[]; min: number[]; max: number[]; near: number }[];
 }
 
 export class State {
@@ -44,20 +46,20 @@ export class State {
   lv1 = new Float32Array(MAX_BODIES * 3); av1 = new Float32Array(MAX_BODIES * 3); lv2 = new Float32Array(MAX_BODIES * 3); av2 = new Float32Array(MAX_BODIES * 3);
   com = new Float32Array(MAX_BODIES * 3); bmass = new Float32Array(MAX_BODIES); pmass = new Float32Array(MAX_BODIES); rad = new Float32Array(MAX_BODIES);
   bbld = new Int32Array(MAX_BODIES); born = new Float64Array(MAX_BODIES); fade = new Float64Array(MAX_BODIES).fill(Infinity); still = new Float32Array(MAX_BODIES); cool = new Float64Array(MAX_BODIES);
-  aabb = new Float32Array(MAX_BODIES * 6); wakePos = new Float32Array(MAX_BODIES * 3);
+  aabb = new Float32Array(MAX_BODIES * 6); /** 判断停没停用的参照位姿 */ ref = new Float64Array(MAX_BODIES * 7); wakePos = new Float32Array(MAX_BODIES * 3);
   parts: number[][] = []; rb: (RAPIER.RigidBody | null)[] = []; massDirty = new Uint8Array(MAX_BODIES); velDirty = new Uint8Array(MAX_BODIES); poseDirty = new Uint8Array(MAX_BODIES);
   freeB: number[] = []; act: number[] = []; actAt = new Int32Array(MAX_BODIES).fill(-1); nAlive = 0;
   /** nAlive 是真有刚体的个数，淡出中的不算 */
   /** 投射物 */
   shot = new Map<number, { radius: number; density: number; hit?: Partial<DamageQuery>; done: boolean; ext: number }>(); extOf = new Map<number, number>();
   // ---- 杂 ----
-  dirtyParts: number[] = []; partFlag!: Uint8Array; dirtyBodies: number[] = []; bodyFlag = new Uint8Array(MAX_BODIES);
+  dirtyParts: number[] = []; partFlag!: Uint8Array; /** 所在的层现在放进物理世界了没有 */ awake!: Uint8Array; dirtyBodies: number[] = []; bodyFlag = new Uint8Array(MAX_BODIES);
   ops: number[] = []; ev: SimEvent[] = []; fields = new Map<number, ForceField>(); extOps: [number, number][] = [];
   /** 本步里有东西离开或挪动的地方：压在上面的静止块要醒 */
   disturbed: number[] = []; splitQueue = new Set<number>(); extraKeys = new Set<number>();
   /** 画面要再收一次位姿的体：刚停下、刚出生、倒流里变了的 */
-  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); remass: number[] = [];
-  eye = [0, 2, 40]; maxBodies: number; undoing = false;
+  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
+  eye = [0, 2, 40]; wokeAny = false; maxBodies: number; undoing = false;
   static = { boxes: [] as { p: number[]; q: number[]; h: number[] }[] };
 
   constructor(public R: typeof RAPIER, maxBodies: number, seed: number) { this.maxBodies = maxBodies; this.rand = mulberry(seed); this.grow(4096); this.newWorld(); }
@@ -72,7 +74,7 @@ export class State {
     const g = (name: string, C: new (n: number) => { set(a: never): void }, w: number) => { const a = new C(cap * w); if (old[name]) a.set(old[name] as never); old[name] = a; };
     g('loc', Float64Array, 7); g('rest', Float64Array, 7); g('half', Float32Array, 3);
     for (const k of ['mass', 'tough', 'wear', 'brittle', 'over', 'shr']) g(k, Float32Array, 1);
-    for (const k of ['kind', 'mat', 'shape', 'st', 'anchored', 'chunkN', 'partFlag']) g(k, Uint8Array, 1); g('floor', Int8Array, 1); g('bldOf', Uint16Array, 1);
+    for (const k of ['kind', 'mat', 'shape', 'st', 'anchored', 'chunkN', 'partFlag', 'awake']) g(k, Uint8Array, 1); g('floor', Int8Array, 1); g('bldOf', Uint16Array, 1);
     for (const k of ['owner', 'attach', 'parent', 'chunk0', 'colOwner']) g(k, Int32Array, 1); this.cap = cap;
   }
 
@@ -82,7 +84,7 @@ export class State {
     this.grow(base + nParts); this.nParts = Math.max(this.nParts, base + nParts);
     const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), nL = def.links.length / 3;
     if (this.nLinks + nL > this.linkOk.length) { const n = (this.nLinks + nL) * 2, a = new Uint8Array(n), b = new Float32Array(n); a.set(this.linkOk); b.set(this.linkKN); this.linkOk = a; this.linkKN = b; }
-    const b: Bld = { id, name: def.name, def, base, nP, nParts, fixed, pose, linkBase: this.nLinks, adj0: new Int32Array(nP + 1), adjTo: new Int32Array(nL * 2), adjLink: new Int32Array(nL * 2), min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), storeys: [], storeyMass: 0, mass: 0, dirty: false, hot: 0, pending: 0, releasedAt: -1, car: false };
+    const b: Bld = { id, name: def.name, def, base, nP, nParts, fixed, pose, linkBase: this.nLinks, adj0: new Int32Array(nP + 1), adjTo: new Int32Array(nL * 2), adjLink: new Int32Array(nL * 2), min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), storeys: [], storeyMass: 0, mass: 0, dirty: false, hot: 0, pending: 0, releasedAt: -1, car: false, cells: [] };
     this.nLinks += nL; this.blds[id] = b; let c = base + nP;
     for (let i = 0; i < nP; i++) {
       const p = base + i, pr = def.protos[def.pieces[i * 9]]; for (let k = 0; k < 7; k++) this.loc[p * 7 + k] = def.pieces[i * 9 + 1 + k];
@@ -93,6 +95,7 @@ export class State {
         this.set(c, pr.kind, pr.mat, ch.half, ch.mass, pr.toughness * 0.7, 0, id); this.shr[c] = Math.max(0.5, Math.min(0.96, 0.97 * Math.cbrt(ch.mass / pr.mass * (pr.half[0] * pr.half[1] * pr.half[2]) / Math.max(1e-6, ch.half[0] * ch.half[1] * ch.half[2])))); this.floor[c] = this.floor[p]; this.anchored[c] = 0; this.parent[c] = p; this.chunkN[c] = 0; this.owner[c] = HIDDEN; this.colOwner[c] = HIDDEN; this.col[c] = null; c++;
       }
       const e = E3; obbExt(e, this.rest, p * 7 + 3, pr.half[0], pr.half[1], pr.half[2]);
+      let cl = b.cells.find(q => q.floor === this.floor[p]); if (!cl) b.cells.push(cl = { floor: this.floor[p], parts: [], min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9], near: -1 }); cl.parts.push(p); for (let k = 0; k < 3; k++) { cl.min[k] = Math.min(cl.min[k], this.rest[p * 7 + k] - e[k]); cl.max[k] = Math.max(cl.max[k], this.rest[p * 7 + k] + e[k]); }
       for (let k = 0; k < 3; k++) { b.min[k] = Math.min(b.min[k], this.rest[p * 7 + k] - e[k]); b.max[k] = Math.max(b.max[k], this.rest[p * 7 + k] + e[k]); }
     }
     for (let i = 0; i < nL; i++) { this.linkOk[b.linkBase + i] = 1; this.linkKN[b.linkBase + i] = def.links[i * 3 + 2]; b.adj0[def.links[i * 3] + 1]++; b.adj0[def.links[i * 3 + 1] + 1]++; }
@@ -118,7 +121,7 @@ export class State {
   op(p: number) { const o = this.st[p] === INTACT ? this.owner[p] : HIDDEN; this.ops.push(p, o >= 0 && this.single[o] ? o | SINGLE : o); }
   setOwner(p: number, o: number) {
     const old = this.owner[p]; if (old === o) return; this.log(J.OWNER, p, old);
-    if (old >= 0) { const L = this.parts[old], i = L.indexOf(p); if (i >= 0) { L[i] = L[L.length - 1]; L.pop(); } this.massDirty[old] = 1; this.touchBody(old); }
+    if (old >= 0) { const L = this.parts[old], i = L.indexOf(p); if (i >= 0) { L[i] = L[L.length - 1]; L.pop(); } if (!L.length && !this.undoing) this.empty.push(old); this.massDirty[old] = 1; this.touchBody(old); }
     this.owner[p] = o; if (o >= 0) { this.parts[o].push(p); this.massDirty[o] = 1; this.touchBody(o); } this.op(p); this.touchPart(p);
   }
   /** 构件连同挂在它身上的残块一起换作者 */
@@ -135,11 +138,11 @@ export class State {
     this.log(J.BORN, b, 0); this.alive[b] = 1; this.rad[b] = 0; this.bmass[b] = 0; this.nAlive++; this.single[b] = single ? 1 : 0; this.bbld[b] = bld; this.parts[b].length = 0; this.keys.last[b] = -1;
     for (let k = 0; k < 7; k++) this.pose[b * 7 + k] = this.prev[b * 7 + k] = pose[pi + k];
     for (let k = 0; k < 3; k++) { const v = vel ? vel[k] : 0, w = vel ? vel[3 + k] : 0; this.lv[b * 3 + k] = this.lv1[b * 3 + k] = this.lv2[b * 3 + k] = v; this.av[b * 3 + k] = this.av1[b * 3 + k] = this.av2[b * 3 + k] = w; }
-    this.born[b] = this.t; this.fade[b] = Infinity; this.still[b] = 0; this.cool[b] = 0; this.bst[b] = 0; this.setBst(b, ACTIVE, true); this.massDirty[b] = 1; this.touchBody(b); this.extraKeys.add(b); return b;
+    this.born[b] = this.t; this.fade[b] = Infinity; this.still[b] = 0; this.cool[b] = 0; this.lively[b] = this.t + 2.5; this.bst[b] = 0; this.setBst(b, ACTIVE, true); this.massDirty[b] = 1; this.touchBody(b); this.extraKeys.add(b); return b;
   }
   setBst(b: number, s: number, quiet = false) {
-    if (this.bst[b] === s) return; if (!quiet) this.log(J.BST, b, this.bst[b]); this.bst[b] = s; this.touchBody(b); this.extraKeys.add(b); this.sendOnce.add(b); this.still[b] = 0; this.moved[b] = 0;
-    if (s === ACTIVE) { if (this.actAt[b] < 0) { this.actAt[b] = this.act.length; this.act.push(b); } for (let k = 0; k < 3; k++) this.wakePos[b * 3 + k] = this.pose[b * 7 + k]; }
+    if (this.bst[b] === s) return; if (!quiet) this.log(J.BST, b, this.bst[b]); this.bst[b] = s; this.touchBody(b); this.extraKeys.add(b); this.sendOnce.add(b); this.still[b] = 0; this.quiet[b] = 0; this.moved[b] = 0;
+    if (s === ACTIVE) { this.wokeAny = true; if (this.actAt[b] < 0) { this.actAt[b] = this.act.length; this.act.push(b); } for (let k = 0; k < 3; k++) this.wakePos[b * 3 + k] = this.pose[b * 7 + k]; for (let k = 0; k < 7; k++) this.ref[b * 7 + k] = this.pose[b * 7 + k]; }
     else { this.dropAct(b); for (let k = 0; k < 3; k++) this.lv[b * 3 + k] = this.av[b * 3 + k] = 0; if (s === FROZEN) this.bodyAabb(b); }
   }
   private dropAct(b: number) { const i = this.actAt[b]; if (i < 0) return; const l = this.act.pop()!; if (l !== b) { this.act[i] = l; this.actAt[l] = i; } this.actAt[b] = -1; }
@@ -189,9 +192,20 @@ export class State {
   disturbPart(p: number) { this.partPose(p, P7); obbExt(E3, P7, 3, this.half[p * 3], this.half[p * 3 + 1], this.half[p * 3 + 2]); this.disturbed.push(P7[0] - E3[0], P7[1] - E3[1], P7[2] - E3[2], P7[0] + E3[0], P7[1] + E3[1], P7[2] + E3[2]); }
   settleDisturbed() {
     const D = this.disturbed; if (!D.length) return; const g = 0.06;
-    for (let b = 0; b < this.nb; b++) if (this.alive[b] && this.bst[b] === FROZEN) { const a = this.aabb, i = b * 6; for (let d = 0; d < D.length; d += 6) if (a[i] < D[d + 3] + g && a[i + 3] > D[d] - g && a[i + 1] < D[d + 4] + g && a[i + 4] > D[d + 1] - g && a[i + 2] < D[d + 5] + g && a[i + 5] > D[d + 2] - g) { this.setBst(b, ACTIVE); break; } }
+    for (let b = 0; b < this.nb; b++) if (this.alive[b] && this.bst[b] === FROZEN) { const a = this.aabb, i = b * 6; for (let d = 0; d < D.length; d += 6) if (a[i] < D[d + 3] + g && a[i + 3] > D[d] - g && a[i + 1] < D[d + 4] + g && a[i + 4] > (D[d + 1] + D[d + 4]) / 2 - g && a[i + 2] < D[d + 5] + g && a[i + 5] > D[d + 2] - g) { this.setBst(b, ACTIVE); break; } }
     D.length = 0;
   }
+
+  /** 每隔几步看一次：活动体附近的层放进物理世界，两秒没人靠近就拿出来 */
+  wakeCells() {
+    const a = this.act, P = this.pose; let tick = 0;
+    for (const b of this.blds) { if (!b || b.car) continue; for (let n = 0; n < a.length; n++) { const i = a[n] * 7, j = a[n] * 3, m = this.rad[a[n]] + 1.5 + 0.12 * (Math.abs(this.lv[j]) + Math.abs(this.lv[j + 1]) + Math.abs(this.lv[j + 2])), big = this.parts[a[n]].length > 1 && !this.single[a[n]]; let x = P[i], y = P[i + 1], z = P[i + 2]; if (big) { this.worldCom(a[n], C3); x = C3[0]; y = C3[1]; z = C3[2]; }
+      if (x + m < b.min[0] || x - m > b.max[0] || y + m < b.min[1] || y - m > b.max[1] || z + m < b.min[2] || z - m > b.max[2]) continue; for (const c of b.cells) if (c.near !== this.t && x + m > c.min[0] && x - m < c.max[0] && y + m > c.min[1] && y - m < c.max[1] && z + m > c.min[2] && z - m < c.max[2]) { if (c.near < 0) this.cellOn(c, 1); c.near = this.t; } }
+      for (const c of b.cells) if (c.near >= 0 && this.t - c.near > 2) { c.near = -1; this.cellOn(c, 0); tick++; } } return tick;
+  }
+  private cellOn(c: Bld['cells'][number], v: number) { for (const p of c.parts) { this.awake[p] = v; this.touchPart(p); for (let k = this.chunk0[p]; k < this.chunk0[p] + this.chunkN[p]; k++) { this.awake[k] = v; if (this.owner[k] === REST) this.touchPart(k); } } }
+
+  sweep() { for (const b of this.empty) if (this.alive[b] && !this.parts[b].length && !this.shot.has(b)) this.kill(b); this.empty.length = 0; }
 
   // ---------- 同步给 Rapier ----------
   flush() {
@@ -222,20 +236,22 @@ export class State {
   }
   pushVel(b: number) { this.velDirty[b] = 0; const r = this.rb[b], j = b * 3; if (!r || this.bst[b] !== ACTIVE) return; V.x = this.lv[j]; V.y = this.lv[j + 1]; V.z = this.lv[j + 2]; r.setLinvel(V, true); V.x = this.av[j]; V.y = this.av[j + 1]; V.z = this.av[j + 2]; r.setAngvel(V, true); }
   /** 这块现在该有哪种碰撞体 */
-  private colWant(p: number) { const o = this.owner[p]; return this.shape[p] === 2 || this.st[p] !== INTACT || o === HIDDEN || (o >= 0 && (!this.alive[o] || this.fade[o] < Infinity)) ? HIDDEN : o; }
+  private colWant(p: number) { const o = this.owner[p]; return (o === REST && !this.awake[p]) || this.shape[p] === 2 || this.st[p] !== INTACT || o === HIDDEN || (o >= 0 && (!this.alive[o] || this.fade[o] < Infinity)) ? HIDDEN : o; }
   private makeCollider(p: number, o: number) {
     const R = this.R, h = this.half, i = p * 3, j = p * 7; let hx = h[i], hy = h[i + 1], hz = h[i + 2]; const chunk = this.parent[p] >= 0;
     // 动体的碰撞盒略小：预切块的包围盒互相重叠，不缩会一出生就弹开
     if (o >= 0) { const s = chunk ? this.shr[p] : 1, g = chunk ? 0 : 0.012; hx = Math.max(0.015, Math.min(hx * s, hx - g)); hy = Math.max(0.015, Math.min(hy * s, hy - g)); hz = Math.max(0.015, Math.min(hz * s, hz - g)); }
     let d = this.shape[p] === 1 && this.hull[p] ? R.ColliderDesc.convexHull(this.hull[p]!) : null; d ??= R.ColliderDesc.cuboid(hx, hy, hz);
     const fr = this.mat[p] === M.car || this.mat[p] === M.steel ? 0.5 : 0.75;
-    if (o < 0) { const r = this.rest; d.setTranslation(r[j], r[j + 1], r[j + 2]).setRotation({ x: r[j + 3], y: r[j + 4], z: r[j + 5], w: r[j + 6] }).setFriction(fr).setRestitution(0); this.col[p] = this.world.createCollider(d); }
+    if (o < 0) { const r = this.rest; d.setTranslation(r[j], r[j + 1], r[j + 2]).setRotation({ x: r[j + 3], y: r[j + 4], z: r[j + 5], w: r[j + 6] }).setFriction(fr).setRestitution(0).setCollisionGroups(0x0001_0006); this.col[p] = this.world.createCollider(d); }
     else {
       const f = this.pmass[o] / Math.max(this.bmass[o], 0.01), m = this.mass[p] * f, a = (m / 3) * (hy * hy + hz * hz), b = (m / 3) * (hx * hx + hz * hz), c = (m / 3) * (hx * hx + hy * hy), L = this.loc;
       if (!this.single[o]) d.setTranslation(L[j], L[j + 1], L[j + 2]).setRotation({ x: L[j + 3], y: L[j + 4], z: L[j + 5], w: L[j + 6] });
       // 薄板的惯量垫高一点，免得在石堆里抖
       const lo = 0.25 * Math.max(a, b, c); d.setMassProperties(m, ZERO, { x: Math.max(a, lo), y: Math.max(b, lo), z: Math.max(c, lo) }, IDQ).setFriction(fr).setRestitution(this.mat[p] === M.steel || this.mat[p] === M.car ? 0.12 : 0.03)
         .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(this.parts[o].length > 1 ? this.pmass[o] * 0.35 : this.pmass[o] * 55);
+      // 轻的杂物之间不互相碰：灰堆里看不出来，接触对能少一半。组：1 静止 2 重 4 轻
+      if (this.mass[p] < 70 && this.parts[o].length === 1) d.setCollisionGroups(0x0004_0003); else d.setCollisionGroups(0x0002_0007);
       this.col[p] = this.world.createCollider(d, this.rb[o]!);
     }
     this.colOwner[p] = o; this.colPart.set(this.col[p]!.handle, p);

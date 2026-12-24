@@ -59,9 +59,10 @@ export function toBody(s: State, b: Bld, L: number[], from: number | null, state
   const single = L.length === 1 && s.st[L[0]] === 0 && !hasStub(s, b, L[0]), p0 = L[0]; let m = 0; const c = C; c[0] = c[1] = c[2] = 0;
   for (const p of L) { const w = s.mass[p]; m += w; for (let k = 0; k < 3; k++) c[k] += w * s.loc[p * 7 + k]; } for (let k = 0; k < 3; k++) c[k] /= m;
   const fr = from === null ? b.pose : s.pose, fi = from === null ? 0 : from * 7; qrot(c, 0, fr, fi + 3, c[0], c[1], c[2]); for (let k = 0; k < 3; k++) c[k] += fr[fi + k];
+  if (L.every(p => s.shape[p] === 2)) { for (const p of L) breakPiece(s, p, {}); return -1; } // 只剩玻璃，没有碰撞体也没有质量：直接碎
   VEL.fill(0); if (from !== null) { s.velAt(from, c[0], c[1], c[2], VEL); for (let k = 0; k < 3; k++) VEL[3 + k] = s.av[from * 3 + k]; } kick?.(c, VEL);
   if (single) s.partPose(p0, PP); const n = s.newBody(b.id, single, single ? PP : fr, single ? 0 : fi, VEL); if (n < 0) { for (const p of L) s.setNode(p, HIDDEN); return -1; }
-  if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; }
+  if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; s.lively[n] = s.lively[from]; }
   for (const p of L) s.setNode(p, n); if (state !== ACTIVE) { s.recalc(n); s.setBst(n, state); } return n;
 }
 const C = new Float64Array(3), VEL = new Float64Array(6), PP = new Float64Array(7);
