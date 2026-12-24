@@ -53,7 +53,7 @@ def ribs(r, J, W, H, y0, sg, inn=.024, win=(1.3, 2.42)):
 def crushbox(n=(0, 0, 1), cuts=(0,), belt=None, amp=.07, sink=.12, wl=.9):
     """车厢类的碎块：先揉瘪，再按几个平面切开"""
     def fn(p, r):
-        fs = [f.copy() for c in p.comps for f in c.f if not f.hide]; H = p.half; a, b = field(p, r, amp, wl), field(p, r, amp * .3, wl * .3); s0 = r.uniform(.5, 1, 3)
+        fs = dicef([f.copy() for c in p.comps for f in c.f if not f.hide], .42); H = p.half; a, b = field(p, r, amp, wl), field(p, r, amp * .3, wl * .3); s0 = r.uniform(.5, 1, 3)
         def D(P):
             Q = P + a(P) + b(P); u = np.clip((P[:, 1] + H[1] * .1) / (H[1] * 1.1), 0, 1); Q[:, 1] -= sink * u * u * (1 + .5 * np.sin(P[:, 2] * 1.6 + s0[0] * 6)); Q[:, 0] += .4 * sink * u * math.copysign(1, s0[1] - .75); return Q
         nn = unit(np.array(n, float)); parts = [fs]

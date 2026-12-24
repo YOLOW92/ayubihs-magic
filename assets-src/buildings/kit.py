@@ -320,7 +320,7 @@ def seal(p, fs, box=1.):
     """一块碎片收尾：不发光、以质心为原点、碰撞盒按惯量取。压瘪的金属块面太多就减一半"""
     if not fs: return
     n = sum(len(f.A) - 2 for f in fs)
-    if box < 1 and n > 700: a = [f for f in fs if f.lay in (SIGN, SCREEN)]; fs = a + decim([f for f in fs if f.lay not in (SIGN, SCREEN)], int(max(500, n * .5)), 2 * float(np.linalg.norm(p.half)))
+    if box < 1 and n > 700: a = [f for f in fs if f.lay in (SIGN, SCREEN)]; fs = a + decim([f for f in fs if f.lay not in (SIGN, SCREEN)], int(max(500, n * .55)), 2 * float(np.linalg.norm(p.half)))
     body = [f for f in fs if f.lay != REBAR] or fs
     for f in fs: f.A[:, 10] = 0
     Q = np.concatenate([f.A[:, :3] for f in body]); lo, hi = Q.min(0), Q.max(0); v, c, h = moments(body)
@@ -351,6 +351,13 @@ def splitf(fs, n, cs):
             if a is None or b is None or not ch: o.append(f)
             else: o += [Face(a, f.lay, f.seed, f.tag, f.hide), Face(b, f.lay, f.seed, f.tag, f.hide)]
         fs = o
+    return fs
+def dicef(fs, step):
+    """大面按轴向网格切小，变形时才有褶皱"""
+    P = np.concatenate([f.A[:, :3] for f in fs]); lo, hi = P.min(0), P.max(0)
+    for ax in range(3):
+        k = int((hi[ax] - lo[ax]) / step); n = np.zeros(3); n[ax] = 1; big = [f for f in fs if np.ptp(f.A[:, ax]) > step * .8]; rest = [f for f in fs if np.ptp(f.A[:, ax]) <= step * .8]
+        if k > 0 and big: fs = rest + splitf(big, n, [lo[ax] + (hi[ax] - lo[ax]) * (i + .5) / (k + 1) for i in range(k + 1)])
     return fs
 def bendbreak(p, r):
     """金属件：沿长轴断成几段，每段弯一个弧度、表面揉皱，断口带角度"""
@@ -487,7 +494,13 @@ def lod(p, keep=.16, lo=24):
     if not fs: return pic or None
     return pic + decim(fs, max(lo, int(n0 * keep) - len(pic) * 2), big)
 def decim(fs, tgt, big):
-    """面列表减到大约 tgt 个三角形"""
+    """面列表减到大约 tgt 个三角形。按层号和颜色分组减，色带、拼色的边界不会串"""
+    G = {}
+    for f in fs: G.setdefault((f.lay, round(f.seed, 3)), []).append(f)
+    n = sum(len(f.A) - 2 for f in fs); k = tgt / max(n, 1); out = []
+    for g in G.values(): m = sum(len(f.A) - 2 for f in g); out += decim1(g, max(6, int(m * k)), big) if m > 8 else g
+    return out
+def decim1(fs, tgt, big):
     from fast_simplification import simplify; from scipy.spatial import cKDTree
     T = np.concatenate([np.stack([np.repeat(f.A[None, 0], len(f.A) - 2, 0), f.A[1:-1], f.A[2:]], 1) for f in fs]); fi = np.repeat(np.arange(len(fs)), [len(f.A) - 2 for f in fs]); ar = np.linalg.norm(np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]), axis=1); ok = ar > 1e-10; T, fi = T[ok], fi[ok]
     K = np.round(T[:, :, :3].reshape(-1, 3), 4); U, inv = np.unique(K, axis=0, return_inverse=True); I = inv.reshape(-1, 3); I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]

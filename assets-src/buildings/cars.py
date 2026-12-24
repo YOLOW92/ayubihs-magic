@@ -303,7 +303,7 @@ def plate_uv(i):
 def crush(belt, q, H, hz, L2):
     """车身的碎块：前舱、座舱盆、车顶、车尾。先整体压瘪再切，拼缝处还对得上"""
     def fn(p, r):
-        fs = [f.copy() for c in p.comps for f in c.f if not f.hide]; c = p.c; dent = field(p, r, .035, .45); fine = field(p, r, .012, .16); lean = r.uniform(.05, .13) * r.choice([-1, 1]); sink = r.uniform(.24, .34)
+        fs = dicef([f.copy() for c in p.comps for f in c.f if not f.hide], .30); c = p.c; dent = field(p, r, .035, .45); fine = field(p, r, .012, .16); lean = r.uniform(.05, .13) * r.choice([-1, 1]); sink = r.uniform(.24, .34)
         def D(P):
             P = P + c; y0 = np.array([belt(z) for z in P[:, 2]]); u = np.clip((P[:, 1] - y0 + .02) / (H - y0), 0, 1); Q = P + dent(P) + fine(P); s = u * u * (3 - 2 * u)
             Q[:, 1] -= sink * s * (.75 + .35 * np.cos(P[:, 2] * 1.7 + 1)); Q[:, 0] += lean * s; Q[:, 1] -= .05 * s * np.sin(P[:, 0] * 5)
