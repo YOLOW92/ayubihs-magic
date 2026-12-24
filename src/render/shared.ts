@@ -4,8 +4,10 @@ import * as THREE from 'three';
 const tex = (d: ArrayBufferView, w: number, h: number, f: THREE.PixelFormat, t: THREE.TextureDataType, i?: THREE.PixelFormatGPU) => { const x = new THREE.DataTexture(d as never, w, h, f, t); if (i) x.internalFormat = i; x.magFilter = x.minFilter = THREE.NearestFilter; x.generateMipmaps = false; x.needsUpdate = true; return x; };
 /** 网格：以原点为中心 256x256 米，4 米一格，每格最多 8 盏灯 + 8 个贴花 */
 export const GRID = 64, CELL = 4, MAXL = 192, MAXD = 200;
-export const lightData = new Float32Array(MAXL * 4 * 3), decalData = new Float32Array(MAXD * 4 * 3), gridData = new Uint8Array(GRID * 4 * GRID * 4).fill(255);
-export const lightTex = tex(lightData, MAXL, 3, THREE.RGBAFormat, THREE.FloatType), decalTex = tex(decalData, MAXD, 3, THREE.RGBAFormat, THREE.FloatType), gridTex = tex(gridData, GRID * 4, GRID, THREE.RGBAIntegerFormat, THREE.UnsignedByteType, 'RGBA8UI');
+/** 灯的八面体阴影图集：每盏灯一格 96x96，16 列 12 行；第 0 行给瞬时的灯，其余给常亮的灯 */
+export const OCT = 96, OCOLS = 16, OROWS = 12;
+export const lightData = new Float32Array(MAXL * 4 * 4), decalData = new Float32Array(MAXD * 4 * 3), gridData = new Uint8Array(GRID * 4 * GRID * 4).fill(255);
+export const lightTex = tex(lightData, MAXL, 4, THREE.RGBAFormat, THREE.FloatType), decalTex = tex(decalData, MAXD, 3, THREE.RGBAFormat, THREE.FloatType), gridTex = tex(gridData, GRID * 4, GRID, THREE.RGBAIntegerFormat, THREE.UnsignedByteType, 'RGBA8UI');
 const blank = tex(new Uint8Array([128, 128, 128, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
 const u = <T>(value: T) => ({ value });
 
@@ -21,9 +23,9 @@ export const U = {
   uNow: u(0), uPass: u(0), uFrame: u(0), uWet: u(1), uEmis: u(new THREE.Vector4(8, 6, 7, 3.4)),
   tAlb: u<THREE.Texture | null>(null), tNrm: u<THREE.Texture | null>(null), tHgt: u<THREE.Texture | null>(null), tSign: u<THREE.Texture>(blank), tScreen: u<THREE.Texture>(blank), tRoom: u<THREE.Texture>(blank), tNoise: u<THREE.Texture>(noiseTex()), tDecalA: u<THREE.Texture | null>(null),
   uLay: u(Array.from({ length: 32 }, () => new THREE.Vector4(1, 0, 1, .5))), tPal: u<THREE.Texture>(blank),
-  tLights: u(lightTex), tDecals: u(decalTex), tGrid: u(gridTex),
+  tLights: u(lightTex), tDecals: u(decalTex), tGrid: u(gridTex), tLightVis: u<THREE.Texture>(blank),
   tRefl: u<THREE.Texture | null>(null), uReflMat: u(new THREE.Matrix4()), uReflCam: u(new THREE.Vector4(0, -2, 0, 0)),
-  uPower: u(Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1))), uPowerN: u(0), uDecN: u(0), uFlash: u(new THREE.Vector4(0, 1, 0, 0)),
+  /* 平铺数组：three 每次换材质不用再把一串 Vector4 摊平 */ uPower: u(new Float32Array(32)), uPowerN: u(0), uDecN: u(0), uFlash: u(new THREE.Vector4(0, 1, 0, 0)), uDeadN: u(0), uDead: u(new Float32Array(16)),
   tSkyVis: u<THREE.Texture>(blank), uSkyVisOn: u(0), tSky: u<THREE.Texture>(blank), uSkyR: u(new THREE.Vector2(-3, 7.6)),
 };
 export type Uniforms = typeof U;
@@ -45,18 +47,35 @@ uniform sampler2D tSkyVis; uniform float uSkyVisOn;
 float skyVis(vec3 P, vec3 n){ if(uSkyVisOn<.5) return 1.; vec2 q=(P.xz+n.xz*.8)/256.+.5; if(any(greaterThan(abs(q-.5),vec2(.495)))) return 1.; float s=clamp(sqrt(max(P.y+n.y*.6,0.)/48.)*7.,0.,6.999); float i=floor(s);
  vec4 a=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i)/8.),0.), b=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i+1.)/8.),0.); vec4 v=mix(a,b,s-i); return clamp(v.x+dot(v.yzw*2.-1.,n)*.75,.03,1.); }
 `;
-/** 格子灯。宿主要有 vec3 wP；灯数据：0 pos,range 1 color,束角余弦 2 dir,软化 */
+/** 格子灯。灯数据四行：0 pos,range  1 color,束角余弦(-2 点光,-3 由投影灯画)  2 dir,1  3 阴影格号(-1 没有),光源半径,是否常亮 */
 export const LIGHTS_PARS = /* glsl */`
 uniform sampler2D tLights; uniform highp usampler2D tGrid;
 bool gridCell(vec3 P, out ivec2 c){ c=ivec2(floor((P.xz+${(GRID * CELL / 2).toFixed(1)})/${CELL.toFixed(1)})); return all(greaterThanEqual(c,ivec2(0)))&&all(lessThan(c,ivec2(${GRID}))); }
-bool lightAt(int id, vec3 P, out vec3 L, out vec3 col){ vec4 a=texelFetch(tLights,ivec2(id,0),0); L=a.xyz-P; float d2=dot(L,L), r2=a.w*a.w; /* L 不归一 */ if(d2>=r2) return false; vec4 c=texelFetch(tLights,ivec2(id,1),0);
+#ifdef SURFACE_LIGHTS
+uniform sampler2D tLightVis;
+// 灯到这一点有没有被楼挡住：每盏灯一张八面体距离图（由俯视高度图算出，见 LVIS），存距离的均值和平方均值，一次采样就有软边
+float lightVis(float sl, vec3 L, float len, float R){ 
+#ifdef OFF_VISMAP
+ return 1.;
+#endif
+ if(sl<0.) return 1.; vec3 d=-L/len, a=abs(d); vec2 p=d.xz/(a.x+a.y+a.z); if(d.y<0.) p=(1.-abs(p.yx))*vec2(p.x<0.?-1.:1.,p.y<0.?-1.:1.);
+ vec2 m=textureLod(tLightVis,(vec2(mod(sl,${OCOLS}.),floor(sl/${OCOLS}.))*${OCT}.+1.+(p*.5+.5)*${OCT - 2}.)/vec2(${OCT * OCOLS}.,${OCT * OROWS}.),0.).rg; float k=(len-1.1-.035*len)/R-m.x; if(k<=0.) return 1.; float v=max(m.y-m.x*m.x,1.5e-4); return smoothstep(.25,.95,v/(v+k*k)); }
+#endif
+/** 一盏灯的颜色：n 是指向灯的单位向量，已含距离和束角衰减，不含阴影 */
+bool lightCol(int id, vec3 n, float d2, float R, out vec3 col){ vec4 c=texelFetch(tLights,ivec2(id,1),0);
 #ifdef SURFACE_LIGHTS
  if(c.w<-2.5) return false; // 投影的那盏由 three 的点光画，这里跳过；特效不定义这个宏，照样受光
 #endif
- float w=d2/r2; w=1.-w*w; float k=w*w/(d2+.12);
- if(c.w>-1.5){ vec4 s=texelFetch(tLights,ivec2(id,2),0); k*=smoothstep(c.w,s.w,dot(-L,s.xyz)*inversesqrt(d2+1e-6)); } col=c.rgb*k; return true; }
-/** 给特效用：一点处的漫射照度（不含方向），烟雾受光直接乘 */
-vec3 lightFlux(vec3 P){ ivec2 c; vec3 s=vec3(0); if(!gridCell(P,c)) return s; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return s; vec3 L,col; if(lightAt(int(q[k]),P,L,col)) s+=col; } } return s; }
+ float w=d2/(R*R); w=1.-w*w; float k=w*w/(d2+.12);
+ if(c.w>-1.5){ vec4 s=texelFetch(tLights,ivec2(id,2),0); float q=clamp((-dot(n,s.xyz)-c.w)/(1.-c.w),0.,1.); q=q*q*(3.-2.*q); if(abs(s.y)<.5) q*=q*q; /* 平射的车灯：光收在轴线附近，近处地面不会被照出一道硬弧 */ k*=q; if(k<=0.) return false; } col=c.rgb*k; return true; }
+/** 一盏灯在 P 处：L 没归一 */
+bool lightAt(int id, vec3 P, out vec3 L, out vec3 col, out float R){ vec4 a=texelFetch(tLights,ivec2(id,0),0); L=a.xyz-P; R=a.w; float d2=dot(L,L); if(d2>=R*R) return false; return lightCol(id,L*inversesqrt(d2+1e-6),d2,R,col); }
+/** 给树叶、特效用：一点处的漫射照度（不含方向） */
+vec3 lightFlux(vec3 P){ ivec2 c; vec3 s=vec3(0); if(!gridCell(P,c)) return s; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return s; vec3 L,col; float R; if(lightAt(int(q[k]),P,L,col,R)){
+#ifdef SURFACE_LIGHTS
+ col*=lightVis(texelFetch(tLights,ivec2(int(q[k]),3),0).x,L,length(L),R);
+#endif
+ s+=col; } } } return s; }
 `;
 export const POWER = /* glsl */`
 uniform vec4 uPower[8]; uniform int uPowerN;

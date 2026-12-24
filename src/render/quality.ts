@@ -16,7 +16,8 @@ export class AutoQuality {
   /** gpu 毫秒（没有就传 0）；dt 真实帧间隔秒。返回是否换档 */
   tick(gpu: number, dt: number) {
     if (dt <= 0 || dt > .25) return false; this.t += dt; this.ema += (dt * 1000 - this.ema) * .05; if ((this.wait -= dt) > 0) return false;
-    const over = gpu ? gpu > 13 || this.ema > 19 : this.ema > 18.2, under = gpu ? gpu < 8.2 && this.ema < 17.6 : this.ema < 17.1; this.slow = over ? this.slow + dt : Math.max(0, this.slow - dt * 2); this.fast = under ? this.fast + dt : 0;
+    // 有显卡计时就只看显卡：主线程慢的时候降画质没有用，只会白白关掉反射和遮蔽
+    const over = gpu ? gpu > 13 : this.ema > 18.2, under = gpu ? gpu < 8.2 : this.ema < 17.1; this.slow = over ? this.slow + dt : Math.max(0, this.slow - dt * 2); this.fast = under ? this.fast + dt : 0;
     if (this.slow > .7 && this.lv < L.length - 1) { if (this.t - this.lastUp < 6) this.backoff = Math.min(this.backoff * 2, 90); this.lv++; this.slow = this.fast = 0; this.wait = 1; this.apply(); return true; }
     if (this.fast > this.backoff && this.lv > 0) { this.lv--; this.lastUp = this.t; this.slow = this.fast = 0; this.wait = 1; this.apply(); return true; }
     return false;

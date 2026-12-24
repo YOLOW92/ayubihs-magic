@@ -8,23 +8,31 @@
 // 【种子】floor(seed*8) 选 layers.json 里该层 palette 的第几个底色，桶内小数 (fract(seed*8)-0.5) 决定贴图错位；整面墙想让砖缝对齐就都用桶中心 (i+.5)/8。
 // 【自发光】贴图颜色 × 底色 × color.b × 供电。1 = 灯箱；室内墙面烘好的灯光 0.05 到 0.35。
 // 【玻璃】cityMaterial('glass') 也是不透明绘制（便宜、能进反射）：层号 29 = 看进去有假室内，按世界坐标分间；其他层号 = 普通深色玻璃（车窗用）。
+// 【窗后分间跟着楼走】知道构件原位的模块（破坏）在 begin_vertex 后面写一句 vShift=原位中心-batchingMatrix[3].xyz; 楼往下坐时窗里的屋子就不会滑，默认 0。
+// 【坍塌断电】收到 collapse 事件后，附近构件上烘的灯光和窗里的灯自己闪几下灭掉（vDead）。
 // 【自己的 MeshStandardMaterial】自动带格子灯、天穹遮蔽、贴花以外的全部光照；如果你自己写了 onBeforeCompile，在里面先调一次 patchStandard(shader)。
 import * as THREE from 'three';
 import { U, HASH, SKYVIS, LIGHTS_PARS, POWER, MAXD } from './shared';
 
 // 背光面不采阴影贴图
-const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0');
+// 投影灯没亮、像素在作用范围外、背光面：整段高光漫射都跳过。倒影里不算余晖（太弱看不出），落雷时才算
+const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'LVIS && receiveShadow').replaceAll('RE_Direct( directLight', 'if(LVIS) RE_Direct( directLight').replace(/([ \t]*)(getPointLightInfo|getSpotLightInfo|getSunLightInfo|getDirectionalLightInfo)\(([^;]*)\);/g, (m, _t, f) => `${m}\n#undef LVIS\n#define LVIS ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0${f === 'getPointLightInfo' || f === 'getSpotLightInfo' ? '' : ' && (uPass<.5||uFlash.w>.02)'} )`);
+// 玻璃不采太阳的阴影（几乎没有漫射），但投影灯的要采，不然楼背后的爆炸会在正面玻璃上闪高光
+const GLASS_LIGHTS = LIGHTS_BEGIN.replace(/LVIS && receiveShadow([^;]*?)getPointShadow/g, 'LVIS && HERO$1getPointShadow').replaceAll('LVIS && receiveShadow', 'false && receiveShadow').replaceAll('LVIS && HERO', 'LVIS && receiveShadow');
 const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
 // 格子灯自己算高光（GGX + Karis 的近似几何项 + 菲涅尔），比 three 的通用版省一半
 const CLUSTER = /* glsl */`
 #ifndef OFF_LIGHTS
-{ ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix), Vv=normalize(cameraPosition-wP), F0=material.specularColorBlended, dC=material.diffuseContribution*.31831, sD=vec3(0.), sS=vec3(0.); float r0=material.roughness;
- for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } vec3 L,col; if(!lightAt(int(q[k]),wP,L,col)) continue; float len=length(L); L/=len; float nl=dot(Nw,L); if(nl<=0.) continue; col*=nl;
-  float r=min(1.,r0+.16/(1.+len)), a2=r*r*r*r; vec3 H=normalize(L+Vv); float nh=max(dot(Nw,H),0.), lh=max(dot(L,H),.0), d=(nh*a2-nh)*nh+1.; float sp=a2/(12.566*d*d*max(.1,lh*lh)*(r+.5)); sD+=col; sS+=col*sp*(F0+(1.-F0)*exp2(-9.28*lh)); } if(fin) break; }
+{ ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix), Vv=normalize(cameraPosition-wP), F0=material.specularColorBlended, dC=material.diffuseContribution*.31831, sD=vec3(0.), sS=vec3(0.); float r0=material.roughness, a0=r0*r0; bool shiny=r0<.72||F0.g>.1;
+ for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } int id=int(q[k]); vec4 la=texelFetch(tLights,ivec2(id,0),0); vec3 L=la.xyz-wP; float d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=la.w*la.w) continue; // 先用一次读取把照不到的筛掉
+  vec3 col; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(id,L,d2,la.w,col)||max(col.r,max(col.g,col.b))*nl<.004) continue; vec4 ex=texelFetch(tLights,ivec2(id,3),0); if(cLit<.5&&ex.z>.5) continue; float lv=lightVis(ex.x,L*len,len,la.w); if(lv<=.01) continue;
+  col*=nl*lv; sD+=col; if(shiny){ float a1=min(1.,a0+ex.y*.5/(len+.3)), a2=a1*a1; /* 光源不是点：高光按半径/距离放宽 */ vec3 H=normalize(L+Vv); float nh=max(dot(Nw,H),0.), lh=max(dot(L,H),.0), d=(nh*a2-nh)*nh+1.; float sp=a2/(12.566*d*d*max(.1,lh*lh)*(sqrt(a1)+.5)); sS+=col*sp*(F0+(1.-F0)*exp2(-9.28*lh)); } } if(fin) break; }
  reflectedLight.directDiffuse+=sD*dC; reflectedLight.directSpecular+=sS; } }
 #endif
 `;
-const COMMON_PARS = `#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash;\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
+/** 调试：?off=LIGHTS,PLANAR,VISMAP 关掉着色器里的某一段，量它花多少 */
+const OFF = (new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean).map(k => `#define OFF_${k}\n`).join('');
+const COMMON_PARS = `${OFF}#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash; float cLit=1.; /* 0 = 自己就是灯箱，不吃常亮灯 */\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string; defines?: Record<string, unknown> };
 /** 普通 PBR 材质的公共补丁：格子灯 + 天穹遮蔽 + 落雷环境光 */
 export function patchStandard(s: Shader) {
@@ -37,7 +45,11 @@ export function installStandardPatch() { (THREE.MeshStandardMaterial.prototype a
 
 const VERT_PARS = /* glsl */`
 #include <common>
-attribute vec2 uv1; varying vec2 vM; flat out vec2 vLS; varying vec4 vC; flat out vec4 vScar;
+attribute vec2 uv1; varying vec2 vM; flat out vec2 vLS; varying vec4 vC; flat out vec4 vScar; 
+#ifdef CITY_GLASS
+flat out vec4 vPiece;
+#endif
+flat out float vDead; flat out vec3 vShift; uniform vec4 uDead[4]; uniform int uDeadN; uniform float uNow;
 `;
 const VERT_COL = /* glsl */`
 vM=uv; vLS=vec2(floor(uv1.x+.5),clamp(uv1.y,0.,.9999)); vC=vec4(1.,0.,0.,1.); vScar=vec4(0.);
@@ -52,21 +64,49 @@ vM=uv; vLS=vec2(floor(uv1.x+.5),clamp(uv1.y,0.,.9999)); vC=vec4(1.,0.,0.,1.); vS
 #ifdef USE_BATCHING_COLOR
  vScar=1.-getBatchingColor(getIndirectIndex(gl_DrawID));
 #endif
+vShift=vec3(0.);
+`;
+const VERT_LATE = /* glsl */`
+#include <project_vertex>
+vDead=1.;
+#ifdef CITY_GLASS
+// 构件中心的世界坐标，w=1 表示有：窗后分间按构件对齐，隔墙不会落在一块玻璃中间
+#ifdef USE_BATCHING
+ vPiece=vec4((modelMatrix*vec4(batchingMatrix[3].xyz,1.)).xyz+vShift,1.);
+#elif defined(USE_INSTANCING)
+ vPiece=vec4((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz+vShift,1.);
+#else
+ vPiece=vec4(0.);
+#endif
+if(max(abs(position.x),abs(position.z))>2.7) vPiece.w=0.; // 一整条的长窗照旧按世界坐标分间
+#endif
+// 塌楼时屋里先断电：离坍塌点近的闪几下就灭。按 now 求值
+if(uDeadN>0){ vec4 q4=vec4(position,1.);
+#ifdef USE_BATCHING
+ q4=vec4(batchingMatrix[3].xyz,1.);
+#elif defined(USE_INSTANCING)
+ q4=vec4(instanceMatrix[3].xyz,1.);
+#endif
+ vec3 q=(modelMatrix*q4).xyz; for(int i=0;i<uDeadN;i++){ vec4 d=uDead[i]; float a=uNow-d.w; if(a>0.&&distance(q.xz,d.xy)<d.z&&(q.y>1.6||vScar.b+vScar.r>.05)) vDead=min(vDead,a>.7?0.:step(.45+a*.5,fract(sin(floor(uNow*17.)*12.9898+floor(q.x*.4)*7.1+floor(q.y*.31)*3.3)*43758.5453))*.8); } }
 `;
 const FRAG_PARS = /* glsl */`
 #include <common>
 ${COMMON_PARS}${POWER}
 precision highp sampler2DArray;
-varying vec2 vM; flat in vec2 vLS; varying vec4 vC; flat in vec4 vScar;
+varying vec2 vM; flat in vec2 vLS; varying vec4 vC; flat in vec4 vScar; 
+#ifdef CITY_GLASS
+flat in vec4 vPiece;
+#endif
+flat in float vDead; flat in vec3 vShift;
 uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tPal,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform int uDecN; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam;
-vec3 cN,cE; float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
+vec3 cN,cE; float cReact=0.; float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
 // 近处才看得到的水珠：xy 法线偏移，z 覆盖
 vec3 drops(vec2 p, float dens){ vec2 i=floor(p); vec3 h=h33(vec3(i,7.)); vec2 d=fract(p)-.5-(h.xy-.5)*.5; float r=.09+.25*h.z*h.z, l=length(d*vec2(1.,.85))/r, m=step(1.-dens,fract(h.z*17.))*smoothstep(1.,.72,l); return vec3(d/r*m,m); }
 mat3 frameOf(vec3 p, vec3 N, vec2 uv){ vec3 a=dFdx(p),b=dFdy(p); vec2 c=dFdx(uv),d=dFdy(uv); vec3 q1=cross(b,N),q0=cross(N,a); vec3 T=q1*c.x+q0*d.x, B=q1*c.y+q0*d.y; float m=max(dot(T,T),dot(B,B)); float s=m==0.?0.:inversesqrt(m); return mat3(T*s,B*s,N); }
 // 平面反射：在微表面上抽几个法线，按反射距离投回镜像图，粗糙处自然被拉长
 vec4 planar(vec3 P, vec3 N, vec3 V, float rough){
  vec3 R0=reflect(-V,vec3(0.,1.,0.)); vec4 q=uReflMat*vec4(P-R0*(P.y/max(R0.y,.05)),1.); vec2 uv0=q.xy/q.w; float base=q.w; float zr=textureLod(tRefl,clamp(uv0,.002,.998),2.+rough*4.).a; float D=clamp(zr-base,.3,90.);
- float a=rough*rough; vec3 T=normalize(cross(N,vec3(.0,.0,1.))+vec3(1e-4,0.,0.)),B=cross(N,T); vec4 s=vec4(0.); float ph=ign(gl_FragCoord.xy+uFrame*5.588)*6.2831853, j=fract(ign(gl_FragCoord.yx+uFrame*3.17+17.)); int n=rough<.08?2:4;
+ float a=rough*rough; vec3 T=normalize(cross(N,vec3(.0,.0,1.))+vec3(1e-4,0.,0.)),B=cross(N,T); vec4 s=vec4(0.); float ph=ign(gl_FragCoord.xy+uFrame*5.588)*6.2831853, j=fract(ign(gl_FragCoord.yx+uFrame*3.17+17.)); int n=rough<.08?2:3;
  float lod=clamp(log2(1.+a*D/(base+D)*uReflCam.w*.55),0.,6.);
  for(int i=0;i<n;i++){ float x=(float(i)+j)/float(n), t=a*sqrt(x/max(1.-x*.92,.05)), f=ph+float(i)*2.3999632; vec3 H=normalize(N+(T*cos(f)+B*sin(f))*t); vec3 R=reflect(-V,H); if(R.y<.015) R.y=.015; vec4 p=uReflMat*vec4(P+R*D,1.); vec2 uv=p.xy/p.w; vec2 e=smoothstep(vec2(0.),vec2(.04),uv)*smoothstep(vec2(0.),vec2(.04),1.-uv); float w=e.x*e.y; vec3 c=textureLod(tRefl,clamp(uv,.002,.998),lod).rgb; s+=vec4(min(c,vec3(60.)),1.)*w; }
  return s.a>.01?vec4(s.rgb/s.a,min(s.a/float(n),1.)):vec4(0.); }
@@ -97,9 +137,9 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
  int li=int(vLS.x); vec4 LP=uLay[li&31]; float bk=floor(vLS.y*8.), fr=vLS.y*8.-bk-.5; vec3 pal=texelFetch(tPal,ivec2(int(bk),li),0).rgb; float pw=powerAt(wP);
  vec2 uv=vM*LP.x+fr*vec2(7.37,3.61); vec3 al; vec2 nm; float ro,hh; mat3 F=frameOf(-vViewPosition,gV,vM); float px=dist*.0011;
  vec4 n1=texture(tNoise,vM*vec2(.11,.07)+fr*3.1), n2=texture(tNoise,vM*vec2(.83,.045)+fr*5.3+bk*.17);
- if(li==27){ vec3 c=texture(tSign,vM).rgb; al=c*.6; nm=vec2(0.); ro=.55; hh=.5; cE=c*vC.b*uEmis.x*pw; cMet=0.; }
+ if(li==27){ vec3 c=texture(tSign,vM).rgb; al=c*.6; nm=vec2(0.); ro=.55; hh=.5; cLit=0.; float fk=1.; if(vLS.y>.97){ float h=h11(vLS.y*917.+floor(wP.x*.2)*3.1+floor(wP.z*.2)*7.7), T=5.+7.*h, u=uNow/T+h*9., a=fract(u)*T, d=.1+.3*h11(floor(u)+h*31.); fk=a<d?step(.55,h11(floor(uNow*24.)+h*77.))*.8:1.; } /* 灯管接触不良：每 5 到 12 秒闪一阵 */ cE=c*vC.b*uEmis.x*pw*fk; cMet=0.; }
  else if(li==28){ // 大屏：两条节目之间横推；近看有 LED 点阵
-  float per=8.,tt=uNow/per+vLS.y*8., id=floor(tt), f=smoothstep(.90,1.,fract(tt)); vec2 p=clamp(vM,0.,1.); float x=p.x+f; float cid=id+step(1.,x); x=fract(x); float ci=mod(cid*3.+floor(vLS.y*8.),8.); vec2 cell=vec2(mod(ci,2.),floor(ci*.5)); vec2 z=(vec2(x,p.y)-.5)*(1.-.05*fract(tt))+.5; vec2 s=(cell+clamp(z,.004,.996))*vec2(.5,.25);
+  float per=8.,tt=uNow/per+vLS.y*8., id=floor(tt), f=smoothstep(.90,1.,fract(tt)); vec2 p=clamp(vM,0.,1.); float x=p.x+f; float cid=id+step(1.,x); x=fract(x); float ci=mod(cid*3.+floor(vLS.y*8.),8.); cLit=0.; cReact=max(smoothstep(.88,.92,fract(tt)),1.-smoothstep(.0,.03,fract(tt)))*.95; vec2 cell=vec2(mod(ci,2.),floor(ci*.5)); vec2 z=(vec2(x,p.y)-.5)*(1.-.05*fract(tt))+.5; vec2 s=(cell+clamp(z,.004,.996))*vec2(.5,.25);
   vec3 c=textureGrad(tScreen,s,dFdx(vM)*vec2(.5,.25),dFdy(vM)*vec2(.5,.25)).rgb; vec2 led=vM*vec2(960.,480.); float fw=max(length(dFdx(led)),length(dFdy(led))); vec2 lq=abs(fract(led)-.5); float dot_=mix(smoothstep(.5,.22,max(lq.x,lq.y))*1.7,1.,smoothstep(.25,.7,fw)); al=vec3(.02); nm=vec2(0.); ro=.6; hh=.5; cE=c*c*(3.-2.*c)*uEmis.y*max(vC.b,.0)*pw*dot_+vec3(.01,.011,.013); if(pw<.999&&pw>.01) cE*=step(.5,h21(floor(vec2(vM.y*40.,uNow*20.)))); }
  else {
   // 打破平铺：各向同性的层用噪声在两份（第二份旋转错位）之间切换，只有交界处才采两次
@@ -129,7 +169,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
  if(up>.965&&abs(wP.y)<.6&&uPass<.5){ float p=texture(tNoise,wP.xz*.021+.13).r*.62+texture(tNoise,wP.xz*.083).g*.38; cPud=smoothstep(.535,.60,p-(hh-.5)*.10-(1.-vC.r)*-.08)*ex*step(.5,vC.a)*wet; cPud=max(cPud,cPud2); }
  if(fs>.003){ float m=smoothstep(1.-fs*1.2,1.3-fs*1.2,n3.g*.5+n1.r*.3+max(up,0.)*.2); vec4 n4=texture(tNoise,vM*2.3); al=mix(al,vec3(.70,.80,.88)*(.8+.4*n4.b),m*(.45+.5*n4.r)); ro=mix(ro,.32+.4*n4.g,m); nw=normalize(nw+(n4.rgb-.5)*m*.45); wet*=1.-m; cPud*=1.-m; cMet*=1.-m; cE*=1.-m*.6; }
  if(du>.003){ float m=smoothstep(1.02-du,1.5-du,.35+max(up,0.)*.55+n3.r*.35); al=mix(al,vec3(.36,.335,.30)*(.8+.4*n3.g),m*.9); ro=mix(ro,.96,m); wet*=1.-m*.8; cPud*=1.-m; cMet*=1.-m; }
- if(li>=22&&li<=24) cE*=1.-min((ch+du)*4.,1.); // 室内墙地顶上烘好的灯光：构件塌下来（带灰带焦）就灭
+ if(li!=27&&li!=28&&li!=31) cE*=1.-min((ch+du)*4.,1.); cE*=vDead; // 烘在构件上的室内灯光：塌下来（带灰带焦）就灭；招牌灯管看供电和坍塌
  if(ht>.003){ float c=smoothstep(.62,.93,n3.b); cE+=vec3(6.,1.1,.12)*ht*ht*(c+.08)*(.7+.3*sin(uNow*3.+n1.r*40.)); }
  // 墙脚：溅起的泥水，发黑返潮
  if(abs(up)<.4&&wP.y<1.1&&li!=27&&li!=28){ float m=smoothstep(.75,.0,wP.y-.12-n1.b*.35-n2.r*.25)*vC.a; al*=1.-.5*m; wet=max(wet,m*.7); }
@@ -146,17 +186,19 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
  int li=int(vLS.x); float pw=powerAt(wP); vec3 T=normalize(vec3(-gW.z,0.,gW.x)+vec3(1e-5,0.,0.)); vec4 n1=texture(tNoise,vM*vec2(.9,.12)+vLS.y*3.), n0=texture(tNoise,vec2(dot(wP,T),wP.y)*.013+vLS.y);
  vec3 tint=vec3(.012,.016,.017); float F0w=1.; vec3 inside=vec3(0.);
  if(li==29&&abs(gW.y)<.5){
-  float s=dot(wP,T), y=wP.y-.15; float fl=y<3.8?0.:1.+floor((y-3.8)/3.2), y0=fl<.5?0.:3.8+(fl-1.)*3.2, Hh=fl<.5?3.8:3.2; float side=floor(dot(wP,gW)*.2+.5); float Wd=4.2; float sh=h21(vec2(fl,side))*Wd; float rm=floor((s+sh)/Wd);
+  // 分间：有构件中心就按中心归房间，同一块玻璃里不会出现隔墙；一层店面三格连成一大间，后墙贴图镜像接续
+  vec3 wR=wP+vShift, pc=vPiece.w>.5?vPiece.xyz:wR; float s=dot(wR,T), y=wR.y-.15, yc=pc.y-.15; float fl=yc<3.8?0.:1.+floor((yc-3.8)/3.2), y0=fl<.5?0.:3.8+(fl-1.)*3.2, Hh=fl<.5?3.8:3.2; float side=floor(dot(pc,gW)*.2+.5), nt=fl<.5?3.:1., Wd=4.2*nt; float sh=h21(vec2(fl,side))*Wd; float rm=floor((dot(pc,T)+sh)/Wd), ux=clamp((s+sh)/Wd-rm,.004,.996);
   vec3 rnd=h33(vec3(rm,fl,side+3.)); vec3 rd=vec3(-dot(Vw,T),-Vw.y,dot(Vw,gW)); rd.z=max(rd.z,.06); // 房间坐标：x 沿墙，y 上，z 往里
-  vec2 p=vec2((s+sh)/Wd-rm,(y-y0)/Hh)*2.-1.; vec3 r=vec3(rd.x/(Wd*.5),rd.y/(Hh*.5),rd.z/3.8); // 归一化盒子 x,y∈[-1,1] z∈[0,1]
-  vec3 t3=vec3((sign(r.x)-p.x)/(abs(r.x)<1e-4?1e-4:r.x),(sign(r.y)-p.y)/(abs(r.y)<1e-4?1e-4:r.y),1./r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 hp=vec3(p,0.)+r*t; float pz=1./(1.+hp.z*1.0); vec2 q=clamp(hp.xy*pz*.5+.5,.004,.996); if(fl<.5&&t3.x<=min(t3.y,t3.z)) q=vec2(.26+.48*hp.z,hp.y*.25+.5); q.y=1.-q.y; // 店铺侧墙也贴后墙的货架； 透视投回房间正视图（后墙占一半）
-  float fh=h21(vec2(fl*3.1+7.,side*1.7)); float id=fl<.5?floor(rnd.x*4.):4.+floor((rnd.y*17.-floor(rnd.y*17.)<.45?fh:rnd.x)*11.999); /* 同层多半是同一家 */ vec2 cell=vec2(mod(id,4.),floor(id*.25)); vec2 lq=(cell+q)*.25; float lod=log2(max(dist*.0011/Wd*512.,1.)); vec3 room=textureLod(tRoom,lq,lod).rgb;
+  vec2 p=vec2(ux*2.-1.,clamp((y-y0)/Hh*2.-1.,-.99,.99)); vec3 r=vec3(rd.x/(Wd*.5),rd.y/(Hh*.5),rd.z/3.8); // 归一化盒子 x,y∈[-1,1] z∈[0,1]
+  vec2 sg=vec2(r.x<0.?-1.:1.,r.y<0.?-1.:1.); vec3 t3=vec3((sg-p)/(sg*max(abs(r.xy),1e-4)),1./r.z); // 符号和下限同源，视平线上才不会跑飞成一条亮线
+  float t=min(t3.x,min(t3.y,t3.z)); vec3 hp=vec3(p,0.)+r*t; float pz=1./(1.+hp.z*1.0); float ft=(hp.x*.5+.5)*nt, fk=min(floor(ft),nt-1.), fu=ft-fk; if(mod(fk,2.)>.5) fu=1.-fu; vec2 q=clamp(vec2(fu*2.-1.,hp.y)*pz*.5+.5,.004,.996); if(fl<.5&&t3.x<=min(t3.y,t3.z)) q=vec2(.26+.48*hp.z,hp.y*.25+.5); q.y=1.-q.y; // 店铺侧墙也贴后墙的货架； 透视投回房间正视图（后墙占一半）
+  float fix_=step(.004,vC.b), fh=h21(vec2(fl*3.1+7.,side*1.7)); float id=fix_>.5?floor(vC.b*16.):fl<.5?floor(rnd.x*4.):4.+floor((rnd.y*17.-floor(rnd.y*17.)<.45?fh:rnd.x)*11.999); /* 同层多半是同一家 */ vec2 cell=vec2(mod(id,4.),floor(id*.25)); vec2 lq=(cell+q)*.25; float lod=log2(max(dist*.0011/4.2*512.,1.)); vec3 room=textureLod(tRoom,lq,lod).rgb; room*=1.+(texture(tNoise,q*7.+id*.13).a+texture(tNoise,q*3.1).b-1.)*.30*smoothstep(4.5,1.2,dist);
   // 从街上仰看大多只看到天花和墙顶：天花压暗、只留灯管亮，墙从下往上渐暗，免得整排窗像白纸板
   { float lm=dot(room,vec3(.3,.6,.1)); if(t3.y<=min(t3.x,t3.z)&&r.y>0.) room*=mix(.30,1.35,smoothstep(.86,1.,lm)); else room*=mix(1.05,.55,smoothstep(-.2,1.,hp.y)); room*=mix(1.,.72,hp.z*.6); }
-  float lit=step(1.-(fl<.5?.86:mix(.16,.74,fract(fh*5.7))),rnd.y); lit*=pw>.995?1.:step(rnd.z*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),rm))); vec3 warm=mix(vec3(1.05,.93,.78),vec3(.92,.98,1.06),step(.45,fract(rnd.z*7.3))); { vec3 Bw=(vec4(frameOf(-vViewPosition,gV,vM)[1],0.)*viewMatrix).xyz; float tilt=1.-abs(normalize(Bw+vec3(0.,1e-5,0.)).y); lit*=1.-smoothstep(.0008,.012,tilt-.004*h21(vec2(rm,floor(uNow*18.)))); } /* 楼一歪，屋里的灯闪几下就灭 */ float lv=fract(rnd.z*13.7); inside=room*warm*uEmis.w*lit*mix(.34,1.2,lv)+room*.03;
-  if(fl>.5&&fract(rnd.x*13.3)>.35){ float u=(s+sh)/Wd-rm, bi=floor(u*8.), hh=h21(vec2(rm*7.+bi,fl+side*3.)); float top=hh>.42?.05+.26*fract(hh*9.7):.0; float in_=step((y-y0)/Hh-.28,top)*step(.08,fract(u*8.)+hh*.3)*lit; inside=mix(inside,inside*.10+vec3(.012,.013,.016)*(1.+fract(hh*5.)*3.),in_*.9); } // 贴着窗台堆的柜子、纸箱、文件，逆光只见剪影
+  float lit=fix_>.5?1.:step(1.-(fl<.5?.86:mix(.16,.74,fract(fh*5.7))),rnd.y); lit*=pw>.995?1.:step(rnd.z*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),rm))); vec3 warm=mix(vec3(1.05,.93,.78),vec3(.92,.98,1.06),step(.45,fract(rnd.z*7.3))); { { vec3 Bw=(vec4(frameOf(-vViewPosition,gV,vM)[1],0.)*viewMatrix).xyz; float tilt=1.-abs(normalize(Bw+vec3(0.,1e-5,0.)).y); lit*=1.-smoothstep(.0008,.012,tilt-.004*h21(vec2(rm,floor(uNow*18.)))); } } /* 楼一歪，屋里的灯闪几下就灭 */ lit*=vDead; float lv=fix_>.5?.62:fract(rnd.z*13.7); inside=room*warm*uEmis.w*lit*mix(.34,1.2,lv)+room*.03;
+  if(fl>.5&&fract(rnd.x*13.3)>.35){ float bi=floor(ux*8.), hh=h21(vec2(rm*7.+bi,fl+side*3.)); float top=hh>.42?.05+.26*fract(hh*9.7):.0; float in_=step((y-y0)/Hh-.28,top)*step(.08,fract(ux*8.)+hh*.3)*lit; inside=mix(inside,inside*.10+vec3(.012,.013,.016)*(1.+fract(hh*5.)*3.),in_*.9); } // 贴着窗台堆的柜子、纸箱、文件，逆光只见剪影
   float bl=fract(rnd.y*31.7); if(fl>.5&&bl>.56){ // 帘子：百叶（透光条）或布帘（竖褶），只放下一部分
-   float yy=1.-(y-y0)/Hh, u=(s+sh)/Wd-rm; float isB, sl; vec3 cur; if(bl>.76){ isB=step(yy,.24+.5*fract(rnd.x*9.1)); float c=fract(yy*Hh*20.); float aa=clamp(dist*.0011*20.*3.,0.,1.); sl=mix(.55+.45*smoothstep(.15,.45,abs(c-.5)),.8,aa); cur=vec3(.60,.61,.60); } else { float e=.16+.2*fract(rnd.x*7.7); isB=step(min(u,1.-u),e); sl=.72+.28*sin(u*170.+sin(yy*5.)*1.5); cur=mix(vec3(.62,.56,.47),vec3(.42,.46,.5),fract(rnd.x*5.)); }
+   float yy=1.-(y-y0)/Hh, u=ux; float isB, sl; vec3 cur; if(bl>.76){ isB=step(yy,.24+.5*fract(rnd.x*9.1)); float c=fract(yy*Hh*20.); float aa=clamp(dist*.0011*20.*3.,0.,1.); sl=mix(.55+.45*smoothstep(.15,.45,abs(c-.5)),.8,aa); cur=vec3(.60,.61,.60); } else { float e=.16+.2*fract(rnd.x*7.7); isB=step(min(u,1.-u),e); sl=.72+.28*sin(u*170.+sin(yy*5.)*1.5); cur=mix(vec3(.62,.56,.47),vec3(.42,.46,.5),fract(rnd.x*5.)); }
    inside=mix(inside,cur*sl*(warm*uEmis.w*.20*lit*(.5+lv)+.035),isB*.92); }
   tint=vec3(.004,.005,.005); cF0=.13;
  }
@@ -165,6 +207,10 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
  float ch=vScar.r,fs=vScar.g,du=vScar.b; vec4 n3=texture(tNoise,vM*.6+vLS.y); float cov=clamp(du*1.2*n3.r+fs*(.4+.8*n3.b)+ch*n3.g*1.3,0.,1.); vec3 cc=(vec3(.36,.33,.30)*du+vec3(.75,.84,.92)*fs+vec3(.015)*ch)/max(du+fs+ch,1e-3);
  diffuseColor.rgb=mix(tint+dg*.03,cc,cov); cR=mix(cR,.75,cov); cE=inside*(1.-cov)*(1.-.35*pow(1.-max(dot(Vw,gW),0.),4.)); cF0=mix(cF0,.04,cov);
 }
+`;
+// 玻璃上的贴花：焦黑、霜、灰把玻璃盖住，屋里的光跟着挡掉。放在表面着色之后，街区自己的窗材质也一起生效
+const GLASSDEC = /* glsl */`
+if(uDecN>0&&uPass<.5){ float w=1.,ro=cR; vec3 em=vec3(0.), al=diffuseColor.rgb, nw=transformNormalByInverseViewMatrix(cN,viewMatrix); decals(wP,gW,length(vViewPosition)*.0011,al,ro,nw,w,em); float cv=min(1.,(1.-w)*1.3); if(cv>.004){ diffuseColor.rgb=al; cR=ro; cE=cE*(1.-cv*.97)+em; cF0=mix(cF0,.04,cv); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); } }
 `;
 const AFTER = /* glsl */`
 { float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv*cAO; reflectedLight.indirectSpecular*=mix(sv,1.,cRef)*cSpecAO; }
@@ -177,13 +223,13 @@ float cRef=0.;
 `;
 function patchCity(s: Shader, glass: boolean) {
   Object.assign(s.uniforms, U);
-  s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS + (glass ? '' : DECALS)).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
-    .replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
+  s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL).replace('#include <project_vertex>', VERT_LATE); if (glass) { s.vertexShader = '#define CITY_GLASS\n' + s.vertexShader; s.fragmentShader = '#define CITY_GLASS\n' + s.fragmentShader; }
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS.replace('uniform vec4 uLay[32];', `const vec4 uLay[32]=vec4[32](${U.uLay.value.map(v => `vec4(${v.toArray().map(x => x.toFixed(5)).join(',')})`).join(',')});`) /* 层表写死进着色器：每换一次材质少传 32 个 vec4 */ + DECALS).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
+    .replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
-    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? LIGHTS_BEGIN.replaceAll('directLight.visible && receiveShadow', 'false && receiveShadow') : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? GLASS_LIGHTS : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
     .replace('#include <aomap_fragment>', AFTER)
-    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if(uPass>.5) gl_FragColor.a=length(cameraPosition-wP); else gl_FragColor.a=1.;\n#ifdef DBG\n if(uPass<.5){ vec3 nW=transformNormalByInverseViewMatrix(normal,viewMatrix); gl_FragColor.rgb=DBG; }\n#endif\n');
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if(uPass>.5) gl_FragColor.a=length(cameraPosition-wP); else gl_FragColor.a=cReact>0.?2.+cReact:1.;\n#ifdef DBG\n if(uPass<.5){ vec3 nW=transformNormalByInverseViewMatrix(normal,viewMatrix); gl_FragColor.rgb=DBG; }\n#endif\n');
 }
 export function makeCityMaterial(kind: 'opaque' | 'glass') {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: kind === 'glass' ? THREE.DoubleSide : THREE.FrontSide }); m.name = 'city-' + kind; m.envMapIntensity = 1;

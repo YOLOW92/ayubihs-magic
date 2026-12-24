@@ -1,6 +1,6 @@
 // 全屏处理的着色器和执行器。顺序见 index.ts。
 import * as THREE from 'three';
-import { HASH, SKY } from './shared';
+import { HASH, SKY, OCT, OCOLS, OROWS } from './shared';
 
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), scene = new THREE.Scene(), quad = new THREE.Mesh(geo); quad.frustumCulled = false; scene.add(quad); scene.matrixWorldAutoUpdate = false;
 export class Pass {
@@ -19,15 +19,17 @@ export class Raw {
   static begin(r: THREE.WebGLRenderer) { const g = Raw.g = r.getContext() as WebGL2RenderingContext; Raw.vao ??= g.createVertexArray(); g.bindVertexArray(Raw.vao); g.disable(g.DEPTH_TEST); g.disable(g.CULL_FACE); g.disable(g.SCISSOR_TEST); g.disable(g.STENCIL_TEST); g.disable(g.BLEND); g.depthMask(false); g.colorMask(true, true, true, true); }
   static end(r: THREE.WebGLRenderer) { Raw.g.bindVertexArray(null); r.resetState(); }
   build(r: THREE.WebGLRenderer) {
+    if (this.p) return;
     const g = r.getContext() as WebGL2RenderingContext, p = g.createProgram()!, sh = (t: number, s: string) => { const x = g.createShader(t)!; g.shaderSource(x, s); g.compileShader(x); g.attachShader(p, x); return x; };
     sh(g.VERTEX_SHADER, '#version 300 es\nout vec2 vUv; void main(){ vec2 q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); vUv=q; gl_Position=vec4(q*2.-1.,0.,1.); }'); const f = sh(g.FRAGMENT_SHADER, `#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; in vec2 vUv; out vec4 o;\n${this.frag}`);
     g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) console.error(`全屏着色器 ${this.name} 编译失败：${g.getShaderInfoLog(f)} ${g.getProgramInfoLog(p)}`);
     let unit = 0; const n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS) as number; g.useProgram(p); for (let i = 0; i < n; i++) { const a = g.getActiveUniform(p, i)!, name = a.name.replace('[0]', ''), loc = g.getUniformLocation(p, a.name)!, tex = a.type === g.SAMPLER_2D; if (tex) g.uniform1i(loc, unit); const w = a.type === g.FLOAT_VEC4 ? 4 : a.type === g.FLOAT_VEC3 ? 3 : 0; this.set.push({ n: name, loc, t: a.type, unit: tex ? unit++ : -1, size: a.size, buf: a.size > 1 ? new Float32Array(a.size * w) : null }); if (!this.u[name]) console.error(`${this.name} 缺 uniform ${name}`); }
     this.p = p;
   }
-  run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) {
+  /** vp：只画目标的一块（x y 宽 高） */
+  run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null, vp?: number[]) {
     if (!this.p) this.build(r); const g = Raw.g, P = r.properties; if (to && !(P.get(to) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer) { r.initRenderTarget(to); Raw.begin(r); }
-    g.bindFramebuffer(g.FRAMEBUFFER, to ? (P.get(to) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer : null); if (to) g.viewport(0, 0, to.width, to.height); else g.viewport(0, 0, r.domElement.width, r.domElement.height); g.useProgram(this.p); if (this.blend) { g.enable(g.BLEND); g.blendEquation(g.FUNC_ADD); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA); } else g.disable(g.BLEND);
+    g.bindFramebuffer(g.FRAMEBUFFER, to ? (P.get(to) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer : null); if (vp) g.viewport(vp[0], vp[1], vp[2], vp[3]); else if (to) g.viewport(0, 0, to.width, to.height); else g.viewport(0, 0, r.domElement.width, r.domElement.height); g.useProgram(this.p); if (this.blend) { g.enable(g.BLEND); g.blendEquation(g.FUNC_ADD); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA); } else g.disable(g.BLEND);
     for (const s of this.set) { const v = this.u[s.n].value; switch (s.t) {
       case g.SAMPLER_2D: { const t = v as THREE.Texture & { sourceTexture?: WebGLTexture }; g.activeTexture(g.TEXTURE0 + s.unit); g.bindTexture(g.TEXTURE_2D, t.sourceTexture ?? (P.get(t) as { __webglTexture: WebGLTexture }).__webglTexture); break; }
       case g.FLOAT: g.uniform1f(s.loc, v); break; case g.INT: g.uniform1i(s.loc, v); break; case g.FLOAT_VEC2: g.uniform2f(s.loc, v.x, v.y); break;
@@ -56,7 +58,7 @@ export const REFLZ = `uniform sampler2D tRefl; uniform vec4 uProj; void main(){ 
 /** 特效缓冲先灌深度，特效里开 depthTest 也对 */
 export const FXDEPTH = `uniform sampler2D tDepth; void main(){ gl_FragDepth=textureLod(tDepth,vUv,0.).r; o=vec4(0.); }`;
 
-export const FOG = `uniform float uFogP2; uniform vec3 uFogP; /* 地面密度,高度衰减,天光系数 */ uniform vec4 uGlowP[4]; uniform vec3 uGlowC[4];
+export const FOG = `uniform float uFogP2; uniform vec3 uFogP; /* 地面密度,高度衰减,天光系数 */ uniform vec4 uGlowP[4]; uniform vec3 uGlowC[4]; /* 颜色里已乘过可见度 */
 // 高度雾透过率和天色散射；光晕用点光源在雾里的解析积分
 float fogOD(vec3 ro, vec3 rd, float t){ float k=uFogP.y, y=max(ro.y,0.); float e=rd.y*t*k; float f=abs(e)<1e-3?1.:(1.-exp(-e))/e; return uFogP.x*exp(-y*k)*t*f; }
 vec3 glowIn(vec3 ro, vec3 rd, float t){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec3 q=ro-uGlowP[i].xyz; float b=dot(rd,q), c2=dot(q,q)-b*b+.3; float h=sqrt(c2); s+=uGlowC[i]*(atan((t+b)/h)-atan(b/h))/h*exp(-c2/(uGlowP[i].w*uGlowP[i].w*.18)); } return s; }`;
@@ -64,12 +66,12 @@ vec3 glowIn(vec3 ro, vec3 rd, float t){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ v
 export const COMP = `uniform sampler2D tCol,tDepth,tAO,tFx,tNoise; uniform vec2 uNF,uSize,uAOSize,uFxSize; uniform vec4 uProj; uniform mat4 uInvV; uniform float uAOOn,uFxOn,uTime; uniform int uDn; uniform vec4 uDa[8]; uniform vec4 uDb[8]; ${HASH}${SKY}${FOG}
 float lz(float d){ return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }
 void main(){ vec2 uv=vUv; float react=0.; float z0=lz(textureLod(tDepth,uv,0.).r);
- if(uDn>0){ vec2 off=vec2(0.); float asp=uSize.x/uSize.y; for(int i=0;i<uDn;i++){ vec4 a=uDa[i],b=uDb[i]; vec2 d=(vUv-a.xy)*vec2(asp,1.); float r=length(d), R=a.z; if(r>R*1.6) continue; vec2 dir=d/max(r,1e-5); float behind=smoothstep(a.w-b.y,a.w+b.y*.2,z0);
-   if(b.z<.5){ float q=r/R; float df=b.x*.36*R*q/(q*q+.16)*(1.-smoothstep(.55,1.5,q)); off-=dir*df*behind; }
+ if(uDn>0){ vec2 off=vec2(0.); float asp=uSize.x/uSize.y, near=1e6; for(int i=0;i<uDn;i++){ vec4 a=uDa[i],b=uDb[i]; vec2 d=(vUv-a.xy)*vec2(asp,1.); float r=length(d), R=a.z; if(r>R*1.6) continue; vec2 dir=d/max(r,1e-5); float behind=smoothstep(a.w-b.y,a.w+b.y*.2,z0); near=min(near,a.w-b.y);
+   if(b.z<.5){ float q=r/R; off-=dir*min(b.x*.74,.8)*R*q*exp(-q*q*1.7)*behind; } // 只拉弯放大，斜率小于 1，背景不会翻过来变成玻璃球
    else if(b.z<1.5){ vec2 p=d/max(R,.03)*.16; float t=uTime; vec2 w=textureLod(tNoise,p*vec2(1.,.55)+vec2(.0,-t*.11),1.5).rg+textureLod(tNoise,p*2.1+vec2(.3,-t*.19),1.5).gr*.6-.78; off+=w*b.x*min(R,.5)*.022*(1.-smoothstep(.3,1.,r/R))*behind; }
    else { float w=R*.16; float q=(r-R)/w; off-=dir*q*exp(-q*q)*2.33*b.x*R*.075*behind; } }
-  vec2 o2=off/vec2(asp,1.); vec2 nv=clamp(vUv+o2,vec2(.001),vec2(.999)); react=clamp(length(o2*uSize)*.35,0.,.6); uv=nv; }
- float d=textureLod(tDepth,uv,0.).r, z=lz(d); vec3 c=react>0.?textureLod(tCol,uv,0.).rgb:texelFetch(tCol,ivec2(gl_FragCoord.xy),0).rgb; c=min(c,vec3(400.));
+  vec2 o2=off/vec2(asp,1.); float zn=min(near,z0-.01); for(int k=0;k<2;k++) if(lz(textureLod(tDepth,vUv+o2,0.).r)<zn) o2*=k==0?.5:0.; /* 取样点落到前景上就退回来，免得把前景抄进背景 */ vec2 nv=clamp(vUv+o2,vec2(.001),vec2(.999)); react=clamp(length(o2*uSize)*.35,0.,.6); uv=nv; }
+ float d=textureLod(tDepth,uv,0.).r, z=lz(d); vec3 c=react>0.?textureLod(tCol,uv,0.).rgb:texelFetch(tCol,ivec2(gl_FragCoord.xy),0).rgb; c=min(c,vec3(400.)); { float a=texelFetch(tCol,ivec2(gl_FragCoord.xy),0).a; if(a>1.5&&a<3.5) react=max(react,a-2.); } // 大屏换节目时让 TAA 少信历史
  vec3 vd=vec3((uv*2.-1.)*uProj.xy,-1.); float vl=length(vd); vec3 rd=normalize((uInvV*vec4(vd,0.)).xyz), ro=uInvV[3].xyz; bool sky=d>=.9999999; float t=sky?900.:z*vl;
  if(uAOOn>.5&&!sky){ vec2 q=uv*uAOSize-.5, f=fract(q); ivec2 b=ivec2(floor(q)); vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y); float s=0.,ws=1e-4; for(int i=0;i<4;i++){ vec2 a=texelFetch(tAO,clamp(b+ivec2(i&1,i>>1),ivec2(0),ivec2(uAOSize)-1),0).rg; float k=w[i]*exp(-abs(a.r-z)/(z*.02+.02))+1e-5; s+=a.g*k; ws+=k; } float ao=s/ws; float l=dot(c,vec3(.3,.6,.1)); c*=mix(ao,1.,smoothstep(1.5,8.,l)); }
  // 雾：远处融进天色，西边偏暖
@@ -78,14 +80,17 @@ void main(){ vec2 uv=vUv; float react=0.; float z0=lz(textureLod(tDepth,uv,0.).r
  o=vec4(max(c,vec3(0.)),react); }`;
 
 /** 时间抗锯齿 + 上采样到输出分辨率。没有逐物体速度：用深度重投影 + 方差裁剪 + 深度不符就丢历史 */
-export const TAA = `uniform sampler2D tCur,tHist,tDepth; uniform vec2 uSize,uOut,uJit,uNF; uniform mat4 uInvVP,uPrevVP; uniform float uReset,uExp;
+export const TAA = `uniform sampler2D tCur,tHist,tDepth; uniform vec2 uSize,uOut,uJit,uNF; uniform mat4 uInvVP,uPrevVP; uniform float uReset,uExp; uniform vec4 uMvA,uMvB; /* 人物圆柱：脚底位置、半径；位移、高度 */
 float lz(float d){ return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }
 vec3 enc(vec3 c){ c*=uExp; c/=1.+max(c.r,max(c.g,c.b)); return vec3(dot(c,vec3(.25,.5,.25)),c.r*.5-c.b*.5,dot(c,vec3(-.25,.5,-.25))); }
 vec3 dec(vec3 y){ vec3 c=max(vec3(y.x+y.y-y.z,y.x+y.z,y.x-y.y-y.z),0.); c/=max(1.-max(c.r,max(c.g,c.b)),.0025); return c/uExp; }
 vec4 cr(sampler2D t, vec2 uv){ vec2 s=uOut,p=uv*s,c=floor(p-.5)+.5,f=p-c; vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f); vec2 w12=w1+w2; vec2 a=(c-1.)/s,b=(c+w2/w12)/s,d=(c+2.)/s; vec4 r=textureLod(t,vec2(b.x,a.y),0.)*w12.x*w0.y+textureLod(t,vec2(a.x,b.y),0.)*w0.x*w12.y+textureLod(t,b,0.)*w12.x*w12.y+textureLod(t,vec2(d.x,b.y),0.)*w3.x*w12.y+textureLod(t,vec2(b.x,d.y),0.)*w12.x*w3.y; float w=w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y; return r/w; }
 void main(){ vec2 x=vUv*uSize; ivec2 i0=ivec2(floor(x+uJit)), mx=ivec2(uSize)-1; vec3 m1=vec3(0.),m2=vec3(0.),cs=vec3(0.),lo=vec3(9.),hi=vec3(-9.); float ws=0.,wm=0.,react=0.,dn=2.; ivec2 dp=i0;
  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 p=clamp(i0+ivec2(i,j),ivec2(0),mx); vec4 s=texelFetch(tCur,p,0); vec3 c=enc(s.rgb); vec2 e=(vec2(i0+ivec2(i,j))+.5-uJit)-x; float w=exp(-2.29*dot(e,e)); cs+=c*w; ws+=w; wm=max(wm,w); m1+=c; m2+=c*c; lo=min(lo,c); hi=max(hi,c); react=max(react,s.a*step(abs(float(i))+abs(float(j)),1.5)); if(i==0||j==0){ float d=texelFetch(tDepth,p,0).r; if(d<dn){ dn=d; dp=p; } } }
- vec3 cur=cs/ws; float z=lz(dn); vec2 duv=(vec2(dp)+.5-uJit)/uSize; vec4 wp=uInvVP*vec4(duv*2.-1.,dn*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 huv=vUv+(pp.xy/pp.w*.5+.5)-duv; 
+ vec3 cur=cs/ws; float z=lz(dn); vec2 duv=(vec2(dp)+.5-uJit)/uSize; vec4 wp=uInvVP*vec4(duv*2.-1.,dn*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 huv=vUv+(pp.xy/pp.w*.5+.5)-duv;
+ // 人物圆柱里的像素有两个可能的来处：跟着人走，或者是贴身的墙和碎块没动。两处历史都看一眼，取颜色和深度更像现在的那个
+ { vec3 m=wp.xyz-uMvA.xyz; if(uMvA.w>0.&&m.y>.02&&m.y<uMvB.w&&dot(m.xz,m.xz)<uMvA.w*uMvA.w){ vec4 pm=uPrevVP*vec4(wp.xyz-uMvB.xyz,1.); vec2 hm=vUv+(pm.xy/pm.w*.5+.5)-duv; vec4 a=textureLod(tHist,huv,0.),b=textureLod(tHist,hm,0.); if(length(enc(max(b.rgb,0.))-cur)+3.*abs(b.a-pm.w)/pm.w<length(enc(max(a.rgb,0.))-cur)+3.*abs(a.a-pp.w)/pp.w){ huv=hm; pp=pm; } } }
+
  if(uReset>.5||any(lessThan(huv,vec2(0.)))||any(greaterThan(huv,vec2(1.)))){ o=vec4(dec(cur),z); return; }
  vec4 h=cr(tHist,huv); float zp=textureLod(tHist,huv,0.).a; vec3 hy=enc(max(h.rgb,vec3(0.))); m1/=9.; m2/=9.; vec3 sg=sqrt(max(m2-m1*m1,0.)); float mv=length((huv-vUv)*uOut); float g=mix(1.5,1.,clamp(mv*.05,0.,1.)); g=mix(g,.75,react); vec3 a=max(lo,m1-sg*g),b=min(hi,m1+sg*g); a=min(a,cur); b=max(b,cur);
  vec3 ct=(a+b)*.5,ex=(b-a)*.5+1e-4; vec3 dv=hy-ct; vec3 q=abs(dv/ex); float mxq=max(q.x,max(q.y,q.z)); vec3 cl=mxq>1.?ct+dv/mxq:hy;
@@ -100,11 +105,11 @@ export const UP = `uniform sampler2D tSrc; uniform vec2 uPx; uniform float uMix;
 /** 自动曝光：r = 曝光倍数。对数平均，中间权重高，上下限和速度都有限制 */
 export const EXPO = `uniform sampler2D tSrc,tPrev; uniform vec4 uP; /* 目标灰,下限,上限,dt */ uniform float uReset; void main(){ float s=0.,w=0.; for(int y=0;y<8;y++) for(int x=0;x<12;x++){ vec2 p=(vec2(x,y)+.5)/vec2(12.,8.); vec2 q=p-vec2(.5,.45); float k=exp(-dot(q,q)*3.); s+=log2(max(dot(textureLod(tSrc,p,0.).rgb,vec3(.2126,.7152,.0722)),.004))*k; w+=k; } float e=clamp(uP.x/exp2(s/w),uP.y,uP.z), p=texelFetch(tPrev,ivec2(0),0).r; if(uReset>.5||!(p>0.)) p=e; float sp=e<p?2.2:.55; o=vec4(exp2(mix(log2(p),log2(e),1.-exp(-uP.w*sp))),0.,0.,1.); }`;
 /** 最后一步：锐化、泛光、曝光、AgX、调色、暗角、颗粒、抖动 */
-export const FINAL = `uniform sampler2D tSrc,tBloom,tExp; uniform vec2 uOut; uniform float uTime,uSharp,uBloom,uGrain; ${HASH}
+export const FINAL = `uniform sampler2D tSrc,tBloom,tExp; uniform vec2 uOut; uniform float uTime,uSharp,uBloom,uGrain,uKick; ${HASH}
 vec3 agx(vec3 v){ const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104); v=M*max(v,1e-10); v=clamp((log2(v)+12.47393)/(4.026069+12.47393),0.,1.); vec3 x2=v*v,x4=x2*x2; v=15.5*x4*x2-40.14*x4*v+31.96*x4-6.868*x2*v+.4298*x2+.1191*v-.00232;
  float l=dot(v,vec3(.2126,.7152,.0722)); v=pow(max(v,0.),vec3(1.22,1.2,1.17)); v=l+(v-l)*1.0; float l2=dot(v,vec3(.2126,.7152,.0722)); v=l2+(v-l2)*1.32;
  const mat3 I=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116); v=I*v; return pow(max(v,0.),vec3(2.2)); }
-void main(){ float ex=texelFetch(tExp,ivec2(0),0).r; ivec2 p=ivec2(gl_FragCoord.xy),mx=ivec2(uOut)-1; 
+void main(){ float ex=texelFetch(tExp,ivec2(0),0).r*(1.+uKick); ivec2 p=ivec2(gl_FragCoord.xy),mx=ivec2(uOut)-1; 
 #define T(x,y) texelFetch(tSrc,clamp(p+ivec2(x,y),ivec2(0),mx),0).rgb
  vec3 c=T(0,0),n=T(0,1),s=T(0,-1),e=T(1,0),w=T(-1,0); vec3 K=vec3(.3,.6,.1); float lc=dot(c,K)*ex; 
  float ln=dot(n,K)*ex,ls=dot(s,K)*ex,le=dot(e,K)*ex,lw=dot(w,K)*ex; lc/=1.+lc; ln/=1.+ln; ls/=1.+ls; le/=1.+le; lw/=1.+lw; float mn=min(lc,min(min(ln,ls),min(le,lw))),mxl=max(lc,max(max(ln,ls),max(le,lw))); float a=sqrt(clamp(min(mn,1.-mxl)/max(mxl,1e-4),0.,1.))*uSharp; float sh=lc+(lc*4.-ln-ls-le-lw)*a*.25; sh=clamp(sh,mn,mxl+.02); c*=clamp((sh/(1.-min(sh,.98)))/max(lc/(1.-min(lc,.98)),1e-4),.5,2.);
@@ -115,3 +120,15 @@ void main(){ float ex=texelFetch(tExp,ivec2(0),0).r; ivec2 p=ivec2(gl_FragCoord.
 /** 天穹遮蔽：俯视高度图 → 8 个高度切片，每格 12 个方位扫地平线 */
 export const VIS = `uniform sampler2D tTop; uniform float uTopY,uRange; float H(vec2 p){ return uTopY-textureLod(tTop,vec2(p.x/256.+.5,.5-p.y/256.),0.).r*uRange; }
 void main(){ float sl=floor(vUv.y*8.); vec2 P=(vec2(vUv.x,fract(vUv.y*8.))-.5)*256.; float h=sl/7.; h=h*h*48.+.3; vec4 s=vec4(0.); for(int i=0;i<12;i++){ float a=(float(i)+.5)*.5235988; vec2 d=vec2(cos(a),sin(a)); float m=0.; float t=1.; for(int k=0;k<9;k++){ float dh=H(P+d*t)-h; m=max(m,dh/t); t*=1.62; } float sn=m/sqrt(1.+m*m); float op=1.-sn*sn; s+=vec4(op,d.x*op,0.,d.y*op); } s/=12.; float up=H(P)-h; if(up>1.2) s.x*=.25; o=vec4(s.x,.5+s.y,.5+(s.x-.5)*.25,.5+s.w); }`;
+
+/** 每盏灯的八面体距离图：从灯往每个方向走，碰到楼（俯视高度图围出的实心体）就记下距离。r = 距离/作用半径，g = 平方。
+ * 高架桥、横臂这类悬空的东西靠仰视图 tLow 知道底面高度，灯在桥下照样能照出去 */
+export const LVIS = `uniform sampler2D tTop,tLow; uniform float uTopY,uRange; uniform vec4 uP[${OCOLS}];
+bool solid(vec3 p){ vec2 q=vec2(p.x/256.+.5,.5-p.z/256.); if(any(greaterThan(abs(q-.5),vec2(.498)))) return false; float H=uTopY-textureLod(tTop,q,0.).r*uRange; if(p.y>H-.25||H<.5) return false; float lo=textureLod(tLow,vec2(q.x,1.-q.y),0.).r*uRange-1.; return lo<4.6||lo>190.||p.y>lo; }
+void main(){ ivec2 px=ivec2(gl_FragCoord.xy); int col=px.x/${OCT}; vec4 L=uP[col]; if(L.w<=0.){ o=vec4(1.); return; } vec2 p=(vec2(px.x%${OCT},px.y%${OCT})+.5-1.)/${OCT - 2}.*2.-1.;
+ if(abs(p.x)>1.) p=vec2(sign(p.x)*(2.-abs(p.x)),-p.y); if(abs(p.y)>1.) p=vec2(-p.x,sign(p.y)*(2.-abs(p.y)));
+ vec3 d=vec3(p.x,1.-abs(p.x)-abs(p.y),p.y); if(d.y<0.) d.xz=(1.-abs(d.zx))*vec2(d.x<0.?-1.:1.,d.z<0.?-1.:1.); d=normalize(d);
+ // 灯常常贴着墙、嵌在招牌里：先往空的那边挪一点
+ vec3 a=vec3(0.); for(int i=0;i<8;i++){ float t=float(i)*.7853982; vec3 e=vec3(cos(t),0.,sin(t)); if(!solid(L.xyz+e*.9)) a+=e; } vec3 s=L.xyz+(dot(a,a)>.05&&dot(a,a)<50.?normalize(a)*.7:vec3(0.));
+ float t=.3,h=L.w; bool fr=false; for(int i=0;i<52;i++){ if(t>=L.w) break; vec3 q=s+d*t; if(q.y<-.5||q.y>90.) break; if(!solid(q)) fr=true; else if(fr||t>2.5){ h=t; break; } t+=max(.42,t*.075); }
+ h/=L.w; o=vec4(h,h*h,0.,1.); }`;
