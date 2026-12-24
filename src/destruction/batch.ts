@@ -42,6 +42,8 @@ export class PartBatch extends THREE.BatchedMesh {
   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.shown++; } return s; }
   /** 原位位姿、断电时刻（没断电给 1e9）、挨过哪几下。只在换东西画、挨打、断电时写 */
   origin(s: number, p: ArrayLike<number>, i: number, off: number, hits: ArrayLike<number> | null, h: number) { const d = this.instData, o = s * 16; for (let k = 0; k < 3; k++) d[o + k] = p[i + k]; d[o + 3] = off; for (let k = 0; k < 4; k++) { d[o + 4 + k] = p[i + 3 + k]; d[o + 8 + k] = hits ? hits[h + k] : -1; } this.ir.mark(s); }
+  /** 占着槽位但不画：完好外皮后面的室内 */
+  mask(s: number, on: boolean) { if (this.vis[s]) this.vis[s] = on ? 2 : 1; }
   drop(s: number) { if (s < 0 || !this.vis[s]) return; this.vis[s] = 0; this.free.push(s); this.shown--; }
   /** 写矩阵：位置、四元数、统一缩放 */
   place(s: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, k: number) {
@@ -60,7 +62,7 @@ export class PartBatch extends THREE.BatchedMesh {
     const o = camera as THREE.OrthographicCamera, min = ortho ? Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028) : 0, persp = camera as THREE.PerspectiveCamera, k = ortho ? 0 : 0.0011 * Math.tan((persp.fov ?? 60) * 0.00873) / 0.577; let n = 0, tri = 0; const { vs, vg, num, pos, dist: near, list, many } = this;
     const a0 = P[0].normal.x, b0 = P[0].normal.y, c0 = P[0].normal.z, d0 = P[0].constant, a1 = P[1].normal.x, b1 = P[1].normal.y, c1 = P[1].normal.z, d1 = P[1].constant, a2 = P[2].normal.x, b2 = P[2].normal.y, c2 = P[2].normal.z, d2 = P[2].constant, a3 = P[3].normal.x, b3 = P[3].normal.y, c3 = P[3].normal.z, d3 = P[3].constant, a4 = P[4].normal.x, b4 = P[4].normal.y, c4 = P[4].normal.z, d4 = P[4].constant, a5 = P[5].normal.x, b5 = P[5].normal.y, c5 = P[5].normal.z, d5 = P[5].constant;
     for (let s = 0; s < this.hw; s++) {
-      if (!vis[s]) continue; const p = s * 4, x = S4[p], y = S4[p + 1], z = S4[p + 2], r = S4[p + 3];
+      if (vis[s] !== 1) continue; const p = s * 4, x = S4[p], y = S4[p + 1], z = S4[p + 2], r = S4[p + 3];
       if (a0 * x + b0 * y + c0 * z + d0 < -r || a1 * x + b1 * y + c1 * z + d1 < -r || a2 * x + b2 * y + c2 * z + d2 < -r || a3 * x + b3 * y + c3 * z + d3 < -r || a4 * x + b4 * y + c4 * z + d4 < -r || a5 * x + b5 * y + c5 * z + d5 < -r) continue;
       let g = geo[s], dd = 0; if (ortho) { if (r < min) continue; g = far[g]; } else { const dx = x - cx, dy = y - cy, dz = z - cz, d2 = dx * dx + dy * dy + dz * dz; if (r < 0.6 && r * r < d2 * k * k) continue; dd = d2; if (d2 > (lf + r) * (lf + r)) g = far[g]; }
       tri += gn[g]; vs[n] = s; vg[n++] = g; if (num[g]++) { if (dd < near[g]) near[g] = dd; } else { near[g] = dd; list.push(g); }

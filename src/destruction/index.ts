@@ -82,7 +82,7 @@ export function create(ctx: Ctx): Destruction {
 /** 加载收尾时把第一栋楼真塌一遍再重来：脚本、特效、声音、画面一起跑热。不做这个，低核数的机器上第一次塌楼会一顿一顿的。
  *  main.ts 在置 ready 之前加一行：await rehearse(ctx, game.step)。没有大楼的场景直接跳过 */
 export async function rehearse(ctx: Ctx, step: (n: number, dt: number) => Promise<void>, frames = 100) {
-  const v = (window as unknown as { __destr: { view: View } }).__destr.view, n = v.insts.find(i => i && i.nP > 200 && !i.fixed); if (!n) return false; const J = n.L.json;
+  const v = (window as unknown as { __destr: { view: View } }).__destr.view, n = v.insts.find(i => i && i.nP > 200 && !i.fixed && i.L.json.pieces.some(p => i.L.json.protos[p.p].kind === 'column')); if (!n) return false; const J = n.L.json;
   J.pieces.forEach((p, i) => { if (J.protos[p.p].kind === 'column' && p.floor === 0) ctx.destruction.damage({ shape: 'sphere', pos: [...v.rest.subarray((n.base + i) * 7, (n.base + i) * 7 + 3)] as V3, radius: 0.7, amount: 30, kind: 'blast', impulse: 4 }); });
   for (let k = 0; k < frames; k++) await step(1, 1 / 30); ctx.destruction.reset(); ctx.bus.emit('reset', {}); await step(3, 1 / 60); return true;
 }

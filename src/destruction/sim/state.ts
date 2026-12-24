@@ -254,7 +254,7 @@ export class State {
   regroup(b: number) { for (const p of this.parts[b]) { this.touchPart(p); const c = this.col[p]; if (c && this.colOwner[p] === b) c.setCollisionGroups(this.group(p, b)); } }
   /** 碰撞组。1 站着的构件 2 重的 4 轻的 8 汽车和街道物件 16 正在往下坐的大块 32 地面 64 不可破坏的盒子。
    *  轻的杂物之间不互相碰；往下坐的大块只碰旁边的楼，和石堆、汽车的关系由 fall.ts 的压溃面管 */
-  private group(p: number, o: number) { return this.falling[o] ? 0x0010_0040 : this.blds[this.bbld[o]]?.car ? 0x0008_006f : this.parts[o].length === 1 && (this.mass[p] < LIGHT || (this.parent[p] >= 0 && (p * 7919) % 100 < MIX)) ? 0x0004_006b : 0x0002_006f; }
+  private group(p: number, o: number) { return this.falling[o] ? 0x0010_0040 : this.blds[this.bbld[o]]?.car ? 0x0008_006f : this.parts[o].length === 1 && (this.mass[p] < LIGHT || (this.parent[p] >= 0 && (p * 7919) % 100 < mix.v)) ? 0x0004_006b : 0x0002_006f; }
 
   sweep() { for (const b of this.empty) if (this.alive[b] && !this.parts[b].length && !this.shot.has(b)) this.kill(b); this.empty.length = 0; }
 
@@ -323,7 +323,7 @@ export class State {
   evicted(kind: number, i: number) { if (kind === J.DEAD && !this.alive[i]) { this.freeB.push(i); this.shot.delete(i); this.extOf.delete(i); } }
 }
 /** 物理用的质量压缩过：几百吨的大块压着几十公斤的碎块，原样给解算器会抖会炸。能量按真实质量另算 */
-/** 轻于这么多公斤的、外加三分之一的碎块，互相之间不碰：堆里看不出来，接触对少三成 */ const LIGHT = 200, MIX = 35;
+/** 轻于这么多公斤的、外加三分之一的碎块，互相之间不碰：堆里看不出来，接触对少三成 */ const LIGHT = 200; /** 碎块里互相不碰的占百分之几，弱机器调高 */ export const mix = { v: 35 };
 const cl = (v: number) => (v < 0 ? 0 : v > 63 ? 63 : v | 0);
 export const phys = (m: number) => 1000 * Math.pow(Math.max(m, 4) / 1000, 0.55);
 const E3 = new Float64Array(3), C3 = new Float64Array(3), D3 = new Float64Array(3), P7 = new Float64Array(7), V = { x: 0, y: 0, z: 0 }, ZERO = { x: 0, y: 0, z: 0 }, IDQ = { x: 0, y: 0, z: 0, w: 1 };

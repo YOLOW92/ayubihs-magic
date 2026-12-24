@@ -1,5 +1,6 @@
 // 物理核心，不依赖浏览器：Worker 里跑，node 里也能跑测试
 import type RAPIER from '@dimforge/rapier3d-simd-compat';
+import type { DamageQuery } from '../../core/contracts';
 import { MAX_BODIES, STRIDE, type AssetDef, type Cmd, type Snap } from '../defs';
 import { applyDamage, room } from './damage';
 import { clearEvents, flushEvents } from './events';
@@ -12,6 +13,7 @@ import { groundBoxes, tiles } from './ground';
 import { obbExt, qrot } from './math';
 import { carve, footOf, type SBox } from '../carve';
 
+/** 冲击波每秒推多少米 */ const FRONT = 130;
 const KEEP = 95, FADE = 0.6, WIN = 0.3;
 export class Sim {
   s: State; step = 0; private cmds: Cmd[] = []; private log: Cmd[] = []; private pop: ArrayBuffer[] = []; private kb!: Int32Array; private rewinding = false; private started = 0; cost = 0; solve = 0; /** 最近一步解算花的毫秒 */ last = 0; took = 0; /** 预热量出来的活动块上限，重来时接着用 */ budget0 = 0; /** 真正算过的秒数：跟不上时会跳过一些时间，拿它除以真实时间才知道慢了多少 */ walked = 0;
@@ -38,7 +40,7 @@ export class Sim {
   free() { this.s.world.free(); this.s.q.free(); clearEvents(); clearImpacts(); }
   /** 测试用：给个数组就记下每一段的时刻（命令 结构 分体 同步 解算 读回 撞击 收尾） */ marks: number[] | null = null; wasReset = false;
   private reset() {
-    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; if (this.budget0) this.s.budget = this.budget0; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.statics.length = 0; this.staticCol = []; this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1); this.gone = -Infinity;
+    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; if (this.budget0) this.s.budget = this.budget0; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.waves.length = 0; this.statics.length = 0; this.staticCol = []; this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1); this.gone = -Infinity;
   }
   /** 历史已经淘汰到哪一刻，只增不减：倒流时不会跟着往前滑 */ private gone = -Infinity;
   get oldest() { return Math.max(this.started, this.gone, this.s.keys.lost); }
@@ -47,7 +49,7 @@ export class Sim {
   /** 往前走一步。返回花的毫秒 */
   advance(h: number) {
     const t0 = performance.now(), s = this.s, mk = this.marks; if (mk) { mk.length = 0; mk.push(t0); } s.h = h; if (this.rewinding) this.release(); if (this.staticDirty) this.buildStatics();
-    s.eps = 1e-6; for (const c of this.cmds) this.run(c); this.cmds.length = 0;
+    s.eps = 1e-6; for (const w of this.waves) if (s.t > w.t0 && (s.t - w.t0) * FRONT + 3 < w.q.radius) this.wave(w); while (this.waves.length && this.waves[0].t0 < s.t - KEEP - 5) this.waves.shift(); for (const c of this.cmds) this.run(c); this.cmds.length = 0;
     for (const b of takeShots()) this.shoot(b);
     mk?.push(performance.now()); stepStructure(s); stepFalls(s); if (s.fields.size) stepFields(s, this.step);
     mk?.push(performance.now()); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); s.settleDisturbed(); if (this.step % 3 === 0 || s.wokeAny) { s.wakeCells(); s.wokeAny = false; }
@@ -74,12 +76,15 @@ export class Sim {
     s.extraKeys.clear(); if (this.step % 30 === 0) { this.gone = Math.max(this.gone, s.t - KEEP); s.keys.evict(s.t - KEEP); s.jr.evict(s.t - KEEP, (k, i) => s.evicted(k, i)); s.heap.evict(s.t - KEEP); }
     mk?.push(performance.now()); flushEvents(s); const c = performance.now() - t0; this.cost += (c - this.cost) * 0.1; this.took = Math.max(this.took, c); return c;
   }
+  /** 大范围的伤害按冲击波往外推，一步一圈：近处先碎，也不会一步里冒出几百个刚体卡住。圈由时刻算出，倒流后接着推 */
+  private waves: { q: DamageQuery; t0: number }[] = [];
+  private wave(w: { q: DamageQuery; t0: number }) { const s = this.s, r0 = w.t0 < s.t ? (s.t - w.t0) * FRONT + 3 : 0, r1 = (s.t + s.h - w.t0) * FRONT + 3; applyDamage(s, w.q, r0, r1); }
   /** world.step 末尾为软体把全部刚体、碰撞体的包装逐个过一遍，几千个时比不少步的解算还贵。这里没有软体，隔一阵过一遍就行 */
   private solveStep(w: RAPIER.World, q: RAPIER.EventQueue) {
     if (this.step % 24 === 0) { w.step(q); return; } w.physicsPipeline.step(w.gravity as RAPIER.Vector3, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, q);
   }
   private run(c: Cmd) {
-    const s = this.s; if (c.c === 'damage') applyDamage(s, c.q); else if (c.c === 'field') { if (c.f) s.fields.set(c.id, c.f); else s.fields.delete(c.id); }
+    const s = this.s; if (c.c === 'damage') { if (c.q.radius > 7) { const w = { q: c.q, t0: s.t }; this.waves.push(w); this.wave(w); } else applyDamage(s, c.q); } else if (c.c === 'field') { if (c.f) s.fields.set(c.id, c.f); else s.fields.delete(c.id); }
     else if (c.c === 'launch') { room(s, 1); const b = s.newBody(0, false, [c.pos[0], c.pos[1], c.pos[2], 0, 0, 0, 1], 0, [c.vel[0], c.vel[1], c.vel[2], 0.6, 0.3, 0.9]); if (b < 0) return; s.shot.set(b, { radius: c.radius, density: c.density, hit: c.hit, doneAt: Infinity, ext: c.ext }); s.extOf.set(b, c.ext); s.extOps.push([c.ext, b]); s.recalc(b); }
     else if (c.c === 'kill') { for (const [b, e] of s.extOf) if (e === c.ext && s.alive[b]) s.kill(b); }
   }
@@ -131,7 +136,7 @@ export class Sim {
   private vel(b: number, a: number, n: number, f: number) { const s = this.s, k = s.keys, j = b * 3; for (let c = 0; c < 3; c++) { s.lv[j + c] = k.vel(a, c) * (1 - f) + k.vel(n, c) * f; s.av[j + c] = k.vel(a, 3 + c) * (1 - f) + k.vel(n, 3 + c) * f; } }
   /** 松手：从这一刻的位姿和速度接着走 */
   private release() {
-    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear(); s.heap.undo(s.t); s.dep.length = 0; rewindFalls(s); for (const [b, o] of s.shot) if (o.doneAt > s.t && s.alive[b]) { o.doneAt = Infinity; s.rb[b]?.setLinearDamping(0.02); s.rb[b]?.setAngularDamping(0.15); }
+    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear(); while (this.waves.length && this.waves[this.waves.length - 1].t0 > s.t) this.waves.pop(); s.heap.undo(s.t); s.dep.length = 0; rewindFalls(s); for (const [b, o] of s.shot) if (o.doneAt > s.t && s.alive[b]) { o.doneAt = Infinity; s.rb[b]?.setLinearDamping(0.02); s.rb[b]?.setAngularDamping(0.15); }
     for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; s.mark(b); if (s.bst[b] === ACTIVE) s.solid[b] = 1; if (s.falling[b] || s.parts[b].length > 1) s.regroup(b); s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); s.nearT[b] = s.t; }
     for (const b of s.blds) if (b) { for (const c of b.cells) if (c.near >= 0) c.near = s.t; b.pending = 0; b.push.n = 0; b.dirty = !b.car; b.hot = s.t + 0.5; }
     s.flush();

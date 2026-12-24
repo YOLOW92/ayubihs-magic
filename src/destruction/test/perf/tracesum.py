@@ -51,4 +51,15 @@ def go(b,g,s,out,res):
         if 'GPU' in P.get(k[0],''):
             for e in l: G[e['name']]+=e.get('dur',0)
     o.append('  显卡进程 '+', '.join(f'{k} {v/10/W:.0f}%' for k,v in G.most_common(8)))
+    G=collections.Counter()
+    for k,l in by.items():
+        if 'ThreadPool' in T.get(k,''):
+            for e in l: G[e['name']+('/'+e['cat'][:24] if 'cat' in e else '')]+=e.get('dur',0)
+    o.append('  后台线程 '+', '.join(f'{k} {v/10/W:.0f}%' for k,v in G.most_common(16)))
+    G=collections.Counter()
+    for k,l in by.items():
+        if 'gc' in ''.join(e['cat'] for e in l[:50]) or 1:
+            for e in l:
+                if 'gc' in e['cat'] or e['name'].startswith(('V8.GC','MajorGC','MinorGC')): G[T.get(k,'?')[:14]+' '+e['name']]+=e.get('dur',0)
+    o.append('  回收 '+', '.join(f'{k} {v/10/W:.1f}%' for k,v in G.most_common(14)))
     open(f"{out}/{s['trace']}.trace.txt",'w').write('\n'.join(o)+'\n')

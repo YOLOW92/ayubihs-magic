@@ -91,7 +91,8 @@ export function dropStubs(s: State, p: number) {
   for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === GONE) for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) if (s.attach[c] === p) f(c); }
 }
 
-export function applyDamage(s: State, q: DamageQuery) {
+/** near0 到 near1：只算离中心（或轴线）这么远的一圈，大范围的伤害由 sim.ts 分好几步往外推 */
+export function applyDamage(s: State, q: DamageQuery, near0 = 0, near1 = Infinity) {
   const R = q.radius, a = q.pos, e = q.shape === 'capsule' && q.to ? q.to : q.pos, ux = e[0] - a[0], uy = e[1] - a[1], uz = e[2] - a[2], uu = ux * ux + uy * uy + uz * uz;
   const lo = [0, 1, 2].map(k => Math.min(a[k], e[k]) - R), hi = [0, 1, 2].map(k => Math.max(a[k], e[k]) + R); const w: Blow = { x: 0, y: 0, z: 0, r: R, amount: q.amount, impulse: q.impulse, up: q.upBias ?? 0 };
   if (q.dir) { const l = Math.hypot(...q.dir) || 1; w.dx = q.dir[0] / l; w.dy = q.dir[1] / l; w.dz = q.dir[2] / l; }
@@ -99,14 +100,15 @@ export function applyDamage(s: State, q: DamageQuery) {
   const near = (x: number, y: number, z: number) => { const t = uu > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * ux + (y - a[1]) * uy + (z - a[2]) * uz) / uu)) : 0; w.x = a[0] + ux * t; w.y = a[1] + uy * t; w.z = a[2] + uz * t; };
   const soft = (p: number) => { const m = s.mat[p]; return q.kind === 'heat' ? (m === M.wood || m === M.fabric || m === M.plastic ? 0.3 : m === M.glass ? 1 : 4) : q.kind === 'wind' ? (s.kind[p] === K.sign || s.kind[p] === K.prop || m === M.fabric ? 0.6 : 1.5) : q.kind === 'quake' ? (s.kind[p] === K.column ? 0.8 : m === M.glass ? 0.7 : 1.2) : 1; };
   const test = (p: number, pose: Float64Array) => {
-    near(pose[0], pose[1], pose[2]); let d = distObb(pose, 0, s.half, p * 3, w.x, w.y, w.z); if (uu > 0) { near(CP[0], CP[1], CP[2]); d = distObb(pose, 0, s.half, p * 3, w.x, w.y, w.z); } if (d >= R) return;
-    const f = 1 - d / R; if (q.kind === 'frost') { s.setBrittle(p, Math.max(s.kind[p] === K.column || s.kind[p] === K.core ? 0.3 : 0.12, s.brittle[p] * (1 - Math.min(0.9, q.amount * f)))); if (s.mat[p] !== M.glass || q.amount * f < 1.5) return; } // 光冻不会自己断，要再挨一下；冻得很猛时玻璃会炸
+    near(pose[0], pose[1], pose[2]); let d = distObb(pose, 0, s.half, p * 3, w.x, w.y, w.z); if (uu > 0) { near(CP[0], CP[1], CP[2]); d = distObb(pose, 0, s.half, p * 3, w.x, w.y, w.z); } if (d >= R || d < near0 || d >= near1) return;
+    const f = 1 - d / R; if (q.kind === 'frost') { const br = Math.max(s.kind[p] === K.column || s.kind[p] === K.core ? 0.3 : 0.12, s.brittle[p] * (1 - Math.min(0.9, q.amount * f))); if (br < s.brittle[p] * 0.98) s.setBrittle(p, br); if (s.mat[p] !== M.glass || q.amount * f < 1.5) return; } // 光冻不会自己断，要再挨一下；冻得很猛时玻璃会炸
     const amt = q.amount * f * (q.kind === 'frost' ? 0.3 : 1), tough = s.tough[p] * s.brittle[p] * soft(p), b = s.blds[s.bldOf[p]]; const st = s.st[p];
     if (b.fixed && (s.kind[p] === K.column || s.kind[p] === K.core || s.kind[p] === K.slab || s.kind[p] === K.beam || s.kind[p] === K.stair)) return;
     if (amt >= tough * (1 - 0.6 * Math.min(1, s.wear[p]))) breakPiece(s, p, { blow: { ...w } }); else if (st === INTACT && amt > tough * 0.25) { s.setWear(p, Math.min(1, s.wear[p] + 0.6 * amt / tough)); touch(s, p); }
   };
   for (const b of s.blds) {
     if (!b || b.min[0] > hi[0] || b.max[0] < lo[0] || b.min[1] > hi[1] || b.max[1] < lo[1] || b.min[2] > hi[2] || b.max[2] < lo[2]) continue;
+    if (!uu && (near0 > 0 || near1 < R)) { let n2 = 0, f2 = 0; for (let k = 0; k < 3; k++) { const u = b.min[k] - a[k], v = a[k] - b.max[k]; n2 += Math.max(0, u, v) ** 2; f2 += Math.max(Math.abs(u), Math.abs(v)) ** 2; } if (n2 >= near1 * near1 || f2 < near0 * near0) continue; }
     for (let p = b.base; p < b.base + b.nP; p++) {
       if (s.owner[p] === REST && s.st[p] === INTACT) { const i = p * 7; Q7.set(s.rest.subarray(i, i + 7)); test(p, Q7); continue; }
       if (s.st[p] === INTACT) continue; let left = 0, cut = 0; // 残块逐个判断
@@ -116,16 +118,16 @@ export function applyDamage(s: State, q: DamageQuery) {
   }
   function erode(c: number, own: number) {
     if (q.kind === 'frost') return false;
-    s.partPose2(c, P, own); near(P[0], P[1], P[2]); const d = Math.hypot(P[0] - w.x, P[1] - w.y, P[2] - w.z); if (d >= R || q.amount * (1 - d / R) < 0.5 * s.tough[c] / 0.7 * s.brittle[c] * soft(c)) return false;
+    s.partPose2(c, P, own); near(P[0], P[1], P[2]); const d = Math.hypot(P[0] - w.x, P[1] - w.y, P[2] - w.z); if (d >= R || d < near0 || d >= near1 || q.amount * (1 - d / R) < 0.5 * s.tough[c] / 0.7 * s.brittle[c] * soft(c)) return false;
     if (s.slots() < 2 && room(s, 8) < 1) return false; s.setAttach(c, -1); kick(s, w, P[0], P[1], P[2], s.mass[c]); loose(s, c, true, 7); fracture(s, P[0], P[1], P[2], 0.5, s.mat[c], V, 1); return true;
   }
   // 动体：先推，再看碎不碎
   for (let b = 0, n = s.nb; b < n; b++) {
-    if (!s.alive[b] || s.fade[b] < Infinity || s.born[b] >= s.t) continue; s.worldCom(b, T); near(T[0], T[1], T[2]); const d0 = Math.hypot(T[0] - w.x, T[1] - w.y, T[2] - w.z); if (d0 - s.rad[b] > R) continue;
+    if (!s.alive[b] || s.fade[b] < Infinity || s.born[b] >= s.t) continue; s.worldCom(b, T); near(T[0], T[1], T[2]); const d0 = Math.hypot(T[0] - w.x, T[1] - w.y, T[2] - w.z); if (d0 - s.rad[b] > R) continue; const edge = Math.max(0, d0 - s.rad[b]), first = edge >= near0 && edge < near1; if (!first && (edge >= near1 || d0 + s.rad[b] < near0)) continue;
     const cx = T[0], cy = T[1], cz = T[2], L = s.parts[b]; let hit = 0, tx = 0, ty = 0, tz = 0, mm = 0;
     for (const p of L) { s.partPose(p, P); near(P[0], P[1], P[2]); const d = distObb(P, 0, s.half, p * 3, w.x, w.y, w.z); if (d < R) { const g = (1 - d / R) * s.mass[p]; hit += g; tx += CP[0] * g; ty += CP[1] * g; tz += CP[2] * g; } mm += s.mass[p]; }
     if (!hit && L.length) continue; if (hit) { tx /= hit; ty /= hit; tz /= hit; } else { tx = cx; ty = cy; tz = cz; hit = mm = 1; }
-    if (q.impulse && q.kind !== 'frost') {
+    if (first && q.impulse && q.kind !== 'frost') {
       if (s.bst[b] === FROZEN) s.setBst(b, ACTIVE); near(cx, cy, cz); const v = kick(s, w, cx, cy, cz, s.bmass[b]) ? 1 : 0, f = Math.min(1, 1.6 * hit / mm) * v, j = b * 3; for (let k = 0; k < 3; k++) s.lv[j + k] += V[k] * f;
       const r2 = s.rad[b] * s.rad[b] * 0.45 + 0.05, rx = tx - cx, ry = ty - cy, rz = tz - cz, wx = (ry * V[2] - rz * V[1]) * f / r2, wy = (rz * V[0] - rx * V[2]) * f / r2, wz = (rx * V[1] - ry * V[0]) * f / r2, wl = Math.hypot(wx, wy, wz), ws = wl > 9 ? 9 / wl : 1;
       s.av[j] += wx * ws; s.av[j + 1] += wy * ws; s.av[j + 2] += wz * ws; s.velDirty[b] = 1; s.touchBody(b);

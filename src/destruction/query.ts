@@ -7,6 +7,7 @@ import { obbExt, pmul, qrot, qrotInv } from './sim/math';
 import type { View } from './view';
 
 const L = new Float64Array(3), D = new Float64Array(3), P = new Float64Array(7), N = new Float64Array(3), E = new Float64Array(3), best = { t: 0, part: -1, body: -1, nx: 0, ny: 1, nz: 0 };
+const LO = new THREE.Vector3(), LD = new THREE.Vector3();
 const cl = (v: number) => { const i = Math.floor(v / 4) + 32; return i < 0 ? 0 : i > 63 ? 63 : i; };
 interface Box { p: Float64Array; h: Float32Array; e: number[]; mat: MatKind }
 export class Query {
@@ -43,7 +44,12 @@ export class Query {
       else if ((gx < 0 && sx < 0) || (gx > 63 && sx > 0) || (gz < 0 && sz < 0) || (gz > 63 && sz > 0)) break;
       if (tx < tz) { t = tx; tx += tdx; gx += sx; } else { t = tz; tz += tdz; gz += sz; }
     }
-    if (dynamic) for (const b of v.live) { const j = b * 8, x = v.now[j] - o.x, y = v.now[j + 1] - o.y, z = v.now[j + 2] - o.z, t = x * d.x + y * d.y + z * d.z, r = v.rad[b]; if (t < -r || t - r > best.t || x * x + y * y + z * z - t * t > r * r) continue; for (const p of v.parts[b]!) { v.partPose(p, P); this.ray(P, 0, v.half, p * 3, o, d, p, b); } }
+    if (dynamic) for (const b of v.live) { const j = b * 8, x = v.now[j] - o.x, y = v.now[j + 1] - o.y, z = v.now[j + 2] - o.z, t = x * d.x + y * d.y + z * d.z, r = v.rad[b]; if (t < -r || t - r > best.t || x * x + y * y + z * z - t * t > r * r) continue; const L = v.parts[b]!;
+      if (L.length < 4) { for (const p of L) { v.partPose(p, P); this.ray(P, 0, v.half, p * 3, o, d, p, b); } continue; }
+      // 几百件连着的大块：把射线换到它的坐标里，按包围球先筛，不逐件算世界位姿
+      qrotInv(P, 0, v.now, j + 3, o.x - v.now[j], o.y - v.now[j + 1], o.z - v.now[j + 2]); qrotInv(P, 3, v.now, j + 3, d.x, d.y, d.z); LO.set(P[0], P[1], P[2]); LD.set(P[3], P[4], P[5]); const hit0 = best.part, l = v.loc, h = v.half;
+      for (const p of L) { if (v.owner[p] & SINGLE) { v.partPose(p, P); this.ray(P, 0, h, p * 3, o, d, p, b); continue; } const i = p * 7, q = p * 3, a = l[i] - LO.x, c = l[i + 1] - LO.y, e = l[i + 2] - LO.z, u = a * LD.x + c * LD.y + e * LD.z, R2 = h[q] * h[q] + h[q + 1] * h[q + 1] + h[q + 2] * h[q + 2]; if (a * a + c * c + e * e - u * u > R2 || u * u > (best.t + 4) * (best.t + 4) + R2) continue; this.ray(l, i, h, q, LO, LD, p, b); }
+      if (best.part !== hit0 && best.body === b) { qrot(N, 0, v.now, j + 3, best.nx, best.ny, best.nz); best.nx = N[0]; best.ny = N[1]; best.nz = N[2]; } }
     if (best.part === -1 && what === 'ground') return null; if (best.part >= 0) { what = best.body >= 0 ? 'body' : 'piece'; mat = MATS[v.mat[best.part]]; }
     return { point: o.clone().addScaledVector(d, best.t), normal: new THREE.Vector3(best.nx, best.ny, best.nz), distance: best.t, mat, kind: what, id: best.body >= 0 ? best.body : best.part >= 0 ? best.part : -1 };
   }
@@ -58,7 +64,8 @@ export class Query {
     const v = this.v, A = v.aabb; this.n = 0; const x0 = x - r, x1 = x + r, y0 = y - 0.6, y1 = y + hgt, z0 = z - r, z1 = z + r, hit = (i: number) => A[i] < x1 && A[i + 3] > x0 && A[i + 1] < y1 && A[i + 4] > y0 && A[i + 2] < z1 && A[i + 5] > z0;
     for (const b of this.boxes) if (Math.abs(b.p[0] - x) < b.e[0] + r && Math.abs(b.p[2] - z) < b.e[2] + r && b.p[1] - b.e[1] < y1 && b.p[1] + b.e[1] > y0) this.addC(b.p, 0, b.h, 0);
     const T = ++this.tick; for (let cz = cl(z0), ez = cl(z1); cz <= ez; cz++) for (let cx = cl(x0), ex = cl(x1); cx <= ex; cx++) { const C = this.cells[cz * 64 + cx]; if (C) for (const p of C) { if (this.stamp[p] === T) continue; this.stamp[p] = T; const w = v.owner[p]; if (w === REST) { if (hit(p * 6)) this.addC(v.rest, p * 7, v.half, p * 3); } else if (v.chunkN[p]) for (let c = v.chunk0[p]; c < v.chunk0[p] + v.chunkN[p]; c++) if (v.owner[c] === REST && hit(c * 6)) this.addC(v.rest, c * 7, v.half, c * 3); } }
-    for (const b of v.live) { const j = b * 8, R = v.rad[b] + r; if (Math.abs(v.now[j] - x) > R || Math.abs(v.now[j + 2] - z) > R || v.now[j + 1] - R > y1 || v.now[j + 1] + R < y0) continue; for (const p of v.parts[b]!) { v.partPose(p, P); obbExt(E, P, 3, v.half[p * 3], v.half[p * 3 + 1], v.half[p * 3 + 2]); if (Math.abs(P[0] - x) < E[0] + r && Math.abs(P[2] - z) < E[2] + r && P[1] - E[1] < y1 && P[1] + E[1] > y0) this.addC(P, 0, v.half, p * 3); } }
+    for (const b of v.live) { const j = b * 8, R = v.rad[b] + r; if (Math.abs(v.now[j] - x) > R || Math.abs(v.now[j + 2] - z) > R || v.now[j + 1] - R > y1 || v.now[j + 1] + R < y0) continue; const L = v.parts[b]!, big = L.length > 8, l = v.loc, h = v.half; if (big) qrotInv(E, 0, v.now, j + 3, x - v.now[j], (y0 + y1) / 2 - v.now[j + 1], z - v.now[j + 2]); const ex = E[0], ey = E[1], ez = E[2], reach = r + (y1 - y0) / 2;
+      for (const p of L) { if (big && !(v.owner[p] & SINGLE)) { const i = p * 7, q = p * 3, k = reach + h[q] + h[q + 1] + h[q + 2]; if ((l[i] - ex) ** 2 + (l[i + 1] - ey) ** 2 + (l[i + 2] - ez) ** 2 > k * k) continue; } v.partPose(p, P); obbExt(E, P, 3, v.half[p * 3], v.half[p * 3 + 1], v.half[p * 3 + 2]); if (Math.abs(P[0] - x) < E[0] + r && Math.abs(P[2] - z) < E[2] + r && P[1] - E[1] < y1 && P[1] + E[1] > y0) this.addC(P, 0, v.half, p * 3); } }
   }
   /** (x,z) 处从 top 往下看到的最高支撑面，不低于 low */
   private floor(x: number, z: number, top: number, low: number) {

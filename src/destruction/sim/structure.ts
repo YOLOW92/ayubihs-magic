@@ -21,7 +21,7 @@ export function initStructure(s: State, b: Bld) {
     const cols = F.get(f)!, n = cols.length; if (n < 3) continue; let y = 0, a = 0; for (const p of cols) { y += s.loc[p * 7 + 1] + 0.6 * s.half[p * 3 + 1]; a += s.half[p * 3] * s.half[p * 3 + 2]; }
     b.storeys.push({ cols, y: y / n, k: new Float32Array(cols.map(p => s.half[p * 3] * s.half[p * 3 + 2] / (a / n))), cap: new Float32Array(n), lean: 0 });
   }
-  b.storeyMass = b.mass / Math.max(1, b.storeys.length);
+  b.storeyMass = b.mass / Math.max(1, b.storeys.length || (b.mass > 1e6 ? 8 : 1)); // 有核心的大楼不分柱群，按八层折算，不然撞击、压载的门槛高得离谱
   if (!anchored) { // 汽车、贩卖机：整件一个动体，先睡着
     s.undoing = true; for (const L of components(s, b, REST)) { const n = toBody(s, b, L, null, FROZEN); if (n >= 0) s.born[n] = -1e3; } s.undoing = false; s.disturbed.length = 0; return;
   }
