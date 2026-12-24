@@ -67,8 +67,10 @@ def near(x, mask, k=8):
 _, _, bodyv = pose(JB, G0B, V0[:NBV], wb, REST); bodyv[:, 1] += DY
 isS = np.isin(kind, ['sb', 'sf']); w0 = np.zeros((lo.nv, len(NAMES))); w0[~isS] = near(xl[~isS], tors & (legs < .3)); w0[isS] = near(xl[isS], legs < .1)
 ix = lambda n: AI[n]
-for s in 'LR':                                                     # 手和手指的权重并到前臂，袖口不跟手腕折
-    for n in ['hand' + s] + [f + k + s for f in F for k in '123']: w0[:, ix('loarm' + s)] += w0[:, ix(n)]; w0[:, ix(n)] = 0
+for s in 'LR':                                                     # 手和手指的权重大半并到前臂，袖口不跟手腕折死
+    hs = sum(w0[:, ix(n)] for n in ['hand' + s] + [f + k + s for f in F for k in '123'])
+    for n in [f + k + s for f in F for k in '123']: w0[:, ix(n)] = 0
+    w0[:, ix('loarm' + s)] += hs * .55; w0[:, ix('hand' + s)] = hs * .45      # 袖口随手腕偏一点，不然反手时袖口戳进掌心
 for _ in range(22): w0 = w0 * .45 + (Al @ w0) * .55
 w = np.zeros((lo.nv, len(ALL))); w[:, :len(NAMES)] = w0
 hd = np.isin(kind, ['hood', 'strip']); wh = np.where(hd, sm((xl[:, 1] - 1.475) / .115), 0); body_h = w.copy(); body_h[:, ix('chest')] += body_h[:, ix('head')]; body_h[:, ix('head')] = 0; w = np.where(hd[:, None], body_h, w) * (1 - wh)[:, None]; w[:, AI['hood']] += wh
