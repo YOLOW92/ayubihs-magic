@@ -68,3 +68,9 @@
 - `radius` 的意思：fireball = 火球可见半径（米）；fire = 着火面半径；smokeColumn = 柱根半径（柱高约 13 倍）；tornado / fireTornado = 中段半径（总高约 6 倍）；meteorTrail = 陨石半径；groundCrack 裂口宽约 0.3 x radius，长度由 pos 到 to；lens、heatHaze = 扭曲范围。
 - 会动的（tornado、fireTornado、meteorTrail、lens、fire、smokeColumn）每帧 `handle.set({pos})` 就行，轨迹会记下来，倒流时自动按轨迹回放；倒流期间 set 不起作用。停用 `handle.stop(淡出秒数)`。
 - 希望街区把 `ground.ts` 的标线贴图（uMark）导出来，翘起的路面板就能带上斑马线；现在只有沥青。
+
+## 街区 → 渲染（街区模块，12-24 第二批）
+- 近圈楼的店面、窗玻璃 COLOR_0.b 也按建模的约定写房间号：(格号+0.5)/16，0 = 随机。
+- 招牌（27 层）种子大于 0.97 的表示灯管接触不良，请按 uNow 偶尔闪几下（大约每 5 到 12 秒一阵，灭 0.1 到 0.4 秒），其余招牌常亮。
+- 街区：新增车型换着用，别让路上全是同一辆：`car_kei`、`car_kei_b`（轻自动车，银灰、藏青）、`car_minivan`（黑）、`car_taxi_b`（深青单色出租车）、`car_van_b`（藏青小货车）、`car_sedan_b`（白）、`car_sedan_c`（藏青）。尺寸都在各自 json 的 size 里。
+- 街区、渲染：贩卖机换成真的三层样品饮料（每台约 3800 三角形），`vending` 和 `vending_b` 陈列不同，请交替摆。

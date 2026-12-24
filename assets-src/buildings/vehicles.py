@@ -313,6 +313,17 @@ TAXI = dict(L=4.42, W=1.70, H=1.76, wb=2.75, wr=.315, ww=.185, rf=.36, rr=.24, b
   hl=[(.46, .66), (.88, .68), (.88, .82), (.50, .79)], tl=[(.60, .74), (.90, .74), (.90, 1.0), (.66, 1.0)], bulb=[(.60, .73, .042)], drl=[(.70, .78, .70, .775)], tll=[(.69, .79, .78, .95)],
   grille=[[(-.40, .62), (.40, .62), (.43, .77), (-.43, .77)], [(-.60, .32), (.60, .32), (.56, .45), (-.56, .45)]], slats=(.65, .685, .72, .75), slw=.39, hood=[(-.70, 1.36), (.70, 1.36), (.62, 1.86), (.48, 2.02), (-.48, 2.02), (-.62, 1.86)],
   bump=.60, bumpr=.64, pf=.53, pr=.86, handles=dict(f=(.13, .93), b=(-.92, .93)), mirror=(.98, 1.05), mx=.79, seats=(.38, -.98), two=.80)
+def scaled(g, sx, sy, sz, **kw):
+    """按三个方向缩放尺寸表，派生轻自动车、厢式车"""
+    o = dict(g); f = lambda P, a, b: [(p[0] * a, p[1] * b) for p in P]
+    for k, (a, b) in dict(hl=(sx, sy), tl=(sx, sy), ws=(sx, sy), rw=(sx, sy), hood=(sx, sz)).items(): o[k] = f(g[k], a, b)
+    if 'trunk' in g: o['trunk'] = f(g['trunk'], sx, sz)
+    o['doors'] = {k: f(P, sz, sy) for k, P in g['doors'].items()}; o['wins'] = {k: f(P, sz, sy) for k, P in g['wins'].items()}; o['grille'] = [f(P, sx, sy) for P in g['grille']]; o['belt'] = ([z * sz for z in g['belt'][0]], [y * sy for y in g['belt'][1]]); c = g['cab']; o['cab'] = {k: v * (sx if k in ('wb', 'wt', 'cr', 'cr2') else sy if k == 'roof' else sz) for k, v in c.items()}
+    o['bulb'] = [(x * sx, y * sy, r * min(sx, 1)) for x, y, r in g['bulb']]; o['drl'] = [(a * sx, b * sx, c_ * sy, d * sy) for a, b, c_, d in g['drl']]; o['tll'] = [(a * sx, b * sx, c_ * sy, d * sy) for a, b, c_, d in g['tll']]; o['slats'] = tuple(y * sy for y in g['slats']); o['slw'] = g['slw'] * sx; o['handles'] = {k: (z * sz, y * sy) for k, (z, y) in g['handles'].items()}; o['mirror'] = (g['mirror'][0] * sz, g['mirror'][1] * sy); o['mx'] = g['mx'] * sx; o['seats'] = tuple(z * sz for z in g['seats'])
+    for k, a in dict(L=sz, W=sx, H=sy, wb=sz, bump=sy, bumpr=sy, pf=sy, pr=sy, rf=sx, rr=sx, bf=sz, br=sz).items(): o[k] = g[k] * a
+    o['mass'] = g['mass'] * sx * sy * sz; o.update(kw); return o
+KEI = scaled(TAXI, .868, .945, .768, wr=.275, ww=.155, rim=.60, steelw=True); KEI.pop('two')
+MINI = scaled(TAXI, 1.02, 1.05, 1.075, wr=.325, ww=.205); MINI.pop('two')
 def taxi_extra(A, lk, g, body):
     a = [box(-.23, .23, 0, .2, -.08, .08, PLASTIC, .03, {'+z': sub('h_taxi', .01, .04, .49, .96, 1.), '-z': sub('h_taxi', .01, .04, .49, .96, 1.)}, seed=sd(0)), box(-.3, .3, -.02, .012, -.1, .1, PLASTIC, .008, seed=sd(2))]; A.proto('rooflamp', 'sign', 'plastic', a, .2, 'box', mass=3); i = A.put('rooflamp', (0, 1.775, .12)); A.link(lk['body'], i, 3)
     d = lambda s_: [card([(-.32, 0, 0), (.32, 0, 0), (.32, .13, 0), (-.32, .13, 0)], sub('h_taxi', .52, .05, .98, .45, 0)).xf(rot('y', 90 * s_), (s_ * (g['W'] / 2 + .0105), .60, -.52))]
@@ -449,9 +460,9 @@ def bus():
     A.lights = [dict(pos=[s_ * .92, .74, L2 + .05], color=[1, .93, .82], intensity=220, range=24) for s_ in (1, -1)] + [dict(pos=[0, 2.2, 0], color=[1, .96, .88], intensity=18, range=6)] + [dict(pos=[s_ * 1.06, 1.0, -L2 - .1], color=[1, .08, .04], intensity=6, range=4) for s_ in (1, -1)]; return A
 
 if __name__ == '__main__':
-    only = sys.argv[1:]; J = [('car_sedan', SEDAN, sd(2), None, (0, 0), False, None), ('car_sedan_b', SEDAN, sd(0), None, (1, 0), False, None), ('car_sedan_c', SEDAN, sd(4), None, (4, 0), False, None), ('car_sedan_open', SEDAN, sd(3), None, (6, 0), True, None), ('car_taxi', TAXI, sd(7), sd(5), (2, 0), False, taxi_extra), ('car_taxi_open', TAXI, sd(7), sd(5), (5, 0), True, taxi_extra)]
+    only = sys.argv[1:]; J = [('car_sedan', SEDAN, sd(2), None, (0, 0), False, None), ('car_sedan_b', SEDAN, sd(0), None, (1, 0), False, None), ('car_sedan_c', SEDAN, sd(4), None, (4, 0), False, None), ('car_sedan_open', SEDAN, sd(3), None, (6, 0), True, None), ('car_taxi', TAXI, sd(7), sd(5), (2, 0), False, taxi_extra), ('car_taxi_open', TAXI, sd(7), sd(5), (5, 0), True, taxi_extra), ('car_taxi_b', TAXI, sd(6), None, (2, 0), False, taxi_extra), ('car_kei', KEI, sd(7), None, (7, 0), False, None), ('car_kei_b', KEI, sd(4), None, (3, 0), False, None), ('car_minivan', MINI, sd(1), None, (4, 0), False, None)]
     for n, g, c, t, p, o, e in J:
         if only and n not in only: continue
         A = passenger(n, g, c, t, p, '', o, e); A.finish(4)
-    for n, f in (('car_van', lambda: van()), ('car_van_open', lambda: van('car_van_open', sd(0), True)), ('bus', bus)):
+    for n, f in (('car_van', lambda: van()), ('car_van_b', lambda: van('car_van_b', sd(4))), ('car_van_open', lambda: van('car_van_open', sd(0), True)), ('bus', bus)):
         if not only or n in only: f().finish(4)

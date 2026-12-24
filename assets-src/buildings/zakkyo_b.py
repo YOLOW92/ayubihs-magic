@@ -89,7 +89,7 @@ A.proto('rack', 'prop', 'plastic', rk, .3, mass=26)
 for x in (-2.0, 1.75): A.put('rack', (x, y0, FR + .35))
 
 # ---- 袖看板：左侧砖墙一溜到顶 ----
-for i, k in enumerate(('drug', 'hair', 'billiard', 'manga', 'yakiniku')): A.proto('sode_' + k, 'sign', 'plastic', signbox(.86, 3.44, .26, 'v_' + k, 1., seed=sd(i % 2 * 6), ax='x'), .35, mass=120); A.put('sode_' + k, (-2.95, 6.4 + 3.56 * i, FR + .62), 0, 1 + int((6.4 + 3.56 * i - F[1]) / H))
+for i, k in enumerate(('drug', 'hair', 'billiard', 'manga', 'yakiniku')): A.proto('sode_' + k, 'sign', 'plastic', signbox(.86, 3.44, .26, 'v_' + k, 1., seed=sd(i % 2 * 6), ax='x', flick=k == 'billiard'), .35, mass=120); A.put('sode_' + k, (-2.95, 6.4 + 3.56 * i, FR + .62), 0, 1 + int((6.4 + 3.56 * i - F[1]) / H))
 A.proto('sode_pole', 'prop', 'steel', [box(-.04, .04, 0, 3.56, -.04, .04, GALV, .006)] + [box(-.03, .03, y, y + .06, -.14, -.04, GALV, 0) for y in (.3, 1.8, 3.2)], .8, mass=48)
 for i in range(5): A.put('sode_pole', (-2.95, 4.62 + 3.56 * i, FR + .145), 0, 1 + int((4.62 + 3.56 * i - F[1]) / H))
 

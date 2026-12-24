@@ -122,11 +122,12 @@ def landing(w, d, h, lay=PAINT, seed=sd(5), rail='z', posts=1):
         for i in range(n + 1): t = i / n; c.append(tube([(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t), (x0 + (x1 - x0) * t, 1.08, z0 + (z1 - z0) * t)], .014, 3, lay, seed, ends=False))
     return c
 
-def signbox(w, h, t, face, em=1., lay=PAINT, seed=sd(7), ax='z', back=None, tr=.03):
+def signbox(w, h, t, face, em=1., lay=PAINT, seed=sd(7), ax='z', back=None, tr=.03, flick=False):
     """灯箱：中心原点。ax=z 正面 ±Z；ax=x 正面 ±X（袖看板）"""
     a, b, d = w / 2, h / 2, t / 2; s1, s2 = S(face, em), S(back or face, em)
-    if ax == 'z': core = box(-a + tr, a - tr, -b + tr, b - tr, -d, d, BLANK, 0, {'+z': s1, '-z': s2}); m = lambda x0, x1, y0, y1: box(x0, x1, y0, y1, -d - .012, d + .012, lay, .006, seed=seed)
-    else: core = box(-d, d, -b + tr, b - tr, -a + tr, a - tr, BLANK, 0, {'+x': s1, '-x': s2}); m = lambda x0, x1, y0, y1: box(-d - .012, d + .012, y0, y1, x0, x1, lay, .006, seed=seed)
+    fs = dict(seed=.985 if flick else .5)  # 27 层种子大于 0.97 = 灯管接触不良，偶尔闪
+    if ax == 'z': core = box(-a + tr, a - tr, -b + tr, b - tr, -d, d, BLANK, 0, {'+z': s1, '-z': s2}, **fs); m = lambda x0, x1, y0, y1: box(x0, x1, y0, y1, -d - .012, d + .012, lay, .006, seed=seed)
+    else: core = box(-d, d, -b + tr, b - tr, -a + tr, a - tr, BLANK, 0, {'+x': s1, '-x': s2}, **fs); m = lambda x0, x1, y0, y1: box(-d - .012, d + .012, y0, y1, x0, x1, lay, .006, seed=seed)
     return [core, m(-a, a, b - tr, b), m(-a, a, -b, -b + tr), m(-a, -a + tr, -b + tr, b - tr), m(a - tr, a, -b + tr, b - tr)]
 
 def film(w, h, face, em=.8, z=0): return card([(-w / 2, 0, z), (w / 2, 0, z), (w / 2, h, z), (-w / 2, h, z)], S(face, em))

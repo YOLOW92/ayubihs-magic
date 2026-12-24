@@ -118,9 +118,9 @@ else:
 # ---- 袖看板 ----
 sx, w = -5.1, 1.18
 if C_:
-    for i, k in enumerate(('izakaya', 'fortune', 'sauna')): A.proto('sode_' + k, 'sign', 'plastic', signbox(1.0, 4.0, .28, 'v_' + k, 1., seed=sd(5), ax='x'), .35, mass=165); A.put('sode_' + k, (sx, 6.7 + i * 4.14, FR + .75), 0, 1 + i)
+    for i, k in enumerate(('izakaya', 'fortune', 'sauna')): A.proto('sode_' + k, 'sign', 'plastic', signbox(1.0, 4.0, .28, 'v_' + k, 1., seed=sd(5), ax='x', flick=k == 'sauna'), .35, mass=165); A.put('sode_' + k, (sx, 6.7 + i * 4.14, FR + .75), 0, 1 + i)
 else:
-    for i, k in enumerate(('kissa', 'karaoke', 'mahjong', 'dental', 'english')): A.proto('sode_' + k, 'sign', 'plastic', signbox(w, w, .3, 's_' + k, 1., ax='x'), .35, mass=62); A.put('sode_' + k, (sx, 5.2 + i * 1.24, FR + .85), 0, 1 + int((5.2 + i * 1.24 - F[1]) / H))
+    for i, k in enumerate(('kissa', 'karaoke', 'mahjong', 'dental', 'english')): A.proto('sode_' + k, 'sign', 'plastic', signbox(w, w, .3, 's_' + k, 1., ax='x', flick=k == 'mahjong'), .35, mass=62); A.put('sode_' + k, (sx, 5.2 + i * 1.24, FR + .85), 0, 1 + int((5.2 + i * 1.24 - F[1]) / H))
     A.proto('sode_top', 'sign', 'plastic', signbox(1.0, 4.0, .3, 'v_ramen', 1., ax='x'), .35, mass=170); A.put('sode_top', (sx, 13.05, FR + .85), 0, 3)
 A.proto('sode_pole', 'prop', 'steel', [box(-.04, .04, 0, 3.6, -.04, .04, GALV, .006)] + [box(-.03, .03, y, y + .06, -.26 - .0, -.04, GALV, 0) for y in (.3, 1.8, 3.3)] + [tube([(.05, -.0, .0), (.05, 3.6, .0)], .012, 5, PLASTIC, sd(1)), box(-.06, .06, 2.4, 2.55, .04, .1, PAINT, .006, seed=sd(7)), tube([(0, 3.2, .04), (0, 3.25, .5)], .009, 4, GALV)], .8, mass=48)
 for y in (4.5, 8.1, 11.7): A.put('sode_pole', (sx, y, FR + .19 + .045), 0, 1 + int((y - F[1]) / H))
