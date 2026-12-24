@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import type { BuildingAsset, MatKind, V3 } from '../core/contracts';
 import { mulberry } from './sim/math';
 
-type Face = { v: V3[]; n: V3; cut: boolean };
+export type Face = { v: V3[]; n: V3; cut: boolean };
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-function boxFaces(h: V3): Face[] {
+export function boxFaces(h: V3): Face[] {
   const F: Face[] = []; for (let a = 0; a < 3; a++) for (const s of [-1, 1]) { const b = (a + 1) % 3, c = (a + 2) % 3, q: V3[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => { const p: V3 = [0, 0, 0]; p[a] = s * h[a]; p[b] = x * h[b]; p[c] = y * h[c]; return p; }); if (s < 0) q.reverse(); const n: V3 = [0, 0, 0]; n[a] = s; F.push({ v: q, n, cut: false }); } return F;
 }
 /** 保留 dot(n,x) <= d 的一侧，切口补成新面 */
-function clip(F: Face[], n: V3, d: number): Face[] {
+export function clip(F: Face[], n: V3, d: number): Face[] {
   const out: Face[] = [], cap: V3[] = [];
   for (const f of F) {
     const v: V3[] = []; for (let i = 0; i < f.v.length; i++) { const a = f.v[i], b = f.v[(i + 1) % f.v.length], da = dot(n, a) - d, db = dot(n, b) - d; if (da <= 1e-7) v.push(a); if ((da < -1e-7 && db > 1e-7) || (da > 1e-7 && db < -1e-7)) { const t = da / (da - db), p: V3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; v.push(p); cap.push(p); } }

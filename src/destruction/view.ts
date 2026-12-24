@@ -19,7 +19,7 @@ export class View {
   private cells: { geo: number; parts: number[]; slot: number; owner: number; inst: number }[] = []; private dirtyCells = new Set<number>();
   // 体
   a = new Float32Array(MAX_BODIES * 8); b = new Float32Array(MAX_BODIES * 8); now = new Float64Array(MAX_BODIES * 8); private seen = new Int32Array(MAX_BODIES).fill(-9); parts: (number[] | undefined)[] = []; rad = new Float32Array(MAX_BODIES);
-  private tick = 0; movers: number[] = []; private last: number[] = []; tA = 0; tB = 0; private dirtyBodies = new Set<number>(); live = new Set<number>();
+  private tick = 0; private carry: number[] = []; private posed = true; movers: number[] = []; private last: number[] = []; tA = 0; tB = 0; private dirtyBodies = new Set<number>(); live = new Set<number>();
 
   constructor(scene: THREE.Scene, opaque: THREE.Material, glass: THREE.Material) {
     this.batch = { opaque: new PartBatch(8192, 400000, 700000, opaque), glass: new PartBatch(2048, 20000, 40000, glass) }; this.batch.opaque.castShadow = this.batch.opaque.receiveShadow = true; this.batch.glass.receiveShadow = true; this.batch.opaque.name = 'city-opaque'; this.batch.glass.name = 'city-glass'; scene.add(this.batch.opaque, this.batch.glass);
@@ -90,7 +90,7 @@ export class View {
     }
     for (const b of prev) if (this.seen[b] !== t) { const j = b * 8; for (let k = 0; k < 8; k++) this.a[j + k] = this.b[j + k]; cur.push(b); this.seen[b] = t - 2; }
     this.shake.clear(); for (let i = 0; i < s.trem.length; i += 2) this.shake.set(s.trem[i], s.trem[i + 1]);
-    this.last = cur.filter(b => this.seen[b] === t); this.movers = cur;
+    this.last = cur.filter(b => this.seen[b] === t); if (!this.posed) this.carry.push(...this.movers); this.posed = false; this.movers = cur;
     for (let i = 0; i < s.ops.length; i += 2) { const p = s.ops[i], o = s.ops[i + 1]; if (!s.rew && o >= 0 && o & SINGLE && this.owner[p] !== o) this.marks.fell(p, s.t); const c = this.parentOf[p]; if (c >= 0) { const i = p * 4, j = c * 4, S = this.scar; if (o === HIDDEN) S[i] = S[i + 1] = S[i + 2] = S[i + 3] = 0; else if (this.owner[p] === HIDDEN) { S[i] = Math.max(S[i], S[j]); S[i + 1] = Math.max(S[i + 1], S[j + 1]); } } this.setOwner(p, o); }
   }
   private shake = new Map<number, number>(); private shaken = new Set<number>();
@@ -108,7 +108,10 @@ export class View {
   hit(q: DamageQuery, now: number) { this.marks.hit(q, now); }
   /** alpha：在前后两个快照之间的位置 */
   pose(alpha: number) {
-    const A = this.a, B = this.b, N = this.now, u = 1 - alpha; for (const b of this.movers) {
+    const A = this.a, B = this.b, N = this.now, u = 1 - alpha; this.posed = true;
+    // 一帧里连收了几个快照时，中间那些已经停下的体也要画到最终位置
+    if (this.carry.length) { for (const b of this.carry) { const j = b * 8; for (let k = 0; k < 8; k++) N[j + k] = B[j + k]; this.dirtyBodies.add(b); } this.carry.length = 0; }
+    for (const b of this.movers) {
       const j = b * 8; for (let k = 0; k < 3; k++) N[j + k] = A[j + k] * u + B[j + k] * alpha; const s = A[j + 3] * B[j + 3] + A[j + 4] * B[j + 4] + A[j + 5] * B[j + 5] + A[j + 6] * B[j + 6] < 0 ? -alpha : alpha; let l = 0; for (let k = 3; k < 7; k++) { const v = A[j + k] * u + B[j + k] * s; N[j + k] = v; l += v * v; } l = 1 / Math.sqrt(l || 1); for (let k = 3; k < 7; k++) N[j + k] *= l; N[j + 7] = A[j + 7] * u + B[j + 7] * alpha; this.drawBody(b);
     } this.refresh(); if (this.shake.size || this.shaken.size) this.tremble(this.tA + (this.tB - this.tA) * alpha); this.batch.opaque.upload(); this.batch.glass.upload();
   }
