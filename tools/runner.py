@@ -22,9 +22,12 @@ slots=[open(f'/tmp/gpu{i}.lock','a') for i in (0,1)]; t=time.time()
 def grab(f,nb=False):
     try: fcntl.flock(f,fcntl.LOCK_EX|(fcntl.LOCK_NB if nb else 0)); return True
     except BlockingIOError: return False
+# 先在 gpuq 上排队（内核按先来后到给），轮到了再等随便哪个槽空出来；测帧的两个都要
+q=open('/tmp/gpuq.lock','a'); grab(q)
 if bench: grab(slots[0]); grab(slots[1])
-else: # 都占着就老实排一个（内核按先来后到给），反复试探会一直被测帧的人插队
-    grab(slots[0],True) or grab(slots[1],True) or grab(slots[os.getpid()%2])
+else:
+    while not (grab(slots[0],True) or grab(slots[1],True)): time.sleep(.1)
+fcntl.flock(q,fcntl.LOCK_UN)
 res={'waited_s':round(time.time()-t,1),'console':[],'bench':{},'eval':[],'shots':[]}
 W,Hh=spec.get('size',[1920,1080]); t0=time.time()
 BENCH="""async([sec,during])=>{const g=window.__game;const d=[];if(during)await (0,eval)('(async()=>{'+during+'})()');

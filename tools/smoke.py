@@ -8,7 +8,9 @@ slots=[open(f'/tmp/gpu{i}.lock','a') for i in (0,1)]
 def grab(f,nb=True):
     try: fcntl.flock(f,fcntl.LOCK_EX|(fcntl.LOCK_NB if nb else 0)); return True
     except BlockingIOError: return False
-grab(slots[0]) or grab(slots[1]) or grab(slots[os.getpid()%2],False)
+q=open('/tmp/gpuq.lock','a'); grab(q,False)  # 和 runner.py 一个队
+while not (grab(slots[0]) or grab(slots[1])): time.sleep(.1)
+fcntl.flock(q,fcntl.LOCK_UN)
 srv=subprocess.Popen([sys.executable,'-I',f'{here}/serve.py',app,'--no-open','--port','8400'],stdout=subprocess.PIPE,text=True); url=re.search(r'http://\S+',srv.stdout.readline()).group(0)
 GPU=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu','--use-gl=angle','--use-angle=gl-egl','--mute-audio']; SOFT=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']; NOGL=['--no-sandbox','--disable-gpu','--disable-3d-apis']
 res={'checks':[],'console':[],'t':{}}; bad=0

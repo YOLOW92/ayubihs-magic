@@ -8,8 +8,11 @@ slots=[open(f'/tmp/gpu{i}.lock','a') for i in (0,1)]
 def grab(f,nb=True):
     try: fcntl.flock(f,fcntl.LOCK_EX|(fcntl.LOCK_NB if nb else 0)); return True
     except BlockingIOError: return False
+q=open('/tmp/gpuq.lock','a'); grab(q,False)
 if os.environ.get('SOLO'): grab(slots[0],False); grab(slots[1],False)
-else: grab(slots[0]) or grab(slots[1]) or grab(slots[os.getpid()%2],False)
+else:
+    while not (grab(slots[0]) or grab(slots[1])): time.sleep(.1)
+fcntl.flock(q,fcntl.LOCK_UN)
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
     def translate_path(self,q):
