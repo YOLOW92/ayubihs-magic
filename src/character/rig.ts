@@ -2,8 +2,9 @@
 import { qmul, qmulInv, qrot, qnlerp, qarc, qbasis, type F32 } from './qmath';
 
 export interface ModelJson { bones: string[]; parents: number[]; bindPos: number[][]; bindRot: number[][]; hoodPivot: number[]; yokePivot: number[]; sole: number; skirt: { cols: number; rows: number[]; nodes: number[][][][] }; meshes: Record<string, { attr: Record<string, { off: number; n: number; size: number; type: string; norm: boolean }> }> }
-export interface ClipsJson { bones: string[]; ankle: number; toeh: number; clips: Record<string, { off: number; n: number; dur: number; speed: number; loop: boolean }> }
-export interface Clip { n: number; dur: number; speed: number; loop: boolean; root: F32; q: Int16Array }
+export interface ClipsJson { bones: string[]; ankle: number; toeh: number; clips: Record<string, { off: number; n: number; dur: number; speed: number; loop: boolean; con?: { L: [number, number]; R: [number, number] } }> }
+/** con：左右脚 [支撑中点相位, 支撑半宽] */
+export interface Clip { n: number; dur: number; speed: number; loop: boolean; root: F32; q: Int16Array; con: number[] }
 export const CORE = 22;
 /** 一个姿势：hips 位置 3 个数 + 核心骨局部四元数 */
 export type Pose = Float32Array;
@@ -17,7 +18,7 @@ export class Rig {
     const n = this.nB = m.parents.length; this.par = m.parents; m.bones.forEach((b, i) => { this.id[b] = i; }); this.core = c.bones.map(b => this.id[b]); this.ankle = c.ankle; this.toeh = c.toeh;
     this.bp = new Float32Array(m.bindPos.flat()); this.br = new Float32Array(m.bindRot.flat()); this.off = new Float32Array(n * 3); this.len = new Float32Array(n); this.L = new Float32Array(n * 4); this.G = new Float32Array(n * 4); this.P = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { this.L[i * 4 + 3] = 1; const p = this.par[i]; if (p < 0) continue; const q = this.t; q[0] = -this.br[p * 4]; q[1] = -this.br[p * 4 + 1]; q[2] = -this.br[p * 4 + 2]; q[3] = this.br[p * 4 + 3]; qrot(this.off, i * 3, q, 0, this.bp[i * 3] - this.bp[p * 3], this.bp[i * 3 + 1] - this.bp[p * 3 + 1], this.bp[i * 3 + 2] - this.bp[p * 3 + 2]); this.len[i] = Math.hypot(this.off[i * 3], this.off[i * 3 + 1], this.off[i * 3 + 2]); }
-    for (const [k, v] of Object.entries(c.clips)) this.clips[k] = { n: v.n, dur: v.dur, speed: v.speed, loop: v.loop, root: new Float32Array(bin, v.off, v.n * 3), q: new Int16Array(bin, v.off + v.n * 12, v.n * CORE * 4) };
+    for (const [k, v] of Object.entries(c.clips)) this.clips[k] = { n: v.n, dur: v.dur, speed: v.speed, loop: v.loop, root: new Float32Array(bin, v.off, v.n * 3), q: new Int16Array(bin, v.off + v.n * 12, v.n * CORE * 4), con: v.con ? [v.con.L, v.con.R].flatMap(([a, b]) => [(a + b) / 2, (b - a) / 2]) : [] };
   }
   /** t 是帧号（小数），循环段自动回绕 */
   sample(c: Clip, t: number, o: Pose) {

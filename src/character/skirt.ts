@@ -3,9 +3,15 @@
 import { qbasis, qrot, clamp, noise1, type F32 } from './qmath';
 import { putMat, type ModelJson, type Rig } from './rig';
 
+/** 从胸口垂下来的程度，后中（有腰带收着）→ 前中 */
+const HANG = [0, 0, 0, .25, .6, .85, .95, .95, .95];
+/** 单膝跪地：左前片搭在抬平的大腿上，跟着大腿走的列（后中→前中）和行 */
+const KN = [0, 0, 0, .25, .65, 1, 1, 1, .9], KF = [0, .55, .95, 1, .70, .12];
+/** 各行随阵风甩动的幅度 */
+const FL = [0, .12, .35, .70, 1.05, 1.35];
 export interface Gust { x: number; y: number; z: number }
 export class Skirt {
-  readonly C: number; readonly R: number; readonly n: number; readonly p: F32; private v: F32; private q: F32; private rest: F32; private rf: F32; private out: F32; private e: Uint16Array; private el: F32; private ek: F32; private goal: F32; private g = new Float32Array(3); private t = new Float32Array(24); private warm = false; private weld: number[] = []; private vent: number[] = []; private lim: F32; private dev = new Float32Array(6); private mid: Uint16Array; private rd = new Float32Array(18); private time = 0; private loose = 0;
+  readonly C: number; readonly R: number; readonly n: number; readonly p: F32; private v: F32; private q: F32; private rest: F32; private rf: F32; private out: F32; private e: Uint16Array; private el: F32; private ek: F32; private goal: F32; private g = new Float32Array(3); private t = new Float32Array(24); private warm = false; private weld: number[] = []; private vent: number[] = []; private lim: F32; private dev = new Float32Array(6); private mid: Uint16Array; private rd = new Float32Array(18); private time = 0; private loose = 0; private wave = 0; private wf = 2; /** 低画质：少迭代、不做中点碰撞 */ low = false;
   /** 跟大腿走的程度 */
   private fol = [.30, .58, .88, .92, .75, .5];
   /** 行刚度：越往下越自由 */
@@ -34,30 +40,37 @@ export class Skirt {
       qbasis(o, i * 4, xx, xy, xz, yx, yy, yz, xy * yz - xz * yy, xz * yx - xx * yz, xx * yy - xy * yx);
     }
   }
-  private xf = new Float32Array(36);
+  private xf = new Float32Array(72);
   private mat(b: number, o: number) { const { rig, t, xf: m } = this, { bp, P } = rig; rig.delta(b, t, 0); const x = t[0], y = t[1], z = t[2], w = t[3]; m[o] = 1 - 2 * (y * y + z * z); m[o + 1] = 2 * (x * y - z * w); m[o + 2] = 2 * (x * z + y * w); m[o + 3] = 2 * (x * y + z * w); m[o + 4] = 1 - 2 * (x * x + z * z); m[o + 5] = 2 * (y * z - x * w); m[o + 6] = 2 * (x * z - y * w); m[o + 7] = 2 * (y * z + x * w); m[o + 8] = 1 - 2 * (x * x + y * y); for (let k = 0; k < 3; k++) m[o + 9 + k] = P[b * 3 + k] - m[o + k * 3] * bp[b * 3] - m[o + k * 3 + 1] * bp[b * 3 + 1] - m[o + k * 3 + 2] * bp[b * 3 + 2]; }
   reset() { this.warm = false; }
   /** 平均速度，查抖动用 */
   get jitter() { let s = 0; for (let i = 0; i < this.n * 3; i++) s += Math.abs(this.v[i]); return s / this.n; }
   /** px 角色世界位置；w 稳定风速；gust 在某点的瞬时气流 */
-  step(dt: number, px: number, py: number, pz: number, wind: Gust, yaw: number, gust: (x: number, y: number, z: number, o: F32) => void, vy0 = 0) {
+  step(dt: number, px: number, py: number, pz: number, wind: Gust, yaw: number, gust: (x: number, y: number, z: number, o: F32) => void, vy0 = 0, kneel = 0) {
     const { rig, n, p, v, q, rest, goal, R, C } = this, h0 = rig.id.hips, a = this.t; if (dt <= 0) { this.warm = this.warm && true; return; }
     const cy = Math.cos(yaw), sy = Math.sin(yaw), hx = rig.P[h0 * 3], hy = rig.P[h0 * 3 + 1], hz = rig.P[h0 * 3 + 2], bx = rig.bp[h0 * 3], by = rig.bp[h0 * 3 + 1], bz = rig.bp[h0 * 3 + 2];
     // 胯和两条大腿的刚体变换各算一次，控制点直接乘
-    const X = this.xf, legs = this.legs, warm = this.warm; this.mat(h0, 0); this.mat(legs[0], 12); this.mat(legs[6], 24);
+    const X = this.xf, legs = this.legs, warm = this.warm; this.mat(h0, 0); this.mat(legs[0], 12); this.mat(legs[6], 24); this.mat(rig.id.spine1, 36); this.mat(rig.id.spine2, 48); this.mat(rig.id.chest, 60);
     for (let i = 0, j = 0, hf = n / 2; i < n; i++, j = j + 1 === R ? 0 : j + 1) {
-      const o = i * 3, rx = rest[o], ry = rest[o + 1], rz = rest[o + 2]; let gx, gy, gz; if (j < 2 || !warm) { gx = X[0] * rx + X[1] * ry + X[2] * rz + X[9]; gy = X[3] * rx + X[4] * ry + X[5] * rz + X[10]; gz = X[6] * rx + X[7] * ry + X[8] * rz + X[11]; } else { const x = rx - bx, z = rz - bz; gx = hx + x * cy + z * sy; gy = hy + ry - by; gz = hz - x * sy + z * cy; }
+      const o = i * 3, rx = rest[o], ry = rest[o + 1], rz = rest[o + 2]; let gx, gy, gz; if (j < 2 || !warm) { gx = X[0] * rx + X[1] * ry + X[2] * rz + X[9]; gy = X[3] * rx + X[4] * ry + X[5] * rz + X[10]; gz = X[6] * rx + X[7] * ry + X[8] * rz + X[11]; if (j < 2) for (let m = 36, k = j ? .16 : .34; m < 60; m += 12, k *= .75) { gx += (X[m] * rx + X[m + 1] * ry + X[m + 2] * rz + X[m + 9] - gx) * k; gy += (X[m + 3] * rx + X[m + 4] * ry + X[m + 5] * rz + X[m + 10] - gy) * k; gz += (X[m + 6] * rx + X[m + 7] * ry + X[m + 8] * rz + X[m + 11] - gz) * k; } /* 腰线跟着脊柱弯一部分，前倾时不塌 */ } else { const x = rx - bx, z = rz - bz; gx = hx + x * cy + z * sy; gy = hy + ry - by; gz = hz - x * sy + z * cy; }
+      { const w = HANG[(i / R | 0) % C]; if (j < 3 && w > 0) { // 前襟是从胸口垂下来的，不贴着腰：前倾时垂线在肚子前面，布就在那条垂线上
+        const up = .20 + j * .10, ay = ry + up, hx_ = X[60] * rx + X[61] * ay + X[62] * rz + X[69] - gx, hz_ = X[66] * rx + X[67] * ay + X[68] * rz + X[71] - gz, nx = this.out[o] * cy + this.out[o + 2] * sy, nz = -this.out[o] * sy + this.out[o + 2] * cy, d = (hx_ * nx + hz_ * nz) * w * (1 - j * .22); if (d > 0) { const k = d < .16 ? d : .16; gx += nx * k; gz += nz * k; } } }
       if (warm) { // 大腿往哪边顶，那一侧的布就跟着走；往反方向走时布只是垂着
-        const m = i < hf ? 12 : 24, dx = X[m] * rx + X[m + 1] * ry + X[m + 2] * rz + X[m + 9] - gx, dy = X[m + 3] * rx + X[m + 4] * ry + X[m + 5] * rz + X[m + 10] - gy, dz = X[m + 6] * rx + X[m + 7] * ry + X[m + 8] * rz + X[m + 11] - gz, nx = this.out[o] * cy + this.out[o + 2] * sy, nz = -this.out[o] * sy + this.out[o + 2] * cy, d = dx * nx + dz * nz; if (d > 0) { const k = (d > .07 ? 1 : d / .07) * this.fol[j]; gx += dx * k; gy += (dy > -.05 ? dy : -.05) * k; gz += dz * k; } }
+        const m = i < hf ? 12 : 24, dx = X[m] * rx + X[m + 1] * ry + X[m + 2] * rz + X[m + 9] - gx, dy = X[m + 3] * rx + X[m + 4] * ry + X[m + 5] * rz + X[m + 10] - gy, dz = X[m + 6] * rx + X[m + 7] * ry + X[m + 8] * rz + X[m + 11] - gz, nx = this.out[o] * cy + this.out[o + 2] * sy, nz = -this.out[o] * sy + this.out[o + 2] * cy, d = dx * nx + dz * nz, kn = m === 12 ? kneel * KN[(i / R | 0) % C] : 0; if (kn > .01) { const k = kn * KF[j]; gx += dx * k; gy += dy * k; gz += dz * k; } else if (d > 0) { const k = (d > .07 ? 1 : d / .07) * this.fol[j]; gx += dx * k; gy += (dy > -.05 ? dy : -.05) * k; gz += dz * k; } }
       goal[o] = gx + px; goal[o + 1] = gy + py; goal[o + 2] = gz + pz; }
     const jump = this.warm && Math.hypot(p[0] - goal[0], p[1] - goal[1], p[2] - goal[2]) > 1.5; if (!this.warm || jump) { p.set(goal); v.fill(0); this.warm = true; }
     const sub = Math.max(2, Math.min(5, Math.ceil(dt * 125))), h = dt / sub, ih = 1 / h; this.time += dt; const T = this.time, { e, el, ek, wa, wb, weld, vent, wn, out, hold } = this, E = el.length, n3 = n * 3, NV = this.nv;
     const cap = this.capsules(px, py, pz); // 腿偏离站姿越多，碰撞半径越放开
     for (let c = 0; c < 6; c++) { const o = c * 8, l = 1 / Math.hypot(cap[o + 4] - cap[o], cap[o + 5] - cap[o + 1], cap[o + 6] - cap[o + 2]), x = this.rd[c * 3], y = this.rd[c * 3 + 1], z = this.rd[c * 3 + 2]; this.dev[c] = .006 + .16 * Math.hypot((cap[o + 4] - cap[o]) * l - (x * cy + z * sy), (cap[o + 5] - cap[o + 1]) * l - y, (cap[o + 6] - cap[o + 2]) * l - (z * cy - x * sy)); }
-    let gx0 = 0; for (let i = 0; i < n; i++) if (i % R) { const o = i * 3, tb = 1 + noise1(T * 1.7 + p[o] * 1.3, i >> 2) * .5 + noise1(T * 4.1 + p[o + 2] * 2, 9 + i % R) * .3; gust(p[o], p[o + 1], p[o + 2], a); const gm = Math.abs(a[0]) + Math.abs(a[1]) + Math.abs(a[2]); if (gm > gx0) gx0 = gm; const fl = gm > .5 ? 1 + (noise1(T * 5.3 + p[o] * 3.1 + p[o + 2] * 2.3, 31) + .6 * noise1(T * 9.7 - p[o + 1] * 4, 7 + (i / R | 0) % 5)) * .55 : 1; wn[o] = wind.x * tb + a[0] * fl; wn[o + 1] = wind.y + a[1] * (2 - fl) + gm * .18 * (1 - fl); wn[o + 2] = wind.z * tb + a[2] * fl; } // 气流每帧取一次
+    // 气流每帧取一次。阵风是顺着风向传过布面的行波：不同列相位错开，越往下甩得越大
+    let gx0 = 0; for (let i = 0; i < n; i++) if (i % R) {
+      const o = i * 3, j = i % R, tb = 1 + noise1(T * 1.7 + p[o] * 1.3, i >> 2) * .5 + noise1(T * 4.1 + p[o + 2] * 2, 9 + j) * .3; gust(p[o], p[o + 1], p[o + 2], a); const gm = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); if (gm > gx0) gx0 = gm; let fl = 1; wn[o] = wind.x * tb; wn[o + 1] = wind.y; wn[o + 2] = wind.z * tb;
+      if (gm > .5) { const c = i / R | 0, nx = out[o] * cy + out[o + 2] * sy, nz = -out[o] * sy + out[o + 2] * cy, al = (p[o] * a[0] + p[o + 2] * a[2]) / gm, f = 2.1 + Math.min(gm, 14) * .17, ph = this.wave + al * 7 - (j * .9) + c * .55, lull = .55 + .45 * noise1(T * .8, 40) + .35 * noise1(T * 2.7 + al, 41), w = (Math.sin(ph) + .55 * Math.sin(ph * 1.63 + c * 1.7)) * gm * FL[j] * (.5 + .5 * lull); this.wf = f; fl = .55 + .6 * lull; wn[o] += a[0] * fl + nx * w; wn[o + 1] += a[1] * (.6 + .6 * fl) + Math.abs(w) * .25; wn[o + 2] += a[2] * fl + nz * w; }
+    }
+    this.wave += dt * 6.2832 * this.wf;
     // 大风和气浪里布松开，自由甩一阵再慢慢收回来
-    this.loose = Math.max(this.loose * Math.exp(-1.5 * dt), clamp(gx0 / 11, 0, 1)); const lo = this.loose, vk = .10 * (1 - lo * .95), aero = .80 * (1 + 1.6 * lo), drag = .36 * (1 + 1.5 * lo); for (let j = 0; j < R; j++) this.gk[j] = 1 - Math.pow(1 - hold[j] * (j > 1 ? 1 - .92 * lo : 1 - .3 * lo), h * 60);
-    const gk = this.gk, up = clamp(.42 + (vy0 < 0 ? vy0 * .12 : 0), -.35, .42); // 下落时允许掀起来
+    this.loose = Math.max(this.loose * Math.exp(-1.5 * dt), clamp(gx0 / 11, 0, 1)); const lo = this.loose, vk = .10 * (1 - lo * .95), aero = .80 * (1 + 1.5 * lo), drag = .36 * (1 + .5 * lo); for (let j = 0; j < R; j++) this.gk[j] = 1 - Math.pow(1 - hold[j] * (j > 1 ? 1 - .92 * lo : 1 - .3 * lo), h * 60);
+    const gk = this.gk, low = this.low, half = n / 2, up = clamp(.42 + (vy0 < 0 ? vy0 * .12 : 0), -.35, .42); // 下落时允许掀起来
     for (let s = 0; s < sub; s++) {
       const f = 1 / (sub - s);
       for (let i = 0, j = 0; i < n; i++, j = j + 1 === R ? 0 : j + 1) {
@@ -66,13 +79,13 @@ export class Skirt {
         // 法向受力大，切向小
         const nx0 = out[o], nz0 = out[o + 2], nx = nx0 * cy + nz0 * sy, nz = -nx0 * sy + nz0 * cy; let vx = v[o], vy = v[o + 1], vz = v[o + 2]; const wx = wn[o] - vx, wy = wn[o + 1] - vy, wz = wn[o + 2] - vz, wl = Math.sqrt(wx * wx + wy * wy + wz * wz), w = (wx * nx + wz * nz) * aero * (.35 + .11 * wl);
         vx += (w * nx + wx * drag) * h; vy += (wy * .54 - 9.81) * h; vz += (w * nz + wz * drag) * h; const m = vx * vx + vy * vy + vz * vz; if (m > 484) { const c = 22 / Math.sqrt(m); vx *= c; vy *= c; vz *= c; }
-        x += vx * h; y += vy * h; z += vz * h; const g = gk[j]; p[o] = x + (goal[o] - x) * g; p[o + 1] = y + (goal[o + 1] - y) * g; p[o + 2] = z + (goal[o + 2] - z) * g;
+        x += vx * h; y += vy * h; z += vz * h; const g = kneel > .01 && i < half ? gk[j] + (1 - gk[j]) * kneel * KN[i / R | 0] * KF[j] * .55 : gk[j]; p[o] = x + (goal[o] - x) * g; p[o + 1] = y + (goal[o + 1] - y) * g; p[o + 2] = z + (goal[o + 2] - z) * g;
       }
-      for (let it = 0; it < 3; it++) {
+      for (let it = low ? 1 : 0; it < 3; it++) {
         for (let c = 0; c < E; c++) { const i = e[c * 2] * 3, k = e[c * 2 + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6, r = el[c], u = (l - r) / l * ek[c] * (l < r ? (c < NV && l < r * .82 ? .7 : .10) : 1), ua = u * wa[c], ub = u * wb[c]; p[i] -= dx * ua; p[i + 1] -= dy * ua; p[i + 2] -= dz * ua; p[k] += dx * ub; p[k + 1] += dy * ub; p[k + 2] += dz * ub; }
         for (let c = 0; c < weld.length; c += 2) { const i = weld[c] * 3, k = weld[c + 1] * 3; for (let z = 0; z < 3; z++) { const m = (p[i + z] + p[k + z]) / 2, d = (rest[i + z] - rest[k + z]) / 2; p[i + z] = m + d; p[k + z] = m - d; } }
         for (let c = 0; c < vent.length; c += 2) { const i = vent[c] * 3, k = vent[c + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6; if (l > .05) { const u = (l - .05) / l * vk; p[i] -= dx * u; p[i + 1] -= dy * u; p[i + 2] -= dz * u; p[k] += dx * u; p[k + 1] += dy * u; p[k + 2] += dz * u; } } // 开衩两片有叠门，会互相带着
-        for (let i = 0, j = 0; i < n; i++, j = j + 1 === R ? 0 : j + 1) if (j > 0) { const o = i * 3 + 1, mx = p[o - 3] - up * this.vl[i]; if (p[o] > mx) p[o] += (mx - p[o]) * .5; } // 布不会自己翻到腰上去
+        for (let i = 0, j = 0; i < n; i++, j = j + 1 === R ? 0 : j + 1) if (j > 0) { const o = i * 3 + 1, mx = p[o - 3] - (kneel > .01 && i < half ? up - kneel * KN[i / R | 0] * 1.4 : up) * this.vl[i]; if (p[o] > mx) p[o] += (mx - p[o]) * .5; } // 布不会自己翻到腰上去
         if (it === 1) this.collide(cap, cy, sy);
       }
       if (vy0 === 0) for (let o = 0; o < n3; o += 3) if (p[o + 1] < py + .02) { p[o + 1] = py + .02; p[o] += (q[o] - p[o]) * .5; p[o + 2] += (q[o + 2] - p[o + 2]) * .5; } // 蹲下时下摆铺在地上
@@ -96,7 +109,7 @@ export class Skirt {
   }
   private collide(cap: F32, cy: number, sy: number) {
     const { p, n, R, mid, hit } = this; for (let i = 0; i < n; i++) { if (i % R < 1) continue; const o = i * 3; if (this.push(cap, p[o], p[o + 1], p[o + 2], i, i, i, cy, sy)) { p[o] += hit[0]; p[o + 1] += hit[1]; p[o + 2] += hit[2]; } }
-    for (let m = 0; m < mid.length; m += 3) { const i = mid[m], k = mid[m + 1], f = mid[m + 2] / 100, e = 1 - f, a = i * 3, b = k * 3; if (!this.push(cap, p[a] * e + p[b] * f, p[a + 1] * e + p[b + 1] * f, p[a + 2] * e + p[b + 2] * f, f > .5 ? k : i, i, k, cy, sy)) continue; const pin = k % R < 1, s = pin ? 0 : e * e + f * f, w0 = pin ? 1 / e : e / s, w1 = pin ? 0 : f / s; for (let z = 0; z < 3; z++) { p[a + z] += hit[z] * w0; p[b + z] += hit[z] * w1; } }
+    if (!this.low) for (let m = 0; m < mid.length; m += 3) { const i = mid[m], k = mid[m + 1], f = mid[m + 2] / 100, e = 1 - f, a = i * 3, b = k * 3; if (!this.push(cap, p[a] * e + p[b] * f, p[a + 1] * e + p[b + 1] * f, p[a + 2] * e + p[b + 2] * f, f > .5 ? k : i, i, k, cy, sy)) continue; const pin = k % R < 1, s = pin ? 0 : e * e + f * f, w0 = pin ? 1 / e : e / s, w1 = pin ? 0 : f / s; for (let z = 0; z < 3; z++) { p[a + z] += hit[z] * w0; p[b + z] += hit[z] * w1; } }
   }
   /** 相邻控制点的转动互相平均一下，网格不出尖角 */
   private blur(fr: F32) { const { rf } = this, d = this.dq ??= new Float32Array(this.n * 4), e = this.dr ??= new Float32Array(this.n * 4); for (let i = 0; i < this.n * 4; i += 4) { const ax = fr[i], ay = fr[i + 1], az = fr[i + 2], aw = fr[i + 3], bx = -rf[i], by = -rf[i + 1], bz = -rf[i + 2], bw = rf[i + 3]; d[i] = ax * bw + aw * bx + ay * bz - az * by; d[i + 1] = ay * bw + aw * by + az * bx - ax * bz; d[i + 2] = az * bw + aw * bz + ax * by - ay * bx; d[i + 3] = aw * bw - ax * bx - ay * by - az * bz; }

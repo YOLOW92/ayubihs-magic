@@ -1,5 +1,6 @@
-"""动捕 -> 我们的骨架。走跑来自 100STYLE（CC BY 4.0），冲刺和跳来自 CMU。产物 public/assets/character/clips.{json,bin}。
-每段存：每帧 hips 位置(3) + 各骨局部四元数(4*22 根，手指不存)，int16；循环段去掉前进位移，相位 0=左脚落地，0.5=右脚落地，1 个循环 = 2 个复步。"""
+"""动捕 -> 我们的骨架。站立来自 100STYLE（CC BY 4.0），走跑跳来自 CMU。产物 public/assets/character/clips.{json,bin}。
+每段存：每帧 hips 位置(3) + 各骨局部四元数(4*22 根，手指不存)，int16；循环段去掉前进位移，1 个循环 = 1 个复步。
+走跑段都过一遍 plant()：左右脚分开找支撑段，按靴底网格的最低点压到地面，支撑期脚掌按速度匀速后退（不滑），离地着地的相位写进 clips.json 的 con。"""
 import numpy as np, json, os, sys
 from body import NAMES, PAR, IDX
 from scipy.spatial.transform import Rotation as R, Slerp
@@ -97,9 +98,85 @@ def sheet(clips, out):
                     pt = lambda p: (base + ox + (p[ax] - ref[ax]) * 88, 185 - p[1] * 88); d.line([pt(a), pt(b)], fill=col, width=2)
         rows.append(np.array(im))
     Image.fromarray(np.vstack(rows)).save(out)
+# ---------------------------------------------------------------- 双脚落地
+_bo = None
+def sole_pts():
+    """靴底顶点（立裁姿势）和蒙皮要用的绑定位姿"""
+    global _bo
+    if _bo is None:
+        import coat as K; from parts import REST
+        P0, R0, _ = K.pose(K.JB, K.G0B, K.V0[:K.NBV], K.wb, REST); P0[:, 1] += K.DY; b = np.load(W + 'boots.npz'); v, w = b['v'], b['w']; h = len(v) // 2; y0 = v[:, 1].min(); _bo = {}
+        for k, s in enumerate('LR'):
+            i = np.where((np.arange(len(v)) // h == k) & (v[:, 1] < y0 + .012))[0]; ww = w[i][:, [IDX['foot' + s], IDX['toe' + s]]]; ww = ww / ww.sum(1, keepdims=True); _bo[s] = [((v[i] - P0[IDX[b_ + s]]) @ R0[IDX[b_ + s]], ww[:, q]) for q, b_ in enumerate(('foot', 'toe'))]
+    return _bo
+def sole_low(G, P, s):
+    z = sum(w[None, :, None] * (np.einsum('nij,vj->nvi', G[:, CI[b + s]], q) + P[:, CI[b + s]][:, None]) for (q, w), b in zip(sole_pts()[s], ('foot', 'toe'))); return z[:, :, 1].min(1)
+def leg_ik(G, P, L, s, tgt):
+    """脚踝到 tgt（世界），脚的世界朝向不变，膝盖保持原来的弯曲平面"""
+    a, b, c = CI['thigh' + s], CI['calf' + s], CI['foot' + s]; l1, l2 = np.linalg.norm(OFFS[b]), np.linalg.norm(OFFS[c]); short = np.zeros(len(L))
+    for n in range(len(L)):
+        A, K_, C_ = P[n, a], P[n, b], P[n, c]; t = tgt[n] - A; d = np.linalg.norm(t); t = t / d; short[n] = max(0, d - (l1 + l2) * .988); d = min(d, (l1 + l2) * .9985)
+        cd = (C_ - A) / np.linalg.norm(C_ - A); ax = np.cross(cd, t); sn = np.linalg.norm(ax); Ra = R.from_rotvec(ax / sn * np.arctan2(sn, cd @ t)).as_matrix() if sn > 1e-9 else np.eye(3); bn = Ra @ (K_ - A); p = bn + G[n, CI['hips']] @ [0, 0, .06]; p = p - t * (p @ t); p /= np.linalg.norm(p); u = (l1 * l1 - l2 * l2 + d * d) / 2 / d; kn = t * u + p * np.sqrt(max(0, l1 * l1 - u * u))
+        def arc(x, y):
+            x = x / np.linalg.norm(x); y = y / np.linalg.norm(y); q = np.cross(x, y); m = np.linalg.norm(q); return np.eye(3) if m < 1e-9 else R.from_rotvec(q / m * np.arctan2(m, x @ y)).as_matrix()
+        Ga = arc(K_ - A, kn) @ G[n, a]; Gb = arc(C_ - K_, t * d - kn) @ G[n, b]; L[n, a] = G[n, CP[a]].T @ Ga; L[n, b] = Ga.T @ Gb; L[n, c] = Gb.T @ G[n, c]
+    return short
+def cyc(x): return x - np.floor(x)
+def contact(c, sym):
+    """左右脚的支撑相位 [on, off)，off 可以大于 1"""
+    G, P = fk(c['root'], c['L']); n = len(c['L']); o = {}
+    for s in 'LR':
+        h = sole_low(G, P, s); h = h - np.percentile(h, 8); f = P[:, CI['toe' + s], 2]; v = (np.roll(f, -1) - np.roll(f, 1)) / 2 * n / c['dur']; ok = (h < .028) & (v < -.55 * c['speed']); m = np.r_[ok, ok]; best = (0, 0); i = 0
+        while i < n:
+            j = i
+            while j < i + n and m[j % n]: j += 1
+            if j - i > best[1] - best[0]: best = (i, j)
+            i = max(j, i + 1)
+        # 循环头上可能被切断：往前接
+        a, b = best
+        while m[(a - 1) % n] and b - a < n: a -= 1
+        o[s] = [a / n, (b - .5) / n]
+    if sym:
+        d = (o['L'][1] - o['L'][0] + o['R'][1] - o['R'][0]) / 2; ml, mr = sum(o['L']) / 2, sum(o['R']) / 2; e = cyc(mr - ml) - .5; ml += e / 2; mr -= e / 2; o = {'L': [ml - d / 2, ml + d / 2], 'R': [mr - d / 2, mr + d / 2]}
+    return o
+def bump(ph, on, off, lead, tail):
+    """支撑期 1，两侧平滑到 0"""
+    m = (on + off) / 2; x = cyc(ph - m + .5) - .5; h = (off - on) / 2; s = lambda t: (lambda q: q * q * (3 - 2 * q))(np.clip(t, 0, 1)); return np.minimum(s((x + h + lead) / lead), s((h + tail - x) / tail))
+def plant(c, con=None, duty=None, sym=True, clr=.03):
+    n = len(c['L']); ph = np.arange(n) / n; con = con or contact(c, sym)
+    if duty: con = {s: [sum(q) / 2 - duty / 2, sum(q) / 2 + duty / 2] for s, q in con.items()}
+    for it in range(4):
+        G, P = fk(c['root'], c['L']); need = {}; tg = {}
+        for s in 'LR':
+            on, off = con[s]; low = sole_low(G, P, s); toe, an = P[:, CI['toe' + s]], P[:, CI['foot' + s]]; x = cyc(ph - (on + off) / 2 + .5) - .5; st = np.abs(x) <= (off - on) / 2 + 1e-9; v = c['speed'] * c['dur']
+            mid = np.interp((on + off) / 2, np.r_[ph - 1, ph, ph + 1], np.tile(toe[:, 2], 3)) if it == 0 else c['mid'][s]; c.setdefault('mid', {})[s] = mid; dz = (mid - v * x) - toe[:, 2]; mx = np.interp((on + off) / 2, np.r_[ph - 1, ph, ph + 1], np.tile(toe[:, 0], 3)) if it == 0 else c['midx'][s]; c.setdefault('midx', {})[s] = mx; dx = mx - toe[:, 0]; dy = -low
+            # 支撑期外：两端的修正量平滑过渡
+            out = np.zeros((n, 3)); idx = np.where(st)[0]; order = idx[np.argsort(x[idx])]; a, b = order[0], order[-1]; D_ = np.stack([dx, dy, dz], 1); gap = cyc(ph[a] - ph[b]) or 1; u = cyc(ph - ph[b]) / gap; e = np.clip(u, 0, 1); e = e * e * (3 - 2 * e); out = D_[b] + (D_[a] - D_[b]) * e[:, None]; out[st] = D_[st]
+            lo2 = low + out[:, 1]; clear = clr * np.minimum(1, np.minimum(np.clip(u, 0, 1) / .12, np.clip(1 - u, 0, 1) / .17)); out[~st, 1] += np.maximum(0, clear - lo2)[~st]; tg[s] = an + out
+        sh = np.maximum(*[leg_ik(G, P, c['L'], s, tg[s]) for s in 'LR'])
+        if it < 3:                                                   # 够不着地：胯降一点
+            q = np.tile(sh, 3); q = np.convolve(np.maximum(q, np.maximum(np.roll(q, 1), np.roll(q, -1))), np.hanning(9) / np.hanning(9).sum(), 'same')[n:2 * n]; c['root'][:, 1] -= q * 1.15
+    G, P = fk(c['root'], c['L']); c['con'] = {s: [round(float(x), 4) for x in q] for s, q in con.items()}
+    rep = []
+    for s in 'LR':
+        on, off = con[s]; x = cyc(ph - (on + off) / 2 + .5) - .5; st = np.abs(x) <= (off - on) / 2; low = sole_low(G, P, s); f = P[:, CI['toe' + s], 2]; v = (np.roll(f, -1) - np.roll(f, 1)) / 2 * n / c['dur']; rep.append(f"{s} 支撑{(off-on)*100:.0f}% {(off-on)*c['dur']:.2f}s 底高{low[st].min()*100:.1f}..{low[st].max()*100:.1f}cm 离地最低{low[~st].min()*100:.1f} 滑{np.abs(v[st]+c['speed'])[1:-1].max():.2f}")
+    print(' '.join(rep), 'hips', c['root'][:, 1].min().round(3), c['root'][:, 1].max().round(3)); return c
+def sprint(c, v=5.6, T=.60, duty=.29):
+    """跑 → 冲刺：步频和步幅都提，支撑缩短，抬膝和摆臂加大。CMU 里没有匀速 5 米/秒以上的直线段（143、141 两段是 60 帧标错成 120）"""
+    n = len(c['L']); con = c['con']; ph = np.arange(n) / n; o = {s: [sum(q) / 2 - duty / 2, sum(q) / 2 + duty / 2] for s, q in con.items()}
+    kx, ky = zip(*sorted([(a + k, b + k) for s in 'LR' for a, b in zip(o[s], con[s]) for k in (-1, 0, 1)])); src = np.interp(ph, kx, ky); src = np.convolve(np.r_[src - 1, src, src + 1], np.hanning(7) / np.hanning(7).sum(), 'same')[n:2 * n]     # 支撑段放快、腾空段放慢
+    T_ = np.arange(3 * n) / n - 1; L = np.stack([Slerp(T_, R.from_matrix(np.tile(c['L'][:, i], (3, 1, 1))))(src).as_matrix() for i in range(c['L'].shape[1])], 1); rt = np.stack([np.interp(src, T_, np.tile(c['root'][:, k], 3)) for k in range(3)], 1)
+    def amp(name, k, f=None):                                       # 绕循环均值放大
+        i = CI[name]; m = R.from_matrix(L[:, i]).mean(); d = (m.inv() * R.from_matrix(L[:, i])).as_rotvec(); L[:, i] = (m * R.from_rotvec(d * (k if f is None else f)[:, None] if f is not None else d * k)).as_matrix()
+    for s in 'LR':
+        amp('uparm' + s, 1.22); amp('loarm' + s, 1.10); on, off = o[s]; sw = np.clip(cyc(ph - off) / (1 - duty), 0, 1); k = np.where(cyc(ph - off) < 1 - duty, np.sin(np.pi * np.clip((sw - .22) / .70, 0, 1)) ** 2, 0)
+        for q in range(n): L[q, CI['thigh' + s]] = R.from_rotvec([-.26 * k[q], 0, 0]).as_matrix() @ L[q, CI['thigh' + s]]; L[q, CI['calf' + s]] = L[q, CI['calf' + s]] @ R.from_rotvec([.22 * k[q], 0, 0]).as_matrix()
+    for q in range(n): L[q, CI['hips']] = L[q, CI['hips']] @ R.from_rotvec([.05, 0, 0]).as_matrix()
+    root = rt; root[:, 1] -= .012; return plant(dict(L=L, root=root, dur=T, speed=v, loop=True), con=o, clr=.045)
 if __name__ == '__main__':
     if len(sys.argv) == 1:                                  # 正式导出
         c = lambda f, **k: cycle(D + f'cm/{f}.bvh', 'cmu', 1, None, **k); C = {'walk': c('07_01'), 'brisk': c('07_12', dmin=.7), 'jog': c('35_18', dmin=.5), 'run': c('16_45', dmin=.5)}
+        plant(C['walk'], sym=False, clr=.012); plant(C['brisk'], sym=False, clr=.015); plant(C['jog'], clr=.03); plant(C['run'], duty=.33, clr=.036); C['sprint'] = sprint(C['run'])
         L, root, dt = load(D + 'style/100STYLE/Neutral/Neutral_ID.bvh', 'style', 655, 1555); L, root = turn(L, root, -np.unwrap(yaw(L)).mean()); X = L.reshape(len(L), -1); X = np.hstack([X, root * 3]); best = (9e9,)
         for s in range(0, len(L) - 480, 3):
             for e in range(s + 480, min(len(L), s + 720), 3):
@@ -111,7 +188,7 @@ if __name__ == '__main__':
         for k, c in C.items():
             q = R.from_matrix(c['L'].reshape(-1, 3, 3)).as_quat().reshape(len(c['L']), len(CORE), 4)
             for i in range(1, len(q)): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
-            js['clips'][k] = dict(off=len(b), n=len(q), dur=round(c['dur'], 4), speed=round(c['speed'], 3), loop=c['loop']); b += c['root'].astype('<f4').tobytes() + np.round(q * 32767).astype('<i2').tobytes()
+            js['clips'][k] = dict(off=len(b), n=len(q), dur=round(c['dur'], 4), speed=round(c['speed'], 3), loop=c['loop'], **({'con': c['con']} if 'con' in c else {})); b += c['root'].astype('<f4').tobytes() + np.round(q * 32767).astype('<i2').tobytes()
         open(out + 'clips.bin', 'wb').write(b); json.dump(js, open(out + 'clips.json', 'w')); print('字节', len(b)); sheet(C, '/content/out/char/clips.jpg')
     elif sys.argv[1] == 'scan':
         c = {}
