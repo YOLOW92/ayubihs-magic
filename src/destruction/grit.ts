@@ -5,6 +5,7 @@ import type { Ctx, GameEvents, V3 } from '../core/contracts';
 import type { Query } from './query';
 import { mulberry, pmul, qrotInv } from './sim/math';
 import { Bits } from './bits';
+import { SINGLE } from './defs';
 import { kinds, type Kind } from './clutter';
 import { boxFaces, clip } from './testAsset';
 import type { View } from './view';
@@ -95,11 +96,11 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
   };
   /** 塌完停稳以后，灰里再落下一批零碎，搁在最上面那些板、梁、墙块上。从此跟着那一块走：再炸飞了就不见，倒流回来又在 */
   interface Rider { pile: Pile; n: number; t: number; part: number; own: number; pose: Float64Array; l: Float64Array; off: boolean }
-  const riders: Rider[] = [], spots: number[] = [], At = new THREE.Vector3(), Nn = new THREE.Vector3(), Up = new THREE.Vector3(0, 1, 0), Qa = new THREE.Quaternion(), Qb = new THREE.Quaternion(), P7 = new Float64Array(7), W7 = new Float64Array(7); let lastT = -1e9, todo = 0;
+  const riders: Rider[] = [], spots: number[] = [], At = new THREE.Vector3(), Nn = new THREE.Vector3(), Up = new THREE.Vector3(0, 1, 0), Qa = new THREE.Quaternion(), Qb = new THREE.Quaternion(), P7 = new Float64Array(7), W7 = new Float64Array(7); let lastT = -1e9, todo = 0, tries = 0;
   const topping = (now: number) => {
-    if (todo <= 0) { if (spots.length > 60 && now - lastT > 1.2) todo = Math.round(Math.min(190, spots.length * 0.4) * hi); return; }
+    if (todo <= 0) { if (spots.length > 60 && now - lastT > 1.2) todo = Math.round(Math.min(190, spots.length * 0.4) * hi), tries = 0; return; }
     for (let k = 0; k < 2 && todo > 0; k++) {
-      todo--; const i = Math.floor(r() * spots.length / 2) * 2, x = spots[i] + (r() - 0.5) * 4, z = spots[i + 1] + (r() - 0.5) * 4, part = q.top(x, z, 16, At, Nn); if (part < 0 || Nn.y < 0.55 || view.owner[part] < 0) continue; const small = r() < 0.45; let pile: Pile, s: number, lift: number, flat = true, tilt = 0;
+      todo--; const i = Math.floor(r() * spots.length / 2) * 2, x = spots[i] + (r() - 0.5) * 4, z = spots[i + 1] + (r() - 0.5) * 4, part = q.top(x, z, 16, At, Nn); if (part < 0 || Nn.y < 0.55 || view.owner[part] < 0) continue; { const j = (view.owner[part] & ~SINGLE) * 8, a = view.a, b = view.b; if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 0.002) { if (tries++ < 400) todo++; continue; } } const small = r() < 0.45; let pile: Pile, s: number, lift: number, flat = true, tilt = 0;
       if (small) { pile = stone[(r() * 4) | 0]; s = 0.035 + 0.13 * r() ** 2; lift = s * 0.35; } else { let u = r() * W, b = bits[0]; for (const c of bits) { b = c; if ((u -= c.k.w) < 0) break; } pile = b.pile; s = 0.8 + 0.4 * r(); flat = b.k.flat; tilt = flat ? 0 : b.k.half > 0.6 ? 0.12 * r() : b.k.tilt[1] * r(); lift = b.k.thick + Math.sin(tilt) * b.k.half * 0.5; }
       Qa.setFromUnitVectors(Up, Nn); Qb.setFromAxisAngle(Up, r() * 6.283); Qa.multiply(Qb); Qb.set(0, 0, Math.sin(tilt / 2), Math.cos(tilt / 2)); Qa.multiply(Qb); if (!flat || small) { const a = r() * 6.283; Qb.set(Math.sin(a / 2), 0, 0, Math.cos(a / 2)); Qa.multiply(Qb); }
       At.addScaledVector(Nn, lift * s); Q4[0] = Qa.x; Q4[1] = Qa.y; Q4[2] = Qa.z; Q4[3] = Qa.w; pile.add(now, At.x, At.y + 1.5 + 2 * r(), At.z, 0, -1, 0, At.y, s, r, Q4, 0); const n = pile.last; pile.held[n % pile.cap] = 1;
@@ -109,7 +110,7 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
   /** 画面摆好以后调：垫在底下的那块动了，上面的跟着动 */
   const ride = (now: number) => {
     let w = 0; for (const R of riders) {
-      if (R.pile.born(R.n) !== R.t) { if (R.t <= now) continue; continue; } riders[w++] = R; const gone = view.owner[R.part] !== R.own; if (gone) { if (!R.off) { R.off = true; R.pile.pin(R.n, W7, 0); } continue; } view.partPose(R.part, P7); let d = 0; for (let k = 0; k < 7; k++) d += Math.abs(P7[k] - R.pose[k]); if (d < 1e-5 && !R.off || !R.pile.landed(R.n, now) && !R.off) continue; R.off = false; R.pose.set(P7); pmul(W7, 0, P7, 0, R.l, 0); R.pile.pin(R.n, W7, 1);
+      if (R.pile.born(R.n) !== R.t) { if (R.t <= now) continue; continue; } riders[w++] = R; const gone = view.owner[R.part] !== R.own; if (gone) { if (!R.off || !R.pile.landed(R.n, now)) { R.off = true; R.pile.pin(R.n, W7, 0); } continue; } // 还在往下飘的时候每帧都会被重画，要一直藏到它落定 view.partPose(R.part, P7); let d = 0; for (let k = 0; k < 7; k++) d += Math.abs(P7[k] - R.pose[k]); if (d < 1e-5 && !R.off || !R.pile.landed(R.n, now) && !R.off) continue; R.off = false; R.pose.set(P7); pmul(W7, 0, P7, 0, R.l, 0); R.pile.pin(R.n, W7, 1);
     } riders.length = w;
   };
   let turn = 0; const hAt = (x: number, z: number) => q.height(x, z), seat = () => { const k = turn++ % 4, b = bits[turn % bits.length]; b.pile.seat(hAt, 90); stone[k].seat(hAt, 380); };
