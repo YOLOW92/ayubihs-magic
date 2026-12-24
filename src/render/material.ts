@@ -105,7 +105,7 @@ varying vec2 vM; flat in vec2 vLS; varying vec4 vC; flat in vec4 vScar;
 flat in vec4 vPiece;
 #endif
 flat in float vDead; flat in vec3 vShift;
-uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tPal,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform int uDecN; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam;
+uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tPal,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform int uDecN; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam; uniform float uReflK;
 vec3 cN,cE; float cReact=0.; float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
 // 近处才看得到的水珠：xy 法线偏移，z 覆盖
 vec3 drops(vec2 p, float dens){ vec2 i=floor(p); vec3 h=h33(vec3(i,7.)); vec2 d=fract(p)-.5-(h.xy-.5)*.5; float r=.09+.25*h.z*h.z, l=length(d*vec2(1.,.85))/r, m=step(1.-dens,fract(h.z*17.))*smoothstep(1.,.72,l); return vec3(d/r*m,m); }
@@ -225,7 +225,7 @@ const AFTER = /* glsl */`
 const REFL = /* glsl */`
 float cRef=0.;
 #ifndef OFF_PLANAR
- if(uPass<.5&&uReflCam.w>1.&&gW.y>.93&&abs(wP.y)<.5&&material.roughness<.62){ vec4 pr=planar(wP,normalize(mix(vec3(0.,1.,0.),transformNormalByInverseViewMatrix(normal,viewMatrix),.55)),Vw,material.roughness); cRef=pr.a*(1.-smoothstep(.45,.62,material.roughness)); radiance=mix(radiance,pr.rgb,cRef); }
+ if(uPass<.5&&uReflCam.w>1.&&gW.y>.93&&abs(wP.y)<.5&&material.roughness<.62){ vec4 pr=planar(wP,normalize(mix(vec3(0.,1.,0.),transformNormalByInverseViewMatrix(normal,viewMatrix),.55)),Vw,material.roughness); cRef=pr.a*uReflK*(1.-smoothstep(.45,.62,material.roughness)); radiance=mix(radiance,pr.rgb,cRef); }
 #endif
 `;
 /** 调试：?dbg=vis|n|rough|ao|alb|ind|dir|spec|scar|em 看中间量。写在着色器里而不是 defines 里，别的模块克隆的材质也生效 */

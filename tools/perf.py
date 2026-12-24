@@ -143,8 +143,8 @@ try:
                 g=page(b); F=g.evaluate(DRAWS); g.close(); L=[]
                 for i,f in enumerate(F): L.append(f'== 第 {i} 帧 {len(f)} 笔 {round(sum(x[5] for x in f),2)} ms'); L+=['%6d %-40s %-28s #%-5d %8d 三角 %.3f ms'%tuple(x) for x in f]
                 open(f'{out}/draws.txt','w').write('\n'.join(L)); continue
-            g=page(b,'&prof' if mode=='prof' else ''); cdp=g.context.new_cdp_session(g)
-            for s in names:
+            tag=mode; mode,_,more=mode.partition(':'); g=page(b,('&prof' if mode=='prof' else '')+('&'+more if more else '')); cdp=g.context.new_cdp_session(g)
+            for s in (names if not more else names[:1]): # 带附加参数的（如 prof:off=ALL）只跑第一个场景
                 jobs=[(f'view-{k}',2.5,None,v) for k,v in views.items()] if s=='views' else [(s,g.evaluate('n=>__S[n].s',s),s if s!='idle' else None,None)]
                 for label,sec,go,cam in jobs:
                     if cam: g.evaluate('c=>{__game.cam=c}',cam); g.wait_for_timeout(700)
@@ -153,7 +153,7 @@ try:
                         if mode=='alloc': cdp.send('HeapProfiler.enable'); cdp.send('HeapProfiler.startSampling',{'samplingInterval':16384,'includeObjectsCollectedByMajorGC':True,'includeObjectsCollectedByMinorGC':True})
                         if mode=='gl': g.evaluate(GLCOUNT)
                         if mode=='flame': cdp.send('Profiler.enable'); cdp.send('Profiler.setSamplingInterval',{'interval':250}); cdp.send('Profiler.start'); t_on=g.evaluate('performance.now()')
-                        r=one(g,sec,go); r['on']=t_on if mode=='flame' else 0; o={'scene':label,'mode':mode,'round':k,'clock':r['clock'],**nums(r['d'],r['b']),'cpu_ms_per_frame':r['cpu'],'steal_other_pct':r['host']}; gm=gpums(r); o['gpu']=gm.get('frame') if mode!='prof' else gm
+                        r=one(g,sec,go); r['on']=t_on if mode=='flame' else 0; o={'scene':label,'mode':tag,'round':k,'clock':r['clock'],**nums(r['d'],r['b']),'cpu_ms_per_frame':r['cpu'],'steal_other_pct':r['host']}; gm=gpums(r); o['gpu']=gm.get('frame') if mode!='prof' else gm
                         if mode=='flame': F=flame(cdp.send('Profiler.stop')['profile'],r,max(1,len(r['d']))); open(f'{out}/flame-{label}.txt','w').write(text(label,F)); o['spikes']=[[x['ms'],x['self'][:4]] for x in F['spikes'][:6]]
                         if mode=='alloc': open(f'{out}/alloc-{label}.txt','w').write(alloc(cdp.send('HeapProfiler.stopSampling')['profile'],max(1,len(r['d'])),sum(r['d'])/1000))
                         if mode=='gl': C=g.evaluate('__glc'); n=len(r['d']); open(f'{out}/gl-{label}.txt','w').write(f'== {label} 每帧的 GL 调用次数、上传字节（{n} 帧平均）\n'+'\n'.join(f'{v[0]/n:9.1f} 次 {v[1]/n/1024:9.1f} KB  {k}' for k,v in sorted(C.items(),key=lambda z:-z[1][0]-z[1][1]/2000)))

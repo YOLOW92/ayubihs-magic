@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Ctx, Lights, V3 } from '../core/contracts';
 import { U, GRID, CELL, MAXL, OCOLS, OROWS, lightData, lightHalf, gridData, lightTex, lightTex2, gridTex } from './shared';
 
-interface L { pos: V3; intensity: number; color: V3; range: number; birth: number; duration: number; end: number; curve: ((a: number) => number) | null; shadow: boolean; dir: V3 | null; cos: number; cur: number; key: number; /** 光源半径（米），高光按它放宽 */ size: number; sl: number; ready: boolean; /** 光晕看不看得见（隔着楼就淡掉） */ gv: number; gt: number; stop(): void }
+interface L { pos: V3; intensity: number; color: V3; range: number; birth: number; duration: number; end: number; curve: ((a: number) => number) | null; shadow: boolean; dir: V3 | null; cos: number; cur: number; key: number; /** 光源半径（米），高光按它放宽 */ size: number; sl: number; /** 在数据贴图里的号，和上次排格子时的位置 */ gi: number; gx: number; gz: number; gk: number; ready: boolean; /** 光晕看不看得见（隔着楼就淡掉） */ gv: number; gt: number; stop(): void }
 interface F { birth: number; duration: number; amount: number; dir: V3 }
 const list: L[] = [], flashes: F[] = [], weight = new Float32Array(GRID * GRID * 8);
 export const hero = new THREE.PointLight(0xffffff, 0, 60, 2);
@@ -29,13 +29,15 @@ function track(l: L) {
 }
 function drop(i: number) { const l = list[i]; if (l.sl >= 0) { slotOf[l.sl] = null; slotPos[l.sl * 4 + 3] = 0; l.sl = -1; } if (heroOn === l) heroOn = null; list.splice(i, 1); }
 
-const base = new Uint8Array(gridData.length).fill(255), baseW = new Float32Array(weight.length), dyn: L[] = [], stat: L[] = []; let lastSig = -1, lastN = -1, hadDyn = false; export let gridDirty = true;
-/** 把一盏灯写进数据贴图，并按贡献插进它照得到的每一格（每格留最亮的 8 盏） */
-function put(l: L, i: number, grid: Uint8Array, W: Float32Array, h: boolean) {
+const base = new Uint8Array(gridData.length).fill(255), baseW = new Float32Array(weight.length), dyn: L[] = [], stat: L[] = [], order: L[] = [], byCur = (a: L, b: L) => b.cur - a.cur; let age = 0; let lastSig = -1, lastN = -1, hadDyn = false; export let gridDirty = true;
+/** data 把一盏灯写进数据贴图；put 另外按贡献插进它照得到的每一格（每格留最亮的 8 盏） */
+function data(l: L, i: number, h: boolean) {
   const r = l.range, o = i * 4, k = l.cur, o1 = (MAXL + i) * 4, o2 = (MAXL * 2 + i) * 4; lightData[o] = l.pos[0]; lightData[o + 1] = l.pos[1]; lightData[o + 2] = l.pos[2]; lightData[o + 3] = r; lightData[o1] = l.color[0] * k; lightData[o1 + 1] = l.color[1] * k; lightData[o1 + 2] = l.color[2] * k; lightData[o1 + 3] = h ? -3 : l.dir ? l.cos : -2;
   if (l.dir) { lightData[o2] = l.dir[0]; lightData[o2 + 1] = l.dir[1]; lightData[o2 + 2] = l.dir[2]; lightData[o2 + 3] = 1; }
   const H = THREE.DataUtils.toHalfFloat, d = l.dir, hf = (x: number) => H(Math.min(65000, x)); lightHalf[o] = hf(l.color[0] * k); lightHalf[o + 1] = hf(l.color[1] * k); lightHalf[o + 2] = hf(l.color[2] * k); lightHalf[o + 3] = H(h ? -3 : d ? l.cos : -2); lightHalf[o1] = H(d ? d[0] : 0); lightHalf[o1 + 1] = H(d ? d[2] : 0); lightHalf[o1 + 2] = H(((l.ready ? l.sl : -1) + 2) * (d && d[1] < 0 ? -1 : 1)); lightHalf[o1 + 3] = H(l.duration === Infinity ? -l.size : l.size);
-  const x0 = Math.max(0, Math.floor((l.pos[0] - r + HALF) / CELL)), x1 = Math.min(GRID - 1, Math.floor((l.pos[0] + r + HALF) / CELL)), z0 = Math.max(0, Math.floor((l.pos[2] - r + HALF) / CELL)), z1 = Math.min(GRID - 1, Math.floor((l.pos[2] + r + HALF) / CELL));
+}
+function put(l: L, i: number, grid: Uint8Array, W: Float32Array, h: boolean) {
+  data(l, i, h); const r = l.range, k = l.cur, x0 = Math.max(0, Math.floor((l.pos[0] - r + HALF) / CELL)), x1 = Math.min(GRID - 1, Math.floor((l.pos[0] + r + HALF) / CELL)), z0 = Math.max(0, Math.floor((l.pos[2] - r + HALF) / CELL)), z1 = Math.min(GRID - 1, Math.floor((l.pos[2] + r + HALF) / CELL));
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const dx = Math.max(0, Math.abs((x + .5) * CELL - HALF - l.pos[0]) - CELL / 2), dz = Math.max(0, Math.abs((z + .5) * CELL - HALF - l.pos[2]) - CELL / 2), d2 = dx * dx + dz * dz; if (d2 > r * r) continue;
     const w = k / (d2 + 4) * (1 - d2 / (r * r)), c = (z * GRID + x) * 8, g = z * GRID * 16 + x * 16; if (w < .02 && !h || w < W[c] * .015) continue; let s = 0; while (s < 8 && W[c + s] >= w) s++; if (s === 8) continue;
@@ -51,8 +53,11 @@ export function buildLights(now: number, cam: THREE.Vector3) {
   const lit = cube.valid === 63;
   // 常亮不动的灯先画进"底图"缓存，只有它们变了才重算；每帧只把在变的灯插进底图的副本。什么都没变就连上传也省了
   let sig = readyN, sn = 0; dyn.length = 0; for (const l of list) { if (l.cur <= 0) continue; const p = l.pos, k = l.cur + p[0] * 1.31 + p[1] * 2.17 + p[2] * 3.71; if (l.duration === Infinity && !l.curve && !l.shadow && l.key === k) { sig = (sig * 31 + k * 997 + l.range) % 1e12; if (sn < MAXL) stat[sn++] = l; } else dyn.push(l); l.key = k; }
-  gridDirty = dyn.length > 0 || hadDyn; hadDyn = dyn.length > 0; if (sig !== lastSig || sn !== lastN) { lastSig = sig; lastN = sn; gridDirty = true; base.fill(255); baseW.fill(0); for (let i = 0; i < sn; i++) put(stat[i], i, base, baseW, false); }
-  if (gridDirty) { gridData.set(base); if (dyn.length) { weight.set(baseW); dyn.sort((a, b) => b.cur - a.cur); let i = sn; for (const l of dyn) { if (i >= MAXL) break; put(l, i++, gridData, weight, l === best && lit); } } lightTex.needsUpdate = lightTex2.needsUpdate = true; gridTex.needsUpdate = true; }
+  // 哪一格有哪几盏灯，每四帧或者灯增减、挪动超过半米、突然变亮才重排；中间几帧只更新亮度，不用重填几千格
+  gridDirty = false; const ds = dyn.length !== order.length || hadDyn && !dyn.length; let redo = ds || dyn.length > 0 && ++age % 4 === 0; for (const l of dyn) { if (redo) break; if (l.gi < 0 || Math.abs(l.pos[0] - l.gx) + Math.abs(l.pos[2] - l.gz) > .5 || l.cur > l.gk * 1.4) redo = true; } hadDyn = dyn.length > 0; if (sig !== lastSig || sn !== lastN) { lastSig = sig; lastN = sn; redo = true; base.fill(255); baseW.fill(0); for (let i = 0; i < sn; i++) put(stat[i], i, base, baseW, false); }
+  if (redo) { age = 0; gridDirty = true; for (const l of order) l.gi = -1; order.length = 0; gridData.set(base); if (dyn.length) { weight.set(baseW); dyn.sort(byCur); let i = sn; for (const l of dyn) { order.push(l); if (i >= MAXL) continue; l.gi = i; l.gx = l.pos[0]; l.gz = l.pos[2]; l.gk = l.cur; put(l, i++, gridData, weight, l === best && lit); } } gridTex.needsUpdate = true; }
+  else for (const l of order) if (l.gi >= sn) data(l, l.gi, l === best && lit);
+  if (redo || dyn.length) lightTex.needsUpdate = lightTex2.needsUpdate = true;
   for (const g of glow) g.s = 0; for (const l of list) if (l.cur > 0) { const k = l.cur, d = Math.hypot(l.pos[0] - cam.x, l.pos[1] - cam.y, l.pos[2] - cam.z), gs = k / (d + 6); let s = 0; while (s < 4 && glow[s].s >= gs) s++; if (s < 4) { const e = glow[3]; for (let t = 3; t > s; t--) glow[t] = glow[t - 1]; glow[s] = e; e.s = gs; e.l = l; e.p.set(l.pos[0], l.pos[1], l.pos[2], l.range); e.c.set(l.color[0] * k, l.color[1] * k, l.color[2] * k); } }
   if (best) { hero.position.set(...best.pos); hero.color.setRGB(...best.color); hero.intensity = lit ? best.cur : 0; hero.distance = best.range; U.uHeroR.value = best.size; } else hero.intensity = 0;
   // 落雷：第一击 40 毫秒全亮，之后很快掉下来，再两次回击，全按年龄求值
@@ -69,7 +74,7 @@ export function create(ctx: Ctx): Lights {
     name: 'lights', list /* 测试台用 */,
     flash(o) {
       const dir = o.dir ? (() => { const n = Math.hypot(...o.dir!) || 1; return o.dir!.map(v => v / n) as V3; })() : null, inf = o.duration === Infinity, size = dir ? .2 : inf ? Math.min(4, Math.max(.12, o.range * .09)) : Math.min(3, Math.cbrt(o.intensity) / 8);
-      const l: L = { pos: o.pos, intensity: o.intensity, color: o.color, range: o.range, birth: T.now, duration: o.duration, end: Infinity, curve: o.curve ?? null, shadow: !!o.shadow, dir, cos: Math.cos(o.angle ?? .5), cur: o.intensity, key: NaN, size, sl: -1, ready: false, gv: 1, gt: 1, stop() { l.end = Math.min(l.end, T.now); } };
+      const l: L = { pos: o.pos, intensity: o.intensity, color: o.color, range: o.range, birth: T.now, duration: o.duration, end: Infinity, curve: o.curve ?? null, shadow: !!o.shadow, dir, cos: Math.cos(o.angle ?? .5), cur: o.intensity, key: NaN, size, sl: -1, gi: -1, gx: 0, gz: 0, gk: 0, ready: false, gv: 1, gt: 1, stop() { l.end = Math.min(l.end, T.now); } };
       if (list.length >= 400) { let w = 0; for (let i = 1; i < list.length; i++) if (list[i].cur < list[w].cur) w = i; drop(w); }
       list.push(l); return l;
     },

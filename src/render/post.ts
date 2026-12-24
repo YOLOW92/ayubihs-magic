@@ -11,27 +11,33 @@ export class Pass {
   run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) { quad.material = this.m; r.setRenderTarget(to); r.render(scene, cam); }
 }
 /** 不经过 three 的全屏处理：一帧十几趟，走 three 每趟要几十微秒的主线程，这里只剩几个 GL 调用。
- * 用法：Raw.begin(renderer) → 若干 run → Raw.end(renderer)（把状态还给 three）。uniform 写法和 Pass 一样 */
+ * 用法：Raw.begin(renderer) → 若干 run → Raw.end(renderer)。状态都经过 three 的缓存（renderer.state）改，所以结束时不用整个作废重来；只有 VAO 绕过了它，由 Raw.track 记着、还回去。uniform 写法和 Pass 一样 */
 export class Raw {
   private p: WebGLProgram | null = null; private set: { n: string; loc: WebGLUniformLocation; t: number; unit: number; size: number; buf: Float32Array | null }[] = [];
   private static vao: WebGLVertexArrayObject | null = null; private static g: WebGL2RenderingContext;
   constructor(public name: string, private frag: string, public u: Record<string, THREE.IUniform>, private blend = false) { }
-  static begin(r: THREE.WebGLRenderer) { const g = Raw.g = r.getContext() as WebGL2RenderingContext; Raw.vao ??= g.createVertexArray(); g.bindVertexArray(Raw.vao); g.disable(g.DEPTH_TEST); g.disable(g.CULL_FACE); g.disable(g.SCISSOR_TEST); g.disable(g.STENCIL_TEST); g.disable(g.BLEND); g.depthMask(false); g.colorMask(true, true, true, true); }
-  static end(r: THREE.WebGLRenderer) { Raw.g.bindVertexArray(null); r.resetState(); }
+  private static back: WebGLVertexArrayObject | null = null; private static cur: WebGLVertexArrayObject | null = null; private static open = false; private static vp = new THREE.Vector4();
+  /** 建好画布后调一次。three 每次按行更新贴图都要 getParameter 问三个 UNPACK 值，那是一次和显卡进程的同步往返，场面一乱每帧白等 4 毫秒以上；这里记着自己设过的值直接答 */
+  static track(g: WebGL2RenderingContext) {
+    const bind = g.bindVertexArray.bind(g), store = g.pixelStorei.bind(g), ask = g.getParameter.bind(g), px = new Map<number, number | boolean>([[g.UNPACK_ROW_LENGTH, 0], [g.UNPACK_SKIP_PIXELS, 0], [g.UNPACK_SKIP_ROWS, 0], [g.UNPACK_IMAGE_HEIGHT, 0], [g.UNPACK_SKIP_IMAGES, 0]]);
+    g.bindVertexArray = v => { Raw.cur = v; bind(v); }; g.pixelStorei = (n, v) => { if (px.has(n)) { if (px.get(n) === v) return; px.set(n, v); } store(n, v); }; g.getParameter = n => px.has(n) ? px.get(n) : ask(n);
+  }
+  static begin(r: THREE.WebGLRenderer) { const g = Raw.g = r.getContext() as WebGL2RenderingContext, s = r.state; Raw.vao ??= g.createVertexArray(); if (!Raw.open) Raw.back = Raw.cur; Raw.open = true; g.bindVertexArray(Raw.vao); s.buffers.depth.setTest(false); s.buffers.depth.setMask(false); s.buffers.stencil.setTest(false); s.buffers.color.setMask(true); s.setCullFace(THREE.CullFaceNone); s.setScissorTest(false); s.setBlending(THREE.NoBlending); }
+  static end(_r: THREE.WebGLRenderer) { Raw.open = false; Raw.g.bindVertexArray(Raw.back); }
   build(r: THREE.WebGLRenderer) {
     if (this.p) return;
     const g = r.getContext() as WebGL2RenderingContext, p = g.createProgram()!, sh = (t: number, s: string) => { const x = g.createShader(t)!; g.shaderSource(x, s); g.compileShader(x); g.attachShader(p, x); return x; };
     sh(g.VERTEX_SHADER, '#version 300 es\nout vec2 vUv; void main(){ vec2 q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); vUv=q; gl_Position=vec4(q*2.-1.,0.,1.); }'); const f = sh(g.FRAGMENT_SHADER, `#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; in vec2 vUv; out vec4 o;\n${this.frag}`);
     g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) console.error(`全屏着色器 ${this.name} 编译失败：${g.getShaderInfoLog(f)} ${g.getProgramInfoLog(p)}`);
-    let unit = 0; const n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS) as number; g.useProgram(p); for (let i = 0; i < n; i++) { const a = g.getActiveUniform(p, i)!, name = a.name.replace('[0]', ''), loc = g.getUniformLocation(p, a.name)!, tex = a.type === g.SAMPLER_2D; if (tex) g.uniform1i(loc, unit); const w = a.type === g.FLOAT_VEC4 ? 4 : a.type === g.FLOAT_VEC3 ? 3 : 0; this.set.push({ n: name, loc, t: a.type, unit: tex ? unit++ : -1, size: a.size, buf: a.size > 1 ? new Float32Array(a.size * w) : null }); if (!this.u[name]) console.error(`${this.name} 缺 uniform ${name}`); }
+    let unit = 0; const n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS) as number; r.state.useProgram(p); for (let i = 0; i < n; i++) { const a = g.getActiveUniform(p, i)!, name = a.name.replace('[0]', ''), loc = g.getUniformLocation(p, a.name)!, tex = a.type === g.SAMPLER_2D; if (tex) g.uniform1i(loc, unit); const w = a.type === g.FLOAT_VEC4 ? 4 : a.type === g.FLOAT_VEC3 ? 3 : 0; this.set.push({ n: name, loc, t: a.type, unit: tex ? unit++ : -1, size: a.size, buf: a.size > 1 ? new Float32Array(a.size * w) : null }); if (!this.u[name]) console.error(`${this.name} 缺 uniform ${name}`); }
     this.p = p;
   }
   /** vp：只画目标的一块（x y 宽 高） */
   run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null, vp?: number[]) {
-    if (!this.p) this.build(r); const g = Raw.g, P = r.properties; if (to && !(P.get(to) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer) { r.initRenderTarget(to); Raw.begin(r); }
-    g.bindFramebuffer(g.FRAMEBUFFER, to ? (P.get(to) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer : null); if (vp) g.viewport(vp[0], vp[1], vp[2], vp[3]); else if (to) g.viewport(0, 0, to.width, to.height); else g.viewport(0, 0, r.domElement.width, r.domElement.height); g.useProgram(this.p); if (this.blend) { g.enable(g.BLEND); g.blendEquation(g.FUNC_ADD); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA); } else g.disable(g.BLEND);
+    if (!this.p) this.build(r); const g = Raw.g, P = r.properties, S = r.state; if (to && !(P.get(to) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer) { r.initRenderTarget(to); Raw.begin(r); }
+    S.bindFramebuffer(g.FRAMEBUFFER, to ? (P.get(to) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer : null); S.viewport(vp ? Raw.vp.set(vp[0], vp[1], vp[2], vp[3]) : to ? Raw.vp.set(0, 0, to.width, to.height) : Raw.vp.set(0, 0, r.domElement.width, r.domElement.height)); S.useProgram(this.p!); S.setBlending(this.blend ? THREE.NormalBlending : THREE.NoBlending);
     for (const s of this.set) { const v = this.u[s.n].value; switch (s.t) {
-      case g.SAMPLER_2D: { const t = v as THREE.Texture & { sourceTexture?: WebGLTexture }; g.activeTexture(g.TEXTURE0 + s.unit); g.bindTexture(g.TEXTURE_2D, t.sourceTexture ?? (P.get(t) as { __webglTexture: WebGLTexture }).__webglTexture); break; }
+      case g.SAMPLER_2D: { const t = v as THREE.Texture & { sourceTexture?: WebGLTexture }; S.bindTexture(g.TEXTURE_2D, t.sourceTexture ?? (P.get(t) as { __webglTexture: WebGLTexture }).__webglTexture, g.TEXTURE0 + s.unit); break; }
       case g.FLOAT: g.uniform1f(s.loc, v); break; case g.INT: g.uniform1i(s.loc, v); break; case g.FLOAT_VEC2: g.uniform2f(s.loc, v.x, v.y); break;
       case g.FLOAT_VEC3: if (s.buf) { for (let i = 0; i < s.size; i++) v[i].toArray(s.buf, i * 3); g.uniform3fv(s.loc, s.buf); } else g.uniform3f(s.loc, v.x, v.y, v.z); break;
       case g.FLOAT_VEC4: if (s.buf) { for (let i = 0; i < s.size; i++) v[i].toArray(s.buf, i * 4); g.uniform4fv(s.loc, s.buf); } else g.uniform4f(s.loc, v.x, v.y, v.z, v.w); break;

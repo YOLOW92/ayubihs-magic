@@ -42,12 +42,17 @@ export class Skirt {
   }
   private xf = new Float32Array(72);
   private mat(b: number, o: number) { const { rig, t, xf: m } = this, { bp, P } = rig; rig.delta(b, t, 0); const x = t[0], y = t[1], z = t[2], w = t[3]; m[o] = 1 - 2 * (y * y + z * z); m[o + 1] = 2 * (x * y - z * w); m[o + 2] = 2 * (x * z + y * w); m[o + 3] = 2 * (x * y + z * w); m[o + 4] = 1 - 2 * (x * x + z * z); m[o + 5] = 2 * (y * z - x * w); m[o + 6] = 2 * (x * z - y * w); m[o + 7] = 2 * (y * z + x * w); m[o + 8] = 1 - 2 * (x * x + y * y); for (let k = 0; k < 3; k++) m[o + 9 + k] = P[b * 3 + k] - m[o + k * 3] * bp[b * 3] - m[o + k * 3 + 1] * bp[b * 3 + 1] - m[o + k * 3 + 2] * bp[b * 3 + 2]; }
-  reset() { this.warm = false; }
+  private owe = 0; /** 上次解算时人的位置，和之后平移了多少 */ private body = new Float64Array(6);
+  private shift(x: number, y: number, z: number) { if (x === 0 && y === 0 && z === 0) return; const p = this.p; for (let o = 0; o < p.length; o += 3) { p[o] += x; p[o + 1] += y; p[o + 2] += z; } }
+  reset() { this.warm = false; this.owe = 0; this.body.fill(0); }
   /** 平均速度，查抖动用 */
   get jitter() { let s = 0; for (let i = 0; i < this.n * 3; i++) s += Math.abs(this.v[i]); return s / this.n; }
   /** px 角色世界位置；w 稳定风速；gust 在某点的瞬时气流 */
   step(dt: number, px: number, py: number, pz: number, wind: Gust, yaw: number, gust: (x: number, y: number, z: number, o: F32) => void, vy0 = 0, kneel = 0) {
     const { rig, n, p, v, q, rest, goal, R, C } = this, h0 = rig.id.hips, a = this.t; if (dt <= 0) { this.warm = this.warm && true; return; }
+    // 高刷新率下不必每帧都解：攒够七十五分之一秒再算，中间几帧整片布只跟着人平移，下次解之前退回来，惯性不丢
+    const b0 = this.body; this.owe += dt; if (this.warm && this.owe < .0133 && Math.abs(px - b0[0]) + Math.abs(py - b0[1]) + Math.abs(pz - b0[2]) < .4) { this.shift(px - b0[0] - b0[3], py - b0[1] - b0[4], pz - b0[2] - b0[5]); b0[3] = px - b0[0]; b0[4] = py - b0[1]; b0[5] = pz - b0[2]; return; }
+    this.shift(-b0[3], -b0[4], -b0[5]); b0[0] = px; b0[1] = py; b0[2] = pz; b0[3] = b0[4] = b0[5] = 0; dt = Math.min(this.owe, .05); this.owe = 0;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), hx = rig.P[h0 * 3], hy = rig.P[h0 * 3 + 1], hz = rig.P[h0 * 3 + 2], bx = rig.bp[h0 * 3], by = rig.bp[h0 * 3 + 1], bz = rig.bp[h0 * 3 + 2];
     // 胯和两条大腿的刚体变换各算一次，控制点直接乘
     const X = this.xf, legs = this.legs, warm = this.warm; this.mat(h0, 0); this.mat(legs[0], 12); this.mat(legs[6], 24); this.mat(rig.id.spine1, 36); this.mat(rig.id.spine2, 48); this.mat(rig.id.chest, 60);
@@ -59,7 +64,7 @@ export class Skirt {
         const m = i < hf ? 12 : 24, dx = X[m] * rx + X[m + 1] * ry + X[m + 2] * rz + X[m + 9] - gx, dy = X[m + 3] * rx + X[m + 4] * ry + X[m + 5] * rz + X[m + 10] - gy, dz = X[m + 6] * rx + X[m + 7] * ry + X[m + 8] * rz + X[m + 11] - gz, nx = this.out[o] * cy + this.out[o + 2] * sy, nz = -this.out[o] * sy + this.out[o + 2] * cy, d = dx * nx + dz * nz, kn = m === 12 ? kneel * KN[(i / R | 0) % C] : 0; if (kn > .01) { const k = kn * KF[j]; gx += dx * k; gy += dy * k; gz += dz * k; } else if (d > 0) { const k = (d > .07 ? 1 : d / .07) * this.fol[j]; gx += dx * k; gy += (dy > -.05 ? dy : -.05) * k; gz += dz * k; } }
       goal[o] = gx + px; goal[o + 1] = gy + py; goal[o + 2] = gz + pz; }
     const jump = this.warm && Math.hypot(p[0] - goal[0], p[1] - goal[1], p[2] - goal[2]) > 1.5; if (!this.warm || jump) { p.set(goal); v.fill(0); this.warm = true; }
-    const calm = this.quiet > .4 && this.loose < .05, sub = calm ? 1 + +(dt > .012) : Math.max(2, Math.min(5, Math.ceil(dt * 125))), h = dt / sub, ih = 1 / h; this.time += dt; const T = this.time, { e, el, ek, wa, wb, weld, vent, wn, out, hold } = this, E = el.length, n3 = n * 3, NV = this.nv;
+    const calm = this.quiet > .4 && this.loose < .05, sub = calm ? 1 + +(dt > .012) : Math.max(2, Math.min(5, Math.ceil(dt * 120 - .1))), h = dt / sub, ih = 1 / h; this.time += dt; const T = this.time, { e, el, ek, wa, wb, weld, vent, wn, out, hold } = this, E = el.length, n3 = n * 3, NV = this.nv;
     const cap = this.capsules(px, py, pz); // 腿偏离站姿越多，碰撞半径越放开
     for (let c = 0; c < 6; c++) { const o = c * 8, l = 1 / Math.hypot(cap[o + 4] - cap[o], cap[o + 5] - cap[o + 1], cap[o + 6] - cap[o + 2]), x = this.rd[c * 3], y = this.rd[c * 3 + 1], z = this.rd[c * 3 + 2]; this.dev[c] = .006 + .16 * Math.hypot((cap[o + 4] - cap[o]) * l - (x * cy + z * sy), (cap[o + 5] - cap[o + 1]) * l - y, (cap[o + 6] - cap[o + 2]) * l - (z * cy - x * sy)); }
     // 气流每帧取一次。阵风是顺着风向传过布面的行波：不同列相位错开，越往下甩得越大
