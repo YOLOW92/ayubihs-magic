@@ -71,11 +71,11 @@ for f, (a, b) in {1: ('film_vintage', 'film_vintage'), 2: ('film_seitai', None),
 # ---- 一层药妆 ----
 y0 = F[0]; HS = 3.45 - y0 - .0; SWD = 5.35; z = FR - .06
 A.proto('pier_1f', 'wall', 'tile', [box(-.35, .35, 0, 3.64, ZF, FR, TILE_BR, .006, {'-z': IWALL, '+x': TILE_BR, '-x': TILE_BR}, seed=TS).split('y', [.4, 2.])], 1.3, 'box', 4, [((x, .03, FR - .08), (x, HS - .03, FR - .08)) for x in (-.22, .22)], bar_r=.008)
-q = dict(lay=GALV, seed=sd(0), bev=.004); sw = SWD / 4; sf_, sg = [], []
+q = dict(lay=PAINT, seed=sd(7), bev=.004); sw = SWD / 4; sf_, sg = [], []
 for i in range(4):
     a, b = i * sw, (i + 1) * sw; o = .05 if i in (1, 2) else 0
-    sf_ += [box(a, a + .05, 0, 2.5, z - .05 - o, z - o, **q), box(b - .05, b, 0, 2.5, z - .05 - o, z - o, **q), box(a + .05, b - .05, 0, .09, z - .05 - o, z - o, **q), box(a + .05, b - .05, 2.42, 2.5, z - .05 - o, z - o, **q)]; sg.append(card([(a + .05, .09, z - .025 - o), (b - .05, .09, z - .025 - o), (b - .05, 2.42, z - .025 - o), (a + .05, 2.42, z - .025 - o)], ROOM))
-sf_ += [box(0, SWD, 2.5, 2.62, z - .09, z + .06, **q), box(0, SWD, 2.62, HS, z - .05, z + .02, PANEL, .006, seed=sd(6)), box(sw * 1.7, sw * 2.3, 2.52, 2.6, z + .06, z + .1, PLASTIC, .008, seed=sd(2)), box(sw + .1, sw * 2 - .1, 1.0, 1.25, z - .072, z - .07, PLASTIC, 0, {'+z': S('h_vend', .4, rect=None)}, seed=sd(0))]
+    sf_ += [box(a, a + .05, 0, 2.5, z - .05 - o, z - o, **q), box(b - .05, b, 0, 2.5, z - .05 - o, z - o, **q), box(a + .05, b - .05, 0, .09, z - .05 - o, z - o, **q), box(a + .05, b - .05, 2.42, 2.5, z - .05 - o, z - o, **q)]; sg.append(card([(a + .05, .09, z - .025 - o), (b - .05, .09, z - .025 - o), (b - .05, 2.42, z - .025 - o), (a + .05, 2.42, z - .025 - o)], ROOM, em=3.5 / 16))
+sf_ += [box(0, SWD, 2.5, 2.62, z - .09, z + .06, **q), box(0, SWD, 2.62, HS, z - .05, z + .02, PANEL, .006, seed=sd(6)), box(0, .56, HS, 3.64, ZF, FR, TILE_BR, 0, seed=TS), box(sw * 1.7, sw * 2.3, 2.52, 2.6, z + .06, z + .1, PLASTIC, .008, seed=sd(2)), box(sw + .1, sw * 2 - .1, 1.0, 1.25, z - .072, z - .07, PLASTIC, 0, {'+z': S('h_vend', .4, rect=None)}, seed=sd(0))]
 A.proto('shopfront', 'wall', 'steel', sf_, .5, 'box', 0, mass=210); A.proto('glass_shop', 'glass', 'glass', glass_body(sg), .1, 'none')
 A.proto('fascia', 'sign', 'plastic', signbox(5.3, .66, .2, 'f_drug', 1., seed=sd(6)), .3, mass=75)
 A.proto('soffit', 'slab', 'steel', [box(0, 4.85, 0, .05, ZF, BZ - .02, PANEL, .006, flat='+x', seed=sd(6))] + [k.xf(t=(-BX, 0, 0)) for k in fan(0, .05, PANEL, sd(6))] + [cyl((x, -.012, ZF + .35), (x, 0, ZF + .35), .07, 10, PAINT, seed=sd(0), em=0.) for x in (.6, 1.9, 3.2, 4.5)] + [cyl((x, -.014, ZF + .35), (x, -.0121, ZF + .35), .055, 10, BLANK, em=1.) for x in (.6, 1.9, 3.2, 4.5)], .5, 'box', 0, mass=85)
@@ -84,7 +84,7 @@ A.put('pier_1f', (-2.95, y0, 0)); A.put('pier_1f', (3.1, y0, 0)) ; A.put('shopfr
 r = np.random.default_rng(4); rk = [box(-.6, .6, y, y + .02, -.2, .2, GALV, 0) for y in (.12, .45, .78)] + [box(x, x + .02, 0, 1.25, zz, zz + .02, GALV, 0) for x in (-.6, .58) for zz in (-.2, .18)] + [box(-.6, .6, 1.02, 1.25, .19, .2, PLASTIC, 0, {'+z': S('h_vend', .1)}, seed=sd(0))]
 for y in (.14, .47, .80):
     x = -.57
-    while x < .5: w = r.uniform(.09, .22); rk.append(box(x, x + w, y, y + r.uniform(.14, .27), -.17, .17, PLASTIC, .01, seed=sd(int(r.choice([0, 3, 4, 5, 6]))))); x += w + .01
+    while x < .5: w = r.uniform(.09, .22); rk.append(box(x, x + w, y, y + r.uniform(.14, .27), -.17, .17, PLASTIC, .01, {'+z': label(r, .02)}, seed=sd(int(r.choice([0, 3, 4, 5, 6]))))); x += w + .01
 A.proto('rack', 'prop', 'plastic', rk, .3, mass=26)
 for x in (-2.0, 1.75): A.put('rack', (x, y0, FR + .35))
 
@@ -101,7 +101,7 @@ for f in range(1, n):
     if f % 2: ac(-3.45, F[f] + .5, -5.55 + W * 1.5, -90, f)
     else: ac(3.45, F[f] + .4, 5.55 - W * 2.0, 90, f)
 for f in range(1, n + 1):
-    for x, z, yw in ((-3.45, 2.6, -90), (3.45, -5.3, 90), (0.05, -5.55, 180)): A.put('pipe', (x, F[f] - H, z), yw, f - 1)
+    for x, z, yw in ((-3.45, 2.6, -90), (3.45, -5.3, 90), (0.05, -5.55, 180)): A.put('pipe', (x, F[f] - H - .73, z), yw, f - 1)
 A.proto('duct', 'prop', 'steel', duct(H, .32), .4, 'box', 0, mass=30)
 for f in range(2, n + 1): A.put('duct', (3.45, F[f] - 1.4, -1.4), 90, min(f, n - 1))
 

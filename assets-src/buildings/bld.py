@@ -18,9 +18,9 @@ def drip(comps, x0, x1, y, ln, amt=.5):
                     if x0 - .02 < v[0] < x1 + .02 and v[1] <= y + 1e-6: v[9] += amt * max(0, 1 - (y - v[1]) / ln)
     return comps
 
-def panel(w, h, t, op=None, ext=PLASTER, inn=IWALL, seed=.5, bev=.012, flat='+x -x', ends=BROKEN, dz=0.):
+def panel(w, h, t, op=None, ext=PLASTER, inn=IWALL, seed=.5, bev=.012, flat='+x -x', ends=None, dz=0.):
     """墙板：外面朝 +Z，左下角在原点，厚度向 -Z。op=(x0,x1,y0,y1) 开洞"""
-    fc = {'+z': ext, '-z': inn, '+x': ends, '-x': ends, '+y': ROUGH, '-y': ROUGH}; o = (0, h, 0); z0, z1 = -t + dz, dz
+    ends = ext if ends is None else ends; fc = {'+z': ext, '-z': inn, '+x': ends, '-x': ends, '+y': ROUGH, '-y': ROUGH}; o = (0, h, 0); z0, z1 = -t + dz, dz
     if not op:
         c = box(0, w, 0, h, z0, z1, ext, bev, fc, flat=flat, seed=seed, o=o); c.split('x', grid3(0, w, .4)).split('y', grid3(0, h, .3)); return [c]
     x0, x1, y0, y1 = op; r = {'+x': ROUGH, '-x': ROUGH, '+y': ROUGH, '-y': ROUGH}; out = []
@@ -49,11 +49,11 @@ def rcframe(A, col=.6, bw=.35, bd=.5, st=.16, xs=(), zs=(), f0=.15, h1=3.8, h=3.
     for v in [xs[i + 1] - xs[i] for i in range(len(xs) - 1)] + [zs[i + 1] - zs[i] for i in range(len(zs) - 1)]: bx.setdefault(round(v - col, 3), 'beam' + str(len(bx) or ''))
     for l, nme in bx.items(): beam(nme, l, 'x')
     W, D = sx[1] - sx[0], sz[1] - sz[0]
-    def slab(name, top, t, bot=CON, seed=.5, chunks=7, mass=None):
-        c = box(-W / 2, W / 2, -t, 0, -D / 2, D / 2, CON, .012, {'+y': top, '-y': bot, '+x': BROKEN, '-x': BROKEN, '+z': BROKEN, '-z': BROKEN}, flat='+x -x +z -z', seed=seed).split('x', [0]).split('z', [-D / 2 + .6, D / 2 - .6]); m = -t * .55
+    def slab(name, top, t, bot=CON, seed=.5, chunks=7, mass=None, ed=BROKEN):
+        c = box(-W / 2, W / 2, -t, 0, -D / 2, D / 2, CON, .012, {'+y': top, '-y': bot, '+x': ed, '-x': ed, '+z': ed, '-z': ed}, flat='+x -x +z -z', seed=seed).split('x', [0]).split('z', [-D / 2 + .6, D / 2 - .6]); m = -t * .55
         bars = [((x, m, -D / 2 + .03), (x, m, D / 2 - .03)) for x in np.linspace(-W / 2 + .2, W / 2 - .2, 6)] + [((-W / 2 + .03, m, z), (W / 2 - .03, m, z)) for z in np.linspace(-D / 2 + .25, D / 2 - .25, 9)]
         A.proto(name, 'slab', 'concrete', [c], 1.7, 'box', chunks, bars, [((x, m, s_ * (D / 2 - .03)), (x, m, s_ * (D / 2 + .1))) for x in (-W / 2 + .4, W / 2 - .4) for s_ in (-1, 1)], amp=.04, bar_r=.008, cells=3)
-    slab('slab', IFLOOR, st, seed=sd(2)); slab('slab_roof', ROOF, st); slab('slab_g', IFLOOR, .3, seed=sd(6), chunks=5)
+    slab('slab', IFLOOR, st, seed=sd(2)); slab('slab_roof', ROOF, st); slab('slab_g', IFLOOR, .3, seed=sd(6), chunks=5, ed=CON)
     for k in range(len(sx) - 1):
         for j in range(len(sz) - 1): A.put('slab_g', ((sx[k] + sx[k + 1]) / 2, f0, (sz[j] + sz[j + 1]) / 2), anchored=True)
     for f in range(n):
@@ -68,7 +68,7 @@ def rcframe(A, col=.6, bw=.35, bd=.5, st=.16, xs=(), zs=(), f0=.15, h1=3.8, h=3.
             for j in range(len(sz) - 1): A.put('slab_roof' if f == n - 1 else 'slab', ((sx[k] + sx[k + 1]) / 2, F[f + 1], (sz[j] + sz[j + 1]) / 2), floor=f + 1)
     return F
 
-def sash(w, h, d=.07, fr=.045, lay=GALV, seed=.5, sill=.05, slide=True, mull=1, over=.02):
+def sash(w, h, d=.07, fr=.045, lay=PAINT, seed=.5, sill=.05, slide=True, mull=1, over=.02):
     """铝窗：外框加推拉扇，正面 +Z，左下角原点。返回 (框, 玻璃面)"""
     k = dict(lay=lay, seed=seed, bev=0); B = [box(0, w, 0, fr, -d, 0, **k), box(0, w, h - fr, h, -d, 0, **k), box(0, fr, fr, h - fr, -d, 0, flat='+y -y', **k), box(w - fr, w, fr, h - fr, -d, 0, flat='+y -y', **k)]
     if sill: B.append(box(-over, w + over, -.03 if over else 0, .012, -d, sill, **k))
@@ -89,6 +89,7 @@ def acunit(seed=sd(6)):
     for r in (.08, .165): c.append(lathe([(r + .008, 0), (r, .01), (r - .008, 0)], (cx, cy, .156), 'z', 10, PAINT, seed))
     for a in range(0, 180, 45): d = np.array([math.cos(math.radians(a)), math.sin(math.radians(a)), 0]) * .232; c.append(tube([np.array([cx, cy, .166]) - d, np.array([cx, cy, .166]) + d], .004, 3, PAINT, seed, ends=False))
     c += [box(.411, .45, .16, .42, -.1, .1, PLASTIC, .01, seed=sd(7))]
+    c.append(tube([(.30, .08, -.10), (.34, -.1, -.17), (.33, -.9, -.18), (.35, -1.5, -.175)], .011, 4, PLASTIC, sd(7), ends=False))
     for y in (.1, .17): c.append(tube([(.43, y + .1, -.04), (.5, y + .06, -.06), (.52, y - .05, -.15)], .016, 4, PLASTIC, sd(0)))
     return c
 def bracket(): return [box(x - .02, x + .02, .02, .06, -.2, .22, GALV, 0) for x in (-.3, .3)] + [prism([(.18, .02), (.22, .02), (-.18, -.34), (-.2, -.3)], 'x', x - .012, x + .012, GALV) for x in (-.3, .3)]
@@ -121,11 +122,11 @@ def landing(w, d, h, lay=PAINT, seed=sd(5), rail='z', posts=1):
         for i in range(n + 1): t = i / n; c.append(tube([(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t), (x0 + (x1 - x0) * t, 1.08, z0 + (z1 - z0) * t)], .014, 3, lay, seed, ends=False))
     return c
 
-def signbox(w, h, t, face, em=1., lay=GALV, seed=.5, ax='z', back=None, tr=.03):
+def signbox(w, h, t, face, em=1., lay=PAINT, seed=sd(7), ax='z', back=None, tr=.03):
     """灯箱：中心原点。ax=z 正面 ±Z；ax=x 正面 ±X（袖看板）"""
     a, b, d = w / 2, h / 2, t / 2; s1, s2 = S(face, em), S(back or face, em)
-    if ax == 'z': core = box(-a + tr, a - tr, -b + tr, b - tr, -d, d, BLANK, 0, {'+z': s1, '-z': s2}, hide='+x -x +y -y'); m = lambda x0, x1, y0, y1: box(x0, x1, y0, y1, -d - .012, d + .012, lay, .006, seed=seed)
-    else: core = box(-d, d, -b + tr, b - tr, -a + tr, a - tr, BLANK, 0, {'+x': s1, '-x': s2}, hide='+z -z +y -y'); m = lambda x0, x1, y0, y1: box(-d - .012, d + .012, y0, y1, x0, x1, lay, .006, seed=seed)
+    if ax == 'z': core = box(-a + tr, a - tr, -b + tr, b - tr, -d, d, BLANK, 0, {'+z': s1, '-z': s2}); m = lambda x0, x1, y0, y1: box(x0, x1, y0, y1, -d - .012, d + .012, lay, .006, seed=seed)
+    else: core = box(-d, d, -b + tr, b - tr, -a + tr, a - tr, BLANK, 0, {'+x': s1, '-x': s2}); m = lambda x0, x1, y0, y1: box(-d - .012, d + .012, y0, y1, x0, x1, lay, .006, seed=seed)
     return [core, m(-a, a, b - tr, b), m(-a, a, -b, -b + tr), m(-a, -a + tr, -b + tr, b - tr), m(a - tr, a, -b + tr, b - tr)]
 
 def film(w, h, face, em=.8, z=0): return card([(-w / 2, 0, z), (w / 2, 0, z), (w / 2, h, z), (-w / 2, h, z)], S(face, em))
@@ -136,6 +137,9 @@ def ceiling(w, d, lights=((-1.1, 0), (1.1, 0)), seed=.5):
     cx = .32; c = [box(-w / 2, w / 2, 0, .035, -d / 2 + cx, d / 2 - cx, ICEIL, 0, {'+y': GALV}, seed=seed).split('x', [0])] + [box(-w / 2 + cx, w / 2 - cx, 0, .035, s_ * (d / 2 - cx), s_ * d / 2, ICEIL, 0, {'+y': GALV}, seed=seed) for s_ in (-1, 1)]
     for x, z in lights: c.append(box(x - .15, x + .15, -.02, 0, z - .62, z + .62, PAINT, 0, {'-y': S(None, 1., BLANK, [0, 0, .3, 1.2])}, seed=sd(0)))
     return c
+def label(r, em=0.):
+    """从招牌图集里随机裁一小块当商品包装"""
+    k = sorted(q for q in ATLAS if q[0] in 'sh' and q not in ('h_led', 's_signal', 's_roadsigns', 's_bill_l', 's_bill_r', 'h_plates', 's_directory')); n = k[int(r.integers(len(k)))]; w = r.uniform(.35, .6); h = r.uniform(.5, .9); x, y = r.uniform(0, 1 - w), r.uniform(0, 1 - h); return sub(n, x, y, x + w, y + h, em)
 def furniture(A, use):
     pr = lambda n, *a, **k: A.proto(n, *a, **k) if n in use else None
     W, M, P = sd(4), sd(2), sd(0)
@@ -146,7 +150,7 @@ def furniture(A, use):
     sh = [box(-.6, .6, y, y + .025, -.16, .16, WOOD, 0, seed=sd(0)) for y in (.08, .5, .92, 1.34, 1.78)] + [box(x, x + .025, 0, 1.8, -.16, .16, WOOD, 0, seed=sd(0)) for x in (-.6, .575)] + [box(-.6, .6, 0, 1.8, -.17, -.16, WOOD, 0, seed=sd(0))]; r = np.random.default_rng(2); x = -.56
     for y in (.105, .525, .945, 1.365):
         x = -.56
-        while x < .5: w = r.uniform(.05, .2); sh.append(box(x, x + w, y, y + r.uniform(.16, .34), -.13, r.uniform(.05, .13), [PLASTIC, FABRIC, PANEL][r.integers(3)], 0, seed=sd(int(r.integers(8))))); x += w + r.uniform(.01, .06)
+        while x < .5: w = r.uniform(.05, .2); sh.append(box(x, x + w, y, y + r.uniform(.16, .34), -.13, r.uniform(.05, .13), PLASTIC, 0, {'+z': label(r)}, seed=sd(int(r.integers(8))))); x += w + r.uniform(.01, .06)
     pr('f_shelf', 'prop', 'wood', sh, .5, mass=55)
     pr('f_counter', 'prop', 'wood', [box(-1.6, 1.6, 0, .95, -.05, .05, WOOD, .01, seed=sd(2)), box(-1.65, 1.65, .95, 1.0, -.3, .3, WOOD, .012, seed=sd(4)), box(-1.6, 1.6, .5, .54, -.4, -.05, GALV, 0)] + [k for x in (-1.2, -.6, 0, .6, 1.2) for k in (cyl((x, .62, .62), (x, .68, .62), .16, 10, FABRIC, seed=sd(2)), cyl((x, .02, .62), (x, .62, .62), .022, 6, GALV), cyl((x, 0, .62), (x, .02, .62), .17, 10, GALV))], .5, mass=120)
     pr('f_sofa', 'prop', 'fabric', [box(-.9, .9, .08, .42, -.35, .4, FABRIC, .04, seed=sd(2)), box(-.9, .9, .42, .86, -.4, -.18, FABRIC, .05, seed=sd(2)), box(-.95, .95, 0, .08, -.4, .38, WOOD, 0, seed=sd(7))], .5, mass=48)

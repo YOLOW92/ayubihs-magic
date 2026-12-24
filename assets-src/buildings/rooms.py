@@ -35,13 +35,28 @@ def desk(x, y, w=1.3, r=random):
 def chair(x, y, a=0, c='2a2c30'): box(x - .23, x + .23, y - .23, y + .23, .42, .5, mat(c), .02, a); box(x - .21 + .2 * math.sin(a), x + .21 + .2 * math.sin(a), y - .26, y - .20, .55, 1.0, mat(c), .02, a); cyl(x, y, .05, .42, .03, mat('88898c', .3, 0, 1)); cyl(x, y, .02, .06, .25, mat('2a2c30'))
 def table(x, y, r=random, c='8a5a34', cloth=None): box(x - .4, x + .4, y - .4, y + .4, .68, .73, mat(cloth or c, .4), .01); cyl(x, y, 0, .68, .035, mat('2a2a2c')); cyl(x, y, 0, .03, .25, mat('2a2a2c'))
 def stool(x, y, c='7a2a20'): cyl(x, y, .42, .48, .17, mat(c)); cyl(x, y, 0, .42, .025, mat('999999', .3, 0, 1))
-def shelf(x0, x1, y0, y1, z1, n, r, body='e8e6e0', pal=('c8281e', '1c57b8', '14713c', 'e8a01c', 'f2f2f2', '6a3a9a', 'e0561c', '3aa0c8'), fill=.95, th=(.06, .16), bottle=False):
+def shelf(x0, x1, y0, y1, z1, n, r, body='e8e6e0', pal=('c8281e', '1c57b8', '14713c', 'e8a01c', 'f2f2f2', '6a3a9a', 'e0561c', '3aa0c8'), fill=.95, th=(.06, .16), bottle=False, goods=False):
     for i in range(n + 1): z = .08 + (z1 - .08) * i / n; box(x0, x1, y0, y1, z - .02, z, mat(body), 0)
-    box(x0, x1, y1 - .02, y1, 0, z1, mat(body), 0); long = x1 - x0 > y1 - y0
+    long = x1 - x0 > y1 - y0
+    if goods:
+        for i in range(n): z = .08 + (z1 - .08) * i / n; box(x0, x1, y0 - .006, y0, z - .035, z, mat('f4f0d0', .5), 0); [box(x0 + (x1 - x0) * (k + .2) / 9, x0 + (x1 - x0) * (k + .62) / 9, y0 - .008, y0 - .006, z - .031, z - .004, mat(('ffffff', 'ffe23a', 'd0231c')[k * 7 % 3]), 0) for k in range(9)]
+    if long or not goods: box(x0, x1, y1 - .02, y1, 0, z1, mat(body), 0)
     for i in range(n):
         z = .08 + (z1 - .08) * i / n; u, e = (x0 + .02, x1 - .02) if long else (y0 + .02, y1 - .02); hh = (z1 - .08) / n
         while u < e:
             w = r.uniform(*th)
+            if goods:  # 同款连摆，两色包装
+                gw = r.uniform(.055, .10); q = r.uniform(.45, .82) * hh; m, m2 = mat(r.choice(pal), .3), mat(r.choice(('f8f8f4', 'ffe23a', 'f2e8d0', '222222', 'd0231c')), .3)
+                for _ in range(r.randint(2, 5)):
+                    if u + gw > e: break
+                    if r.random() < .94:
+                        a = (u + .003, u + gw - .004); k = r.random() < .35
+                        if long:
+                            if k: cyl((a[0] + a[1]) / 2, y0 + .08, z, z + q * .8, gw * .44, m, 10); cyl((a[0] + a[1]) / 2, y0 + .08, z + q * .25, z + q * .6, gw * .45, m2, 10); cyl((a[0] + a[1]) / 2, y0 + .08, z + q * .8, z + q * .9, gw * .2, m2, 8)
+                            else: box(a[0], a[1], y0 + .02, y1 - .06, z, z + q, m, 0); box(a[0] + .006, a[1] - .006, y0 + .017, y0 + .02, z + q * .3, z + q * .72, m2, 0)
+                        else: box(x0 + .02, x1 - .02, a[0], a[1], z, z + q, m, 0); [box(xx - .002, xx + .002, a[0] + .006, a[1] - .006, z + q * .3, z + q * .72, m2, 0) for xx in (x0 + .019, x1 - .019)]
+                    u += gw
+                continue
             if bottle:
                 if r.random() < fill: q = r.uniform(.5, .72) * hh; m = mat(r.choice(pal), .15); cx = u + w / 2; cyl(cx, y0 + .1, z, z + q * .68, w * .4, m, 10); cyl(cx, y0 + .1, z + q * .68, z + q, w * .15, m, 8)
             elif r.random() < fill:
@@ -52,11 +67,11 @@ def door(x=1.2, c='8a6a4a'): box(x - .42, x + .42, D - .05, D, 0, 2.1, mat(c, .4
 def pendant(x, y, z, e=30, c='ffc880', sh='2a2420'): cyl(x, y, z + .1, H, .006, mat('1a1a1a'), 6); bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=.17, radius2=.04, depth=.16, location=(x, y, z + .06)); bpy.context.object.data.materials.append(mat(sh, .4)); ball(x, y, z - .02, .055, mat(c, .5, 25)); pt(x, y, z - .1, e, c)
 def plant(x, y, r): cyl(x, y, 0, .35, .15, mat('d8d2c8')); [ball(x + r.uniform(-.18, .18), y + r.uniform(-.18, .18), r.uniform(.6, 1.35), r.uniform(.07, .15), mat(r.choice(['2f5a30', '3f7040', '27482a']), .6), 1.4) for _ in range(16)]; cyl(x, y, .3, .9, .02, mat('5a4030'))
 
-def konbini(r): room('f2f2ee', 'c8c8c4'); panels(90, 'f4faff'); shelf(-2.0, 2.0, 3.3, 3.75, 2.1, 5, r); shelf(-1.5, -.1, 1.5, 2.1, 1.35, 4, r); shelf(.3, 1.8, 1.7, 2.3, 1.35, 4, r); shelf(-1.3, 1.6, .35, .7, .95, 3, r, pal=('e8e2d0', 'c8281e', '1c57b8', 'e8a01c', 'f2f2f2')); box(-2.05, 2.05, D - .04, D - .02, 2.25, 2.6, mat('e8761c', .5, 1.2), 0)
+def konbini(r): room('f2f2ee', 'c8c8c4'); panels(90, 'f4faff'); shelf(-2.0, 2.0, 3.3, 3.75, 2.1, 6, r, goods=True); [shelf(x, x + .46, 1.0, 2.9, 1.3, 4, r, goods=True) for x in (-1.75, -.55, .7)]; shelf(1.62, 2.06, .5, 3.1, 1.9, 5, r, '2a2c30', goods=True); [box(x, x + .5, .55, .56, 2.35, 2.62, mat(c, .5, .5), 0) for x, c in ((-1.3, 'd0231c'), (.2, 'ffe23a'))]; box(-1.9, -1.1, .3, .75, 0, .92, mat('e8e6e0', .4)); box(-1.9, -1.1, .28, .30, .3, .8, mat('e8761c'), 0); box(-2.05, 2.05, D - .04, D - .02, 2.25, 2.6, mat('e8761c', .5, 1.2), 0)
 def ramen(r):
     room('d8c8a8', '5a4636', 'b8a888', '6a4a32'); box(-2.1, 2.1, 2.2, 2.6, 0, 1.0, mat('6a3f24', .4, noise=6)); box(-2.1, 2.1, 2.05, 2.65, 1.0, 1.05, mat('9a6a3a', .3, noise=6)); [stool(x, 1.75, 'a02418') for x in (-1.6, -.95, -.3, .35, 1.0, 1.65)]; [cyl(x, 3.3, .95, 1.4, .2, mat('b8bcc0', .25, 0, 1)) for x in (-1.2, -.6)]; box(-2.1, 2.1, 3.1, 3.7, 0, .95, mat('b8bcc0', .3, 0, 1)); shelf(-2.0, 2.0, 3.55, 3.78, 2.25, 3, r, '6a4a32', ('3a2418', 'd8d0b8', '1a4a3a', '8a1c14', 'c87a20'), .8, (.09, .13), True); [box(x - .1, x + .1, D - .03, D - .01, 2.3, 2.9, mat(r.choice(['f4ecd8', 'f8e8a0']), .7), 0) for x in [-1.9 + .27 * i for i in range(15)]]; [pendant(x, 2.3, 2.05, 28) for x in (-1.4, 0, 1.4)]; panels(16, 'ffe8c8', (0,), (1.0,)); table(-1.4, .7, r); table(1.4, .7, r)
 def cafe(r): room('5a3a28', '6a4a34', '3a2a22', '4a3022'); [pendant(x, y, 2.0, 24) for x, y in ((-1.2, 1.0), (1.2, 1.0), (0, 2.6), (-1.5, 2.8), (1.5, 2.8))]; box(-.4, 2.1, 2.7, 3.1, 0, 1.05, mat('3a2418', .4, noise=6)); shelf(-.3, 2.0, 3.5, 3.78, 2.3, 4, r, '4a3022', ('e8dcc8', 'c8a878', '7a4a2a', 'f2efe8', '2a4a3a'), .8); [(table(x, y, r), chair(x - .1, y - .6, 0, '5a2a1c'), chair(x, y + .62, math.pi, '5a2a1c')) for x, y in ((-1.3, 1.0), (1.2, 1.0))]; box(-2.08, -1.6, 1.8, 3.7, 0, .45, mat('6a2a1c', .5), .03); box(-2.1, -1.95, 1.8, 3.7, .45, 1.0, mat('6a2a1c', .5), .03); [frame(x, 1.8, .4, .5, c) for x, c in ((-1.7, 'c8a878'), (-1.1, '4a6a7a'))]; plant(1.8, .5, r)
-def drug(r): room('fafaf8', 'd8d8d4'); panels(100, 'f8fcff'); pal = ('ffffff', 'f8d0d8', '3aa0c8', 'e8f0a0', '14713c', 'f2f2f2', 'e06a9a', 'd0231c'); shelf(-2.0, 2.0, 3.4, 3.76, 2.2, 6, r, pal=pal, th=(.05, .1)); [shelf(x, x + .5, .9, 2.8, 1.5, 5, r, pal=pal, th=(.06, .12)) for x in (-1.9, -.7, .5, 1.5)]; box(-2.05, 2.05, D - .04, D - .02, 2.35, 2.7, mat('d0231c', .5, 1.), 0)
+def drug(r): room('fafaf8', 'd8d8d4'); panels(100, 'f8fcff'); pal = ('ffffff', 'f8d0d8', '3aa0c8', 'e8f0a0', '14713c', 'f2f2f2', 'e06a9a', 'd0231c'); shelf(-2.0, 2.0, 3.4, 3.76, 2.2, 7, r, pal=pal, goods=True); [shelf(x, x + .44, .8, 2.8, 1.5, 5, r, pal=pal, goods=True) for x in (-1.9, -.75, .4, 1.55)]; [box(x, x + .45, .95, .96, 2.3, 2.6, mat(c, .5, .5), 0) for x, c in ((-1.4, 'ffe23a'), (.0, 'd0231c'), (1.1, 'ffffff'))]; box(-2.05, 2.05, D - .04, D - .02, 2.35, 2.7, mat('d0231c', .5, 1.), 0)
 def office(r, dim=False):
     room('dcdcd8', '6a6e74'); panels(12 if dim else 55); [desk(x, y, 1.3, r) for x in (-1.2, .5) for y in (1.0, 2.5)]; shelf(-2.0, .2, 3.45, 3.78, 1.9, 4, r, 'c8cacc', ('f2f0e8', '2a4a8a', '8a8c90', 'd8d0b8', '3a3c40'), .9, (.04, .07)); door(1.4, 'a8a49a'); box(1.75, 2.08, 1.6, 2.5, 0, 1.3, mat('d8dadc', .4))
 def meeting(r): room('e8e4da', '4a4e58', back='b8a890'); panels(48, 'fff4e4'); box(-1.2, 1.2, 1.2, 2.6, .7, .75, mat('c8a880', .3, noise=5)); [chair(x, 1.0, 0) for x in (-.8, 0, .8)]; [chair(x, 2.9, math.pi) for x in (-.8, 0, .8)]; box(-.9, .9, D - .06, D - .02, 1.0, 2.1, mat('101214', .3)); box(-.85, .85, D - .065, D - .06, 1.05, 2.05, mat('5a8ac8', .4, 1.6), 0); plant(-1.8, 3.2, r)

@@ -3,7 +3,7 @@
 import json, struct, sys, os, glob
 import numpy as np
 D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json'))
-BIG = {'zakkyo_a', 'zakkyo_b'}; DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
+BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
 def glb(f):
     r = open(f, 'rb').read(); jl = struct.unpack('<I', r[12:16])[0]; J = json.loads(r[20:20 + jl]); B = r[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
     def a(i): x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]; return np.frombuffer(B, ty[x['componentType']], x['count'] * nc[x['type']], v['byteOffset']).reshape(-1, nc[x['type']])

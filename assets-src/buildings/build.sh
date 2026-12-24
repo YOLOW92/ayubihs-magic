@@ -10,6 +10,6 @@ rooms) # 分四路并行渲 16 间，再拼图集
 shot) # shot <名字> <preview.py 其余参数...>，可同时跑几张：参数之间用 -- 隔开
   shift; S "mkdir -p $W/shots"; J=""; cur=""; for a in "$@" --; do if [ "$a" = -- ]; then set -- $cur; n=$1; shift; J="$J (blender -b --factory-startup -noaudio -t ${THREADS:-8} --python assets-src/buildings/preview.py -- $W/shots/$n.jpg $* 2>&1 | grep -E 'Error|error|Traceback|File .*line' ) &"; cur=""; else cur="$cur $a"; fi; done
   S ". /content/bin/env.sh; cd $W; $J wait"; mkdir -p .run/out/bld; rsync -e "ssh -F $C" -a sim:$W/shots/ .run/out/bld/; ls -t .run/out/bld/*.jpg | head -5;;
-*) T="$*"; [ -z "$T" ] && T="zakkyo_a zakkyo_b street vehicles rail"
+*) T="$*"; [ -z "$T" ] && T="zakkyo_a zakkyo_b zakkyo_c street vehicles rail"
   S "cd $W && for t in $T; do (python3 assets-src/buildings/\$t.py $ARGS 2>&1 | sed \"s/^/[\$t] /\" | tail -40) & done; wait; python3 assets-src/buildings/check.py public/assets/city $CHK 2>&1 | tail -${TAIL:-60}"; rsync -e "ssh -F $C" -a sim:$W/public/assets/city/ public/assets/city/;;
 esac
