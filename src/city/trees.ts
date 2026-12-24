@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import { mulberry } from '../core/bus';
 import { BASE, bitmap } from './load';
-import { groundY, groundUniforms, LAMPS } from './ground';
-import { powerGLSL, powerUniforms } from './power';
+import { groundY } from './ground';
+import { sharedUniforms } from './power';
+import { patchStandard } from '../render/material';
 interface Geo { p: number[]; n: number[]; c: number[]; i: number[]; u: number[] }
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 function proto(seed: number): { wood: THREE.BufferGeometry; leaf: THREE.BufferGeometry } {
@@ -33,24 +34,22 @@ function proto(seed: number): { wood: THREE.BufferGeometry; leaf: THREE.BufferGe
   const mk = (G: Geo) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(G.u, 2)); g.setAttribute('bend', new THREE.Float32BufferAttribute(G.c, 2)); g.setIndex(G.i); return g; };
   return { wood: mk(W), leaf: mk(L) };
 }
-const LIGHT = /* glsl */`
-${powerGLSL} uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampC[${LAMPS}]; varying vec3 vW; varying vec2 vB;
-vec3 lampOn(vec3 w,vec3 n,float wrap){ vec3 o=vec3(0.); for(int i=0;i<${LAMPS};i++){ vec4 L=uLamp[i]; vec3 l=L.xyz-w; float d2=dot(l,l); if(L.w<=0.||d2>500.) continue; float d=sqrt(d2); float nl=clamp((dot(n,l/d)+wrap)/(1.+wrap),0.,1.); o+=uLampC[i]*L.w*nl/(d2+.6)*(1.-d2/500.)*smoothstep(-.35,.35,l.y/d); } return o*.318*cityPower(w.xz); }`;
 export async function buildTrees(ctx: Ctx, list: [number, number, number][], shrubs: { pos: V3; s: number }[]) {
   const img = await bitmap(BASE + 'leaf.png'), map = new THREE.Texture(img); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.premultiplyAlpha = false; map.anisotropy = 4; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.needsUpdate = true;
   const wood = new THREE.MeshStandardMaterial({ color: 0x3a3129, roughness: 0.75 }), leaf = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.72 }); wood.name = 'bark'; leaf.name = 'leaves';
   for (const m of [wood, leaf]) {
     const isLeaf = m === leaf; m.customProgramCacheKey = () => 'tree' + isLeaf;
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, powerUniforms, groundUniforms);
+      patchStandard(s as never); Object.assign(s.uniforms, { uNow: sharedUniforms.uNow });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNow; attribute vec2 bend; varying vec3 vW; varying vec2 vB;').replace('#include <begin_vertex>', `#include <begin_vertex>
  vB=bend; { vec3 o=instanceMatrix[3].xyz; float t=uNow*1.15+o.x*.31+o.z*.23, g=.6+.4*sin(uNow*.23+o.x*.05); transformed.xz+=vec2(sin(t),cos(t*.83+1.))*bend.x*bend.x*.9*g; ${isLeaf ? 'float f=uNow*4.6+position.x*5.+position.z*4.+position.y*3.; transformed+=vec3(sin(f),sin(f*1.3+1.)*.6,cos(f*.9))*.014*g;' : ''} }`)
         .replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + LIGHT)
-        .replace('#include <color_fragment>', isLeaf ? 'diffuseColor.rgb*=mix(vec3(.62,.75,.6),vec3(1.05,.95,.7),vB.y)*.8;' : 'diffuseColor.rgb*=(.55+.6*cpHash(floor(vW.xy*vec2(40.,14.))+floor(vW.z*40.)))*vB.y;')
+      s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec3 vW; varying vec2 vB;\nvoid main() {')
+        .replace('#include <color_fragment>', isLeaf ? 'diffuseColor.rgb*=mix(vec3(.62,.75,.6),vec3(1.05,.95,.7),vB.y)*.8;' : 'diffuseColor.rgb*=(.55+.6*h21(floor(vW.xy*vec2(40.,14.))+floor(vW.z*40.)))*vB.y;')
         // 透贴在远处按覆盖率保住叶量
         .replace('#include <alphatest_fragment>', isLeaf ? 'diffuseColor.a*=1.+max(0.,length(fwidth(vMapUv))*1024./3.-1.)*.28; if(diffuseColor.a<.42) discard;' : '')
-        .replace('#include <emissivemap_fragment>', `{ vec3 wn=normalize((vec4(normal,0.)*viewMatrix).xyz); totalEmissiveRadiance+=diffuseColor.rgb*lampOn(vW,wn,${isLeaf ? '.7' : '.1'})*${isLeaf ? '1.5' : '1.'}; }`);
+        // 叶子透光：背面来的灯也亮一点
+        .replace('#include <opaque_fragment>', `${isLeaf ? '{ ivec2 gc; if(uPass<.5) outgoingLight+=diffuseColor.rgb*lightFlux(vW)*.05; }' : ''}\n#include <opaque_fragment>\n gl_FragColor.a=uPass>.5?distance(cameraPosition,vW):1.;`);
     };
   }
   const P = [proto(3), proto(19), proto(42)], grp = new THREE.Group(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = v(0, 1, 0), boxes: { pos: V3; half: V3 }[] = []; let tris = 0; grp.name = 'trees';

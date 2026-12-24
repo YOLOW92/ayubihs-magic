@@ -51,7 +51,7 @@ def window(w, r, u0, u1, y0, y1, rec, wl, seed, frame, dark=False, mull=True, re
         for i in range(1, n): x = u0+(u1-u0)*i/n; w.quad(x-.025, x+.025, y0, y1, -rec+.03, frame[0], frame[1], ao=.8)
         w.quad(u0, u1, y1-.05, y1, -rec+.03, frame[0], frame[1], ao=.7); w.quad(u0, u1, y0, y0+.05, -rec+.03, frame[0], frame[1], ao=.8)
 def facade(w, H, st, r, front):
-    fl0, fh = 3.8, st['fh']; n = max(1, int(round((H-1.0-fl0)/fh))); fh = (H-1.0-fl0)/n; wl, seed, fr = st['lay'], st['seed'], st['frame']; L = w.L
+    fl0, fh = 3.8, 3.2; n = max(0, int(round((H-1.0-fl0)/fh))); wl, seed, fr = st['lay'], st['seed'], st['frame']; L = w.L
     if front < .5 or L < 2.2:   # 界墙：一整面，偶尔几个小窗和竖管
         ys = [0, min(5.5, H), H] if H > 5.5 else [0, H]
         for a, b in zip(ys[:-1], ys[1:]): w.quad(0, L, a, b, 0, wl if front > 0 else st['back'], seed, g=min(1, w.g+.2))
@@ -103,9 +103,9 @@ def facade(w, H, st, r, front):
             if (f+st['off']) % 3 == 0: w.quad(0, L, y, y+.4, 0, wl, seed); w.quad(0, L, y+fh-.5, y+fh, 0, wl, seed); w.quad(0, .5, y+.4, y+fh-.5, 0, wl, seed); w.quad(L-.5, L, y+.4, y+fh-.5, 0, wl, seed); window(w, r, .5, L-.5, y+.4, y+fh-.5, .25, wl, seed, fr)
             else: w.quad(0, L, y, y+fh, 0, wl, seed)
     w.quad(0, L, H-1.0, H, 0, wl, seed); w.box(-.05, L+.05, H-.1, H, 0, .06, PAN, sd(4, r), 'ftb')
-    if k == 'curtain':
+    if k == 'curtain' and n:
         for i in range(m+1): u = min(max(i*bw, .035), L-.035); w.box(u-.03, u+.03, fl0, H-1, -.06, .12, fr[0], fr[1], 'flr')
-    if k == 'fins':
+    if k == 'fins' and n:
         for i in range(m+1): u = min(max(i*bw, .12), L-.12); w.box(u-.11, u+.11, fl0, H-1, -.3, .45, wl, seed, 'flr')
     if not shop: return
     # —— 袖看板：竖招牌挂在墙边，一根钢架串起来
@@ -152,7 +152,8 @@ def solid(key, cx, cz, ang, sx, sz, y0, y1, lay, seed, g=.4, em=None, faces='nse
     for i in range(4): w = Wall(q[i], q[(i+1) % 4], y0, key, g); w.ao = lambda y: .75+.25*min(1, y); w.quad(0, w.L, 0, y1-y0, 0, lay, seed)
     if 't' in faces: emit(key, 'o', [(x, y1, z) for x, z in q], q, lay, seed, (1, g, 0, 1))
     return q
-def building(key, poly, H, r, st, occ, base=0., topper=True):
+def building(key, poly, H, r, st, occ, base=.15, topper=True):
+    H = 4.8+3.2*max(0, round((H-4.8)/3.2))   # 层高和玻璃材质的假室内对齐：一层 3.8，以上 3.2
     poly = poly.simplify(.12); poly = Polygon(poly.exterior) if poly.interiors and sum(Polygon(h).area for h in poly.interiors) < 20 else poly; g = r.uniform(.15, .55)
     ring = list(poly.exterior.coords)[:-1]
     if poly.exterior.is_ccw: ring = ring[::-1]   # (x,z) z 朝南：外侧看从左到右
@@ -243,7 +244,7 @@ for tag, poly, H, b, real in todo:
         for a, e in zip(ring[:-1], ring[1:]):
             w = Wall(a, e, 0, '', 0); m = w.o+w.t*w.L/2; score = -(w.n@m)/np.linalg.norm(m)*min(w.L, 22) if w.L > 9 else -1
             if bs is None or score > bs[0]: bs = (score, a, e)
-        if bs[0] > 5: boards(key, bs[1], bs[2], H-0.6, r, pick('horizontal', r), h=r.uniform(3.2, 5.2))
+        if bs[0] > 5: boards(key, bs[1], bs[2], 4.8+3.2*max(0, round((H-4.8)/3.2))-.4, r, pick('horizontal', r), h=r.uniform(3.2, 5.2))
 # —— 写出
 blob = bytearray(); meta = dict(chunks=[], note='四边形流：pos f32x3 | uv f32x2 | layer u8, seed u8, pad2 | color u8x4，每点 28 字节')
 tot = 0

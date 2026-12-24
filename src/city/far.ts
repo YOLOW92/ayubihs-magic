@@ -2,27 +2,29 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/contracts';
 import { BASE, bin, json } from './load';
-import { powerGLSL, powerUniforms } from './power';
+import { powerGLSL, sharedUniforms } from './power';
+import { patchStandard } from '../render/material';
 interface Meta { chunks: { n: number; i: number; off: number; ioff: number }[]; scale: number; uvScale: number; terrain: { n: number; R: number; h: number[] }; beacons: [number, number, number][] }
-export const mistGLSL = /* glsl */`
+export const NOISE = /* glsl */`
 float mHash(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
 float mNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mHash(i),mHash(i+vec2(1,0)),f.x),mix(mHash(i+vec2(0,1)),mHash(i+vec2(1,1)),f.x),f.y); }
+`;
 // 贴着街面流动的薄雾，远处才看得出
+const MIST = /* glsl */`
 float cityMist(vec3 w, float dist, float now){ vec2 q=w.xz*.0062+vec2(now*.013,-now*.006); float n=mNoise(q)*.6+mNoise(q*2.7+9.)*.4; return clamp((dist-90.)/520.,0.,1.)*exp(-max(w.y,0.)/(16.+30.*n))*smoothstep(.36,.86,n)*.55; }`;
 export function farMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 }); m.name = 'skyline';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, powerUniforms);
+    patchStandard(s as never); Object.assign(s.uniforms, sharedUniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 attribute vec2 fuv; attribute vec4 fat; varying vec2 vF; varying vec3 vW; flat varying vec4 vA; varying vec3 vWN;`).replace('#include <project_vertex>', '#include <project_vertex>\nvF=fuv; vA=fat; vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vF; varying vec3 vW; flat varying vec4 vA; varying vec3 vWN; vec3 fEm; float fRo, fMe;
-${powerGLSL}${mistGLSL}
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec2 vF; varying vec3 vW; flat varying vec4 vA; varying vec3 vWN; vec3 fEm; float fRo, fMe;
+${powerGLSL}${NOISE}${MIST}
 float pulse(float x,float a,float b,float w){ w=max(w,1e-4); float p=x-.5*w,q=x+.5*w,d=b-a; return clamp(((floor(q)-floor(p))*d+clamp(fract(q)-a,0.,d)-clamp(fract(p)-a,0.,d))/w,0.,1.); }
 vec3 warm(float k){ return mix(vec3(1.,.63,.33),vec3(.86,.94,1.),k); }
 vec3 facade(){
   int st=int(vA.x+.5); float sd=vA.y/255., street=vA.z/255., H=vA.w; vec2 fw=fwidth(vF); vec2 id=floor(vF); float far=smoothstep(.35,1.1,max(fw.x,fw.y));
-  float h1=fract(sd*7.13),h2=fract(sd*13.7),h3=fract(sd*29.3); float pw=cityPower(vW.xz); fMe=0.; fEm=vec3(0.);
+  float h1=fract(sd*7.13),h2=fract(sd*13.7),h3=fract(sd*29.3); float pw=powerAt(vW); fMe=0.; fEm=vec3(0.);
   float ht=vF.y*3.4; vec3 wall;
   if(st==6){ float n=mNoise(vW.xz*.9)*.5+mNoise(vW.xz*.17)*.5; fRo=.5; return mix(vec3(.10,.105,.11),vec3(.21,.21,.2),h1)*(.55+.6*n); }
   if(st==7){ fRo=.7; float n=mNoise(vW.xz*.4+vW.y); return vec3(.16,.16,.155)*(.6+.6*n); }
@@ -54,14 +56,15 @@ vec3 facade(){
   if(street>.5&&ht<30.&&st!=3&&st!=0&&H<52.){ float bm=st==0?1.6:st==1?4.8:st==2?2.9:st==4?6.:2.6; vec2 sg=vec2(vF.x*bm/2.6+sd*9.,vF.y*.62); vec2 si=floor(sg),sf=fract(sg); float tall=step(.5,mHash(vec2(si.x,sd*61.))); float has=step(tall>.5?.72:.9,mHash(vec2(si.x+sd*177.,tall>.5?floor(si.y/3.):si.y+.5))); float m1=smoothstep(.0,.04,sf.x-.1)*smoothstep(.0,.04,(tall>.5?.46:.86)-sf.x)*smoothstep(.0,.04,sf.y-.08)*smoothstep(.0,.04,.92-sf.y); float hue=mHash(si+4.7); vec3 sc=hue<.3?vec3(1.,.93,.82):hue<.5?vec3(1.,.2,.1):hue<.65?vec3(.1,.38,1.):hue<.8?vec3(1.,.66,.1):vec3(.15,.8,.4);
     float txt=smoothstep(.42,.55,mNoise(vec2(sf.x*7.,sf.y*(tall>.5?6.:9.))+si*7.)); vec3 ink=hue<.3?vec3(.5,.04,.03):vec3(1.,.96,.88); sc=mix(sc,ink,txt*.85); fEm=mix(fEm,sc*.62*pw,has*m1*(1.-far)); fEm+=sc*has*far*.09*pw; }
   fEm+=wall*vec3(1.,.72,.45)*street*.24*exp(-ht/7.)*pw;
-  return col; }`)
+  fEm*=2.7; return col; }
+void main() {`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb=facade();')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fRo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=fMe;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=fEm;')
-      .replace('#include <fog_fragment>', `#include <fog_fragment>
- { float mi=cityMist(vW,distance(vW,cameraPosition),uNow); gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.115,.135,.165)+vec3(.05,.034,.02)*exp(-vW.y/20.),mi); }`);
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+ { float ds=distance(vW,cameraPosition), mi=cityMist(vW,ds,uNow); gl_FragColor=vec4(mix(gl_FragColor.rgb,vec3(.42,.47,.56)+vec3(.30,.19,.10)*exp(-vW.y/20.)*powerAt(vW),mi),uPass>.5?ds:1.); }`);
   };
-  return m;
+  m.customProgramCacheKey = () => 'skyline'; return m;
 }
 export interface Far { group: THREE.Group; tris: number; material: THREE.MeshStandardMaterial }
 export async function buildFar(ctx: Ctx): Promise<Far> {
@@ -86,6 +89,6 @@ export async function buildFar(ctx: Ctx): Promise<Far> {
 /** 高楼的航空障碍灯：慢慢明灭的红点 */
 function beacons(list: [number, number, number][]): THREE.Points {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3)); g.computeBoundingSphere();
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: powerUniforms, vertexShader: `uniform float uNow; varying float b; void main(){ vec4 v=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*v; float h=fract(floor(position.x*.05)*.37+floor(position.z*.05)*.61); b=.25+.75*pow(.5+.5*sin(uNow*2.1+h*6.28),2.); float s=1500./-v.z; b*=min(1.,s*.5); gl_PointSize=clamp(s,2.5,9.); }`, fragmentShader: 'varying float b; void main(){ float d=length(gl_PointCoord-.5)*2.; float k=exp(-d*d*5.)*smoothstep(1.,.8,d); gl_FragColor=vec4(vec3(2.6,.16,.07)*b*k,1.); }' });
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNow: sharedUniforms.uNow }, vertexShader: `uniform float uNow; varying float b; void main(){ vec4 v=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*v; float h=fract(floor(position.x*.05)*.37+floor(position.z*.05)*.61); b=.25+.75*pow(.5+.5*sin(uNow*2.1+h*6.28),2.); float s=1500./-v.z; b*=min(1.,s*.5); gl_PointSize=clamp(s,2.5,9.); }`, fragmentShader: 'varying float b; void main(){ float d=length(gl_PointCoord-.5)*2.; float k=exp(-d*d*5.)*smoothstep(1.,.8,d); gl_FragColor=vec4(vec3(14.,.7,.3)*b*k,1.); }' });
   const p = new THREE.Points(g, m); p.name = 'beacons'; p.matrixAutoUpdate = false; return p;
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import type { Item, Placed } from './props';
-import { powerGLSL, powerUniforms } from './power';
+import { powerGLSL, sharedUniforms } from './power';
 export const CYCLE = 84;
 export type Lamp = 'green' | 'yellow' | 'red';
 const at = (now: number) => (((now + 55) % CYCLE) + CYCLE) % CYCLE;
@@ -21,8 +21,8 @@ export function createSignals(ctx: Ctx, items: Item[], placed: Placed[], alive: 
     const L = placed.find(p => p.item === it)?.asset, D: V3[] = L?.lights && L.lights.length >= 5 ? L.lights.map(l => l.pos) : [[-0.9, 5.2, 0.2], [-0.5, 5.2, 0.2], [-0.1, 5.2, 0.2], [0, 2.5, 0.2], [0, 2.8, 0.2]], R = (L as { lampR?: number } | undefined)?.lampR ?? 0.14, c = Math.cos(it.yaw), s = Math.sin(it.yaw);
     for (let k = 0; k < 5; k++) { const d = D[k], z = d[2] + 0.012; pos.setXYZW(i * 5 + k, it.p[0] + d[0] * c + z * s, it.p[1] + d[1], it.p[2] - d[0] * s + z * c, it.yaw); col.setW(i * 5 + k, L ? R * (k > 2 ? 0.75 : 1) : 0); }
   });
-  const m = new THREE.ShaderMaterial({ uniforms: powerUniforms, side: THREE.DoubleSide, vertexShader: 'attribute vec4 ip,ic; varying vec3 c; varying vec2 u; varying vec3 w; void main(){ u=uv*2.-1.; c=ic.rgb; float s=sin(ip.w),k=cos(ip.w); vec2 p=position.xy*ic.w; if(dot(ic.rgb,vec3(1.))<.01) p*=0.; w=ip.xyz+vec3(p.x*k,p.y,-p.x*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
-    fragmentShader: powerGLSL + 'varying vec3 c; varying vec2 u; varying vec3 w; void main(){ float r=length(u); if(r>1.) discard; vec2 f=fract(u*6.5)-.5; float px=fwidth(u.x)*6.5; float d=mix(smoothstep(.46,.2,length(f))*1.6+.25,.95,smoothstep(.25,.8,px)); gl_FragColor=vec4(c*d*3.2*smoothstep(1.,.9,r)*cityPower(w.xz),1.); }' });
+  const m = new THREE.ShaderMaterial({ uniforms: sharedUniforms, side: THREE.DoubleSide, vertexShader: 'attribute vec4 ip,ic; varying vec3 c; varying vec2 u; varying vec3 w; void main(){ u=uv*2.-1.; c=ic.rgb; float s=sin(ip.w),k=cos(ip.w); vec2 p=position.xy*ic.w; if(dot(ic.rgb,vec3(1.))<.01) p*=0.; w=ip.xyz+vec3(p.x*k,p.y,-p.x*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
+    fragmentShader: powerGLSL + 'varying vec3 c; varying vec2 u; varying vec3 w; void main(){ float r=length(u); if(r>1.) discard; vec2 f=fract(u*6.5)-.5; float px=fwidth(u.x)*6.5; float d=mix(smoothstep(.46,.2,length(f))*1.6+.25,.95,smoothstep(.25,.8,px)); gl_FragColor=vec4(c*d*7.*smoothstep(1.,.9,r)*powerAt(w),1.); }' });
   const mesh = new THREE.Mesh(g, m); mesh.name = 'signals'; mesh.frustumCulled = false; ctx.render.scene.add(mesh); let last = '';
   return {
     update() {

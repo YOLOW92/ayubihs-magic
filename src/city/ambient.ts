@@ -2,15 +2,16 @@
 import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import { mulberry } from '../core/bus';
-import { groundY, groundUniforms, LAMPS } from './ground';
-import { powerGLSL, powerUniforms } from './power';
+import { groundY } from './ground';
+import { sharedUniforms } from './power';
+import { patchStandard } from '../render/material';
 /** 悬链电线：每根线一条细扁带，朝相机展开，顶点着色器里摆 */
 export function buildWires(ctx: Ctx, spans: { a: V3; b: V3; sag: number; r: number }[]) {
   if (!spans.length) return; const N = 18, pos: number[] = [], a1: number[] = [], ix: number[] = [], tan: number[] = [];
   spans.forEach((s, k) => { const d = [s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]], l = Math.hypot(...d); for (let i = 0; i <= N; i++) { const t = i / N, h = 4 * t * (1 - t), o = pos.length / 3; for (const e of [-1, 1]) { pos.push(s.a[0] + d[0] * t, s.a[1] + d[1] * t - s.sag * h, s.a[2] + d[2] * t); a1.push(e, h * s.sag, k * 1.7, s.r); tan.push(d[0] / l, d[1] / l + s.sag * 4 * (2 * t - 1) / l, d[2] / l); } if (i < N) ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('wa', new THREE.Float32BufferAttribute(a1, 4)); g.setAttribute('wt', new THREE.Float32BufferAttribute(tan, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(tan, 3)); g.setIndex(ix); g.computeBoundingSphere();
   const m = new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 0.6, side: THREE.DoubleSide }); m.name = 'wires';
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, powerUniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNow; attribute vec4 wa; attribute vec3 wt;').replace('#include <begin_vertex>', `vec3 transformed=position; { float sw=sin(uNow*1.35+wa.z)*.6+sin(uNow*2.17+wa.z*2.1)*.25; vec3 side=normalize(cross(wt,vec3(0.,1.,0.))); transformed+=side*sw*wa.y*.16; transformed.y+=abs(sw)*wa.y*.02;
+  m.onBeforeCompile = s => { patchStandard(s as never); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNow; attribute vec4 wa; attribute vec3 wt;').replace('#include <begin_vertex>', `vec3 transformed=position; { float sw=sin(uNow*1.35+wa.z)*.6+sin(uNow*2.17+wa.z*2.1)*.25; vec3 side=normalize(cross(wt,vec3(0.,1.,0.))); transformed+=side*sw*wa.y*.16; transformed.y+=abs(sw)*wa.y*.02;
  vec3 vd=normalize(cameraPosition-transformed); vec3 w=normalize(cross(wt,vd)); float dist=distance(cameraPosition,transformed); transformed+=w*wa.x*max(wa.w,dist*.00042); }`); };
   const w = new THREE.Mesh(g, m); w.name = 'wires'; w.matrixAutoUpdate = false; ctx.render.scene.add(w); return w;
 }
@@ -24,10 +25,9 @@ export function buildLitter(ctx: Ctx, map: THREE.Texture, trees: [number, number
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3)); g.setAttribute('luv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('lc', new THREE.Float32BufferAttribute(c, 2)); g.setIndex(ix); void map;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, alphaTest: 0.5 }); m.name = 'litter';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, powerUniforms, groundUniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 luv,lc; varying vec2 vL,vK; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=luv; vK=lc; vW=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vL,vK; varying vec3 vW; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampC[${LAMPS}];\n${powerGLSL}`)
-      .replace('#include <color_fragment>', 'float y1=vL.y*.5+.5; float hw=sin(3.1416*pow(y1,.8))*(1.-.12*y1); float e=abs(vL.x)/max(hw,.01); float rib=smoothstep(.05,.0,abs(vL.x))*.5; vec3 lc3=vK.x<.35?vec3(.30,.17,.035):vK.x<.7?vec3(.20,.10,.03):vec3(.14,.13,.035); diffuseColor=vec4(lc3*(.65+rib),e<1.?1.:0.);')
-      .replace('#include <emissivemap_fragment>', `for(int i=0;i<${LAMPS};i++){ vec4 L=uLamp[i]; vec3 l=L.xyz-vW; float d2=dot(l,l); if(L.w<=0.||d2>400.) continue; totalEmissiveRadiance+=diffuseColor.rgb*uLampC[i]*L.w*.318*l.y/(d2*sqrt(d2))*(1.-d2/400.)*cityPower(vW.xz); }`);
+    patchStandard(s as never); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 luv,lc; varying vec2 vL,vK; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=luv; vK=lc; vW=position;');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec2 vL,vK; varying vec3 vW;\nvoid main() {')
+      .replace('#include <color_fragment>', 'float y1=vL.y*.5+.5; float hw=sin(3.1416*pow(y1,.8))*(1.-.12*y1); float e=abs(vL.x)/max(hw,.01); float rib=smoothstep(.05,.0,abs(vL.x))*.5; vec3 lc3=vK.x<.35?vec3(.30,.17,.035):vK.x<.7?vec3(.20,.10,.03):vec3(.14,.13,.035); diffuseColor=vec4(lc3*(.65+rib),e<1.?1.:0.);');
   };
   const me = new THREE.Mesh(g, m); me.name = 'litter'; me.receiveShadow = true; me.matrixAutoUpdate = false; g.computeBoundingSphere(); ctx.render.scene.add(me); return me;
 }
