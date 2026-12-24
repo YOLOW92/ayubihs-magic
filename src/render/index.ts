@@ -30,7 +30,11 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const gl = renderer.getContext() as WebGL2RenderingContext, gpu = new GpuTimer(gl), auto = new AutoQuality(Q), prof = ctx.params.has('prof');
   renderer.info.autoReset = false; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; scene.matrixWorldAutoUpdate = false; renderer.setPixelRatio(1);
   document.getElementById('app')!.append(renderer.domElement);
-  const tune: Record<string, number> = { grey: .10, expLo: .10, expHi: .85, bloom: .055, grain: .014, sharp: .75, fog: .0024, fogFall: .022, fogSky: .7, sun: .9, env: 1, pre: 0 };
+  const tune: Record<string, number> = { grey: .10, expLo: .10, expHi: .85, bloom: .055, grain: .014, sharp: .75, fog: .0024, fogFall: .022, fogSky: .7, sun: .9, wet: 1, pre: 0 };
+
+  // 调节面板：直接改 tune 里的数，下一帧生效
+  const knob = (k: string, label: string, min: number, max: number) => { const o = { min, max, label } as unknown as { value: number }; Object.defineProperty(o, 'value', { get: () => tune[k], set: (x: number) => { tune[k] = x; }, enumerable: true }); (ctx.tuning as Record<string, unknown>)['画面.' + k] = o; };
+  knob('grey', '整体亮度', .04, .3); knob('fog', '雾的浓度', 0, .02); knob('bloom', '泛光', 0, .2); knob('grain', '颗粒', 0, .06); knob('sharp', '锐化', 0, 1.5); knob('sun', '西边余晖强度', 0, 4); knob('wet', '路面湿度', 0, 1);
 
   // 缓冲
   const rt = (o: THREE.RenderTargetOptions = {}) => { const t = new THREE.WebGLRenderTarget(4, 4, { type: HF, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false, ...o }); t.texture.colorSpace = THREE.NoColorSpace; return t; };
@@ -146,7 +150,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
     render() {
       renderer.info.reset(); gpu.poll(); const tm = ctx.time, now = tm.now, fresh = fr++; if (Q.auto && auto.tick(gpu.ms.frame ?? 0, tm.realDt)) dirty = true; const k = `${Q.scale}|${Q.fxScale}`; if (k !== key) { key = k; dirty = true; } if (dirty) resize(); if (!prof) gpu.begin('frame');
       for (let i = decals.length - 1; i >= 0 && !tm.rewinding && fresh % 20 === 0; i--) if (decals[i].birth > now + .01) { decals.splice(i, 1); }
-      camera.updateMatrixWorld(); scene.updateMatrixWorld(); fxScene.updateMatrixWorld(); U.uNow.value = now; U.uFrame.value = fresh % 64; proj.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5], 0, 0); buildLights(now, camera.position); buildDecals(now); placeSun();
+      camera.updateMatrixWorld(); scene.updateMatrixWorld(); fxScene.updateMatrixWorld(); U.uNow.value = now; U.uWet.value = tune.wet; U.uFrame.value = fresh % 64; proj.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5], 0, 0); buildLights(now, camera.position); buildDecals(now); placeSun();
       if (scene.children.length !== childN || fresh > scanAt) { childN = scene.children.length; scanAt = fresh + 40; tagReflect(); }
       if (camera.position.distanceTo(lastPos) > 4 || Math.abs(camera.fov - lastFov) > 6) reset = Math.max(reset, 1); lastPos.copy(camera.position); lastFov = camera.fov;
       // 天穹遮蔽和环境图：加载完整跑一次，之后只在场面变化时慢慢更新
