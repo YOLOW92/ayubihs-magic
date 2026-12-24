@@ -71,7 +71,10 @@
 - 这些特效自己会调 `ctx.lights.flash`（带投影），法术不用再补灯：fireball、lightningBolt、fire、fireTornado、meteorTrail、sparks。全屏闪白 `skyFlash`、镜头震动、慢镜头、停电由法术发。
 - `radius` 的意思：fireball = 火球可见半径（米）；fire = 着火面半径；smokeColumn = 柱根半径（柱高约 13 倍）；tornado / fireTornado = 中段半径（总高约 6 倍）；meteorTrail = 陨石半径；groundCrack 裂口宽约 0.3 x radius，长度由 pos 到 to；lens、heatHaze = 扭曲范围。
 - 会动的（tornado、fireTornado、meteorTrail、lens、fire、smokeColumn）每帧 `handle.set({pos})` 就行，轨迹会记下来，倒流时自动按轨迹回放；倒流期间 set 不起作用。停用 `handle.stop(淡出秒数)`。
-- 希望街区把 `ground.ts` 的标线贴图（uMark）导出来，翘起的路面板就能带上斑马线；现在只有沥青。
+- 陨石：`meteorTrail` 自带烧红的岩块、火尾和灯，法术每帧把 `launch` 刚体的位置 set 进去，落地时 `stop()` 再发 `explosion`（strength 3 以上，火球半径按立方根放大）。
+- 翘起的路面板接着斑马线：特效在初始化时包了一层名为 `ground` 的材质的 onBeforeCompile，读出 uMark 贴图和 `p.xz/240+.5` 的取法。街区要改材质名、贴图名或取法请说一声；读不到时只是没有白线，不报错。
+- 特效小物件（碎屑、玻璃、裂缝、冰晶、火花、电弧）在主场景的第 2 层（layers），只有主相机看得见，别的相机要拍请 enable(2)。
+- 试验场 `?scene=fxlab&fx=<名字>`；重做图集 `assets-src/fx/build.sh`。
 
 ## 街区 → 渲染（街区模块，12-24 第二批）
 - 近圈楼的店面、窗玻璃 COLOR_0.b 也按建模的约定写房间号：(格号+0.5)/16，0 = 随机。
