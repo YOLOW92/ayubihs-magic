@@ -26,10 +26,13 @@ async function read(name: string): Promise<Loaded> {
 
 /** 统一顶点格式：同一个 BatchedMesh 里属性必须一样 */
 export function normalize(g: THREE.BufferGeometry) {
-  const n = g.attributes.position.count, o = new THREE.BufferGeometry(), f = (name: string, w: number, d: number[]) => { const a = g.attributes[name], r = new Float32Array(n * w); for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) r[i * w + k] = a && k < a.itemSize ? a.getComponent(i, k) : d[k]; return r; };
+  const n = g.attributes.position.count, o = new THREE.BufferGeometry(), f = (name: string, w: number, d: number[]) => { const a = g.attributes[name] as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined, r = new Float32Array(n * w); if (!a) { for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) r[i * w + k] = d[k]; return r; }
+    // 直接搬数组，不逐个调 getComponent：几百万个顶点差一秒多
+    const il = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE.InterleavedBufferAttribute).data : null, A = (il ? il.array : a.array) as Float32Array, st = il ? il.stride : a.itemSize, off = il ? (a as THREE.InterleavedBufferAttribute).offset : 0, m = Math.min(w, a.itemSize), q = !a.normalized ? 1 : (A as unknown) instanceof Float32Array ? 1 : 1 / (2 ** (Object(A).BYTES_PER_ELEMENT * 8 - (/^Int/.test(Object(A).constructor.name) ? 1 : 0)) - 1);
+    for (let i = 0; i < n; i++) { const o = i * st + off; for (let k = 0; k < m; k++) r[i * w + k] = A[o + k] * q; for (let k = m; k < w; k++) r[i * w + k] = d[k]; } return r; };
   if (!g.attributes.normal) g.computeVertexNormals(); const nn = f('normal', 3, [0, 1, 0]), i16 = new Int16Array(n * 4), c = f('color', 4, [1, 0.2, 0, 0.5]), u8 = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) i16[i * 4 + k] = Math.round(nn[i * 3 + k] * 32767); for (let k = 0; k < 4; k++) u8[i * 4 + k] = Math.round(Math.max(0, Math.min(1, c[i * 4 + k])) * 255); }
   o.setAttribute('position', new THREE.BufferAttribute(f('position', 3, [0, 0, 0]), 3)); o.setAttribute('normal', new THREE.BufferAttribute(i16, 4, true)); o.setAttribute('uv', new THREE.BufferAttribute(f('uv', 2, [0, 0]), 2)); o.setAttribute('uv1', new THREE.BufferAttribute(f('uv1', 2, [0, 0.5]), 2)); o.setAttribute('color', new THREE.BufferAttribute(u8, 4, true));
-  const ix = new Uint32Array(g.index ? g.index.count : n); for (let i = 0; i < ix.length; i++) ix[i] = g.index ? g.index.getX(i) : i; o.setIndex(new THREE.BufferAttribute(ix, 1)); return o;
+  const ix = new Uint32Array(g.index ? g.index.count : n); if (g.index) ix.set(g.index.array as Uint32Array); else for (let i = 0; i < ix.length; i++) ix[i] = i; o.setIndex(new THREE.BufferAttribute(ix, 1)); return o;
 }
 /** 把一层里所有构件按各自位姿并成一个网格：楼还完整时一层只画一次 */
 export function merge(L: { g: THREE.BufferGeometry; t: ArrayLike<number> }[]) {

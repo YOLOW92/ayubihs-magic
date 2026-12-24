@@ -21,7 +21,7 @@ const F = new THREE.Frustum(), PV = new THREE.Matrix4(), S = new THREE.Sphere();
 export class PartBatch extends THREE.BatchedMesh {
   private geo: Int32Array; private vis: Uint8Array; private sph: Float32Array; private free: number[] = []; private hw = 0; private mr: Rows; private cr: Rows; private ir: Rows; private gs: number[] = []; /** 每个几何的起点、个数，和它的低面数替身（没有就是自己） */ private g0 = new Int32Array(1024); private gn = new Int32Array(1024); private far = new Int32Array(1024);
   /** 主镜头：它按距离换低面数，倒影更早换，阴影一律用低面数 */ eye: THREE.Camera | null = null; /** 替身从多远开始用（离包围球表面，米） */ lodFar = 22; /** 上次 stats 以来提交的三角形 */ tris = 0;
-  /** 每实例四个纹素（见 skin.ts）：原位位置+断电时刻、原位朝向、挨过的四下、备用 */ inst: THREE.DataTexture; private instData: Float32Array; /** 直接往显卡传贴图用；没给就走 three 的老路 */ gpu: THREE.WebGLRenderer | null = null; private many: Int32Array; private grouped = false;
+  /** 每实例四个纹素（见 skin.ts）：原位位置+断电时刻、原位朝向、挨过的四下、半边长 */ inst: THREE.DataTexture; private instData: Float32Array; /** 直接往显卡传贴图用；没给就走 three 的老路 */ gpu: THREE.WebGLRenderer | null = null; private many: Int32Array; private grouped = false;
   /** 合并绘制用的临时表：这一趟看得见的槽位和形状、每种形状几件、起点、最近的一件多远 */ private vs: Int32Array; private vg: Int32Array; private num = new Int32Array(1024); private pos = new Int32Array(1024); private dist = new Float32Array(1024); private list: number[] = [];
   /** 正在显示的实例数 */ shown = 0; shadowMin = 0.2; /** 上次 stats 以来提交的绘制条数 */ draws = 0;
   constructor(max: number, verts: number, idx: number, mat: THREE.Material) {
@@ -41,7 +41,7 @@ export class PartBatch extends THREE.BatchedMesh {
   /** 借一个槽位；没有了返回 -1 */
   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.shown++; } return s; }
   /** 原位位姿、断电时刻（没断电给 1e9）、挨过哪几下。只在换东西画、挨打、断电时写 */
-  origin(s: number, p: ArrayLike<number>, i: number, off: number, hits: ArrayLike<number> | null, h: number) { const d = this.instData, o = s * 16; for (let k = 0; k < 3; k++) d[o + k] = p[i + k]; d[o + 3] = off; for (let k = 0; k < 4; k++) { d[o + 4 + k] = p[i + 3 + k]; d[o + 8 + k] = hits ? hits[h + k] : -1; } this.ir.mark(s); }
+  origin(s: number, p: ArrayLike<number>, i: number, off: number, hits: ArrayLike<number> | null, h: number, half?: ArrayLike<number>, hi = 0) { const d = this.instData, o = s * 16; for (let k = 0; k < 3; k++) d[o + k] = p[i + k]; d[o + 3] = off; for (let k = 0; k < 4; k++) { d[o + 4 + k] = p[i + 3 + k]; d[o + 8 + k] = hits ? hits[h + k] : -1; } for (let k = 0; k < 3; k++) d[o + 12 + k] = half ? half[hi + k] : 0; this.ir.mark(s); }
   /** 占着槽位但不画：完好外皮后面的室内 */
   mask(s: number, on: boolean) { if (this.vis[s]) this.vis[s] = on ? 2 : 1; }
   drop(s: number) { if (s < 0 || !this.vis[s]) return; this.vis[s] = 0; this.free.push(s); this.shown--; }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Ctx, GameEvents, V3 } from '../core/contracts';
 import type { Query } from './query';
 import { mulberry } from './sim/math';
+import { kinds, type Kind } from './clutter';
 import { boxFaces, clip } from './testAsset';
 import type { View } from './view';
 
@@ -22,9 +23,9 @@ class Pile {
   /** 环形：head 是下一颗的绝对序号 */ private head = 0; private tail = 0; private lo = 0; private end: Float32Array; private was = 0; private seen = 0; /** 半埋在细料里多深，按自身大小算 */ private sink: Float32Array;
   constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, shadow: boolean) { this.cap = cap; this.end = new Float32Array(cap); this.sink = new Float32Array(cap); this.t = new Float64Array(cap); [this.p, this.v, this.w] = [3, 3, 3].map(k => new Float32Array(cap * k)); this.y = new Float32Array(cap); this.s = new Float32Array(cap); this.q = new Float32Array(cap * 4); const m = this.mesh = new THREE.InstancedMesh(geo, mat, cap); m.frustumCulled = false; m.count = 1; m.receiveShadow = true; m.castShadow = shadow; m.userData.reflect = false; // 倒影里看不清，不进反射
     (m.instanceMatrix.array as Float32Array).fill(0); scene.add(m); }
-  add(now: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, ground: number, size: number, r: () => number) {
+  add(now: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, ground: number, size: number, r: () => number, q?: ArrayLike<number>, sink = 0) {
     const i = this.head % this.cap; if (this.head - this.tail >= this.cap) { this.tail++; if (this.lo < this.tail) this.lo = this.tail; } this.head++; this.t[i] = now; this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.y[i] = ground + size * 0.3; this.s[i] = size; this.end[i] = 0; this.sink[i] = -0.15 + 0.5 * r();
-    const a = r() * 6.283, b = r() * 6.283, c = Math.sqrt(1 - r()), d = Math.sqrt(1 - c * c); this.q.set([d * Math.sin(a), d * Math.cos(a), c * Math.sin(b), c * Math.cos(b)], i * 4); this.w.set([(r() - 0.5) * 18, (r() - 0.5) * 18, (r() - 0.5) * 18], i * 3);
+    const a = r() * 6.283, b = r() * 6.283, c = Math.sqrt(1 - r()), d = Math.sqrt(1 - c * c); this.q.set([d * Math.sin(a), d * Math.cos(a), c * Math.sin(b), c * Math.cos(b)], i * 4); const sp = q ? 5 : 18; this.w.set([(r() - 0.5) * sp, (r() - 0.5) * sp, (r() - 0.5) * sp], i * 3); if (q) { this.q.set(q as Float32Array, i * 4); this.sink[i] = sink; this.y[i] = ground + size * sink; }
   }
   at(now: number) {
     const m = this.mesh.instanceMatrix, A = m.array as Float32Array; let ch = false, i0 = 1e9, i1 = -1; const mark = (i: number) => { ch = true; if (i < i0) i0 = i; if (i > i1) i1 = i; }, zero = (i: number) => { for (let k = 0; k < 15; k++) A[i * 16 + k] = 0; mark(i); };
@@ -42,8 +43,8 @@ class Pile {
   private place(i: number, a: number, A: Float32Array) {
     const j = i * 3, g = 9.81, h = Math.max(0, this.p[j + 1] - this.y[i]), v = this.v[j + 1], T = (v + Math.sqrt(v * v + 2 * g * h)) / g, up = Math.min(2.2, (g * T - v) * 0.24), T2 = 2 * up / g, dragX = a < T ? a : T + Math.min(a - T, T2) * 0.45 + Math.max(0, Math.min(0.35, a - T - T2)) * 0.12;
     let y = this.y[i]; if (a < T) y = this.p[j + 1] + v * a - 0.5 * g * a * a; else if (a < T + T2) { const b = a - T; y += up * b - 0.5 * g * b * b; } const x = this.p[j] + this.v[j] * dragX, z = this.p[j + 2] + this.v[j + 2] * dragX;
-    // 转到落稳为止；落稳后的朝向由初始朝向加总转角决定
-    const e = Math.min(a, T + T2), rx = this.w[j] * e * 0.5, ry = this.w[j + 1] * e * 0.5, rz = this.w[j + 2] * e * 0.5, l = Math.hypot(rx, ry, rz) || 1e-6, sn = Math.sin(l) / l, bx = rx * sn, by = ry * sn, bz = rz * sn, bw = Math.cos(l), k = i * 4, qx = this.q[k], qy = this.q[k + 1], qz = this.q[k + 2], qw = this.q[k + 3];
+    // 转到落稳为止，落稳那一刻正好转到 q 记着的朝向
+    const e = Math.min(a, T + T2) - T - T2, rx = this.w[j] * e * 0.5, ry = this.w[j + 1] * e * 0.5, rz = this.w[j + 2] * e * 0.5, l = Math.hypot(rx, ry, rz) || 1e-6, sn = Math.sin(l) / l, bx = rx * sn, by = ry * sn, bz = rz * sn, bw = Math.cos(l), k = i * 4, qx = this.q[k], qy = this.q[k + 1], qz = this.q[k + 2], qw = this.q[k + 3];
     this.end[i] = T + T2 + 0.4; const X = bx * qw + bw * qx + by * qz - bz * qy, Y = by * qw + bw * qy + bz * qx - bx * qz, Z = bz * qw + bw * qz + bx * qy - by * qx, W = bw * qw - bx * qx - by * qy - bz * qz, s = this.s[i], o = i * 16;
     A[o] = (1 - 2 * (Y * Y + Z * Z)) * s; A[o + 1] = 2 * (X * Y + Z * W) * s; A[o + 2] = 2 * (X * Z - Y * W) * s; A[o + 4] = 2 * (X * Y - Z * W) * s; A[o + 5] = (1 - 2 * (X * X + Z * Z)) * s; A[o + 6] = 2 * (Y * Z + X * W) * s; A[o + 8] = 2 * (X * Z + Y * W) * s; A[o + 9] = 2 * (Y * Z - X * W) * s; A[o + 10] = (1 - 2 * (X * X + Y * Y)) * s; A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
   }
@@ -53,7 +54,7 @@ class Pile {
 export function createGrit(ctx: Ctx, view: View, q: Query) {
   const hi = ctx.quality.level === 'high' ? 1 : ctx.quality.level === 'medium' ? 0.6 : 0.3, S = ctx.render.scene, M = ctx.render.cityMaterial('opaque'), G = ctx.render.cityMaterial('glass'), r = mulberry(99);
   const rock = [new Pile(S, lump(1, 0.75, 2, 0), M, Math.round(1500 * hi), false), new Pile(S, lump(2, 0.6, 2, 0), M, Math.round(1500 * hi), false), new Pile(S, lump(3, 0.9, 1, 0), M, Math.round(1000 * hi), false)],
-    /** 石堆面上的碎石，5 到 40 厘米：填在大块和细料之间的那一档 */ stone = [new Pile(S, lump(11, 0.8, 2, 0, 5), M, Math.round(2200 * hi), false), new Pile(S, lump(12, 0.42, 2, 0, 4), M, Math.round(2200 * hi), false), new Pile(S, lump(13, 0.65, 1, 0, 4), M, Math.round(1500 * hi), false), new Pile(S, lump(14, 0.3, 2, 0, 4), M, Math.round(1500 * hi), false)], tile = new Pile(S, lump(4, 0.13, 3, 0), M, Math.round(700 * hi), false), brick = new Pile(S, lump(5, 0.7, 6, 0), M, Math.round(500 * hi), false), shard = new Pile(S, lump(6, 0.07, 31, 1), G, Math.round(1800 * hi), false), all = [...rock, tile, brick, shard, ...stone]; let budget = 0, frame = -1;
+    /** 石堆面上的碎石，5 到 40 厘米：填在大块和细料之间的那一档 */ stone = [new Pile(S, lump(11, 0.8, 2, 0, 5), M, Math.round(2200 * hi), false), new Pile(S, lump(12, 0.42, 2, 0, 4), M, Math.round(2200 * hi), false), new Pile(S, lump(13, 0.65, 1, 0, 4), M, Math.round(1500 * hi), false), new Pile(S, lump(14, 0.3, 2, 0, 4), M, Math.round(1500 * hi), false)], tile = new Pile(S, lump(4, 0.13, 3, 0), M, Math.round(700 * hi), false), brick = new Pile(S, lump(5, 0.7, 6, 0), M, Math.round(500 * hi), false), shard = new Pile(S, lump(6, 0.07, 31, 1), G, Math.round(1800 * hi), false), bits: { k: Kind; pile: Pile }[] = kinds().map(k => ({ k, pile: new Pile(S, k.geo, M, Math.round(k.cap * hi), false) })), W = bits.reduce((a, b) => a + b.k.w, 0), all = [...rock, tile, brick, shard, ...stone, ...bits.map(b => b.pile)]; let budget = 0, frame = -1;
   const throwOut = (P: (i: number) => Pile, n: number, pos: V3, vel: V3, spread: number, speed: number, size: number) => {
     if (ctx.time.frame !== frame) { frame = ctx.time.frame; budget = 110; } n = Math.min(Math.round(n * hi), budget); budget -= n;
     for (let i = 0; i < n; i++) {
@@ -75,6 +76,16 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
       stone[(r() * 4) | 0].add(ctx.time.now, px, g0 + 0.35, pz, vx, 0.8 + r(), vz, q.height(lx, lz) - s * 0.25, s, r);
     }
   };
-  const seat = () => { for (const p of stone) p.seat((x, z) => q.height(x, z), 260); };
-  return { warm, spill, seat, at(now: number) { for (const p of all) p.at(now); }, clear() { for (const p of all) p.clear(); }, count: () => all.reduce((s, p) => s + p.mesh.count, 0) };
+  /** 细料里夹着的零碎：钢筋斜插着露出半截，板子顺着坡面趴着 */
+  const Q4 = new Float32Array(4), litter = (x: number, z: number, f: number, R: number) => {
+    let n = Math.floor((0.25 + f * 1.1) * hi + r()); while (n-- > 0) {
+      let u = r() * W, b = bits[0]; for (const c of bits) { b = c; if ((u -= c.k.w) < 0) break; } const k = b.k, a = r() * 6.283, d = R * 0.9 * Math.sqrt(r()), px = x + Math.cos(a) * d * 0.4, pz = z + Math.sin(a) * d * 0.4, vx = Math.cos(a) * d * 0.8, vz = Math.sin(a) * d * 0.8, lx = px + vx * 0.8, lz = pz + vz * 0.8, h = q.height(lx, lz), s = 0.8 + 0.5 * r(), yaw = r() * 6.283, t = k.tilt[0] + (k.tilt[1] - k.tilt[0]) * r() ** 1.8; let pitch = t, roll = k.flat ? (r() - 0.5) * 0.25 : r() * 6.283;
+      const g = 0.45, cy = Math.cos(yaw), sy = Math.sin(yaw), ex = (q.height(lx + cy * g, lz - sy * g) - q.height(lx - cy * g, lz + sy * g)) / (2 * g), ez = (q.height(lx + sy * g, lz + cy * g) - q.height(lx - sy * g, lz - cy * g)) / (2 * g); if (k.flat) { pitch = Math.atan(ex) + t * (r() < 0.5 ? -1 : 1); roll -= Math.atan(ez); if (r() < 0.4) roll += Math.PI; }
+      // 绕 y 转 yaw，再绕自己的 z 抬 pitch，再绕自己的 x 滚 roll
+      const c1 = Math.cos(yaw / 2), s1 = Math.sin(yaw / 2), c2 = Math.cos(pitch / 2), s2 = Math.sin(pitch / 2), c3 = Math.cos(roll / 2), s3 = Math.sin(roll / 2), X = s1 * s2, Y = s1 * c2, Z = c1 * s2, w = c1 * c2; Q4[0] = X * c3 + w * s3; Q4[1] = Y * c3 + Z * s3; Q4[2] = Z * c3 - Y * s3; Q4[3] = w * c3 - X * s3;
+      const lift = k.flat ? k.thick : k.thick + Math.sin(Math.min(1.57, Math.abs(pitch))) * k.half * (0.25 + 0.6 * r()); b.pile.add(ctx.time.now + r() * 0.1, px, q.height(px, pz) + 0.4, pz, vx, 0.6 + 1.2 * r(), vz, h, s, r, Q4, lift);
+    }
+  };
+  const seat = () => { for (const b of bits) b.pile.seat((x, z) => q.height(x, z), 60); for (const p of stone) p.seat((x, z) => q.height(x, z), 260); };
+  return { warm, spill, litter, seat, at(now: number) { for (const p of all) p.at(now); }, clear() { for (const p of all) p.clear(); }, count: () => all.reduce((s, p) => s + p.mesh.count, 0) };
 }
