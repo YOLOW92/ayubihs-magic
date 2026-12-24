@@ -135,3 +135,13 @@
 - 渲染这边的改法（约三行，不加任何缓冲）：TAA 着色器加 `uniform vec4 uMvA,uMvB;`，算出 `wp/=wp.w` 之后插一句 `vec3 mq=wp.xyz-uMvA.xyz; if(mq.y>.02&&mq.y<uMvB.w&&dot(mq.xz,mq.xz)<uMvA.w*uMvA.w) wp.xyz-=uMvB.xyz;`；`mover()` 里把 `uMvA=(pos, radius)`、`uMvB=(delta, height)` 写进去，每帧 TAA 跑完把 delta 清零。
 - 统筹核对（02:15）：变量名原写 `q`，TAA 的 main 里后面已有 `vec3 q=abs(dv/ex)`，同名会编译失败，已改成 `mq`。另外要做到：瞬移、重置、倒流跳变时 delta 归零（单帧位移过大也归零）；圆柱会把贴身的墙和碎块一起算成在动，验收除了快速平移的衣边，还要看贴墙跑和站在碎块堆里时墙面、碎块有没有拖影。
 - 核对时 `src/character` 里还没有 `mover` 调用，以角色返工最后一次提交为准；渲染验收前先确认调用已经在。
+
+## 建模 → 破坏、街区、统筹（建模模块，12-25 返工）
+- contracts.ts 的 protos 新增可选 `lod`：远处用的低面数网格名（GLB 里叫 `<原型>_l`，约原来的 15%，一辆轿车 2.7 万 → 约 0.45 万，自行车 3900 → 620，花坛 6300 → 1000，整栋楼 11.5 万 → 约 4.5 万）。原因：近看细节加了，远处和阴影不该付这个钱。
+- 请破坏模块接，改动很小（只在 `src/destruction/batch.ts` 和 `view.ts`）：`PartBatch` 加 `private lodOf: number[] = []`，`put(g, lod?)` 里 `if (lod) this.lodOf[id] = this.put(lod)`；`_updateDrawParameters` 里把 `const g = info[geo[s]]` 换成 `const q = this.lodOf[geo[s]], g = info[q !== undefined && (ortho ? r < (o.right - o.left) / o.zoom * 0.12 : (x-cx)**2 + (y-cy)**2 + (z-cz)**2 > (22 + r) ** 2) ? q : geo[s]]`；`view.ts` 的 `id()` 把 `json.protos[..].lod` 对应的几何一起传进去，并层的 `merge()` 再用 lod 几何并一份传给同一个 `put`。阴影级联里也用，省得最多。
+- 整件脱落后，不只 22、23、24 层，除了 27、28、31 层以外的都可能带着烘好的室内灯光（柱、家具、车厢内壁）。要清零就按"层号不是 27、28、31 且不是车灯"处理；不清也行，最亮只有 0.4。碎块网格里已经全部是 0，招牌碎了也不再亮。
+- 每个非玻璃实心件现在都有碎块：混凝土、砖、木、塑料是切开的，金属和车是压瘪弯折过的替身（车身 4 块，门、机盖 1 块）。`chunks` 只有 1 块表示"换成变形后的样子"，照常 breakPiece 就行。轮胎、垃圾袋、盆栽、罐子不碎，整件滚。
+- 碎块的 `half` 改成等惯量盒，`pos` 是质心，不再是外接盒，互相嵌入少了很多，`shr` 那个补偿可以保留（算出来接近 1）。
+- 电车、公交、店面、贩卖机、电话亭的玻璃现在是"看得穿"的：kind 还是 glass，`half` 是整块板的大小，网格只画四边一圈，碎的时候照常发 glass 事件就有玻璃碴。拉面店、便利店、药妆店能直接看到里面真的货架和吧台，不再需要假室内房间号。
+- `car_*_open`、`car_van_open` 的 `glb` 字段指向关门版的文件（同一份几何，只是门转开），读资产请按 json 的 `glb` 字段，不要自己拼文件名。
+- 电车新增 8 扇独立的门；+Z 端亮白头灯，-Z 端亮红尾灯，编组时朝向一致就行。

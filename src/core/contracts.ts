@@ -166,6 +166,8 @@ export interface BuildingAsset {
     collider: 'box' | 'hull' | 'none';
     /** 预先切好的碎块：GLB 里的网格名、相对原型的位置、半尺寸 */
     chunks: { mesh: string; pos: V3; half: V3; mass: number }[];
+    /** 远处用的低面数网格名（可选，约原来的 15%），层号、颜色、包围盒和 mesh 一致，25 米外换上去看不出来 */
+    lod?: string;
   }>;
   pieces: { p: string; t: V3; q?: Q4; floor: number; anchored?: boolean }[];
   /** 连接：[构件a, 构件b, 强度]。塌落由它和 anchored 决定 */
