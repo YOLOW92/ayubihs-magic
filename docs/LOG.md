@@ -175,3 +175,4 @@
 - 渲染：破坏模块在 cityMaterial 外面包了一层（`src/destruction/skin.ts`），靠这几处字样挂进去：`flat out vec4 vScar;`、`flat in vec4 vScar;`、`#include <begin_vertex>`、`totalEmissiveRadiance=cE;`、`tNoise`。改名请说一声；对不上时会退回原来的每件一个数，并打一条警告。伤痕的四个通道含义没变。
 - 渲染：`decal` 的 dust 铺满后太白太匀，大片看着像积雪。建议加一个可选强度，或让它在湿地上偏暗（湿灰约 0.12 到 0.18），边缘更碎。破坏模块已不再自己放灰的贴花。
 - 街区：行道树没有碰撞反应，楼塌过去树还直直立在废墟里。如果能按 `nearbyBodies` 或 `collapse` 事件让 8 米内的树歪倒或消失就好了。
+- 统筹：低核数机器（测试显卡只有 2 核）上，加载后第一次塌楼时脚本引擎还在后台编译各模块的代码，会一顿一顿的；真塌过一遍以后就顺了。`src/destruction/index.ts` 导出了 `rehearse(ctx, step)`：断第一栋楼的底柱、走 100 帧、再 reset，把物理、特效、声音、画面一起跑热。建议在 `main.ts` 置 `game.ready` 之前加一行 `await rehearse(ctx, game.step)`（测试显卡上多花约 11 秒加载，核多的机器会短很多），用一个加载画面盖住。实测见破坏模块 12-25 的报告。

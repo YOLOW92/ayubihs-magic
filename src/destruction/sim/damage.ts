@@ -55,7 +55,7 @@ export function breakPiece(s: State, p: number, o: BreakOpt) {
     dropStubs(s, p); if (w) kick(s, w, px, py, pz, s.mass[p]); else { V[0] = o.ox ?? 0; V[1] = 0; V[2] = o.oz ?? 0; } if (o.grind !== undefined && stone(s, p)) s.drop(px + V[0] * 0.3, py, pz + V[2] * 0.3, s.mass[p], 0, 1.8); loose(s, p, !!w || o.ox !== undefined, w ? 2.5 : o.tumble ?? 0.8, own, o.carry ?? 1); if (!w) fracture(s, px, py, pz, size * 0.4, s.mat[p], V, 2); return;
   }
   // 哪些碎块飞、哪些当断茬留下
-  const fly: number[] = []; const keepable = (own === REST || !s.single[own]) && !(o.grind !== undefined && own >= 0);
+  const fly: number[] = []; const frame = s.kind[p] === K.wall && s.mat[p] === M.steel && s.mass[p] < 80; /* 窗框：缺一截就整个掉，不留半根立在空窗洞里 */ const keepable = (own === REST || !s.single[own]) && !frame && !(o.grind !== undefined && own >= 0);
   for (let c = c0; c < c0 + n; c++) {
     let f = true; if (keepable && w) { s.partPose2(c, P, own); f = w.amount * (1 - Math.hypot(P[0] - w.x, P[1] - w.y, P[2] - w.z) / w.r) > 0.5 * s.tough[p] * s.brittle[p]; }
     else if (keepable && o.crush && s.kind[p] === K.column) f = s.rand() < 0.8; if (f) fly.push(c);
