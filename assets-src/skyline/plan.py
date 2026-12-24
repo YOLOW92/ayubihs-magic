@@ -73,7 +73,7 @@ def build(cache):
     warn, bar = [], []
     for n, c in P['cross'].items():
         if n == 'alley': continue
-        near = c['poly'].buffer(1.6, join_style=2).intersection(walk); band = walk.buffer(-.45).difference(walk.buffer(-1.05))
+        near = c['poly'].buffer(1.3, join_style=2).difference(strip(c['a'], c['b'], c['w']+9).difference(strip(c['a'], c['b'], c['w']+.1))).intersection(walk); band = walk.buffer(-.45).difference(walk.buffer(-1.05))
         warn.append(near.intersection(band))
     G = [[(-27, -14), (-29, -17.2), (-45, -18.2), (-75, -18.4), (-100, -17)], [(-29.5, 8), (-31, 8.6), (-50, 6), (-75, 5.6), (-100, 9)], [(-22, 14.6), (-28, 15.6), (-31.8, 24), (-37.6, 50)],
          [(2.2, -17.6), (-2, -21.8), (-8, -22)], [(0, -22), (8, -26), (12.6, -48), (18.4, -74), (21, -88)], [(21, -12), (24, -12.6), (27.5, -26), (33, -52), (39, -80)], [(24, -12.6), (30.4, -6.6), (48, -5.4)],
@@ -91,3 +91,5 @@ def build(cache):
         if road.contains(Point(p)): patch.append((affinity.rotate(box(p[0]-rng.uniform(.5, 2.2), p[1]-rng.uniform(.4, 1.4), p[0]+rng.uniform(.5, 2.2), p[1]+rng.uniform(.4, 1.4)), rng.uniform(-15, 15)).intersection(road), rng.uniform(-1, 1)))
     P['patch'] = [(g, t) for g, t in patch if not g.is_empty]
     return P
+if __name__ == '__main__':   # python3 plan.py cache out：只算平面图，摆放表和地面都读它
+    import sys, pickle; P = build(sys.argv[1]); pickle.dump({k: v for k, v in P.items() if k != 'F'}, open(sys.argv[2]+'/plan.pkl', 'wb')); print('平面图好了')

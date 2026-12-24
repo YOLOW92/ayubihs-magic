@@ -3,16 +3,17 @@ import sys, json, math, gzip, pickle, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as nd
 OUT = sys.argv[1]; meta = json.load(open(OUT+'/near.json')); buf = gzip.decompress(open(OUT+'/near.bin.gz', 'rb').read()); sg = np.asarray(Image.open(sys.argv[2]).convert('RGB').resize((1024, 1024), Image.BOX), float)/255; sg = sg**2.2
-em = []; big = []   # 位置、法线、颜色×面积
+em = []; big = []; own = []   # 位置、法线、颜色×面积
 for c in meta['chunks']:
-    if c['key'].startswith('slot'): continue
+    if c['key'].startswith('rest'): continue   # 正式大楼到位前，后面余下的那截不露面
     n = c['n']; o = c['off']; p = np.frombuffer(buf, '<u2', n*3, o).reshape(3, n).T/250+np.array(c['min']); uv = np.frombuffer(buf, '<f4', n*2, o+n*6).reshape(2, n).T; b = np.frombuffer(buf, 'u1', n*6, o+n*14).reshape(6, n).T
     P = p.reshape(-1, 4, 3); U = uv.reshape(-1, 4, 2); B = b.reshape(-1, 4, 6)[:, 0]; N = np.cross(P[:, 2]-P[:, 0], P[:, 3]-P[:, 1]); A = np.linalg.norm(N, axis=1)/2; N = N/(2*A[:, None]+1e-9); m = P.mean(1)
     for i in range(len(P)):
         if m[i, 1] > 26: continue
-        if B[i, 0] == 27 and B[i, 4] > 20:
-            u0, v0 = U[i].min(0); u1, v1 = U[i].max(0); t = sg[int(v0*1024)+1:max(int(v1*1024), int(v0*1024)+2), int(u0*1024)+1:max(int(u1*1024), int(u0*1024)+2)]; k = t.mean((0, 1))*A[i]*B[i, 4]/255; (big if m[i, 1] > 4 else em).append((*m[i], *N[i], *(k*2.2)))
-        elif c['kind'] == 'glass' and B[i, 0] == 29 and m[i, 1] < 3.6: k = .16*A[i]; em.append((*m[i], *N[i], k*1.0, k*.74, k*.5))
+        if c['kind'] != 'glass' and B[i, 0] == 27 and B[i, 4] > 20:
+            u0, v0 = U[i].min(0); u1, v1 = U[i].max(0); t = sg[int(v0*1024)+1:max(int(v1*1024), int(v0*1024)+2), int(u0*1024)+1:max(int(u1*1024), int(u0*1024)+2)]; k = t.mean((0, 1))*A[i]*B[i, 4]/255; (big if m[i, 1] > 4 else em).append((*m[i], *N[i], *(k*2.2))); m[i, 1] > 4 and own.append(c['key'][5:] if c['key'].startswith('slot') else '')
+        # 玻璃的 a 通道是开灯亮度
+        elif c['kind'] == 'glass' and B[i, 0] > 0 and m[i, 1] < 3.6: k = .22*A[i]*B[i, 5]/255; em.append((*m[i], *N[i], k*1.0, k*.74, k*.5))
 # 可拆楼和大楼的店面、大屏：按摆放表估
 L = json.load(open(OUT+'/layout.json'))
 for b in L['buildings']:
@@ -27,7 +28,7 @@ for t in L['items']:
 B2 = np.array(big); w = B2[:, 6:9].sum(1); left = np.ones(len(B2), bool); LT = []
 for i in np.argsort(-w/(20+np.hypot(B2[:, 0], B2[:, 2]))):
     if not left[i] or len(LT) >= 40: continue
-    m = left & (np.linalg.norm(B2[:, :3]-B2[i, :3], axis=1) < 5.5); left &= ~m; c = B2[m, 6:9].sum(0); q = (B2[m, :3]*w[m, None]).sum(0)/w[m].sum(); n = B2[m, 3:6].mean(0); q = q+n*2.0; I = float(c.max()); LT.append([*[round(float(v), 2) for v in q], *[round(float(v/I), 3) for v in c], round(min(I*1.7, 24), 2)])
+    m = left & (np.linalg.norm(B2[:, :3]-B2[i, :3], axis=1) < 5.5); left &= ~m; c = B2[m, 6:9].sum(0); q = (B2[m, :3]*w[m, None]).sum(0)/w[m].sum(); n = B2[m, 3:6].mean(0); q = q+n*2.0; I = float(c.max()); LT.append([*[round(float(v), 2) for v in q], *[round(float(v/I), 3) for v in c], round(min(I*1.7, 24), 2), own[i]])
     if math.hypot(q[0], q[2]) > 105 or I < .8: LT.pop()
 print('招牌灯', len(LT), [l[6] for l in LT[:12]])
 E = np.array(em); print('发光面', len(E)); M = 384; ax = (np.arange(M)+.5)/M*240-120; gx, gz = np.meshgrid(ax, ax); I = np.zeros((M, M, 3))

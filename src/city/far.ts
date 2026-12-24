@@ -4,62 +4,69 @@ import type { Ctx } from '../core/contracts';
 import { BASE, bin, json } from './load';
 import { powerGLSL, sharedUniforms } from './power';
 import { patchStandard } from '../render/material';
-interface Meta { chunks: { n: number; i: number; off: number; ioff: number }[]; scale: number; uvScale: number; terrain: { n: number; R: number; h: number[] }; beacons: [number, number, number][] }
-export const NOISE = /* glsl */`
-float mHash(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
-float mNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mHash(i),mHash(i+vec2(1,0)),f.x),mix(mHash(i+vec2(0,1)),mHash(i+vec2(1,1)),f.x),f.y); }
-`;
+import { NOISE } from './glsl';
+interface Meta { chunks: { n: number; i: number; off: number; ioff: number }[]; scale: number; uvScale: number; beacons: [number, number, number][] }
 // 贴着街面流动的薄雾，远处才看得出
 const MIST = /* glsl */`
-float cityMist(vec3 w, float dist, float now){ vec2 q=w.xz*.0062+vec2(now*.013,-now*.006); float n=mNoise(q)*.6+mNoise(q*2.7+9.)*.4; return clamp((dist-90.)/520.,0.,1.)*exp(-max(w.y,0.)/(16.+30.*n))*smoothstep(.36,.86,n)*.55; }`;
+float cityMist(vec3 w, float dist, float now){ vec2 q=w.xz*.0085+vec2(now*.030,-now*.013); float n=mNoise(q)*.6+mNoise(q*2.9+vec2(9.,now*.02))*.4; return clamp((dist-90.)/380.,0.,1.)*exp(-max(w.y,0.)/(9.+34.*n))*smoothstep(.34,.80,n)*.62; }`;
 export function farMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 }); m.name = 'skyline';
   m.onBeforeCompile = s => {
     patchStandard(s as never); Object.assign(s.uniforms, sharedUniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 attribute vec2 fuv; attribute vec4 fat; varying vec2 vF; varying vec3 vW; flat varying vec4 vA; varying vec3 vWN;`).replace('#include <project_vertex>', '#include <project_vertex>\nvF=fuv; vA=fat; vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normal;');
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec2 vF; varying vec3 vW; flat varying vec4 vA; varying vec3 vWN; vec3 fEm; float fRo, fMe;
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec2 vF; varying vec3 vW; flat varying vec4 vA; varying vec3 vWN; vec3 fEm; float fRo, fMe; uniform sampler2D tNoise;
 ${powerGLSL}${NOISE}${MIST}
 float pulse(float x,float a,float b,float w){ w=max(w,1e-4); float p=x-.5*w,q=x+.5*w,d=b-a; return clamp(((floor(q)-floor(p))*d+clamp(fract(q)-a,0.,d)-clamp(fract(p)-a,0.,d))/w,0.,1.); }
-vec3 warm(float k){ return mix(vec3(1.,.63,.33),vec3(.86,.94,1.),k); }
+vec3 warm(float k){ return mix(vec3(1.,.66,.37),vec3(.86,.94,1.),k); }
+vec4 tn(vec2 p){ return texture(tNoise,p); }
+// 屋里的模糊影子：柜子、人高的隔断、灯管。t 是窗内高度 0..1，x 沿墙（格）
+float inner(float x,float t,float h,float sd){ float s1=tn(vec2(x*.31+h*3.,sd*7.)).r, tube=smoothstep(.70,.80,t)*smoothstep(.95,.86,t)*smoothstep(.15,.3,abs(fract(x*1.5+h*3.)-.5)); return .30+.34*t+1.25*tube-.30*smoothstep(.07,-.07,t-.05-.34*s1*step(.25,h)); }
 vec3 facade(){
-  int st=int(vA.x+.5); float sd=vA.y/255., street=vA.z/255., H=vA.w; vec2 fw=fwidth(vF); vec2 id=floor(vF); float far=smoothstep(.35,1.1,max(fw.x,fw.y));
-  float h1=fract(sd*7.13),h2=fract(sd*13.7),h3=fract(sd*29.3); float pw=powerAt(vW); fMe=0.; fEm=vec3(0.);
-  float ht=vF.y*3.4; vec3 wall;
-  if(st==6){ float n=mNoise(vW.xz*.9)*.5+mNoise(vW.xz*.17)*.5; fRo=.5; return mix(vec3(.10,.105,.11),vec3(.21,.21,.2),h1)*(.55+.6*n); }
-  if(st==7){ fRo=.7; float n=mNoise(vW.xz*.4+vW.y); return vec3(.16,.16,.155)*(.6+.6*n); }
+  int st=int(vA.x+.5); float sd=vA.y/255., street=vA.z/255., H=vA.w, h1=fract(sd*7.13),h2=fract(sd*13.7),h3=fract(sd*29.3), pw=powerAt(vW); fMe=0.; fEm=vec3(0.); fRo=.7;
+  if(st==6){ float n=tn(vW.xz*.021).r*.6+tn(vW.xz*.11).g*.4; fRo=.5; return mix(vec3(.10,.105,.11),vec3(.21,.21,.2),h1)*(.5+.75*n); }
+  if(st==7) return vec3(.16,.16,.155)*(.55+.7*tn(vec2(vW.x+vW.z,vW.y)*.05).r);
+  if(st==8){ fRo=.12; fMe=.0; return h1<.4?vec3(.42,.43,.43):h1<.65?vec3(.05,.052,.06):h1<.8?vec3(.22,.23,.24):h1<.9?vec3(.03,.05,.12):vec3(.25,.03,.025); }
+  if(st==9){ fEm=(sd>.5?vec3(1.,.97,.9)*16.:vec3(1.,.8,.55)*11.)*(sd>.5?1.:pw); return vec3(.3); }
+  if(st==10){ fEm=vec3(3.2,.10,.06); return vec3(.1,.01,.01); }
+  if(st==11){ fRo=.25; return vec3(.02,.021,.022); }
+  vec2 fw=fwidth(vF), id=floor(vF); float side=floor(dot(vWN.xz,vec2(31.3,17.7))); id.x+=side; float far=smoothstep(.35,1.1,max(fw.x,fw.y)), ht=vF.y*3.4;
   // 墙色：东京常见的灰白、米、褐、深灰
-  wall=h1<.34?vec3(.42,.41,.385):h1<.55?vec3(.36,.31,.245):h1<.72?vec3(.215,.165,.13):h1<.86?vec3(.25,.265,.28):vec3(.1,.105,.115); wall*=.72+.5*h2;
-  float a,b,c,d,lit; vec3 lc; float gl=.05;
+  vec3 wall=h1<.34?vec3(.42,.41,.385):h1<.55?vec3(.36,.31,.245):h1<.72?vec3(.215,.165,.13):h1<.86?vec3(.25,.265,.28):vec3(.1,.105,.115); wall*=.72+.5*h2;
+  float a,b,c,d,lit;
   if(st==0){ a=.035;b=.965;c=.2;d=.97;lit=.42; wall=mix(vec3(.05,.06,.07),vec3(.2,.21,.215),h2); }
   else if(st==1){ a=.07;b=.93;c=.3;d=.84;lit=.45; }
   else if(st==2){ a=.2;b=.8;c=.28;d=.78;lit=.36; }
   else if(st==3){ a=.06;b=.94;c=.36;d=.9;lit=.34; }
   else if(st==4){ a=.08;b=.92;c=.2;d=.75;lit=.3; }
   else { a=.16;b=.86;c=.28;d=.82;lit=.42; }
+  c+=(h3-.5)*.12; d-=(fract(sd*41.7)-.5)*.10; a+=max(0.,fract(sd*53.1)-.5)*.14*step(.5,float(st)); b=1.-a; lit*=.6+.8*fract(sd*67.3); // 每栋的窗下墙、窗间墙、亮灯比例都不同
+  float dirt=tn(vec2(vF.x*.13+sd*40.,vF.y*.021)).r, tc=clamp(.08+h3*.95,0.,1.);
+  if(vF.y<1.){ // 一层：四到八米一间店，四成拉着卷帘或黑着
+    float bm=st==0?1.6:st==1?4.8:st==2?2.9:st==3?3.4:st==4?6.:2.6, sx=vF.x*bm/(4.6+2.6*h2), un=floor(sx)+side, q=fract(sx), k=mHash(vec2(un+3.,sd*173.)), k2=mHash(vec2(un+31.,sd*71.)), y=max(vF.y,0.)*3.8, fx=max(fwidth(sx),1e-3), fy=max(fwidth(y),1e-3);
+    float pier=pulse(sx,.045,.955,fx), gl=pier*smoothstep(-fy,fy,y-.12)*smoothstep(fy,-fy,y-2.75), fas=pier*smoothstep(-fy,fy,y-2.95)*smoothstep(fy,-fy,y-3.6), open=step(.42,k)*step(.3,street+h2);
+    float shelf=tn(vec2(sx*2.3,floor(y*2.4)*.173+k)).g, lv=.35+.9*k2*k2; vec3 lc=warm(fract(k*9.7)), in_=lc*mix(.10+.34*smoothstep(0.,1.6,y)+.55*smoothstep(2.35,2.5,y),.45,far)*(1.-(1.-far)*smoothstep(1.9,1.7,y)*(.35+.9*(.6-shelf)))*lv; in_*=1.-.45*smoothstep(.06,.0,abs(fract(sx*3.)-.5)-.0)*(1.-far)*.6;
+    float hue=fract(k2*7.7); vec3 sc=hue<.3?vec3(1.,.93,.82):hue<.45?vec3(.95,.16,.08):hue<.6?vec3(.1,.34,.9):hue<.75?vec3(1.,.6,.1):hue<.87?vec3(.12,.6,.3):vec3(.16,.14,.12); float ink=smoothstep(.47,.60,tn(vec2(sx*1.1+k*5.,y*.16)).b)*smoothstep(3.04,3.12,y)*smoothstep(3.52,3.44,y)*smoothstep(.1,.16,q)*smoothstep(.9,.84,q)*(1.-far); sc=mix(sc,hue<.3?vec3(.35,.04,.03):vec3(1.,.95,.86),ink);
+    vec3 col=wall*(.55+.5*dirt); float cor=.8+.2*step(.5,fract(y*9.)); col=mix(col,mix(vec3(.16,.165,.17)*cor,vec3(.012,.014,.016),open),gl); col=mix(col,sc*.35,fas*open); fRo=mix(.75,mix(.5,.1,open),gl);
+    fEm=(in_*gl*open+sc*fas*open*step(.25,k2)*.55)*pw*2.; fEm+=col*vec3(1.,.72,.45)*street*.3*pw*2.; return col*(vF.y<0.?.5:1.); }
   if(st==4){ float band=step(.62,mHash(vec2(id.y,sd*91.))); d=mix(c+.001,d,band); }
-  float wx=pulse(vF.x,a,b,fw.x), wy=pulse(vF.y,c,d,fw.y), win=wx*wy;
-  if(vF.y<1.){ win=pulse(vF.x,.05,.95,fw.x)*pulse(vF.y,.04,.8,fw.y); lit=.75; }
+  float win=pulse(vF.x,a,b,fw.x)*pulse(vF.y,c,d,fw.y);
   // 分层开灯：写字楼一层一层亮，住宅一户一户亮
-  float fl=mHash(vec2(id.y+3.,sd*211.)), bay=st==0||st==1?floor(vF.x/4.):id.x, r=mHash(vec2(bay+sd*97.,id.y*1.7+sd*31.));
-  float on=st==3||st==5?step(1.-lit,r):step(1.-lit,mix(fl,r,.45)*1.12); on*=mix(.35,1.,mHash(id+sd*53.)); on=mix(on,lit*.62,far);
-  float k=st==3?mHash(id+17.+sd)*.55:clamp(.35+h3*.5+(fl-.5)*.5,0.,1.); lc=warm(k);
-  vec2 q=fract(vF); float t=(q.y-c)/(d-c), inside=.62;
-  if(far<.98){ float h0=mHash(id*1.3+sd*7.), bx=floor(q.x*7.)+id.x*7.; // 天花灯管、隔断和柜子的剪影、拉了一半的帘子
-    float tube=smoothstep(.72,.78,t)*smoothstep(.93,.87,t)*step(.25,fract(q.x*2.+h0*3.)); float stuff=step(t,.12+.42*mHash(vec2(bx,id.y+sd*13.))*step(.3,h0)); inside=.34+.3*t+1.7*tube-.26*stuff;
-    float bl=h0>.62?smoothstep(.0,.02,t-(1.-(h0-.62)*2.2)):0.; inside=mix(inside,.40+.05*sin(q.x*70.),bl*.9); inside*=.7+.6*mHash(id+91.); inside=mix(inside,.55,far); }
-  // 竖向分格和窗框，近处才看得见
-  float mull=(st==0||st==1||st==4)?pulse(vF.x*2.,.03,.97,fw.x*2.):pulse(vF.x*2.,.05,.95,fw.x*2.); win*=mix(mull,1.,far*.5);
-  vec3 gc=vec3(.018,.022,.026); vec3 col=mix(wall,gc,win); fRo=mix(.82,.12,win);
-  float grime=.78+.34*mNoise(vec2(vF.x*1.7+sd*40.,vF.y*.35)); col*=mix(grime,1.,win);
+  float fl=mHash(vec2(id.y+3.,sd*211.)), bay=st==0||st==1?floor(vF.x/4.):id.x, r=mHash(vec2(bay+sd*97.,id.y*1.7+sd*31.)), one=mHash(id+sd*53.);
+  float on=st==3||st==5?step(1.-lit,r):step(1.-lit,mix(fl,r,.45)*1.12); on*=.35+.65*one;
+  float k=st==3?one*.5:clamp(tc+(r-.5)*.35,0.,1.), inside=.5;
+  if(far<.98&&uPass<.5){ vec2 q=fract(vF); float t=clamp((q.y-c)/(d-c),0.,1.); inside=inner(vF.x,t,r,sd)*(.7+.6*one); float bl=one>.62?smoothstep(.0,.03,t-(1.-(one-.62)*2.2)):0.; inside=mix(mix(inside,.36,bl*.9),.5,far);
+    // 竖向分格和窗框，近处才看得见
+    win*=mix(pulse(vF.x*2.,.03,.97,fw.x*2.),1.,far*.5); }
+  on=mix(on,lit*.5,far); vec3 col=mix(wall*(.70+.5*dirt)*(1.-.3*(1.-far)*(1.-pulse(vF.x,.012,.988,fw.x))),vec3(.018,.022,.026),win); fRo=mix(.82,.12,win);
   if(st==3){ float slab=pulse(vF.y,.0,.33,fw.y); col*=mix(1.,.62,(1.-slab)*(1.-win)); }           // 阳台下的暗
   else col*=1.-.22*pulse(vF.y,d,min(d+.1,1.),fw.y)*(1.-win);
-  fEm=lc*on*win*inside*(vF.y<1.?1.5:.62)*pw;
+  fEm=warm(k)*on*win*inside*.62*pw;
   // 临街低层的招牌和街灯映上来的光
-  if(street>.5&&ht<26.&&(st==5||st==2||st==1&&H<30.)){ float bm=st==0?1.6:st==1?4.8:st==2?2.9:st==4?6.:2.6; vec2 sg=vec2(vF.x*bm/2.6+sd*9.,vF.y*.62); vec2 si=floor(sg),sf=fract(sg); float tall=step(.5,mHash(vec2(si.x,sd*61.))); float has=step(tall>.5?.72:.9,mHash(vec2(si.x+sd*177.,tall>.5?floor(si.y/3.):si.y+.5))); float m1=smoothstep(.0,.04,sf.x-.1)*smoothstep(.0,.04,(tall>.5?.46:.86)-sf.x)*smoothstep(.0,.04,sf.y-.08)*smoothstep(.0,.04,.92-sf.y); float hue=mHash(si+4.7); vec3 sc=hue<.3?vec3(1.,.93,.82):hue<.5?vec3(1.,.2,.1):hue<.65?vec3(.1,.38,1.):hue<.8?vec3(1.,.66,.1):vec3(.15,.8,.4);
-    float txt=smoothstep(.42,.55,mNoise(vec2(sf.x*7.,sf.y*(tall>.5?6.:9.))+si*7.)); vec3 ink=hue<.3?vec3(.5,.04,.03):vec3(1.,.96,.88); sc=mix(sc,ink,txt*.85); fEm=mix(fEm,sc*.62*pw,has*m1*(1.-far)); fEm+=sc*has*far*.09*pw; }
+  if(street>.5&&ht<26.&&(st==5||st==2||st==1&&H<30.)){ float bm=st==1?4.8:st==2?2.9:2.6; vec2 sg=vec2(vF.x*bm/2.6+sd*9.,vF.y*.62), si=floor(sg),sf=fract(sg); float tall=step(.5,mHash(vec2(si.x,sd*61.))), has=step(tall>.5?.72:.9,mHash(vec2(si.x+sd*177.,tall>.5?floor(si.y/3.):si.y+.5))); if(has>.5){ float m1=smoothstep(.0,.04,sf.x-.1)*smoothstep(.0,.04,(tall>.5?.46:.86)-sf.x)*smoothstep(.0,.04,sf.y-.08)*smoothstep(.0,.04,.92-sf.y), hue=mHash(si+4.7); vec3 sc=hue<.3?vec3(1.,.93,.82):hue<.5?vec3(1.,.2,.1):hue<.65?vec3(.1,.38,1.):hue<.8?vec3(1.,.66,.1):vec3(.15,.8,.4);
+    float txt=smoothstep(.45,.58,tn(vec2(sf.x*.62,sf.y*(tall>.5?.5:.8))+si*.17).b); sc=mix(sc,hue<.3?vec3(.5,.04,.03):vec3(1.,.96,.88),txt*.85); fEm=mix(fEm,sc*.55*pw,m1*(1.-far)); fEm+=sc*far*.09*pw; } }
   fEm+=wall*vec3(1.,.72,.45)*street*.24*exp(-ht/7.)*pw;
-  fEm*=2.7; return col; }
+  fEm*=2.4; return col; }
 void main() {`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb=facade();')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fRo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=fMe;')
@@ -78,14 +85,8 @@ export async function buildFar(ctx: Ctx): Promise<Far> {
     for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { pos[i * 3 + k] = p[k * n + i] * meta.scale; nor[i * 4 + k] = r[k * n + i]; } uv[i * 2] = u[i] * meta.uvScale; uv[i * 2 + 1] = u[n + i] * meta.uvScale; for (let k = 0; k < 4; k++) at[i * 4 + k] = a[k * n + i]; }
     for (let i = 0, v = 0; i < c.i; i++) idx[i] = v += d[i];
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('fuv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('fat', new THREE.BufferAttribute(at, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; group.add(m); tris += c.i / 3;
+    const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; m.renderOrder = 5; group.add(m); tris += c.i / 3;
   }
-  // 地形：路口外慢慢升起来的坡
-  const T = meta.terrain, N = T.n + 1, tp: number[] = [], ti: number[] = []; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = (i / T.n * 2 - 1) * T.R, z = (j / T.n * 2 - 1) * T.R; tp.push(x, T.h[j * N + i] - (Math.max(Math.abs(x), Math.abs(z)) < 130 ? 1.2 : 0.06), z); }
-  for (let j = 0; j < T.n; j++) for (let i = 0; i < T.n; i++) { const a = j * N + i; ti.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); }
-  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tg.setIndex(ti); tg.computeVertexNormals();
-  const n = tp.length / 3, at = new Uint8Array(n * 4); for (let i = 0; i < n; i++) at.set([6, 20, 0, 0], i * 4); tg.setAttribute('fat', new THREE.BufferAttribute(at, 4)); tg.setAttribute('fuv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-  const tm = new THREE.Mesh(tg, material); tm.name = 'terrain'; tm.matrixAutoUpdate = false; group.add(tm); tris += ti.length / 3;
   if (meta.beacons?.length) group.add(beacons(meta.beacons));
   ctx.render.scene.add(group); return { group, tris, material };
 }
