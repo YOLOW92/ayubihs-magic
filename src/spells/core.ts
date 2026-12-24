@@ -3,6 +3,7 @@
 // 力场不在倒流里保留：倒流开始统一 stop，松手后凡是还在演的重新 start。所以 start/stop 必须成对、可重复调用，且只做"此刻该有的状态"。
 import * as THREE from 'three';
 import type { Ctx, SpellId, V3 } from '../core/contracts';
+import { Kit } from './kit';
 
 export interface Act {
   id: SpellId; birth: number;
@@ -15,6 +16,8 @@ export interface Act {
   tick?(age: number, dt: number): void;
   /** 结束、倒流开始、重置时调用；力场、循环声在这里关 */
   stop?(): void;
+  /** 画面：每帧都调（倒流时也调），只能由 age 算出来。用 core.kit 报火团、吸尘，或改灯的位置。放完再多画 linger 秒 */
+  draw?(age: number): void; linger?: number;
   /** 需要玩家按住才存在；倒流后直接收掉 */
   held?: boolean;
   on?: boolean; at?: number;
@@ -37,8 +40,9 @@ export interface Spell {
 export type Make = (ctx: Ctx, core: Core) => Spell;
 
 export class Core {
-  acts: Act[] = [];
+  acts: Act[] = []; readonly kit: Kit;
   constructor(readonly ctx: Ctx) {
+    this.kit = new Kit(ctx);
     ctx.bus.on('rewind', e => { if (e.active) for (const a of this.acts) this.off(a); else { const n = ctx.time.now; this.acts = this.acts.filter(a => a.birth <= n && !(a.held && a.birth + a.dur > n)); } });
     ctx.bus.on('reset', () => { for (const a of this.acts) this.off(a); this.acts.length = 0; });
   }
@@ -46,7 +50,8 @@ export class Core {
   play(a: Omit<Act, 'birth' | 'on' | 'at'> & { birth?: number }): Act { const x = a as Act; x.birth ??= this.ctx.time.now; x.at = -1e-6; this.acts.push(x); return x; }
   /** 按住型松手时调用：从现在起再演 tail 秒 */
   finish(a: Act, tail = 0) { a.dur = this.ctx.time.now - a.birth + tail; if (!tail) this.off(a); }
-  update(dt: number) {
+  update(dt: number) { this.run(dt); const now = this.ctx.time.now, k = this.kit; k.begin(); for (const a of this.acts) if (a.draw) { const age = now - a.birth; if (age >= 0 && age <= a.dur + (a.linger ?? 0)) a.draw(age); } k.end(); }
+  private run(dt: number) {
     const now = this.ctx.time.now;
     if (this.ctx.time.rewinding) { for (const a of this.acts) a.at = Math.min(a.at!, now - a.birth); return; }
     for (const a of [...this.acts]) {
@@ -60,7 +65,17 @@ export class Core {
   /** 准星点，已拷贝 */
   aim(max = 140) { const a = this.ctx.player.aim(max); return { point: a.point.clone(), normal: a.normal.clone(), hit: a.hit }; }
   hand() { return this.ctx.player.hand(new THREE.Vector3()); }
+  /** 登记一个手感旋钮，界面会自动列出来 */
+  knob(k: string, value: number, min: number, max: number, label = k) { this.ctx.tuning[k] ??= { value, min, max, label }; }
   /** 调节面板里的倍率，缺省 1。键名如 '爆炸力度' */
   tune(k: string) { return this.ctx.tuning[k]?.value ?? 1; }
 }
+/** 记一条轨迹，倒流时按时刻读回来。t,x,y,z 依次排；倒流后重新走时，晚于现在的自动截掉 */
+export class Track {
+  d: number[] = [];
+  put(t: number, x: number, y: number, z: number) { const d = this.d; while (d.length && d[d.length - 4] >= t) d.length -= 4; d.push(t, x, y, z); }
+  at(t: number, o: V3) { const d = this.d; if (!d.length) return o; let a = 0, b = d.length / 4 - 1; if (t <= d[0]) b = 0; while (b - a > 1) { const c = (a + b) >> 1; if (d[c * 4] <= t) a = c; else b = c; } const i = a * 4, j = b * 4, w = d[j] > d[i] ? Math.max(0, Math.min(1, (t - d[i]) / (d[j] - d[i]))) : 0; for (let k = 1; k < 4; k++) o[k - 1] = d[i + k] + (d[j + k] - d[i + k]) * w; return o; }
+}
+export const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;
+export const ss = (a: number, b: number, x: number) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const v3 = (p: THREE.Vector3): V3 => [p.x, p.y, p.z];
