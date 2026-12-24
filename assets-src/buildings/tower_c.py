@@ -1,7 +1,7 @@
 # 米色砖百货。一层整排橱窗和雨棚，中段大面实墙挂布幅，上面规整的横窗。正面朝西
-PWd = .8; WL = BAY - PWd; TS = sd(0); SP = 1.35; ST2 = sd(2)
+PWd = .8; WL = BAY - PWd; TS = sd(0); SP = 1.35; ST2 = sd(5)
 spandrel('sp', WL, SP, TILE_BE, TS, -.05); pier('pr', PWd, H, TILE_BE, TS, 0., 4); pier('prh', PWd / 2, H, TILE_BE, TS, 0., 3); window('wn', WL, H - SP - .035, 1, .22)
-spandrel('sp2', WL, .8, KERB, ST2, -.05); window('wb', WL, H - .8 - .035, 1, .22, sd(5)); pier('pr2', PWd, H, KERB, ST2, 0., 4); pier('prh2', PWd / 2, H, KERB, ST2, 0., 3)
+spandrel('sp2', WL, .8, TILE_BE, ST2, -.05); window('wb', WL, H - .8 - .035, 1, .22, sd(5)); pier('pr2', PWd, H, TILE_BE, ST2, 0., 4); pier('prh2', PWd / 2, H, TILE_BE, ST2, 0., 3)
 bl = [box(0, BAY, 0, H, -GAP, 0, TILE_BE, .004, {'-z': IWALL}, flat='+x -x +y -y', seed=TS, o=(0, H, 0)).split('x', [1.33, 2.67]).split('y', [1.6])] + [box(x - .09, x + .09, 0, H, 0, .16, TILE_BE, .008, hide='-z', flat='+y -y', seed=TS) for x in (.5, 1.5, 2.5, 3.5)]
 A.proto('blk', 'wall', 'tile', bl, 1.1, 'box', 6, rb(BAY, H, -.1, 6, 5), bar_r=.007)
 BLK = lambda f, i: 3 <= f <= 5 and 1 <= i <= 5
@@ -21,7 +21,7 @@ for f in range(1, n):
             for i in range(c_ + 1): P('pr' if 0 < i < c_ else 'prh', s, BAY * i + (0 if 0 < i < c_ else PWd / 4 if i == 0 else -PWd / 4), F[f] - .5, f, GAP)
 pier('cnr', .30, H, TILE_BE, TS, 0., 3)
 for f in range(1, n): f >= EXP and [P('cnr', 'f', u, F[f] - .5, f) for u in (-.135, W + .135)]
-A.proto('corn', 'wall', 'tile', [box(0, BAY, -.16, .16, 0, .34, KERB, .02, flat='+x -x', hide='-z', seed=ST2), box(0, BAY, -.30, -.16, 0, .20, KERB, .012, flat='+x -x', hide='-z', seed=ST2)], .9, 'box', 4, mass=640)
+A.proto('corn', 'wall', 'tile', [box(0, BAY, -.16, .16, 0, .34, CON, .02, flat='+x -x', hide='-z', seed=ST2), box(0, BAY, -.30, -.16, 0, .20, CON, .012, flat='+x -x', hide='-z', seed=ST2)], .9, 'box', 4, mass=640)
 for f in (3, 6): [P('corn', 'f', BAY * i, F[f] - .5, f) for i in range(7)]
 spandrel('para', BAY, 2.0, TILE_BE, TS, 0., GALV)
 for i in range(7): P('para', 'f', BAY * i, F[n] - .5, n); P('corn', 'f', BAY * i, F[n] + 1.0, n); P('para', 'b', BAY * i, F[n] - .5, n, GAP)
@@ -36,7 +36,7 @@ for x in (4.4, 6.5, 8.7, 10.8): A.put('truss', (x, Y, 6.4), 0, n)
 banner('p_live', 3.6, 7.2, 'f', 4.2, 10.7, .30, 4); banner('p_travel', 3.6, 7.2, 'f', 12.2, 10.7, .30, 4); banner('p_movie', 3.6, 7.2, 'f', 20.2, 10.7, .30, 4)
 sode(('v_hotel', 's_kissa', 'v_hair', 's_dental', 'v_fortune'), 'f', .6, 5.0, .02); sode(('v_manga', 's_bar', 'v_yakiniku', 's_izakaya'), 'f', W - .6, 5.0, .02)
 # ---- 一层 ----
-pier('pier1', .7, HS + .36, KERB, ST2, .06, 4); lintel('lin', BAY, KERB, ST2); canopy('can', BAY, 1.25, PANEL, sd(2)); y1 = F[0] + HS
+pier('pier1', .7, HS + .36, TILE_BE, ST2, .06, 4); lintel('lin', BAY, PANEL, sd(2)); canopy('can', BAY, 1.25, PANEL, sd(2)); y1 = F[0] + HS
 shopfront('sh_a', 3.3, .5, sd(6)); shopfront('sh_s', 3.3, -9., sd(6), kick=.32)
 for i in range(7): P('lin', 'f', BAY * i, y1, 0); P('can', 'f', BAY * i, y1, 0)
 for i in range(8): P('pier1', 'f', min(max(BAY * i, .35), W - .35), F[0], 0)

@@ -29,7 +29,7 @@ for i in range(4): P('para', 'l', BAY * i, F[n] - .5, n, GAP); P('para_g' if i <
 roof(-6., -4., ((-1, 1), (2.5, 1), (6, 1), (9.5, 1), (2.5, -4), (6, -4), (-11.5, 1.5)))
 for x in (3, 6.6, 10.2): A.put('louver', (x, Y, 6.8), 0, n)
 # ---- 一层 ----
-G1 = sd(2); pier('pier1', .7, HS + .36, KERB, G1, .03, 4); lintel('lin', BAY, PANEL, sd(5)); canopy('can', BAY, .8, PANEL, sd(5)); y1 = F[0] + HS
+G1 = sd(4); pier('pier1', .7, HS + .36, TILE_W, G1, .03, 4); lintel('lin', BAY, PANEL, sd(5)); canopy('can', BAY, .8, PANEL, sd(5)); y1 = F[0] + HS
 shopfront('sh_a', 4.3, .5); shopfront('sh_w', 4.3, .3, sd(0), kick=.4); shopfront('sh_r', 4.3, .7, sd(4), True); shutter('shut', 4.3)
 for i in range(6): P('lin', 'f', BAY * i, y1, 0); P('can', 'f', BAY * i, y1, 0)
 for i in range(7): P('pier1', 'f', min(max(BAY * i, .35), W - .35), F[0], 0)
