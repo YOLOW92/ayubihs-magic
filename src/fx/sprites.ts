@@ -36,7 +36,7 @@ void main() {
   vec4 v = viewMatrix * vec4(P, 1.); vUv = vec3(uv, -v.z); vQ = (uv - .5) * 2.; vTex = a2; vCol = vec4(a4.rgb, a4.a * vis); vSz = a1.xy; vPar = vec4(lie ? a7.y : 0., a5.z, a1.z, a5.w); vEx = vec2(a5.x * vis, lie ? 0. : a7.y); gl_Position = projectionMatrix * v;
   if (!lie && vis <= .003) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // 六个方向各收到多少光：天光 + 夕阳 + 灯池里的火和灯
-  vec3 X = R * a5.y; float th = a1.z, am = a6.x * .30 * (lie ? 1. : mix(a1.w > .99 && a2.x >= 0. ? .42 : .8, 1.10, max(smoothstep(-.05, .75, uv.y), top))); // 贴地的烟尘底下暗、顶上亮
+  vec3 X = R * a5.y; float th = a1.z, am = a6.x * .30 * (lie ? 1. : mix(a1.w > .99 && a2.x >= 0. ? .42 : .8, 1.10, max(smoothstep(-.05, .75, uv.y), top * .7))); // 贴地的烟尘底下暗、顶上亮
   vec3 PA = vec3(P.x, max(P.y, .3), P.z); zen = skyCol(UP, 7.); mid = zen * .5 + skyCol(normalize(vec3(uSunDir.x, .25, uSunDir.z)), 8.) * .25 + skyCol(normalize(vec3(-uSunDir.x, .25, -uSunDir.z)), 8.) * .25; // 往平均天色靠一点，相邻的团不会一块粉一块蓝
   vPX = amb(X, PA, th) * am; vNX = amb(-X, PA, th) * am; vPY = amb(U, PA, th) * am; vNY = amb(-U, PA, th) * am; vPZ = amb(F, PA, th) * am; vNZ = amb(-F, PA, th) * am;
   vec3 l = vec3(dot(uSunDir, X), dot(uSunDir, U), dot(uSunDir, F)), s = l * l, c = uSun * a6.y * skyVis(PA, uSunDir);
