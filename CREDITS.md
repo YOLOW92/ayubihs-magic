@@ -166,3 +166,6 @@
 - 墙面涂料：painted_plaster_wall — Poly Haven — https://polyhaven.com/a/painted_plaster_wall — CC0
 - ambientCG（Lennart Demes，https://ambientcg.com/ ，每件地址是 https://ambientcg.com/a/<编号> ）— CC0：Concrete003 Concrete016 Concrete018 Concrete037 Concrete044C Concrete046 Rock042S Plaster002 Plaster006 Plaster007 Bricks085 Metal053A Metal063 SheetMetal002 Rust004 Asphalt031 PavingStones109 Planks023A WoodFloor051 Plastic013A Rubber004 OfficeCeiling001 Fabric030 Ground103
 - 外墙砖的排布、金属板缝、卷帘、钢筋螺纹、斑马线磨损、车漆、贴花遮罩（焦黑、霜、裂缝、积灰、湿痕）为程序生成，自有。
+- 角色人体、皮肤贴图：MakeHuman 底模、变形目标、权重和系统素材，MakeHuman Community，https://github.com/makehumancommunity/makehuman ，素材 CC0 1.0
+- 角色走、快走、小跑、跑、跳的动作：CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu，可自由使用），BVH 转换 Bruce Hahne（cgspeed），https://github.com/una-dinosauria/cmu-mocap ，用了 07_01 07_12 35_18 16_45 16_07
+- 角色站立动作：100STYLE Dataset（Neutral_ID），Ian Mason、Sebastian Starke、Taku Komura，https://zenodo.org/records/8127870 ，CC BY 4.0
