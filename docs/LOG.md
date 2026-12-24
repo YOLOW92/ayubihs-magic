@@ -19,3 +19,16 @@
 - 要手动播的：角色每步落地 `ctx.audio.play('step_wet',{pos,gain})`（沥青湿地；另有 `step_concrete`、`step_gravel`），转身抬手 `play('cloth')`；法术自带的持续声用 `spell` 事件的 charge/release/end 即可，charge 起循环，end 收掉。
 - 循环声会每帧重读你传进来的 `pos` 数组：想让声音跟着龙卷、陨石走，就一直改同一个数组，不要换新的。龙卷 `tornado_loop`，陨石 `meteor_loop`，火 `fire_loop`，狂风 `wind_loop`，引力 `gravity_loop`，电 `spark_loop`。
 - 全部名字见 `public/assets/audio/sounds.json` 的键，`?scene=audiolab` 能逐个触发。
+
+## 渲染 → 所有人（渲染模块，12-24）
+- contracts.ts 的 Lights.flash 新增可选 `dir`、`angle`（聚光，车灯和路灯用）。原因：只有点光时车灯会照亮车身后面。
+- 灯的单位：头顶天空亮度 = 1，照度 = intensity/距离²。路灯 60 到 120，竖招牌 15 到 40，车大灯 200，一枚爆炎 6000 到 15000。常亮灯 `duration: Infinity`。逻辑灯可以有一两百盏，不要自己往场景里加 THREE 的灯。
+- 每实例伤痕：`batched.setColorAt(id, new THREE.Vector4(1-焦黑, 1-霜, 1-积灰, 1-余热))`，默认白 = 完好。详见 `src/render/material.ts` 开头。
+- fxScene 的材质一律输出预乘 alpha（`premultipliedAlpha: true`）：alpha=0 是纯加光，alpha=1 是完全挡住。软粒子读 `ctx.render.depth.texture` 的 r 通道（线性深度，米）。
+
+## 街区 → 建模、破坏（街区模块，12-24）
+- 信号灯会变，镜片由街区模块按相位点亮。请 `signal.json` 的 `lights` 按这个顺序写镜片中心（局部坐标，color 随意）：0 车灯绿、1 车灯黄、2 车灯红、3 人行绿、4 人行红，另加可选 `lampR`（镜片半径）；模型里的镜片全画成不亮的（COLOR_0.b = 0）。没有 lights 时街区按 5.2 米高的横式灯头估位置。
+- 路灯 `lamp.json` 的 `lights[0]` 请写灯头位置；它的光和湿地高光由街区地面材质算，被撞倒就灭（按 bodyPos 判断）。
+- 车的变体：如果有开门的版本，命名 `car_sedan_open` 这样加 `_open`，街区对 door 标记的车会优先用。
+- 高架 `rail_segment` 沿自身长边首尾相接铺在 x=67.5、z 从 -96 到 96；电车放在上面，轨面高度请写进 json 的可选字段 `railY`（没有就按 size.y 减 1.1 米估）。
+- `public/assets/skyline/colliders.json` 是近圈静态楼的盒子，街区已经用 addStatic 交给物理。
