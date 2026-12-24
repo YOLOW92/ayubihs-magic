@@ -9,7 +9,7 @@ const HINT: Record<SpellId, string> = {
   blast: '点一下打出去，按住能攒大一倍', quake: '拍地，裂缝朝准星撕过去，从楼底下过楼就塌', gravity: '按住把东西吸成一团，松手砸出去', lightning: '劈在准星上，附近会停电', wind: '按住起龙卷，跟着准星走，松手甩出去',
   frost: '霜从准星处爬开，冻过的东西一碰就碎', firestorm: '按住放火龙卷，跟着准星走', shatter: '冻住整个街角，再一掌震碎', meteor: '叫一颗陨石砸向准星，站远一点',
 };
-const KEYS: [string, string][] = [['左键', '放魔法，有些要按住'], ['1 到 9、滚轮', '换魔法'], ['W A S D', '走，按住 Shift 跑'], ['空格', '跳'], ['E', '按住腾空'], ['R', '按住倒流时间'], ['Backspace', '整条街恢复原样'], ['Tab', '调节面板'], ['H', '隐藏界面，拍照用'], ['Esc', '暂停']];
+const KEYS: [string, string][] = [['左键', '放魔法，有些要按住'], ['1 到 9、滚轮', '换魔法'], ['W A S D', '走，按住 Shift 跑'], ['空格', '跳'], ['E', '按住腾空'], ['R', '按住倒流时间'], ['Backspace', '整条街恢复原样'], ['Tab', '调节面板'], ['H', '隐藏界面，拍照用'], ['F11', '全屏'], ['Esc', '暂停']];
 
 export interface Ui extends System {
   /** 暂停中：主循环不推进也不画 */
@@ -55,6 +55,8 @@ export function create(ctx: Ctx): Ui {
   const put = (e: Element, c: string, on: boolean, was: boolean) => { if (on !== was) e.classList.toggle(c, on); return on; };
   const S = { bar: false, rew: false, fly: false, tip: false, dim: false, hold: false, fps: false, arc: -1, flyQ: -1, rewQ: -1 };
   const say = (t: string, s: number) => { text(tip, t); tipUntil = ctx.time.real + s; };
+  // 第一次把楼弄塌、又还没用过倒流：等尘埃落一落提醒一句，只说一次
+  let taught = false, teachAt = Infinity; ctx.bus.on('collapse', e => { if (real && !taught && teachAt === Infinity && e.size[1] > 3.7) teachAt = ctx.time.real + 7; }); ctx.bus.on('rewind', e => { if (e.active) taught = true; });
   let fN = 0, fT = 0, fMax = 0;
 
   return {
@@ -73,6 +75,7 @@ export function create(ctx: Ctx): Ui {
       if (i.mouse.leftPressed && busy && busy < 28) wake(1.6);
       const hold = sp.holding, ch = hold ? Math.round(sp.charge * 60) : 0; S.hold = put(aim, 'hold', hold && ch > 0, S.hold); if (ch !== S.arc) { S.arc = ch; arc.style.strokeDashoffset = String((RING * (1 - ch / 60)).toFixed(1)); } S.dim = put(aim, 'dim', busy > 0 && !hold, S.dim);
       S.bar = put(bar, 'on', (now < awake || panel.open) && !t.rewinding, S.bar); S.tip = put(tip, 'on', now < tipUntil && !t.rewinding, S.tip);
+      if (now > teachAt) { teachAt = Infinity; if (!taught) { taught = true; say('按住 R，让它自己立回去', 6); } }
       // 腾空体力：没满或正在飞才出现
       const g = (ctx.player as unknown as { gait?: { energy: number; hover: boolean } }).gait, en = g?.energy ?? 1, fq = Math.round(en * 80); S.fly = put(fly, 'on', en < 0.985 || !!g?.hover, S.fly); if (fq !== S.flyQ) { S.flyQ = fq; flyB.style.transform = `scaleX(${fq / 80})`; }
       // 倒流

@@ -13,7 +13,7 @@ export interface Boot {
 }
 /** 各阶段的字样和估计秒数（测试显卡 两核机器实测）。玩过一次后改用这台机器自己的时间 */
 const STAGES: [string, string, number][] = [
-  ['player', '穿上雨衣', 1], ['spells', '穿上雨衣', 0.1], ['destruction', '唤醒物理', 5], ['city', '摆放街区', 7], ['fx', '点火和起尘', 3], ['lights', '点火和起尘', 0.1], ['audio', '收集雨声', 1], ['ui', '收集雨声', 0.1], ['render', '铺开湿路面', 4], ['first', '等天色暗下来', 5], ['rehearse', '悄悄排练一次坍塌', 12],
+  ['player', '穿上雨衣', 2], ['spells', '穿上雨衣', 0.1], ['destruction', '唤醒物理', 1.2], ['city', '摆放街区', 16], ['fx', '点火和起尘', 8], ['lights', '点火和起尘', 0.1], ['audio', '收集雨声', 0.1], ['ui', '收集雨声', 0.1], ['render', '铺开湿路面', 3], ['first', '等天色暗下来', 3.7], ['rehearse', '悄悄排练一次坍塌', 11.7],
 ];
 const KEY = 'shibuya.load.1';
 

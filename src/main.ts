@@ -76,9 +76,12 @@ try {
   if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
   if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
   else (ctx.player as Player & { warp?(p: V3, yaw: number, pitch: number): void }).warp?.(START.pos, START.yaw, START.pitch);
+  const auto = quality.auto; quality.auto = false;
   boot.stage('first'); if (human && !sc) { await breath(); for (let i = 0; i < 4; i++) { frame(1 / 60); await breath(); } } else frame(1 / 60);
   // 在加载画面后面真塌一次楼再复原，第一次塌楼就不会一顿一顿的
   if (!sc && (human || params.has('warm')) && !params.has('cold')) { boot.stage('rehearse'); await rehearse(ctx, game.step); }
+  // 加载和排练时的帧时间不算数，进了游戏再让自动画质看表，不然一开局就被降到低档
+  setTimeout(() => { quality.auto = auto; }, 1500);
   boot.ready(); if (test) console.log('@载入 ' + JSON.stringify(boot.times));
   game.ready = true; last = performance.now(); requestAnimationFrame(loop);
   if (human && !sc) await boot.click(() => { ctx.audio.unlock(); ui.begin(true); }); else ui.begin(false);
