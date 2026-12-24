@@ -113,7 +113,7 @@ export function stepStructure(s: State) {
     for (let f = 0; f < b.storeys.length; f++) {
       const st = b.storeys[f], N = loads(s, b, st); if (N.w < b.storeyMass * 0.05) continue; let worst = 0, alive = 0; const fail: number[] = [];
       if (N.lean < 90) for (let i = 0; i < st.cols.length; i++) {
-        const p = st.cols[i]; if (!up(s, p)) continue; alive++; const cap = st.cap[i] * (1 - 0.8 * Math.min(1, s.wear[p])) * (0.65 + 0.35 * s.brittle[p]), r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
+        const p = st.cols[i]; if (!up(s, p)) continue; alive++; const w = Math.min(1, s.wear[p]), cap = st.cap[i] * Math.max(w < 0.8 ? 0.66 : 0, (1 - 0.5 * w) * (0.65 + 0.35 * s.brittle[p])) /* 轻伤加霜也还撑得住，伤重了才算数 */, r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
         worst = Math.max(worst, r); if (r <= 1) continue; const o = s.over[p] + s.h * Math.min(9, Math.max(0.6, (r - 1) * 4.5)); s.setOver(p, o); b.hot = s.t + 0.5;
         tre = Math.max(tre, 0.25 + 0.75 * Math.min(1, o)); if (s.rand() < s.h * 7) crack(s, p); if (o >= 1) fail.push(p);
       }

@@ -3,14 +3,14 @@ import { HIDDEN, K, M, REST } from '../defs';
 import { breakPiece, gone, grind, loose } from './damage';
 import { crush } from './fall';
 import { bounds, dust, impact, puff, spark } from './events';
-import { qrotInv } from './math';
+import { CP, distObb, qrotInv } from './math';
 import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, type State } from './state';
 import { splitBody, touch } from './structure';
 
 interface Hit { j: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; parts: Set<number>; t: number }
 const big = new Map<number, Hit>(), P = new Float64Array(7), V = new Float64Array(3), W = new Float64Array(3), N = new Float64Array(3), F = { x: 0, y: 0, z: 0 };
-/** 打碎静止构件要多少焦耳 */
-const breakE = (s: State, p: number) => 22000 * Math.pow(s.tough[p] * s.brittle[p], 1.5);
+/** 打碎静止构件要多少焦耳。冻住的柱子只折一半，不然自家掉下来的碎块就能把它敲断 */
+const breakE = (s: State, p: number) => 22000 * Math.pow(s.tough[p] * (s.kind[p] === K.column || s.kind[p] === K.core ? Math.sqrt(s.brittle[p]) : s.brittle[p]), 1.5);
 const todo: { p: number; b: number; e: number; dv: number }[] = [], press = new Map<number, number>(), pinch = new Map<number, number>(), bear = new Map<number, number>(), heavy = new Map<number, number>();
 const spare = (s: State) => s.spare();
 /** 往下坐的大块蹭到汽车、旁边的楼的那几件 */ const scrape = new Set<number>();
@@ -24,7 +24,7 @@ export function handleContacts(s: State) {
     if (p1 === undefined || p2 === undefined) shotHit(s, e.collider1(), e.collider2(), J);
   });
   /** 两边撞前的接近速度：冲量再大，本来没在动的就不算撞（挤出来的不算） */
-  function closing(p: number, b: number, ob: number) { s.partPose(p, P); const x = P[0], y = P[1], z = P[2]; if (b >= 0) s.velAt(b, x, y, z, V, true); else V.fill(0); let a = V[0], c = V[1], d = V[2]; if (ob >= 0 && s.alive[ob]) { s.velAt(ob, x, y, z, V, true); a -= V[0]; c -= V[1]; d -= V[2]; } return Math.hypot(a, c, d); }
+  function closing(p: number, b: number, ob: number) { s.partPose(p, P); let x = P[0], y = P[1], z = P[2]; if (ob >= 0 && s.alive[ob]) { s.worldCom(ob, W); distObb(P, 0, s.half, p * 3, W[0], W[1], W[2]); x = CP[0]; y = CP[1]; z = CP[2]; } /* 取这件上离对方最近的点：拿长柱子的中心算，转着的板子会显得飞快 */ if (b >= 0) s.velAt(b, x, y, z, V, true); else V.fill(0); let a = V[0], c = V[1], d = V[2]; if (ob >= 0 && s.alive[ob]) { s.velAt(ob, x, y, z, V, true); a -= V[0]; c -= V[1]; d -= V[2]; } return Math.hypot(a, c, d); }
   function side(p: number, b: number, op: number | undefined, ob: number, J: number, mag: number) {
     if (b === HIDDEN) return;
     if (b < 0) { // 静止的构件挨撞或受压：按撞它的那个体的真实质量算
@@ -67,6 +67,7 @@ function hitStatic(s: State, p: number, b: number, e: number, dv: number) {
     if (s.parent[p] >= 0 && s.attach[p] >= 0 && e > 6000) { const h = s.attach[p]; touch(s, h); s.partPose(p, P); s.setAttach(p, -1); looseStub(s, p); } return;
   }
   const bl = s.blds[s.bldOf[p]]; s.partPose(p, P); if (e > 200 && dv > 1.5) impact(s, P[0], P[1], P[2], 0, 1, 0, e, s.mat[p]); if (s.parent[p] >= 0) { if (e > 6000) { s.setAttach(p, -1); looseStub(s, p); } return; }
+  if (s.kind[p] === K.column || s.kind[p] === K.core) { const j = b * 3, h = s.lv2[j] ** 2 + s.lv2[j + 2] ** 2, u = s.lv2[j + 1]; V[1] = u; e *= h / (h + V[1] ** 2 + 0.01); } // 擦着柱子往下掉的碎块伤不了柱子，横着撞上来的才算
   const need = breakE(s, p) * (bl.fixed && s.kind[p] !== K.glass ? 1e6 : 1); if (e < need) { if (e > need * 0.2) { s.setWear(p, Math.min(1, s.wear[p] + 0.5 * e / need)); touch(s, p); } return; }
   s.velAt(b, P[0], P[1], P[2], V, true); const v = Math.hypot(V[0], V[1], V[2]) || 1, r = Math.max(1.2, Math.min(4, s.rad[b] * 1.3)); s.worldCom(b, W);
   breakPiece(s, p, { blow: { x: W[0], y: W[1], z: W[2], r: Math.hypot(W[0] - P[0], W[1] - P[1], W[2] - P[2]) + r, amount: 40, impulse: Math.min(12, v * 0.55), dx: V[0] / v, dy: V[1] / v, dz: V[2] / v, up: 0 } }); if (s.owner[p] === HIDDEN) { bl.dirty = true; bl.hot = Math.max(bl.hot, s.t + 0.5); }
