@@ -1,6 +1,6 @@
 // 自动画质：优先用显卡计时器，没有就看帧间隔。升降有迟滞；升完又掉就记住，隔更久再试。
 import type { Quality } from '../core/contracts';
-const L: [number, number, boolean, boolean][] = [[1, .5, true, true], [.85, .5, true, true], [.77, .45, true, true], [.7, .4, true, true], [.65, .35, true, false], [.6, .33, false, false]]; // 渲染比例, 特效比例, 反射, 遮蔽
+const L: [number, number, boolean, boolean][] = [[.9, .5, true, true], [.82, .5, true, true], [.76, .45, true, true], [.7, .4, true, true], [.65, .35, true, false], [.6, .33, false, false]]; // 渲染比例, 特效比例, 反射, 遮蔽。最高档从 0.9 上采样到满分辨率：TAA 累积后和 1.0 看不出差别，省约半毫秒；?scale=1 可强制原生
 export class GpuTimer {
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; private q: { q: WebGLQuery; n: string }[] = []; private pool: WebGLQuery[] = []; ms: Record<string, number> = {}; private open = false;
   constructor(private g: WebGL2RenderingContext) { this.ext = g.getExtension('EXT_disjoint_timer_query_webgl2') as never; }

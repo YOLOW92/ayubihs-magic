@@ -23,7 +23,7 @@ export const U = {
   uLay: u(Array.from({ length: 32 }, () => new THREE.Vector4(1, 0, 1, .5))), tPal: u<THREE.Texture>(blank),
   tLights: u(lightTex), tDecals: u(decalTex), tGrid: u(gridTex),
   tRefl: u<THREE.Texture | null>(null), uReflMat: u(new THREE.Matrix4()), uReflCam: u(new THREE.Vector4(0, -2, 0, 0)),
-  uPower: u(Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1))), uPowerN: u(0), uFlash: u(new THREE.Vector4(0, 1, 0, 0)),
+  uPower: u(Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1))), uPowerN: u(0), uDecN: u(0), uFlash: u(new THREE.Vector4(0, 1, 0, 0)),
   tSkyVis: u<THREE.Texture>(blank), uSkyVisOn: u(0), tSky: u<THREE.Texture>(blank), uSkyR: u(new THREE.Vector2(-3, 7.6)),
 };
 export type Uniforms = typeof U;
@@ -49,12 +49,12 @@ float skyVis(vec3 P, vec3 n){ if(uSkyVisOn<.5) return 1.; vec2 q=(P.xz+n.xz*.8)/
 export const LIGHTS_PARS = /* glsl */`
 uniform sampler2D tLights; uniform highp usampler2D tGrid;
 bool gridCell(vec3 P, out ivec2 c){ c=ivec2(floor((P.xz+${(GRID * CELL / 2).toFixed(1)})/${CELL.toFixed(1)})); return all(greaterThanEqual(c,ivec2(0)))&&all(lessThan(c,ivec2(${GRID}))); }
-bool lightAt(int id, vec3 P, out vec3 L, out vec3 col){ vec4 a=texelFetch(tLights,ivec2(id,0),0); L=a.xyz-P; float d2=dot(L,L), r2=a.w*a.w; if(d2>=r2) return false; vec4 c=texelFetch(tLights,ivec2(id,1),0);
+bool lightAt(int id, vec3 P, out vec3 L, out vec3 col){ vec4 a=texelFetch(tLights,ivec2(id,0),0); L=a.xyz-P; float d2=dot(L,L), r2=a.w*a.w; /* L 不归一 */ if(d2>=r2) return false; vec4 c=texelFetch(tLights,ivec2(id,1),0);
 #ifdef SURFACE_LIGHTS
  if(c.w<-2.5) return false; // 投影的那盏由 three 的点光画，这里跳过；特效不定义这个宏，照样受光
 #endif
- float w=d2/r2; w=1.-w*w; float k=w*w/(d2+.12); L*=inversesqrt(d2+1e-6);
- if(c.w>-1.5){ vec4 s=texelFetch(tLights,ivec2(id,2),0); k*=smoothstep(c.w,s.w,dot(-L,s.xyz)); } col=c.rgb*k; return true; }
+ float w=d2/r2; w=1.-w*w; float k=w*w/(d2+.12);
+ if(c.w>-1.5){ vec4 s=texelFetch(tLights,ivec2(id,2),0); k*=smoothstep(c.w,s.w,dot(-L,s.xyz)*inversesqrt(d2+1e-6)); } col=c.rgb*k; return true; }
 /** 给特效用：一点处的漫射照度（不含方向），烟雾受光直接乘 */
 vec3 lightFlux(vec3 P){ ivec2 c; vec3 s=vec3(0); if(!gridCell(P,c)) return s; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return s; vec3 L,col; if(lightAt(int(q[k]),P,L,col)) s+=col; } } return s; }
 `;

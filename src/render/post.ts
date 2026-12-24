@@ -10,7 +10,33 @@ export class Pass {
   }
   run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) { quad.material = this.m; r.setRenderTarget(to); r.render(scene, cam); }
 }
-export const warm = (r: THREE.WebGLRenderer, ps: Pass[]) => { for (const p of ps) { quad.material = p.m; r.compile(scene, cam); } };
+/** 不经过 three 的全屏处理：一帧十几趟，走 three 每趟要几十微秒的主线程，这里只剩几个 GL 调用。
+ * 用法：Raw.begin(renderer) → 若干 run → Raw.end(renderer)（把状态还给 three）。uniform 写法和 Pass 一样 */
+export class Raw {
+  private p: WebGLProgram | null = null; private set: { n: string; loc: WebGLUniformLocation; t: number; unit: number; size: number; buf: Float32Array | null }[] = [];
+  private static vao: WebGLVertexArrayObject | null = null; private static g: WebGL2RenderingContext;
+  constructor(public name: string, private frag: string, public u: Record<string, THREE.IUniform>, private blend = false) { }
+  static begin(r: THREE.WebGLRenderer) { const g = Raw.g = r.getContext() as WebGL2RenderingContext; Raw.vao ??= g.createVertexArray(); g.bindVertexArray(Raw.vao); g.disable(g.DEPTH_TEST); g.disable(g.CULL_FACE); g.disable(g.SCISSOR_TEST); g.disable(g.STENCIL_TEST); g.disable(g.BLEND); g.depthMask(false); g.colorMask(true, true, true, true); }
+  static end(r: THREE.WebGLRenderer) { Raw.g.bindVertexArray(null); r.resetState(); }
+  build(r: THREE.WebGLRenderer) {
+    const g = r.getContext() as WebGL2RenderingContext, p = g.createProgram()!, sh = (t: number, s: string) => { const x = g.createShader(t)!; g.shaderSource(x, s); g.compileShader(x); g.attachShader(p, x); return x; };
+    sh(g.VERTEX_SHADER, '#version 300 es\nout vec2 vUv; void main(){ vec2 q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); vUv=q; gl_Position=vec4(q*2.-1.,0.,1.); }'); const f = sh(g.FRAGMENT_SHADER, `#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; in vec2 vUv; out vec4 o;\n${this.frag}`);
+    g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) console.error(`全屏着色器 ${this.name} 编译失败：${g.getShaderInfoLog(f)} ${g.getProgramInfoLog(p)}`);
+    let unit = 0; const n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS) as number; g.useProgram(p); for (let i = 0; i < n; i++) { const a = g.getActiveUniform(p, i)!, name = a.name.replace('[0]', ''), loc = g.getUniformLocation(p, a.name)!, tex = a.type === g.SAMPLER_2D; if (tex) g.uniform1i(loc, unit); const w = a.type === g.FLOAT_VEC4 ? 4 : a.type === g.FLOAT_VEC3 ? 3 : 0; this.set.push({ n: name, loc, t: a.type, unit: tex ? unit++ : -1, size: a.size, buf: a.size > 1 ? new Float32Array(a.size * w) : null }); if (!this.u[name]) console.error(`${this.name} 缺 uniform ${name}`); }
+    this.p = p;
+  }
+  run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) {
+    if (!this.p) this.build(r); const g = Raw.g, P = r.properties; if (to && !(P.get(to) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer) { r.initRenderTarget(to); Raw.begin(r); }
+    g.bindFramebuffer(g.FRAMEBUFFER, to ? (P.get(to) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer : null); if (to) g.viewport(0, 0, to.width, to.height); else g.viewport(0, 0, r.domElement.width, r.domElement.height); g.useProgram(this.p); if (this.blend) { g.enable(g.BLEND); g.blendEquation(g.FUNC_ADD); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA); } else g.disable(g.BLEND);
+    for (const s of this.set) { const v = this.u[s.n].value; switch (s.t) {
+      case g.SAMPLER_2D: { const t = v as THREE.Texture & { sourceTexture?: WebGLTexture }; g.activeTexture(g.TEXTURE0 + s.unit); g.bindTexture(g.TEXTURE_2D, t.sourceTexture ?? (P.get(t) as { __webglTexture: WebGLTexture }).__webglTexture); break; }
+      case g.FLOAT: g.uniform1f(s.loc, v); break; case g.INT: g.uniform1i(s.loc, v); break; case g.FLOAT_VEC2: g.uniform2f(s.loc, v.x, v.y); break;
+      case g.FLOAT_VEC3: if (s.buf) { for (let i = 0; i < s.size; i++) v[i].toArray(s.buf, i * 3); g.uniform3fv(s.loc, s.buf); } else g.uniform3f(s.loc, v.x, v.y, v.z); break;
+      case g.FLOAT_VEC4: if (s.buf) { for (let i = 0; i < s.size; i++) v[i].toArray(s.buf, i * 4); g.uniform4fv(s.loc, s.buf); } else g.uniform4f(s.loc, v.x, v.y, v.z, v.w); break;
+      case g.FLOAT_MAT4: g.uniformMatrix4fv(s.loc, false, v.elements); break; } }
+    g.drawArrays(g.TRIANGLES, 0, 3);
+  }
+}
 
 /** 半分辨率：r = 线性深度（米），g = 环境光遮蔽，ba 备用。GTAO 简化版：2 个切片 x 每侧 3 步，噪声逐帧转，交给 TAA 抹平 */
 export const AO = `uniform sampler2D tDepth; uniform vec4 uProj; uniform vec2 uNF,uSize; uniform float uFrame,uOn; ${HASH}

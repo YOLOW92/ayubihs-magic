@@ -38,7 +38,8 @@ export class Baker {
   gl: WebGL2RenderingContext; bptc: { COMPRESSED_RGBA_BPTC_UNORM_EXT: number; COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT: number } | null; rgtc: unknown; aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null; bytes = 0;
   private prog = new Map<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }>(); private fbo: WebGLFramebuffer; private vao: WebGLVertexArrayObject; private rt = new Map<number, WebGLTexture>(); private buf = new Uint32Array(0);
   constructor(private r: THREE.WebGLRenderer) {
-    const g = this.gl = r.getContext() as WebGL2RenderingContext; this.bptc = g.getExtension('EXT_texture_compression_bptc') as never; this.rgtc = g.getExtension('EXT_texture_compression_rgtc'); this.aniso = g.getExtension('EXT_texture_filter_anisotropic') as never;
+    const g = this.gl = r.getContext() as WebGL2RenderingContext; this.bptc = g.getExtension('EXT_texture_compression_bptc') as never; this.rgtc = g.getExtension('EXT_texture_compression_rgtc'); if (new URLSearchParams(location.search).has('nobc')) this.bptc = this.rgtc = null; // 测试退路用
+    this.aniso = g.getExtension('EXT_texture_filter_anisotropic') as never;
     g.getExtension('EXT_color_buffer_float'); this.fbo = g.createFramebuffer()!; this.vao = g.createVertexArray()!;
   }
   private use(name: string, fs: string) {

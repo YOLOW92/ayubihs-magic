@@ -8,11 +8,11 @@
 //   全场景都进完以后调 bakeEnv() 一次（加载时自动调），让玻璃和金属反射到真正的街景。
 import * as THREE from 'three';
 import type { Ctx, Render, V3 } from '../core/contracts';
-import { U, GRID, CELL, MAXD, decalData, gridData, decalTex, SKY } from './shared';
+import { U, GRID, CELL, MAXD, decalData, gridData, decalTex, gridTex, SKY } from './shared';
 import { Baker, loadCity, image, type LayerInfo } from './texload';
 import { installStandardPatch, makeCityMaterial } from './material';
-import { buildLights, clearLights, hero, glow } from './lights';
-import { Pass, warm, AO, FXDEPTH, REFLZ, COMP, TAA, DOWN, UP, EXPO, FINAL, VIS } from './post';
+import { buildLights, clearLights, gridDirty, hero, glow } from './lights';
+import { Pass, Raw, AO, FXDEPTH, REFLZ, COMP, TAA, DOWN, UP, EXPO, FINAL, VIS } from './post';
 import { GpuTimer, AutoQuality } from './quality';
 
 export { U, SKY, LIGHTS_PARS, SKYVIS, HASH } from './shared';
@@ -40,15 +40,16 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const vis = rt({ type: THREE.UnsignedByteType }), reflZ = rt({ type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); vis.setSize(256, 2048); for (const e of expo) e.setSize(1, 1);
   const V2 = () => new THREE.Vector2(), v = <T>(value: T) => ({ value }), size = V2(), out = V2(), nf = new THREE.Vector2(.1, 1500), proj = new THREE.Vector4(), jit = V2(), invVP = new THREE.Matrix4(), prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4(), invV = new THREE.Matrix4();
   const T = (t: THREE.WebGLRenderTarget) => v<THREE.Texture | null>(t.texture), dep = v<THREE.Texture | null>(main.depthTexture), aoSize = V2(), fxSize = V2();
-  const pAO = new Pass('ao', AO, { tDepth: dep, uProj: v(proj), uNF: v(nf), uSize: v(aoSize), uFrame: U.uFrame, uOn: v(1) });
+  const pAO = new Raw('ao', AO, { tDepth: dep, uProj: v(proj), uNF: v(nf), uSize: v(aoSize), uFrame: U.uFrame, uOn: v(1) });
   const pFxD = new Pass('fxdepth', FXDEPTH, { tDepth: dep }, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, colorWrite: false });
   const pReflZ = new Pass('reflz', REFLZ, { tRefl: T(refl), uProj: v(proj) });
   const da = Array.from({ length: 8 }, () => new THREE.Vector4()), db = Array.from({ length: 8 }, () => new THREE.Vector4());
-  const pComp = new Pass('comp', COMP, { tCol: T(main), tDepth: dep, tAO: T(ao), tFx: T(fx), uNF: v(nf), uSize: v(size), uAOSize: v(aoSize), uFxSize: v(fxSize), uProj: v(proj), uInvV: v(invV), uAOOn: v(1), uFxOn: v(1), uTime: U.uNow, uDn: v(0), uDa: v(da), uDb: v(db), tNoise: U.tNoise, tSky: U.tSky, uSkyR: U.uSkyR, uFlash: U.uFlash, uFogP: v(new THREE.Vector3()), uFogP2: v(35), uGlowP: v(glow.map(g => g.p)), uGlowC: v(glow.map(g => g.c)) });
-  const pTAA = new Pass('taa', TAA, { tCur: T(comp), tHist: v(null), tDepth: dep, uSize: v(size), uOut: v(out), uJit: v(jit), uNF: v(nf), uInvVP: v(invVP), uPrevVP: v(prevVP), uReset: v(1), uExp: v(.3) });
-  const pDown = new Pass('down', DOWN, { tSrc: v(null), uPx: v(V2()), uFirst: v(0) }), pUp = new Pass('up', UP, { tSrc: v(null), uPx: v(V2()), uMix: v(.6) }, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, transparent: true });
-  const pExp = new Pass('expo', EXPO, { tSrc: T(bl[3]), tPrev: v(null), uP: v(new THREE.Vector4()), uReset: v(1) });
-  const pFinal = new Pass('final', FINAL, { tSrc: v(null), tBloom: T(bl[0]), tExp: v(null), uOut: v(out), uTime: v(0), uSharp: v(.7), uBloom: v(.06), uGrain: v(.02) });
+  const gP = glow.map(() => new THREE.Vector4()), gC = glow.map(() => new THREE.Vector3());
+  const pComp = new Raw('comp', COMP, { tCol: T(main), tDepth: dep, tAO: T(ao), tFx: T(fx), uNF: v(nf), uSize: v(size), uAOSize: v(aoSize), uFxSize: v(fxSize), uProj: v(proj), uInvV: v(invV), uAOOn: v(1), uFxOn: v(1), uTime: U.uNow, uDn: v(0), uDa: v(da), uDb: v(db), tNoise: U.tNoise, tSky: U.tSky, uSkyR: U.uSkyR, uFlash: U.uFlash, uFogP: v(new THREE.Vector3()), uFogP2: v(35), uGlowP: v(gP), uGlowC: v(gC) });
+  const pTAA = new Raw('taa', TAA, { tCur: T(comp), tHist: v(null), tDepth: dep, uSize: v(size), uOut: v(out), uJit: v(jit), uNF: v(nf), uInvVP: v(invVP), uPrevVP: v(prevVP), uReset: v(1), uExp: v(.3) });
+  const pDown = new Raw('down', DOWN, { tSrc: v(null), uPx: v(V2()), uFirst: v(0) }), pUp = new Raw('up', UP, { tSrc: v(null), uPx: v(V2()), uMix: v(.6) }, true);
+  const pExp = new Raw('expo', EXPO, { tSrc: T(bl[3]), tPrev: v(null), uP: v(new THREE.Vector4()), uReset: v(1) });
+  const pFinal = new Raw('final', FINAL, { tSrc: v(null), tBloom: T(bl[0]), tExp: v(null), uOut: v(out), uTime: v(0), uSharp: v(.7), uBloom: v(.06), uGrain: v(.02) });
   const pVis = new Pass('vis', VIS, { tTop: v(top.depthTexture), uTopY: v(200), uRange: v(202) });
   const depth = { texture: ao.texture as THREE.Texture | null, near: .1, far: 1500 };
 
@@ -70,7 +71,8 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const seen = new WeakSet<THREE.Object3D>(); let childN = -1, scanAt = 0;
   // 不透明物体从近到远画，省掉重复着色。只看物体原点会把铺满全场的地面、远景排到最前，所以按包围球中心距离 + 0.7 倍半径排
   const K = new WeakMap<THREE.Object3D, { k: number; f: number }>(), sp = new THREE.Vector3(), sortKey = (o: THREE.Object3D) => { let e = K.get(o); if (!e) K.set(o, e = { k: 0, f: -1 }); if (e.f !== fr) { e.f = fr; const g = (o as THREE.Mesh).geometry, b = (o as THREE.BatchedMesh).isBatchedMesh ? null : g?.boundingSphere; if (!b || !(b.radius >= 0)) e.k = 0; else { sp.copy(b.center).applyMatrix4(o.matrixWorld); e.k = sp.distanceTo(camera.position) + b.radius * .7; } } return e.k; };
-  renderer.setOpaqueSort((a: { groupOrder: number; renderOrder: number; object: THREE.Object3D; id: number }, b: typeof a) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || sortKey(a.object) - sortKey(b.object) || a.id - b.id);
+  const band = (k: number) => Math.floor(Math.log2(k / 25 + 1) * 1.6);
+  renderer.setOpaqueSort((a: { groupOrder: number; renderOrder: number; object: THREE.Object3D; id: number; material: THREE.Material }, b: typeof a) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || band(sortKey(a.object)) - band(sortKey(b.object)) || a.material.id - b.material.id || sortKey(a.object) - sortKey(b.object) || a.id - b.id); // 同一远近档内按材质聚在一起，少换材质
   function tagReflect() { scene.traverse(o => { if (seen.has(o)) return; const m = o as THREE.Mesh; if (!m.isMesh) return; seen.add(o); let yes = o.userData.reflect as boolean | undefined; if (yes === undefined) { const mt = m.material as THREE.Material, name = Array.isArray(mt) ? '' : mt.name; if (name.startsWith('city-') || (o as THREE.SkinnedMesh).isSkinnedMesh || (o as THREE.BatchedMesh).isBatchedMesh || (o as THREE.InstancedMesh).isInstancedMesh) yes = true; else { m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere(); yes = m.geometry.boundingSphere!.radius * m.scale.x > 1; } } if (yes) o.layers.enable(1); }); }
   const fxVisible = () => { for (const c of fxScene.children) if (c.visible) return true; return false; };
   function renderReflection() {
@@ -110,9 +112,10 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   // 贴花
   const decals: Decal[] = []; let decalDirty = true, decalNow = 0;
   function buildDecals(now: number) { // 贴花写进网格的后 8 个槽；新的盖旧的
-    let n = 0; for (let i = decals.length - 1; i >= 0 && n < MAXD; i--) { const d = decals[i]; if (d.birth > now) continue; const o = n * 4, o1 = (MAXD + n) * 4, o2 = (MAXD * 2 + n) * 4; decalData.set(d.pos, o); decalData[o + 3] = d.r; decalData.set(d.n, o1); decalData[o1 + 3] = d.kind + .25; decalData[o2] = d.birth; decalData[o2 + 1] = d.grow; decalData[o2 + 2] = d.seed;
+    let live = 0; for (const d of decals) if (d.birth <= now) live++; if (!gridDirty && !decalDirty && live === decalNow) return; gridTex.needsUpdate = true; if (!gridDirty) for (let i = 0; i < gridData.length; i += 16) gridData.fill(255, i + 8, i + 16);
+    let n = 0; for (let i = decals.length - 1; i >= 0 && n < MAXD; i--) { const d = decals[i]; if (d.birth > now) continue; decalDirty = true; const o = n * 4, o1 = (MAXD + n) * 4, o2 = (MAXD * 2 + n) * 4; decalData.set(d.pos, o); decalData[o + 3] = d.r; decalData.set(d.n, o1); decalData[o1 + 3] = d.kind + .25; decalData[o2] = d.birth; decalData[o2 + 1] = d.grow; decalData[o2 + 2] = d.seed;
       const h = GRID * CELL / 2, x0 = Math.max(0, Math.floor((d.pos[0] - d.r + h) / CELL)), x1 = Math.min(GRID - 1, Math.floor((d.pos[0] + d.r + h) / CELL)), z0 = Math.max(0, Math.floor((d.pos[2] - d.r + h) / CELL)), z1 = Math.min(GRID - 1, Math.floor((d.pos[2] + d.r + h) / CELL)); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const g = z * GRID * 16 + x * 16 + 8; let s = 0; while (s < 8 && gridData[g + s] !== 255) s++; if (s < 8) gridData[g + s] = n; } n++; }
-    if (decalDirty) { decalTex.needsUpdate = true; decalDirty = false; } decalNow = n;
+    if (decalDirty) { decalTex.needsUpdate = true; decalDirty = false; } decalNow = n; U.uDecN.value = n;
   }
 
   const zones: { x: number; z: number; r: number; l: number }[] = [], opaque = makeCityMaterial('opaque'), glass = makeCityMaterial('glass'); let nd = 0, fr = 0, hi = 0, ei = 0; const layers: LayerInfo[] = [], jv = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }, lastPos = new THREE.Vector3(), lastP = new THREE.Vector3(), lastC = new THREE.Vector3(1e9, 0, 0); let lastFov = 0, activeVis = 0;
@@ -156,17 +159,17 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       const pe = camera.projectionMatrix.elements; nf.set(camera.near, camera.far); const ji = fresh % 16 + 1; jit.set(jv(ji, 2) - .5, jv(ji, 3) - .5); curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); invVP.copy(curVP).invert(); invV.copy(camera.matrixWorld);
       pe[8] = -2 * jit.x / size.x; pe[9] = -2 * jit.y / size.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       pass('main', () => { renderer.setRenderTarget(main); renderer.setClearColor(0, 1); renderer.clear(); if (tune.pre) { sky.visible = false; scene.overrideMaterial = topMat; renderer.render(scene, camera); scene.overrideMaterial = null; sky.visible = true; } renderer.render(scene, camera); });
-      pAO.u.uOn.value = Q.ao ? 1 : 0; pass('ao', () => pAO.run(renderer, ao));
-      const fxOn = fxVisible(); pComp.u.uFxOn.value = fxOn ? 1 : 0; if (fxOn) pass('fx', () => { renderer.setRenderTarget(fx); renderer.setClearColor(0, 0); renderer.clear(); pFxD.run(renderer, fx); renderer.render(fxScene, camera); });
+      pAO.u.uOn.value = Q.ao ? 1 : 0; Raw.begin(renderer); pass('ao', () => pAO.run(renderer, ao));
+      const fxOn = fxVisible(); pComp.u.uFxOn.value = fxOn ? 1 : 0; if (fxOn) pass('fx', () => { Raw.end(renderer); renderer.setRenderTarget(fx); renderer.setClearColor(0, 0); renderer.clear(); pFxD.run(renderer, fx); renderer.render(fxScene, camera); Raw.begin(renderer); });
       pe[8] = pe[9] = 0; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      pComp.u.uAOOn.value = Q.ao ? 1 : 0; pComp.u.uDn.value = nd; (pComp.u.uFogP.value as THREE.Vector3).set(tune.fog, tune.fogFall, tune.fogSky); pComp.u.uGlowP.value = glow.map(g => g.p); for (const g of glow) { if (g.s <= 0) g.c.set(0, 0, 0); else g.c.multiplyScalar(1 / (1 + Math.max(g.c.x, g.c.y, g.c.z) / 250)); } pComp.u.uGlowC.value = glow.map(g => g.c); // 很亮的爆炸光压一下，免得整条街一片白雾
+      pComp.u.uAOOn.value = Q.ao ? 1 : 0; pComp.u.uDn.value = nd; (pComp.u.uFogP.value as THREE.Vector3).set(tune.fog, tune.fogFall, tune.fogSky); for (let i = 0; i < 4; i++) { const g = glow[i], c = gC[i].copy(g.c), m = Math.max(c.x, c.y, c.z); gP[i].copy(g.p); c.multiplyScalar(g.s > 0 ? 1 / (1 + m / 250) : 0); } // 很亮的爆炸光压一下，免得整条街一片白雾
       pass('comp', () => pComp.run(renderer, comp)); nd = 0;
       const h0 = hist[hi], h1 = hist[hi ^= 1]; pTAA.u.tHist.value = h0.texture; pTAA.u.uReset.value = first ? 1 : 0; pass('taa', () => pTAA.run(renderer, h1)); prevVP.copy(curVP);
       pass('bloom', () => { let src = h1; bl.forEach((t, i) => { pDown.u.tSrc.value = src.texture; pDown.u.uPx.value.set(1 / src.width, 1 / src.height); pDown.u.uFirst.value = i ? 0 : 1; pDown.run(renderer, t); src = t; }); const e0 = expo[ei], e1 = expo[ei ^= 1]; pExp.u.tPrev.value = e0.texture; pExp.u.uReset.value = first && fresh < 60 || reset > 1 ? 1 : 0; pExp.u.uP.value.set(tune.grey, tune.expLo, tune.expHi, Math.min(.1, Math.abs(tm.realDt)) * (U.uFlash.value.w > .03 ? .12 : 1)); pExp.run(renderer, e1); pFinal.u.tExp.value = e1.texture; for (let i = bl.length - 2; i >= 0; i--) { pUp.u.tSrc.value = bl[i + 1].texture; pUp.u.uPx.value.set(1 / bl[i + 1].width, 1 / bl[i + 1].height); pUp.u.uMix.value = .62; pUp.run(renderer, bl[i]); } });
-      pFinal.u.tSrc.value = h1.texture; pFinal.u.uTime.value = fresh * .0173 % 10; pFinal.u.uSharp.value = tune.sharp; pFinal.u.uBloom.value = tune.bloom; pFinal.u.uGrain.value = tune.grain; pass('final', () => pFinal.run(renderer, null)); if (reset > 0) reset--; if (!prof) gpu.end();
+      pFinal.u.tSrc.value = h1.texture; pFinal.u.uTime.value = fresh * .0173 % 10; pFinal.u.uSharp.value = tune.sharp; pFinal.u.uBloom.value = tune.bloom; pFinal.u.uGrain.value = tune.grain; pass('final', () => pFinal.run(renderer, null)); Raw.end(renderer); if (reset > 0) reset--; if (!prof) gpu.end();
     },
     stats: () => ({ gpu: gpu.ok ? JSON.stringify(Object.fromEntries(Object.entries(gpu.ms).map(([k, v]) => [k, +v.toFixed(2)]))) : 'none', scale: Q.scale, fxScale: Q.fxScale, level: auto.lv, decals: decalNow, texMB: +(vramTex / 1e6).toFixed(0) }),
   };
   (self as unknown as { probe: unknown }).probe = (x: number, z: number) => { const o: number[][] = [], b = new Uint8Array(4); for (let i = 0; i < 8; i++) { renderer.readRenderTargetPixels(vis, Math.floor(x + 128), Math.floor(z + 128) + i * 256, 1, 1, b); o.push([...b]); } return o; };
-  let vramTex = 0; void tmpM; void warm; return self;
+  let vramTex = 0; void tmpM; return self;
 }

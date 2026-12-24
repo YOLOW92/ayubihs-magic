@@ -15,9 +15,13 @@ import { U, HASH, SKYVIS, LIGHTS_PARS, POWER, MAXD } from './shared';
 // 背光面不采阴影贴图
 const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0');
 const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
+// 格子灯自己算高光（GGX + Karis 的近似几何项 + 菲涅尔），比 three 的通用版省一半
 const CLUSTER = /* glsl */`
 #ifndef OFF_LIGHTS
-{ ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ float r0=material.roughness; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } vec3 L,col; if(lightAt(int(q[k]),wP,L,col)){ material.roughness=min(1.,r0+.16/(1.+length(L))); directLight.direction=normalize((viewMatrix*vec4(L,0.)).xyz); directLight.color=col; directLight.visible=true; RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); } } if(fin) break; } material.roughness=r0; } }
+{ ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix), Vv=normalize(cameraPosition-wP), F0=material.specularColorBlended, dC=material.diffuseContribution*.31831, sD=vec3(0.), sS=vec3(0.); float r0=material.roughness;
+ for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } vec3 L,col; if(!lightAt(int(q[k]),wP,L,col)) continue; float len=length(L); L/=len; float nl=dot(Nw,L); if(nl<=0.) continue; col*=nl;
+  float r=min(1.,r0+.16/(1.+len)), a2=r*r*r*r; vec3 H=normalize(L+Vv); float nh=max(dot(Nw,H),0.), lh=max(dot(L,H),.0), d=(nh*a2-nh)*nh+1.; float sp=a2/(12.566*d*d*max(.1,lh*lh)*(r+.5)); sD+=col; sS+=col*sp*(F0+(1.-F0)*exp2(-9.28*lh)); } if(fin) break; }
+ reflectedLight.directDiffuse+=sD*dC; reflectedLight.directSpecular+=sS; } }
 #endif
 `;
 const COMMON_PARS = `#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash;\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
@@ -54,7 +58,7 @@ const FRAG_PARS = /* glsl */`
 ${COMMON_PARS}${POWER}
 precision highp sampler2DArray;
 varying vec2 vM; flat in vec2 vLS; varying vec4 vC; flat in vec4 vScar;
-uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tPal,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam;
+uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tPal,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform int uDecN; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam;
 vec3 cN,cE; float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
 // 近处才看得到的水珠：xy 法线偏移，z 覆盖
 vec3 drops(vec2 p, float dens){ vec2 i=floor(p); vec3 h=h33(vec3(i,7.)); vec2 d=fract(p)-.5-(h.xy-.5)*.5; float r=.09+.25*h.z*h.z, l=length(d*vec2(1.,.85))/r, m=step(1.-dens,fract(h.z*17.))*smoothstep(1.,.72,l); return vec3(d/r*m,m); }
@@ -62,7 +66,7 @@ mat3 frameOf(vec3 p, vec3 N, vec2 uv){ vec3 a=dFdx(p),b=dFdy(p); vec2 c=dFdx(uv)
 // 平面反射：在微表面上抽几个法线，按反射距离投回镜像图，粗糙处自然被拉长
 vec4 planar(vec3 P, vec3 N, vec3 V, float rough){
  vec3 R0=reflect(-V,vec3(0.,1.,0.)); vec4 q=uReflMat*vec4(P-R0*(P.y/max(R0.y,.05)),1.); vec2 uv0=q.xy/q.w; float base=q.w; float zr=textureLod(tRefl,clamp(uv0,.002,.998),2.+rough*4.).a; float D=clamp(zr-base,.3,90.);
- float a=rough*rough; vec3 T=normalize(cross(N,vec3(.0,.0,1.))+vec3(1e-4,0.,0.)),B=cross(N,T); vec4 s=vec4(0.); float ph=ign(gl_FragCoord.xy+uFrame*5.588)*6.2831853, j=fract(ign(gl_FragCoord.yx+uFrame*3.17+17.)); int n=rough<.08?2:5;
+ float a=rough*rough; vec3 T=normalize(cross(N,vec3(.0,.0,1.))+vec3(1e-4,0.,0.)),B=cross(N,T); vec4 s=vec4(0.); float ph=ign(gl_FragCoord.xy+uFrame*5.588)*6.2831853, j=fract(ign(gl_FragCoord.yx+uFrame*3.17+17.)); int n=rough<.08?2:4;
  float lod=clamp(log2(1.+a*D/(base+D)*uReflCam.w*.55),0.,6.);
  for(int i=0;i<n;i++){ float x=(float(i)+j)/float(n), t=a*sqrt(x/max(1.-x*.92,.05)), f=ph+float(i)*2.3999632; vec3 H=normalize(N+(T*cos(f)+B*sin(f))*t); vec3 R=reflect(-V,H); if(R.y<.015) R.y=.015; vec4 p=uReflMat*vec4(P+R*D,1.); vec2 uv=p.xy/p.w; vec2 e=smoothstep(vec2(0.),vec2(.04),uv)*smoothstep(vec2(0.),vec2(.04),1.-uv); float w=e.x*e.y; vec3 c=textureLod(tRefl,clamp(uv,.002,.998),lod).rgb; s+=vec4(min(c,vec3(60.)),1.)*w; }
  return s.a>.01?vec4(s.rgb/s.a,min(s.a/float(n),1.)):vec4(0.); }
@@ -119,7 +123,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
  float up=gW.y, wet=ex*smoothstep(-.1,.55,up)+ex*(1.-smoothstep(0.,.5,abs(up)))*smoothstep(.5,.78,n2.g+.18*(1.-por))*.8; wet=min(wet,1.);
  vec3 em=vec3(0.); 
 #ifndef OFF_DECAL
- if(uPass<.5) decals(wP,gW,px,al,ro,nw,wet,em); cE+=em;
+ if(uDecN>0&&uPass<.5) decals(wP,gW,px,al,ro,nw,wet,em); cE+=em;
 #endif
 
  if(up>.965&&abs(wP.y)<.6&&uPass<.5){ float p=texture(tNoise,wP.xz*.021+.13).r*.62+texture(tNoise,wP.xz*.083).g*.38; cPud=smoothstep(.535,.60,p-(hh-.5)*.10-(1.-vC.r)*-.08)*ex*step(.5,vC.a)*wet; cPud=max(cPud,cPud2); }
@@ -173,7 +177,7 @@ function patchCity(s: Shader, glass: boolean) {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS + (glass ? '' : DECALS)).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
-    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? LIGHTS_BEGIN.replaceAll('directLight.visible && receiveShadow', 'false && receiveShadow') : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
     .replace('#include <aomap_fragment>', AFTER)
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if(uPass>.5) gl_FragColor.a=length(cameraPosition-wP); else gl_FragColor.a=1.;\n#ifdef DBG\n if(uPass<.5){ vec3 nW=transformNormalByInverseViewMatrix(normal,viewMatrix); gl_FragColor.rgb=DBG; }\n#endif\n');
 }
