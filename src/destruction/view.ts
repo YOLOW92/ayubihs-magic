@@ -140,7 +140,7 @@ export class View {
   }
   /** 大楼的楼板断了：这一层的线也断了，还在原位的灯、天花、核心墙闪几下一起黑（招牌另有线路，不管） */
   private outage(n: Inst, p: number, t: number) {
-    const J = n.L.json.pieces, f = J[p - n.base].floor, k = f % 100; for (let i = 0; i < n.nP; i++) { const q = n.base + i, g = J[i].floor; if ((g === f || g === k && this.kind[q] === K.core) && this.kind[q] !== K.sign && this.owner[q] === REST && this.off[q] > t) { this.cutPower(q, t + 0.1 + 0.05 * (i % 5)); this.dark.push({ p: q, t }); } }
+    const J = n.L.json.pieces, f0 = J[p - n.base].floor, f = f0 === 0 && this.loc[p * 7 + 1] > 1 ? 101 : f0 /* 二楼的楼板记在一层名下 */, k = f % 100; for (let i = 0; i < n.nP; i++) { const q = n.base + i, g = J[i].floor; if ((g === f || g === k && this.kind[q] === K.core) && this.kind[q] !== K.sign && this.owner[q] === REST && this.off[q] > t) { this.cutPower(q, t + 0.1 + 0.05 * (i % 5)); this.dark.push({ p: q, t }); } }
   }
   /** 大屏的信号一块串一块，从中间往两边走：坏一块，它外侧那几块跟着花屏、熄灭 */
   private dark: { p: number; t: number }[] = [];
