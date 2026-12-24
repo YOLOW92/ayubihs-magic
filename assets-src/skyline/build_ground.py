@@ -54,7 +54,7 @@ if __name__ == '__main__':
         m = raster(g, n); tone[m] = 128+t*62; h[m] += (-3.5 if t < 0 else 2.0)
     # 井盖四周下沉
     # 水位：局部平均高度减去量，雨刚停，低处积着
-    lvl = nd.gaussian_filter(h, 2.6*s)-np.where(road, 3.3, 3.6)-noise(9, 12)*1.6
+    lvl = nd.gaussian_filter(h, 2.6*s)-np.where(road, 4.3, 5.2)-noise(9, 12)*1.6
     w = lvl-h
     w -= np.where(raster(P['cross_all'].buffer(1.5).intersection(P['walk']), n), 6, 0)
     w = nd.gaussian_filter(w, .6)

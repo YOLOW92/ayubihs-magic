@@ -20,16 +20,16 @@ function proto(seed: number): { wood: THREE.BufferGeometry; leaf: THREE.BufferGe
   };
   // 标准高 8 米
   const grow = (p: THREE.Vector3, d: THREE.Vector3, len: number, rad: number, dep: number, bend: number) => {
-    const seg = dep === 0 ? 5 : 4, pts = [p.clone()], rs = [rad], bs = [bend], q = p.clone(), e = d.clone(); const kids: [THREE.Vector3, THREE.Vector3, number, number][] = [];
+    const seg = dep === 0 ? 5 : dep === 1 ? 5 : 3, pts = [p.clone()], rs = [rad], bs = [bend], q = p.clone(), e = d.clone(); const kids: [THREE.Vector3, THREE.Vector3, number, number][] = [];
     for (let k = 1; k <= seg; k++) { e.add(v((r() - 0.5) * 0.22, dep > 1 ? 0.05 : 0.02, (r() - 0.5) * 0.22)).normalize(); q.addScaledVector(e, len / seg); pts.push(q.clone()); rs.push(rad * (1 - 0.5 * k / seg)); bs.push(bend + (dep + 1) * 0.05 * k / seg); if (dep > 0 ? k >= 1 : k === seg) kids.push([q.clone(), e.clone(), rs[k], bs[k]]); }
-    tube(pts, rs, dep === 0 ? 9 : dep === 1 ? 6 : dep === 2 ? 4 : 3, bs);
+    tube(pts, rs, dep === 0 ? 9 : dep === 1 ? 6 : 4, bs);
     for (const [at, dir, rr, bb] of kids) {
-      const n = dep === 0 ? 5 : dep < 3 ? (r() < 0.7 ? 2 : 1) : 0, base = r() * 6.28;
-      for (let j = 0; j < n; j++) { const t = base + j * 6.2832 / n + (r() - 0.5) * 0.7, spread = dep === 0 ? 0.42 + r() * 0.3 : 0.75 + r() * 0.5, s = v(Math.cos(t), 0, Math.sin(t)); s.addScaledVector(dir, -s.dot(dir)).normalize(); grow(at, dir.clone().multiplyScalar(Math.cos(spread)).addScaledVector(s, Math.sin(spread)).normalize(), len * (dep === 0 ? 1.0 : 0.6) * (0.75 + r() * 0.4), rr * (dep === 0 ? 0.62 : 0.6), dep + 1, bb); }
-      if (dep >= 2) for (let j = 0; j < 2; j++) if (r() < 0.86) { const f = v(r() - 0.5, r() * 0.35 - 0.1, r() - 0.5).normalize().lerp(dir, 0.45).normalize(); card(at, f, 0.5 + r() * 0.4, bb + 0.08); }
+      const n = dep === 0 ? 5 : dep === 1 ? (r() < 0.75 ? 2 : 1) : 0, base = r() * 6.28;
+      for (let j = 0; j < n; j++) { const t = base + j * 6.2832 / n + (r() - 0.5) * 0.7, spread = dep === 0 ? 0.3 + r() * 0.32 : 0.6 + r() * 0.55, s = v(Math.cos(t), 0, Math.sin(t)); s.addScaledVector(dir, -s.dot(dir)).normalize(); grow(at, dir.clone().multiplyScalar(Math.cos(spread)).addScaledVector(s, Math.sin(spread)).normalize(), len * (dep === 0 ? 1.55 : 0.46) * (0.75 + r() * 0.4), rr * (dep === 0 ? 0.62 : 0.6), dep + 1, bb); }
+      if (dep >= 1) for (let j = 0; j < (dep === 1 ? 1 : 3); j++) { const f = v(r() - 0.5, r() * 0.5 - 0.12, r() - 0.5).normalize().lerp(dir, 0.35).normalize(); card(at, f, 0.85 + r() * 0.6, bb + 0.08); }
     }
   };
-  grow(v(0, -0.05, 0), v(0.02, 1, 0.01).normalize(), 2.5, 0.15, 0, 0);
+  grow(v(0, -0.05, 0), v(0.02, 1, 0.01).normalize(), 2.9, 0.17, 0, 0);
   const mk = (G: Geo) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(G.u, 2)); g.setAttribute('bend', new THREE.Float32BufferAttribute(G.c, 2)); g.setIndex(G.i); return g; };
   return { wood: mk(W), leaf: mk(L) };
 }
@@ -38,7 +38,7 @@ ${powerGLSL} uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampC[${LAMPS}]; varyin
 vec3 lampOn(vec3 w,vec3 n,float wrap){ vec3 o=vec3(0.); for(int i=0;i<${LAMPS};i++){ vec4 L=uLamp[i]; vec3 l=L.xyz-w; float d2=dot(l,l); if(L.w<=0.||d2>500.) continue; float d=sqrt(d2); float nl=clamp((dot(n,l/d)+wrap)/(1.+wrap),0.,1.); o+=uLampC[i]*L.w*nl/(d2+.6)*(1.-d2/500.)*smoothstep(-.35,.35,l.y/d); } return o*.318*cityPower(w.xz); }`;
 export async function buildTrees(ctx: Ctx, list: [number, number, number][], shrubs: { pos: V3; s: number }[]) {
   const img = await bitmap(BASE + 'leaf.png'), map = new THREE.Texture(img); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.premultiplyAlpha = false; map.anisotropy = 4; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.needsUpdate = true;
-  const wood = new THREE.MeshStandardMaterial({ color: 0x3a3129, roughness: 0.75 }), leaf = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.42 }); wood.name = 'bark'; leaf.name = 'leaves';
+  const wood = new THREE.MeshStandardMaterial({ color: 0x3a3129, roughness: 0.75 }), leaf = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.72 }); wood.name = 'bark'; leaf.name = 'leaves';
   for (const m of [wood, leaf]) {
     const isLeaf = m === leaf; m.customProgramCacheKey = () => 'tree' + isLeaf;
     m.onBeforeCompile = s => {

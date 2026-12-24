@@ -67,8 +67,8 @@ void groundShade(){
     float cr=abs(mNoise(p*.8+n3*.12)-.5); cr=(1.-smoothstep(.0,.007+fw*.12,cr))*smoothstep(.55,.75,mNoise(p*.13+31.))*(1.-smoothstep(8.,30.,dist)); alb*=1.-cr*.6;
     rough=mix(.5,.62,mm3.z); rough-=wear*.1; rough-=clamp(-wear,0.,1.)*.12;
     // 标线：热熔漆有厚度，车辙里磨掉一些，露出骨料
-    float aa=fw*.75+.004; float w=smoothstep(-aa,aa,sd.r), ye=smoothstep(-aa,aa,sd.g); float er=smoothstep(.16,.62,agg*1.6+n3*.35+n2*.4-clamp(wear,0.,1.)*.42+.1); float age=mix(1.,er,.9)*(.82+.18*n2);
-    vec3 paint=mix(vec3(.60,.60,.575),vec3(.56,.31,.05),ye); paint*=.8+.2*n2-.12*n3-clamp(wear,0.,1.)*.12; float pt=max(w,ye)*age; alb=mix(alb,paint,pt); rough=mix(rough,.36,pt); nrm=mix(nrm,nrm*.45,pt);
+    float aa=fw*.75+.004; float w=smoothstep(-aa,aa,sd.r), ye=smoothstep(-aa,aa,sd.g); float ag=(agg-.083)/.037; float er=smoothstep(-.3,.3,ag*.42+1.75-clamp(wear,0.,1.)*1.9-smoothstep(.45,.95,n2)*1.5-n1*.7); float age=mix(1.,er,mix(.92,.6,smoothstep(6.,40.,dist)));
+    vec3 paint=mix(vec3(.60,.60,.575),vec3(.56,.31,.05),ye); paint*=.86+.12*n1-.1*n3-clamp(wear,0.,1.)*.14+.05*ag; float pt=max(w,ye)*age; alb=mix(alb,paint,pt); rough=mix(rough,.36,pt); nrm=mix(nrm,nrm*.45,pt);
     // 街渠：靠路沿半米是浇筑混凝土，颜色浅一点
     float gut=smoothstep(-.0215,-.0235,vW.y); alb=mix(alb,vec3(.17,.168,.16)*(.75+.5*n2)*(.8+.4*agg*3.),gut*.55);
   } else if(zk<1.5){ // —— 路沿石：一米一块

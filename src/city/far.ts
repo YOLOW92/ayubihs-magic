@@ -51,8 +51,8 @@ vec3 facade(){
   else col*=1.-.22*pulse(vF.y,d,min(d+.1,1.),fw.y)*(1.-win);
   fEm=lc*on*win*inside*(vF.y<1.?1.5:.62)*pw;
   // 临街低层的招牌和街灯映上来的光
-  if(street>.5&&ht<34.&&st!=3){ vec2 sg=vec2(vF.x*.5+sd*9.,vF.y*.5); vec2 si=floor(sg),sf=fract(sg); float has=step(.8,mHash(si+sd*177.)); float m1=smoothstep(.0,.04,sf.x-.12)*smoothstep(.0,.04,.55-sf.x)*smoothstep(.0,.04,sf.y-.08)*smoothstep(.0,.04,.92-sf.y); float hue=mHash(si+4.7); vec3 sc=hue<.3?vec3(1.,.93,.82):hue<.5?vec3(1.,.2,.1):hue<.65?vec3(.1,.38,1.):hue<.8?vec3(1.,.66,.1):vec3(.15,.8,.4);
-    float txt=.55+.45*mNoise(vec2(sf.x*9.,sf.y*22.)+si*7.); fEm=mix(fEm,sc*txt*.8*pw,has*m1*(1.-far)); fEm+=sc*has*far*.09*pw; }
+  if(street>.5&&ht<30.&&st!=3&&st!=0&&H<52.){ float bm=st==0?1.6:st==1?4.8:st==2?2.9:st==4?6.:2.6; vec2 sg=vec2(vF.x*bm/2.6+sd*9.,vF.y*.62); vec2 si=floor(sg),sf=fract(sg); float tall=step(.5,mHash(vec2(si.x,sd*61.))); float has=step(tall>.5?.72:.9,mHash(vec2(si.x+sd*177.,tall>.5?floor(si.y/3.):si.y+.5))); float m1=smoothstep(.0,.04,sf.x-.1)*smoothstep(.0,.04,(tall>.5?.46:.86)-sf.x)*smoothstep(.0,.04,sf.y-.08)*smoothstep(.0,.04,.92-sf.y); float hue=mHash(si+4.7); vec3 sc=hue<.3?vec3(1.,.93,.82):hue<.5?vec3(1.,.2,.1):hue<.65?vec3(.1,.38,1.):hue<.8?vec3(1.,.66,.1):vec3(.15,.8,.4);
+    float txt=smoothstep(.42,.55,mNoise(vec2(sf.x*7.,sf.y*(tall>.5?6.:9.))+si*7.)); vec3 ink=hue<.3?vec3(.5,.04,.03):vec3(1.,.96,.88); sc=mix(sc,ink,txt*.85); fEm=mix(fEm,sc*.62*pw,has*m1*(1.-far)); fEm+=sc*has*far*.09*pw; }
   fEm+=wall*vec3(1.,.72,.45)*street*.24*exp(-ht/7.)*pw;
   return col; }`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb=facade();')
