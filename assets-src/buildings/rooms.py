@@ -5,7 +5,10 @@ import bpy, sys, os, math, random, json
 from mathutils import Vector
 OUT = os.path.abspath(sys.argv[sys.argv.index('--') + 1]); os.makedirs(OUT, exist_ok=True); W, H, D = 4.2, 3.2, 3.8; S = bpy.context.scene
 def lin(h): c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]; return [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c] + [1]
-M = {}
+M = {}; BAT = {}
+def flush():
+    for m, V, F in BAT.values(): me = bpy.data.meshes.new('b'); me.from_pydata(V, [], F); me.materials.append(m); S.collection.objects.link(bpy.data.objects.new('b', me))
+    BAT.clear()
 def mat(c, r=.6, e=0, met=0, noise=0):
     k = (c, r, e, met, noise)
     if k in M: return M[k]
@@ -15,11 +18,15 @@ def mat(c, r=.6, e=0, met=0, noise=0):
         N, K = m.node_tree.nodes, m.node_tree.links; t = N.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = noise; t.inputs['Detail'].default_value = 5; g = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1, .15, 1); K.new(g.outputs['Object'], mp.inputs[0]); K.new(mp.outputs[0], t.inputs[0]); x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.inputs[6].default_value = [v * .6 for v in lin(c)[:3]] + [1]; x.inputs[7].default_value = lin(c); K.new(t.outputs[0], x.inputs[0]); K.new(x.outputs[2], P.inputs['Base Color'])
     M[k] = m; return m
 def box(x0, x1, y0, y1, z0, z1, m, bev=.008, rz=0):
-    """x 横 y 往里 z 上（Blender 坐标）"""
+    """x 横 y 往里 z 上（Blender 坐标）。不倒角的先攒着，最后按材质并成一个网格"""
+    if not bev and not rz:
+        V, F = BAT.setdefault(m.name, (m, [], []))[1:]; o = len(V); V += [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]; F += [tuple(o + i for i in f) for f in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5))]; return None
     bpy.ops.mesh.primitive_cube_add(size=1, location=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), rotation=(0, 0, rz)); o = bpy.context.object; o.scale = (x1 - x0, y1 - y0, z1 - z0); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); o.data.materials.append(m)
     if bev: b = o.modifiers.new('b', 'BEVEL'); b.width = min(bev, .3 * min(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0))); b.segments = 1
     return o
-def cyl(x, y, z0, z1, r, m, n=20): bpy.ops.mesh.primitive_cylinder_add(vertices=n, radius=r, depth=z1 - z0, location=(x, y, (z0 + z1) / 2)); o = bpy.context.object; o.data.materials.append(m); bpy.ops.object.shade_smooth_by_angle(); return o
+def cyl(x, y, z0, z1, r, m, n=20):
+    if n <= 10 and r < .06: V, F = BAT.setdefault(m.name, (m, [], []))[1:]; o = len(V); V += [(x + r * math.cos(i * 2 * math.pi / n), y + r * math.sin(i * 2 * math.pi / n), z) for z in (z0, z1) for i in range(n)]; F += [(o + i, o + (i + 1) % n, o + n + (i + 1) % n, o + n + i) for i in range(n)] + [tuple(o + n + i for i in range(n))]; return None
+    bpy.ops.mesh.primitive_cylinder_add(vertices=n, radius=r, depth=z1 - z0, location=(x, y, (z0 + z1) / 2)); o = bpy.context.object; o.data.materials.append(m); bpy.ops.object.shade_smooth_by_angle(); return o
 def ball(x, y, z, r, m, sz=1): bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=r, location=(x, y, z)); o = bpy.context.object; o.scale.z = sz; o.data.materials.append(m); bpy.ops.object.shade_smooth(); return o
 def pt(x, y, z, e, c='fff0dc', r=.08): l = bpy.data.lights.new('p', 'POINT'); l.energy = e; l.color = lin(c)[:3]; l.shadow_soft_size = r; o = bpy.data.objects.new('p', l); o.location = (x, y, z); S.collection.objects.link(o)
 def area(x, y, z, sx, sy, e, c='f4f8ff'): l = bpy.data.lights.new('a', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = sx, sy; l.energy = e; l.color = lin(c)[:3]; o = bpy.data.objects.new('a', l); o.location = (x, y, z); S.collection.objects.link(o)
@@ -56,6 +63,7 @@ def shelf(x0, x1, y0, y1, z1, n, r, body='e8e6e0', pal=('c8281e', '1c57b8', '147
                             else: box(a[0], a[1], y0 + .02, y1 - .06, z, z + q, m, 0); box(a[0] + .006, a[1] - .006, y0 + .017, y0 + .02, z + q * .3, z + q * .72, m2, 0)
                         else: box(x0 + .02, x1 - .02, a[0], a[1], z, z + q, m, 0); [box(xx - .002, xx + .002, a[0] + .006, a[1] - .006, z + q * .3, z + q * .72, m2, 0) for xx in (x0 + .019, x1 - .019)]
                     u += gw
+                if u + .056 > e: break
                 continue
             if bottle:
                 if r.random() < fill: q = r.uniform(.5, .72) * hh; m = mat(r.choice(pal), .15); cx = u + w / 2; cyl(cx, y0 + .1, z, z + q * .68, w * .4, m, 10); cyl(cx, y0 + .1, z + q * .68, z + q, w * .15, m, 8)
@@ -93,5 +101,5 @@ only = [int(x) for x in sys.argv[sys.argv.index('--') + 2:]]
 for i, (n, f) in enumerate(L_):
     if only and i not in only: continue
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
-    c = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', c); S.collection.objects.link(o); S.camera = o; o.location = (0, -D, H / 2); o.rotation_euler = (math.pi / 2, 0, 0); c.sensor_width = 36; c.lens = 36 * D / W; f(random.Random(i + 1)); S.view_settings.exposure = EV[i]; S.render.filepath = f'{OUT}/r{i:02d}.png'; bpy.ops.render.render(write_still=True); print('房间', i, n, flush=True)
+    c = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', c); S.collection.objects.link(o); S.camera = o; o.location = (0, -D, H / 2); o.rotation_euler = (math.pi / 2, 0, 0); c.sensor_width = 36; c.lens = 36 * D / W; f(random.Random(i + 1)); flush(); S.view_settings.exposure = EV[i]; S.render.filepath = f'{OUT}/r{i:02d}.png'; bpy.ops.render.render(write_still=True); print('房间', i, n, flush=True)
 json.dump(dict(note='4x4 格，每格是一间屋子从窗外正中看进去的透视图：窗洞铺满一格，后墙占中间一半（机位离窗 3.8 米，房间 4.2x3.2x3.8 米）。第 0 行是一层店铺', cols=4, rows=4, names=[n for n, _ in L_]), open(f'{OUT}/window_interior.json', 'w'), ensure_ascii=False, indent=0)
