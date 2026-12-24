@@ -10,3 +10,5 @@ for (const f of fs.readdirSync(D).filter(f => /^(car_|bus\.).*glb$/.test(f))) {
   for (const m of J.meshes) for (const p of m.primitives) { const L = acc(p.attributes.TEXCOORD_1), C = acc(p.attributes.COLOR_0); if (pane.has(m.name)) { for (let i = 0; i < L.count; i++) if (Math.round(L.get(i, 0)) === 31 && Math.abs(C.get(i, 2) / C.max - 0.64) > 0.01) { C.set(i, 2, 0.64); w++; } continue; } for (let i = 0; i < L.count; i++) if (Math.round(L.get(i, 0)) === 31 && C.get(i, 2) / C.max > 0.3) { const s = L.get(i, 1), q = (Math.floor(s * 8 + 1e-4) + 0.25) / 8; if (Math.abs(q - s) > 1e-5) { L.set(i, 1, q); n++; } } }
   if (n + w) fs.writeFileSync(D + f, r); console.log(f, '灯', n, '窗', w);
 }
+// 电车车身的低面数版把红色腰带减成了锯齿，站在街上四十米外就看得见破烂的边。车身四段不用低面数版（全车队多约 6 万三角形），转向架、空调、受电弓照旧。
+{ const f = D + 'train_car.json', J = JSON.parse(fs.readFileSync(f)); let n = 0; for (const [k, p] of Object.entries(J.protos)) if (/^seg_/.test(k) && p.lod) { delete p.lod; n++; } if (n) fs.writeFileSync(f, JSON.stringify(J)); console.log('train_car.json', n, '段车身改用细模'); }

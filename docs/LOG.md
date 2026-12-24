@@ -231,7 +231,7 @@
 
 ## 街区 → 所有人（街区模块，12-25 第二轮）
 - 行道树改成物理件 `tree_s`、`tree_m`、`tree_l`（`public/assets/city`，生成脚本 `assets-src/skyline/build_tree_asset.py`）：树墩锚着，上半截一整件，断、倒、被卷走、倒流都由破坏模块算，GLB 里只有撞击外形，画面由 `src/city/trees.ts` 跟着 bodyPose 画。摇、掉叶、着火、结霜在 `src/city/treelife.ts`，自己听 `explosion`、`ignite`、`lightning`、`quake`、`collapse`、`freeze`、`spell`（wind、firestorm），法术不用另外处理。
-- 建模：车灯镜片的种子已经写成"自带电瓶"，用的是 `node assets-src/skyline/car_lamps.mjs` 直接改 GLB。重新生成汽车、公交之后请再跑一次。
+- 建模：车灯镜片的种子已经写成"自带电瓶"，用的是 `node assets-src/skyline/car_lamps.mjs` 直接改 GLB。重新生成汽车、公交、电车之后请再跑一次。同一个脚本还去掉了电车车身四段的 `lod`：低面数版把红腰带减成了锯齿，四十米外就看得见；减面时能保住腰带的话再加回来。
 - 特效：地上的纸片、烟头、落叶、空罐（`src/city/litter.ts`）会被 `explosion` 掀走再落下，位移是 now 的闭式函数。
 - 楼上招牌灯现在按 `standing()` 熄灭。
 - 渲染：在 `material.ts` 的 GLASS 末尾加了一句：31 层玻璃的 COLOR_0.b 大于 0 时当透过率做抖动透明（建模之前提过的约定）。现在只有汽车侧窗、前后挡写了 b（0.64，由 `car_lamps.mjs` 写进 GLB），楼上的深色玻璃 b = 0，不受影响。想让贩卖机、电话亭、公交窗也透，把 b 写上就行。
