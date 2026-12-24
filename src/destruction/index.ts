@@ -69,11 +69,11 @@ export function create(ctx: Ctx): Destruction {
     view.age(t.now); view.lit(e.x, e.z); mk[1] = performance.now(); heap.at(t.now); mk[2] = performance.now();
     if (!t.rewinding) for (const r of heap.fresh) { grit.spill(r.x, r.z, r.f, r.r); grit.litter(r.x, r.z, r.f, r.r); } grit.at(t.now); if (heap.busy) lift = 60; if (lift > 0) { lift--; grit.seat(); } mk[3] = performance.now();
     if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) { fields.clear(); grit.stop(); } }
-    if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); grit.ride(t.now); return; } grit.topping(t.now);
+    if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); grit.ride(t.now); grit.upload(); return; } grit.topping(t.now);
     // 画面比物理晚一点点：晚多少按最近的到达情况自动定，保证前后两个快照都在手里
     const newest = queue.length ? queue[queue.length - 1].t : view.tB, lag = t.now - newest; if (det) delay = 1 / 60; else { const want = Math.min(0.12, Math.max(lag + 0.004, 0.018)); delay += (want - delay) * (want > delay ? 0.35 : 0.01); }
     const at = t.now - delay; let n = 0; while (queue.length && (view.tB < at - 1e-6 || queue[0].reset || queue[0].rew)) { eat(queue.shift()!); n++; } if (view.tB < at - 0.001 && !settled) underrun++; mk[4] = performance.now();
-    const w = view.tB - view.tA; view.pose(w > 1e-6 ? Math.max(0, Math.min(1, (at - view.tA) / w)) : 1); mk[5] = performance.now(); grit.ride(t.now); mk[6] = performance.now(); for (let k = 0; k < 6; k++) seg[k] += mk[k + 1] - mk[k]; seg[3] -= evFrame;
+    const w = view.tB - view.tA; view.pose(w > 1e-6 ? Math.max(0, Math.min(1, (at - view.tA) / w)) : 1); mk[5] = performance.now(); grit.ride(t.now); grit.upload(); mk[6] = performance.now(); for (let k = 0; k < 6; k++) seg[k] += mk[k + 1] - mk[k]; seg[3] -= evFrame;
     if (log && mk[5] - mk[0] - evFrame > 12 && t.frame > 60 && said++ < 20) console.log(`@慢帧 ${t.now.toFixed(2)} 伤痕 石堆 碎石 收快照(${n}，其中事件 ${evFrame.toFixed(0)}) 摆放 = ${[1, 2, 3, 4, 5].map(k => (mk[k] - mk[k - 1]).toFixed(0)).join(' ')}`);
   }
   // 自动检查要看里面：每块离原位多远、归谁

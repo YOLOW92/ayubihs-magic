@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Ctx, GameEvents, V3 } from '../core/contracts';
 import type { Query } from './query';
 import { mulberry, pmul, qrotInv } from './sim/math';
+import { Bits } from './bits';
 import { kinds, type Kind } from './clutter';
 import { boxFaces, clip } from './testAsset';
 import type { View } from './view';
@@ -19,26 +20,26 @@ function lump(seed: number, flat: number, layer: number, sharp: number, cuts = 3
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(u1, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); return g;
 }
 class Pile {
-  mesh: THREE.InstancedMesh; private cap: number; private t: Float64Array; private p: Float32Array; private v: Float32Array; private y: Float32Array; private s: Float32Array; private q: Float32Array; private w: Float32Array;
-  /** 环形：head 是下一颗的绝对序号 */ private head = 0; private tail = 0; private lo = 0; private end: Float32Array; private was = 0; private seen = 0; /** 半埋在细料里多深，按自身大小算 */ private sink: Float32Array;
-  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, shadow: boolean) { this.cap = cap; this.end = new Float32Array(cap); this.sink = new Float32Array(cap); this.held = new Uint8Array(cap); this.t = new Float64Array(cap); [this.p, this.v, this.w] = [3, 3, 3].map(k => new Float32Array(cap * k)); this.y = new Float32Array(cap); this.s = new Float32Array(cap); this.q = new Float32Array(cap * 4); const m = this.mesh = new THREE.InstancedMesh(geo, mat, cap); m.frustumCulled = false; m.count = 1; m.receiveShadow = true; m.castShadow = shadow; m.userData.reflect = false; // 倒影里看不清，不进反射
-    (m.instanceMatrix.array as Float32Array).fill(0); scene.add(m); }
+  readonly cap: number; private t: Float64Array; private p: Float32Array; private v: Float32Array; private y: Float32Array; private s: Float32Array; private q: Float32Array; private w: Float32Array;
+  /** 环形：head 是下一颗的绝对序号 */ private head = 0; private tail = 0; private lo = 0; private end: Float32Array; private was = 0; /** 半埋在细料里多深，按自身大小算 */ private sink: Float32Array;
+  private A!: Float32Array; private off = 0; private set!: Bits; private k = 0;
+  constructor(readonly geo: THREE.BufferGeometry, cap: number) { this.cap = cap; this.end = new Float32Array(cap); this.sink = new Float32Array(cap); this.held = new Uint8Array(cap); this.t = new Float64Array(cap); [this.p, this.v, this.w] = [3, 3, 3].map(k => new Float32Array(cap * k)); this.y = new Float32Array(cap); this.s = new Float32Array(cap); this.q = new Float32Array(cap * 4); }
+  /** 归到哪一批里画、在里面排第几种 */
+  join(set: Bits, k: number) { this.set = set; this.k = k; this.off = set.base[k]; this.A = set.A.subarray(this.off * 16, (this.off + this.cap) * 16); }
   add(now: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, ground: number, size: number, r: () => number, q?: ArrayLike<number>, sink = 0) {
     const i = this.head % this.cap; this.held[i] = 0; if (this.head - this.tail >= this.cap) { this.tail++; if (this.lo < this.tail) this.lo = this.tail; } this.head++; this.t[i] = now; this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.y[i] = ground + size * 0.3; this.s[i] = size; this.end[i] = 0; this.sink[i] = -0.15 + 0.5 * r();
     const a = r() * 6.283, b = r() * 6.283, c = Math.sqrt(1 - r()), d = Math.sqrt(1 - c * c); this.q.set([d * Math.sin(a), d * Math.cos(a), c * Math.sin(b), c * Math.cos(b)], i * 4); const sp = q ? 5 : 18; this.w.set([(r() - 0.5) * sp, (r() - 0.5) * sp, (r() - 0.5) * sp], i * 3); if (q) { this.q.set(q as Float32Array, i * 4); this.sink[i] = sink; this.y[i] = ground + size * sink; }
   }
   at(now: number) {
-    const m = this.mesh.instanceMatrix, A = m.array as Float32Array; let ch = false, i0 = 1e9, i1 = -1; const mark = (i: number) => { ch = true; if (i < i0) i0 = i; if (i > i1) i1 = i; }, zero = (i: number) => { for (let k = 0; k < 15; k++) A[i * 16 + k] = 0; mark(i); };
+    const A = this.A, mark = (i: number) => this.set.touch(this.off + i), zero = (i: number) => { for (let k = 0; k < 15; k++) A[i * 16 + k] = 0; mark(i); };
     while (this.head > this.tail && this.t[(this.head - 1) % this.cap] > now) { this.head--; zero(this.head % this.cap); } if (this.lo > this.head) this.lo = this.head; while (this.lo > this.tail && this.t[(this.lo - 1) % this.cap] + FLY > now) this.lo--;
     const fwd = now >= this.was, w = this.was; this.was = now; for (let n = this.lo; n < this.head; n++) { const i = n % this.cap; if (fwd && this.end[i] && w - this.t[i] > this.end[i]) continue; this.place(i, Math.min(FLY, now - this.t[i]), A); mark(i); } while (this.lo < this.head && this.t[this.lo % this.cap] + FLY <= now) this.lo++;
-    // 开头几秒一直留一个看不见的实例：渲染预热时才会把这种画法的着色器编译好，不留到第一次爆炸
-    this.mesh.count = Math.max(1, Math.min(this.head, this.cap)); this.mesh.visible = this.head > this.tail || ++this.seen < 900; if (ch) { if (i1 - i0 < this.cap * 0.6) m.addUpdateRange(i0 * 16, (i1 - i0 + 1) * 16); m.needsUpdate = true; }
+    this.set.live[this.k] = this.head > this.tail ? Math.min(this.head, this.cap) : 0;
   }
   private next = 0; /** 搁在构件上的，不跟石堆抬 */ held: Uint8Array;
   /** 石堆涨了或退了：已经落稳的碎石跟着抬，一次看一部分 */
   seat(h: (x: number, z: number) => number, n: number) {
-    const m = this.mesh.instanceMatrix, A = m.array as Float32Array, len = this.head - this.tail; if (!len) return; let a = 1e9, b = -1; for (let k = 0; k < Math.min(n, len); k++) { const i = (this.tail + this.next++ % len) % this.cap, o = i * 16 + 12; if (!this.end[i] || this.held[i] || this.was - this.t[i] < this.end[i]) continue; const y = h(A[o], A[o + 2]) + this.s[i] * this.sink[i]; if (Math.abs(y - A[o + 1]) > 0.012) { A[o + 1] = this.y[i] = y; if (i < a) a = i; if (i > b) b = i; } }
-    if (b >= 0) { m.addUpdateRange(a * 16, (b - a + 1) * 16); m.needsUpdate = true; }
+    const A = this.A, len = this.head - this.tail; if (!len) return; for (let k = 0; k < Math.min(n, len); k++) { const i = (this.tail + this.next++ % len) % this.cap, o = i * 16 + 12; if (!this.end[i] || this.held[i] || this.was - this.t[i] < this.end[i]) continue; const y = h(A[o], A[o + 2]) + this.s[i] * this.sink[i]; if (Math.abs(y - A[o + 1]) > 0.012) { A[o + 1] = this.y[i] = y; this.set.touch(this.off + i); } }
   }
   private place(i: number, a: number, A: Float32Array) {
     const j = i * 3, g = 9.81, h = Math.max(0, this.p[j + 1] - this.y[i]), v = this.v[j + 1], T = (v + Math.sqrt(v * v + 2 * g * h)) / g, up = Math.min(2.2, (g * T - v) * 0.24), T2 = 2 * up / g, dragX = a < T ? a : T + Math.min(a - T, T2) * 0.45 + Math.max(0, Math.min(0.35, a - T - T2)) * 0.12;
@@ -48,19 +49,19 @@ class Pile {
     this.end[i] = T + T2 + 0.4; const X = bx * qw + bw * qx + by * qz - bz * qy, Y = by * qw + bw * qy + bz * qx - bx * qz, Z = bz * qw + bw * qz + bx * qy - by * qx, W = bw * qw - bx * qx - by * qy - bz * qz, s = this.s[i], o = i * 16;
     A[o] = (1 - 2 * (Y * Y + Z * Z)) * s; A[o + 1] = 2 * (X * Y + Z * W) * s; A[o + 2] = 2 * (X * Z - Y * W) * s; A[o + 4] = 2 * (X * Y - Z * W) * s; A[o + 5] = (1 - 2 * (X * X + Z * Z)) * s; A[o + 6] = 2 * (Y * Z + X * W) * s; A[o + 8] = 2 * (X * Z + Y * W) * s; A[o + 9] = 2 * (Y * Z - X * W) * s; A[o + 10] = (1 - 2 * (X * X + Y * Y)) * s; A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
   }
-  /** 刚放进去那颗的绝对序号；配上出生时刻就能认出位子有没有被别人占走 */ get last() { return this.head - 1; }
+  get n() { return Math.min(this.head - this.tail, this.cap); } /** 刚放进去那颗的绝对序号；配上出生时刻就能认出位子有没有被别人占走 */ get last() { return this.head - 1; }
   born(n: number) { return n >= this.tail && n < this.head ? this.t[n % this.cap] : -1; } landed(n: number, now: number) { const i = n % this.cap; return this.end[i] > 0 && now - this.t[i] > this.end[i]; } size(n: number) { return this.s[n % this.cap]; }
   /** 跟着别的东西走的那些：直接给位姿 */
   pin(n: number, p: ArrayLike<number>, k: number) {
-    const i = n % this.cap, o = i * 16, m = this.mesh.instanceMatrix, A = m.array as Float32Array, X = p[3], Y = p[4], Z = p[5], W = p[6], s = this.s[i] * k; A[o] = (1 - 2 * (Y * Y + Z * Z)) * s; A[o + 1] = 2 * (X * Y + Z * W) * s; A[o + 2] = 2 * (X * Z - Y * W) * s; A[o + 4] = 2 * (X * Y - Z * W) * s; A[o + 5] = (1 - 2 * (X * X + Z * Z)) * s; A[o + 6] = 2 * (Y * Z + X * W) * s; A[o + 8] = 2 * (X * Z + Y * W) * s; A[o + 9] = 2 * (Y * Z - X * W) * s; A[o + 10] = (1 - 2 * (X * X + Y * Y)) * s; A[o + 12] = p[0]; A[o + 13] = p[1]; A[o + 14] = p[2]; A[o + 15] = 1; m.addUpdateRange(o, 16); m.needsUpdate = true;
+    const i = n % this.cap, o = i * 16, A = this.A, X = p[3], Y = p[4], Z = p[5], W = p[6], s = this.s[i] * k; A[o] = (1 - 2 * (Y * Y + Z * Z)) * s; A[o + 1] = 2 * (X * Y + Z * W) * s; A[o + 2] = 2 * (X * Z - Y * W) * s; A[o + 4] = 2 * (X * Y - Z * W) * s; A[o + 5] = (1 - 2 * (X * X + Z * Z)) * s; A[o + 6] = 2 * (Y * Z + X * W) * s; A[o + 8] = 2 * (X * Z + Y * W) * s; A[o + 9] = 2 * (Y * Z - X * W) * s; A[o + 10] = (1 - 2 * (X * X + Y * Y)) * s; A[o + 12] = p[0]; A[o + 13] = p[1]; A[o + 14] = p[2]; A[o + 15] = 1; this.set.touch(this.off + i);
   }
-  clear() { this.head = this.tail = this.lo = 0; (this.mesh.instanceMatrix.array as Float32Array).fill(0); this.mesh.count = 1; this.mesh.instanceMatrix.needsUpdate = true; }
+  clear() { this.head = this.tail = this.lo = 0; this.A.fill(0); for (let i = 0; i < this.cap; i += 16) this.set.touch(this.off + i); this.set.touch(this.off + this.cap - 1); this.set.live[this.k] = 0; }
 }
 
 export function createGrit(ctx: Ctx, view: View, q: Query) {
   const hi = ctx.quality.level === 'high' ? 1 : ctx.quality.level === 'medium' ? 0.6 : 0.3, S = ctx.render.scene, M = ctx.render.cityMaterial('opaque'), G = ctx.render.cityMaterial('glass'), r = mulberry(99);
-  const rock = [new Pile(S, lump(1, 0.75, 2, 0), M, Math.round(1500 * hi), false), new Pile(S, lump(2, 0.6, 2, 0), M, Math.round(1500 * hi), false), new Pile(S, lump(3, 0.9, 1, 0), M, Math.round(1000 * hi), false)],
-    /** 石堆面上的碎石，5 到 40 厘米：填在大块和细料之间的那一档 */ stone = [new Pile(S, lump(11, 0.8, 2, 0, 5), M, Math.round(2200 * hi), false), new Pile(S, lump(12, 0.42, 2, 0, 4), M, Math.round(2200 * hi), false), new Pile(S, lump(13, 0.65, 1, 0, 4), M, Math.round(1500 * hi), false), new Pile(S, lump(14, 0.3, 2, 0, 4), M, Math.round(1500 * hi), false)], tile = new Pile(S, lump(4, 0.13, 3, 0), M, Math.round(700 * hi), false), brick = new Pile(S, lump(5, 0.7, 6, 0), M, Math.round(500 * hi), false), shard = new Pile(S, lump(6, 0.07, 31, 1), G, Math.round(1800 * hi), false), bits: { k: Kind; pile: Pile }[] = kinds().map(k => ({ k, pile: new Pile(S, k.geo, M, Math.round(k.cap * hi), false) })), W = bits.reduce((a, b) => a + b.k.w, 0), all = [...rock, tile, brick, shard, ...stone, ...bits.map(b => b.pile)]; let budget = 0, frame = -1;
+  const rock = [new Pile(lump(1, 0.75, 2, 0), Math.round(1500 * hi)), new Pile(lump(2, 0.6, 2, 0), Math.round(1500 * hi)), new Pile(lump(3, 0.9, 1, 0), Math.round(1000 * hi))],
+    /** 石堆面上的碎石，5 到 40 厘米：填在大块和细料之间的那一档 */ stone = [new Pile(lump(11, 0.8, 2, 0, 5), Math.round(2200 * hi)), new Pile(lump(12, 0.42, 2, 0, 4), Math.round(2200 * hi)), new Pile(lump(13, 0.65, 1, 0, 4), Math.round(1500 * hi)), new Pile(lump(14, 0.3, 2, 0, 4), Math.round(1500 * hi))], tile = new Pile(lump(4, 0.13, 3, 0), Math.round(700 * hi)), brick = new Pile(lump(5, 0.7, 6, 0), Math.round(500 * hi)), shard = new Pile(lump(6, 0.07, 31, 1), Math.round(1800 * hi)), bits: { k: Kind; pile: Pile }[] = kinds().map(k => ({ k, pile: new Pile(k.geo, Math.round(k.cap * hi)) })), W = bits.reduce((a, b) => a + b.k.w, 0), all = [...rock, tile, brick, shard, ...stone, ...bits.map(b => b.pile)]; const solid = all.filter(p => p !== shard), sets = [new Bits(solid, M, ctx.render.renderer, ctx.render.camera), new Bits([shard], G, ctx.render.renderer, ctx.render.camera)]; solid.forEach((p, k) => p.join(sets[0], k)); shard.join(sets[1], 0); S.add(...sets); let budget = 0, frame = -1;
   const throwOut = (P: (i: number) => Pile, n: number, pos: V3, vel: V3, spread: number, speed: number, size: number) => {
     if (ctx.time.frame !== frame) { frame = ctx.time.frame; budget = 110; } n = Math.min(Math.round(n * hi), budget); budget -= n;
     for (let i = 0; i < n; i++) {
@@ -101,7 +102,7 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
       todo--; const i = Math.floor(r() * spots.length / 2) * 2, x = spots[i] + (r() - 0.5) * 4, z = spots[i + 1] + (r() - 0.5) * 4, part = q.top(x, z, 16, At, Nn); if (part < 0 || Nn.y < 0.55 || view.owner[part] < 0) continue; const small = r() < 0.45; let pile: Pile, s: number, lift: number, flat = true, tilt = 0;
       if (small) { pile = stone[(r() * 4) | 0]; s = 0.035 + 0.13 * r() ** 2; lift = s * 0.35; } else { let u = r() * W, b = bits[0]; for (const c of bits) { b = c; if ((u -= c.k.w) < 0) break; } pile = b.pile; s = 0.8 + 0.4 * r(); flat = b.k.flat; tilt = flat ? 0 : b.k.half > 0.6 ? 0.12 * r() : b.k.tilt[1] * r(); lift = b.k.thick + Math.sin(tilt) * b.k.half * 0.5; }
       Qa.setFromUnitVectors(Up, Nn); Qb.setFromAxisAngle(Up, r() * 6.283); Qa.multiply(Qb); Qb.set(0, 0, Math.sin(tilt / 2), Math.cos(tilt / 2)); Qa.multiply(Qb); if (!flat || small) { const a = r() * 6.283; Qb.set(Math.sin(a / 2), 0, 0, Math.cos(a / 2)); Qa.multiply(Qb); }
-      At.addScaledVector(Nn, lift * s); Q4[0] = Qa.x; Q4[1] = Qa.y; Q4[2] = Qa.z; Q4[3] = Qa.w; pile.add(now, At.x, At.y + 1.5 + 2 * r(), At.z, 0, -1, 0, At.y, s, r, Q4, 0); const n = pile.last; pile.held[n % pile.mesh.instanceMatrix.count] = 1;
+      At.addScaledVector(Nn, lift * s); Q4[0] = Qa.x; Q4[1] = Qa.y; Q4[2] = Qa.z; Q4[3] = Qa.w; pile.add(now, At.x, At.y + 1.5 + 2 * r(), At.z, 0, -1, 0, At.y, s, r, Q4, 0); const n = pile.last; pile.held[n % pile.cap] = 1;
       const R: Rider = { pile, n, t: pile.born(n), part, own: view.owner[part], pose: new Float64Array(7), l: new Float64Array(7), off: false }; view.partPose(part, R.pose); qrotInv(R.l, 0, R.pose, 3, At.x - R.pose[0], At.y - R.pose[1], At.z - R.pose[2]); Qb.set(-R.pose[3], -R.pose[4], -R.pose[5], R.pose[6]).multiply(Qa); R.l[3] = Qb.x; R.l[4] = Qb.y; R.l[5] = Qb.z; R.l[6] = Qb.w; riders.push(R);
     } if (todo <= 0) spots.length = 0;
   };
@@ -112,5 +113,5 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
     } riders.length = w;
   };
   let turn = 0; const hAt = (x: number, z: number) => q.height(x, z), seat = () => { const k = turn++ % 4, b = bits[turn % bits.length]; b.pile.seat(hAt, 90); stone[k].seat(hAt, 380); };
-  return { warm, spill, litter, seat, ride, topping, /** 倒流开始：没撒完的作废 */ stop() { spots.length = 0; todo = 0; }, at(now: number) { for (const p of all) p.at(now); }, clear() { for (const p of all) p.clear(); riders.length = spots.length = todo = 0; }, count: () => all.reduce((s, p) => s + p.mesh.count, 0) };
+  return { warm, spill, litter, seat, ride, topping, /** 倒流开始：没撒完的作废 */ stop() { spots.length = 0; todo = 0; }, at(now: number) { for (const p of all) p.at(now); }, /** 全摆好以后调一次 */ upload() { for (const s of sets) s.upload(); }, clear() { for (const p of all) p.clear(); riders.length = spots.length = todo = 0; }, count: () => all.reduce((s, p) => s + p.n, 0) };
 }

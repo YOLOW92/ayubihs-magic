@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Rows, sendRows } from './texup';
 
-interface Inner { _matricesTexture: THREE.DataTexture; _colorsTexture: THREE.DataTexture; _initColorsTexture(): void; _indirectTexture: THREE.DataTexture; _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _geometryInfo: { start: number; count: number; boundingSphere: THREE.Sphere | null }[]; _maxVertexCount: number; _maxIndexCount: number; _nextVertexStart: number; _nextIndexStart: number }
+export interface Inner { _matricesTexture: THREE.DataTexture; _colorsTexture: THREE.DataTexture; _initColorsTexture(): void; _indirectTexture: THREE.DataTexture; _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _geometryInfo: { start: number; count: number; boundingSphere: THREE.Sphere | null }[]; _maxVertexCount: number; _maxIndexCount: number; _nextVertexStart: number; _nextIndexStart: number }
 /** 同一形状的几件合成一次实例绘制：几千件一趟要几千条绘制命令，显卡进程光转发就要好几毫秒，合完只剩几百条。
  *  间接表前 D 格放每条命令的起点（最高位置 1），后面按形状排好实例号；着色器里先查起点再加 gl_InstanceID。别处直接用 three 的 BatchedMesh 时最高位是 0，走原来的取法。 */
 THREE.ShaderChunk.batching_pars_vertex = THREE.ShaderChunk.batching_pars_vertex.replace(/float getIndirectIndex\([\s\S]*?\n\t\}/, `float getIndirectIndex( const in int i ) {
@@ -13,7 +13,7 @@ THREE.ShaderChunk.batching_pars_vertex = THREE.ShaderChunk.batching_pars_vertex.
 	}`);
 interface MultiDraw { multiDrawElementsWEBGL(m: number, c: Int32Array, co: number, t: number, s: Int32Array, so: number, n: number): void; multiDrawElementsInstancedWEBGL(m: number, c: Int32Array, co: number, t: number, s: Int32Array, so: number, i: Int32Array, io: number, n: number): void; grouped?: Map<Int32Array, Int32Array> }
 /** three 只会调不带实例数的那个；认出是我们的数组就换成带实例数的 */
-function hook(r: THREE.WebGLRenderer, counts: Int32Array, inst: Int32Array) {
+export function hook(r: THREE.WebGLRenderer, counts: Int32Array, inst: Int32Array) {
   const x = r.getContext().getExtension('WEBGL_multi_draw') as MultiDraw | null; if (!x) return false; if (!x.grouped) { const G = x.grouped = new Map(), raw = x.multiDrawElementsWEBGL.bind(x); x.multiDrawElementsWEBGL = (m, c, co, t, s, so, n) => { const i = G.get(c); if (!i) { raw(m, c, co, t, s, so, n); return; } x.multiDrawElementsInstancedWEBGL(m, c, co, t, s, so, i, 0, n); let more = 0; for (let k = 0; k < n; k++) more += c[k] * (i[k] - 1); r.info.render.triangles += more / 3; }; } x.grouped!.set(counts, inst); return true;
 }
 const F = new THREE.Frustum(), PV = new THREE.Matrix4(), S = new THREE.Sphere();
