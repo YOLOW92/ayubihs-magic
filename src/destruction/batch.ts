@@ -4,24 +4,39 @@ import * as THREE from 'three';
 import { Rows, sendRows } from './texup';
 
 interface Inner { _matricesTexture: THREE.DataTexture; _colorsTexture: THREE.DataTexture; _initColorsTexture(): void; _indirectTexture: THREE.DataTexture; _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _geometryInfo: { start: number; count: number; boundingSphere: THREE.Sphere | null }[]; _maxVertexCount: number; _maxIndexCount: number; _nextVertexStart: number; _nextIndexStart: number }
+/** 同一形状的几件合成一次实例绘制：几千件一趟要几千条绘制命令，显卡进程光转发就要好几毫秒，合完只剩几百条。
+ *  间接表前 D 格放每条命令的起点（最高位置 1），后面按形状排好实例号；着色器里先查起点再加 gl_InstanceID。别处直接用 three 的 BatchedMesh 时最高位是 0，走原来的取法。 */
+THREE.ShaderChunk.batching_pars_vertex = THREE.ShaderChunk.batching_pars_vertex.replace(/float getIndirectIndex\([\s\S]*?\n\t\}/, `float getIndirectIndex( const in int i ) {
+		int size = textureSize( batchingIdTexture, 0 ).x; uint v = texelFetch( batchingIdTexture, ivec2( i % size, i / size ), 0 ).r;
+		if ( ( v & 0x80000000u ) != 0u ) { int b = int( v & 0x7fffffffu ) + gl_InstanceID; v = texelFetch( batchingIdTexture, ivec2( b % size, b / size ), 0 ).r; }
+		return float( v );
+	}`);
+interface MultiDraw { multiDrawElementsWEBGL(m: number, c: Int32Array, co: number, t: number, s: Int32Array, so: number, n: number): void; multiDrawElementsInstancedWEBGL(m: number, c: Int32Array, co: number, t: number, s: Int32Array, so: number, i: Int32Array, io: number, n: number): void; grouped?: Map<Int32Array, Int32Array> }
+/** three 只会调不带实例数的那个；认出是我们的数组就换成带实例数的 */
+function hook(r: THREE.WebGLRenderer, counts: Int32Array, inst: Int32Array) {
+  const x = r.getContext().getExtension('WEBGL_multi_draw') as MultiDraw | null; if (!x) return false; if (!x.grouped) { const G = x.grouped = new Map(), raw = x.multiDrawElementsWEBGL.bind(x); x.multiDrawElementsWEBGL = (m, c, co, t, s, so, n) => { const i = G.get(c); if (!i) { raw(m, c, co, t, s, so, n); return; } x.multiDrawElementsInstancedWEBGL(m, c, co, t, s, so, i, 0, n); let more = 0; for (let k = 0; k < n; k++) more += c[k] * (i[k] - 1); r.info.render.triangles += more / 3; }; } x.grouped!.set(counts, inst); return true;
+}
 const F = new THREE.Frustum(), PV = new THREE.Matrix4(), S = new THREE.Sphere();
 
 export class PartBatch extends THREE.BatchedMesh {
   private geo: Int32Array; private vis: Uint8Array; private sph: Float32Array; private free: number[] = []; private hw = 0; private mr: Rows; private cr: Rows; private ir: Rows; private gs: number[] = []; /** 每个几何的起点、个数，和它的低面数替身（没有就是自己） */ private g0 = new Int32Array(1024); private gn = new Int32Array(1024); private far = new Int32Array(1024);
   /** 主镜头：它按距离换低面数，倒影更早换，阴影一律用低面数 */ eye: THREE.Camera | null = null; /** 替身从多远开始用（离包围球表面，米） */ lodFar = 22; /** 上次 stats 以来提交的三角形 */ tris = 0;
-  /** 每实例四个纹素（见 skin.ts）：原位位置+断电时刻、原位朝向、挨过的四下、备用 */ inst: THREE.DataTexture; private instData: Float32Array; /** 直接往显卡传贴图用；没给就走 three 的老路 */ gpu: THREE.WebGLRenderer | null = null;
+  /** 每实例四个纹素（见 skin.ts）：原位位置+断电时刻、原位朝向、挨过的四下、备用 */ inst: THREE.DataTexture; private instData: Float32Array; /** 直接往显卡传贴图用；没给就走 three 的老路 */ gpu: THREE.WebGLRenderer | null = null; private many: Int32Array; private grouped = false;
+  /** 合并绘制用的临时表：这一趟看得见的槽位和形状、每种形状几件、起点、最近的一件多远 */ private vs: Int32Array; private vg: Int32Array; private num = new Int32Array(1024); private pos = new Int32Array(1024); private dist = new Float32Array(1024); private list: number[] = [];
   /** 正在显示的实例数 */ shown = 0; shadowMin = 0.2; /** 上次 stats 以来提交的绘制条数 */ draws = 0;
   constructor(max: number, verts: number, idx: number, mat: THREE.Material) {
     super(max, verts, idx, mat); this.sortObjects = false; this.perObjectFrustumCulled = true; this.frustumCulled = false; this.matrixAutoUpdate = false;
-    this.geo = new Int32Array(max); this.vis = new Uint8Array(max); this.sph = new Float32Array(max * 4); this.inner._initColorsTexture(); this.inner._colorsTexture.needsUpdate = true; const iw = 64, ih = Math.ceil(max / iw); this.instData = new Float32Array(iw * 4 * ih * 4); this.inst = new THREE.DataTexture(this.instData, iw * 4, ih, THREE.RGBAFormat, THREE.FloatType); this.inst.needsUpdate = true; this.mr = new Rows(this.inner._matricesTexture, this.inner._matricesTexture.image.width / 4); this.cr = new Rows(this.inner._colorsTexture, this.inner._colorsTexture.image.width); this.ir = new Rows(this.inst, iw);
+    this.geo = new Int32Array(max); this.vis = new Uint8Array(max); this.sph = new Float32Array(max * 4); this.inner._initColorsTexture(); this.vs = new Int32Array(max); this.vg = new Int32Array(max); this.many = new Int32Array(max); { const w = Math.ceil(Math.sqrt(max * 2)), t = new THREE.DataTexture(new Uint32Array(w * w), w, w, THREE.RedIntegerFormat, THREE.UnsignedIntType); t.needsUpdate = true; this.inner._indirectTexture.dispose(); this.inner._indirectTexture = t; } this.inner._colorsTexture.needsUpdate = true; const iw = 64, ih = Math.ceil(max / iw); this.instData = new Float32Array(iw * 4 * ih * 4); this.inst = new THREE.DataTexture(this.instData, iw * 4, ih, THREE.RGBAFormat, THREE.FloatType); this.inst.needsUpdate = true; this.mr = new Rows(this.inner._matricesTexture, this.inner._matricesTexture.image.width / 4); this.cr = new Rows(this.inner._colorsTexture, this.inner._colorsTexture.image.width); this.ir = new Rows(this.inst, iw);
   }
+  /** 画布建好后调一次：之后贴图直传，支持的话把同形状的合成实例绘制 */
+  useGpu(r: THREE.WebGLRenderer | null) { this.gpu = r; this.grouped = !!r && hook(r, this.inner._multiDrawCounts, this.many); }
   get inner() { return this as unknown as Inner; }
   /** 需要时扩容，再加几何 */
   put(g: THREE.BufferGeometry, lod?: THREE.BufferGeometry | null) {
     const i = this.inner, nv = i._nextVertexStart + g.attributes.position.count, ni = i._nextIndexStart + g.index!.count;
     if (nv > i._maxVertexCount || ni > i._maxIndexCount) this.setGeometrySize(Math.max(nv, Math.ceil(i._maxVertexCount * 1.5)), Math.max(ni, Math.ceil(i._maxIndexCount * 1.5)));
     const id = this.addGeometry(g); this.getBoundingSphereAt(id, S); this.gs[id * 4] = S.center.x; this.gs[id * 4 + 1] = S.center.y; this.gs[id * 4 + 2] = S.center.z; this.gs[id * 4 + 3] = S.radius;
-    if (id >= this.g0.length) for (const k of ['g0', 'gn', 'far'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.g0[id] = i._geometryInfo[id].start; this.gn[id] = g.index!.count; this.far[id] = lod ? this.put(lod) : id; return id;
+    if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = i._geometryInfo[id].start; this.gn[id] = g.index!.count; this.far[id] = lod ? this.put(lod) : id; return id;
   }
   /** 借一个槽位；没有了返回 -1 */
   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.shown++; } return s; }
@@ -42,14 +57,17 @@ export class PartBatch extends THREE.BatchedMesh {
   _updateDrawParameters(camera: THREE.Camera, geometry: THREE.BufferGeometry) {
     const i = this.inner, bytes = geometry.index!.array.BYTES_PER_ELEMENT, st = i._multiDrawStarts, ct = i._multiDrawCounts, ind = i._indirectTexture.image.data as unknown as Uint32Array, S4 = this.sph, g0 = this.g0, gn = this.gn, far = this.far, main = !this.eye || camera === this.eye || camera.uuid === this.eye.uuid, lf = main ? this.lodFar : 8, vis = this.vis, geo = this.geo;
     PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); F.setFromProjectionMatrix(PV, camera.coordinateSystem, (camera as unknown as { reversedDepth?: boolean }).reversedDepth); const P = F.planes, ortho = (camera as THREE.OrthographicCamera).isOrthographicCamera, ce = camera.matrixWorld.elements, cx = ce[12], cy = ce[13], cz = ce[14];
-    const o = camera as THREE.OrthographicCamera, min = ortho ? Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028) : 0, persp = camera as THREE.PerspectiveCamera, k = ortho ? 0 : 0.0011 * Math.tan((persp.fov ?? 60) * 0.00873) / 0.577; let n = 0, tri = 0;
+    const o = camera as THREE.OrthographicCamera, min = ortho ? Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028) : 0, persp = camera as THREE.PerspectiveCamera, k = ortho ? 0 : 0.0011 * Math.tan((persp.fov ?? 60) * 0.00873) / 0.577; let n = 0, tri = 0; const { vs, vg, num, pos, dist: near, list, many } = this;
     const a0 = P[0].normal.x, b0 = P[0].normal.y, c0 = P[0].normal.z, d0 = P[0].constant, a1 = P[1].normal.x, b1 = P[1].normal.y, c1 = P[1].normal.z, d1 = P[1].constant, a2 = P[2].normal.x, b2 = P[2].normal.y, c2 = P[2].normal.z, d2 = P[2].constant, a3 = P[3].normal.x, b3 = P[3].normal.y, c3 = P[3].normal.z, d3 = P[3].constant, a4 = P[4].normal.x, b4 = P[4].normal.y, c4 = P[4].normal.z, d4 = P[4].constant, a5 = P[5].normal.x, b5 = P[5].normal.y, c5 = P[5].normal.z, d5 = P[5].constant;
     for (let s = 0; s < this.hw; s++) {
       if (!vis[s]) continue; const p = s * 4, x = S4[p], y = S4[p + 1], z = S4[p + 2], r = S4[p + 3];
       if (a0 * x + b0 * y + c0 * z + d0 < -r || a1 * x + b1 * y + c1 * z + d1 < -r || a2 * x + b2 * y + c2 * z + d2 < -r || a3 * x + b3 * y + c3 * z + d3 < -r || a4 * x + b4 * y + c4 * z + d4 < -r || a5 * x + b5 * y + c5 * z + d5 < -r) continue;
-      let g = geo[s]; if (ortho) { if (r < min) continue; g = far[g]; } else { const dx = x - cx, dy = y - cy, dz = z - cz, d2 = dx * dx + dy * dy + dz * dz; if (r < 0.6 && r * r < d2 * k * k) continue; if (d2 > (lf + r) * (lf + r)) g = far[g]; }
-      st[n] = g0[g] * bytes; ct[n] = gn[g]; tri += gn[g]; ind[n] = s; n++;
+      let g = geo[s], dd = 0; if (ortho) { if (r < min) continue; g = far[g]; } else { const dx = x - cx, dy = y - cy, dz = z - cz, d2 = dx * dx + dy * dy + dz * dz; if (r < 0.6 && r * r < d2 * k * k) continue; dd = d2; if (d2 > (lf + r) * (lf + r)) g = far[g]; }
+      tri += gn[g]; vs[n] = s; vg[n++] = g; if (num[g]++) { if (dd < near[g]) near[g] = dd; } else { near[g] = dd; list.push(g); }
     }
-    this.draws += n; this.tris += tri / 3; i._multiDrawCount = n; if (n) sendRows(this.gpu, i._indirectTexture, 0, Math.ceil(n / i._indirectTexture.image.width));
+    let D = 0, top = n; if (this.grouped) { // 近的形状先画，后面被挡住的像素就不用算了
+      if (!ortho) list.sort((a, b) => near[a] - near[b]); D = list.length; let b = D; for (let d = 0; d < D; d++) { const g = list[d], c = num[g]; st[d] = g0[g] * bytes; ct[d] = gn[g]; many[d] = c; ind[d] = (b | 0x80000000) >>> 0; pos[g] = b; b += c; num[g] = 0; } for (let k = 0; k < n; k++) ind[pos[vg[k]]++] = vs[k]; top = b;
+    } else { for (let k = 0; k < n; k++) { const g = vg[k]; st[k] = g0[g] * bytes; ct[k] = gn[g]; ind[k] = vs[k]; num[g] = 0; } D = n; } list.length = 0;
+    this.draws += D; this.tris += tri / 3; i._multiDrawCount = D; if (n) sendRows(this.gpu, i._indirectTexture, 0, Math.ceil(top / i._indirectTexture.image.width));
   }
 }

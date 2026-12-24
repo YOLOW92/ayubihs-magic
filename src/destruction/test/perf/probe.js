@@ -5,6 +5,7 @@ window.__probe = (() => {
   for (const k of ['player', 'destruction', 'fx', 'lights', 'audio', 'render']) { wrap(c[k], 'update', k); wrap(c[k], 'late', k + 'L'); } wrap(c.render, 'render', 'draw');
   const em = c.bus.emit; c.bus.emit = function (k, e) { const t = performance.now(); em.call(this, k, e); const n = 'ev:' + k; cur[n] = (cur[n] || 0) + performance.now() - t; cur['#' + k] = (cur['#' + k] || 0) + 1; };
   const gl = c.render.renderer.getContext(); for (const m of ['texSubImage2D', 'texImage2D', 'texSubImage3D', 'bufferData', 'bufferSubData', 'linkProgram', 'getProgramParameter', 'readPixels', 'clientWaitSync', 'getQueryParameter']) wrap(gl, m, 'gl:' + m);
+  for (const k of ['raycast', 'moveCapsule', 'groundHeight', 'nearbyBodies', 'bodyPose', 'standing', 'damage']) wrap(c.destruction, k, 'D.' + k);
   const D = c.destruction; let lastW = -1;
   // 量 rAF 间隔用独立的一条链
   const tick = () => { requestAnimationFrame(tick); const n = performance.now(); if (on) { const h = performance.memory.usedJSHeapSize; let cpu = 0; for (const k of ['player', 'destruction', 'fx', 'lights', 'audio', 'render', 'playerL', 'destructionL', 'fxL', 'lightsL', 'audioL', 'renderL', 'draw']) cpu += cur[k] || 0; rows.push({ dt: n - last, now: c.time.now, cpu, gc: h < heap - 2e6 ? (heap - h) / 1048576 : 0, tr: c.render.renderer.info.render.triangles, w: window.__destr.last?.last_ms ?? 0, p: { ...cur } }); heap = h; } for (const k in cur) delete cur[k]; last = n; }; requestAnimationFrame(tick);
