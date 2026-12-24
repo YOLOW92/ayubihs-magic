@@ -32,9 +32,9 @@ export const blast: Make = (ctx, core) => {
     ctx.player.pose('cast');
     const a: Act = core.play({ id: 'blast', dur: 3, cues: [[WIND, () => {
       if (fly < 0) { // 目标只定一次：倒流回来再放，还是这一发
-        const h = core.hand(), t = core.aim(90); v3to(from, h); v3to(to, t.point); v3to(n, t.normal); solid = !!t.hit; wall = solid && Math.abs(n[1]) < .5; const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1; for (let k = 0; k < 3; k++) dir[k] = (to[k] - from[k]) / d; fly = d / SPEED; const T = WIND + fly;
-        a.cues.push([T, () => burst(s, to, n, wall, solid)]); // 玻璃分四圈碎。刚在同一处炸过的，近圈早碎光了，只补最外一圈，省得物理线程白扫几遍
-        const again = ctx.time.now - lastT < 1.5 && Math.hypot(to[0] - lastP[0], to[1] - lastP[1], to[2] - lastP[2]) < 7; lastT = ctx.time.now; v3to2(lastP, to); for (const q of again ? [24] : [8, 13.5, 20.5, 30]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'crush', impulse: 0 })]); }
+        const h = core.hand(); let t = core.aim(90); if (!t.hit) t = core.aim(48); /* 朝天打：近一点炸，看得清 */ v3to(from, h); v3to(to, t.point); v3to(n, t.normal); solid = !!t.hit; wall = solid && Math.abs(n[1]) < .5; const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1; for (let k = 0; k < 3; k++) dir[k] = (to[k] - from[k]) / d; fly = d / SPEED; const T = WIND + fly;
+         // 玻璃分四圈碎。刚在同一处炸过的，近圈早碎光了，只补最外一圈，省得物理线程白扫几遍
+        const again = ctx.time.now - lastT < 1.5 && Math.hypot(to[0] - lastP[0], to[1] - lastP[1], to[2] - lastP[2]) < 7; lastT = ctx.time.now; v3to2(lastP, to); a.cues.push([T, () => burst(s, to, n, wall, solid, again)]); for (const q of again ? [24] : [8, 13.5, 20.5, 30]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'crush', impulse: 0 })]); }
       }
       v3to2(lamp, from); ctx.lights.flash({ pos: lamp, color: [1, .56, .22], intensity: 700 * s * s, range: 18 + 6 * s, duration: fly + .02 });
       ctx.bus.emit('spell', { id: 'blast', phase: 'release', pos: [...from] }); ctx.bus.emit('shake', { pos: [...from], amount: .16 * s, duration: .18 });
@@ -47,13 +47,14 @@ export const blast: Make = (ctx, core) => {
       } });
   }
 
-  function burst(s: number, to: V3, n: V3, wall: boolean, solid: boolean) {
+  function burst(s: number, to: V3, n: V3, wall: boolean, solid: boolean, again: boolean) {
     const k = core.tune('爆炸力度'), c = Math.cbrt(k), D = ctx.destruction, off = wall ? .8 : solid ? .35 : 0, p: V3 = [to[0] + n[0] * off, to[1] + n[1] * off, to[2] + n[2] * off];
     ctx.bus.emit('explosion', { pos: p, radius: 5.5 * s * c, strength: s * s * s * k }); ctx.bus.emit('shake', { pos: p, amount: .95 * s * c, duration: .45 + .25 * s }); if (s > 1.7) ctx.slowmo('blast', .22, .07);
     // 打墙时炸心放在墙皮里面一点，碎块朝外崩，不是全推进屋里
     const q: V3 = wall ? [to[0] - n[0] * .7, to[1] - n[1] * .7, to[2] - n[2] * .7] : [to[0], to[1] - (solid ? .5 : 0), to[2]];
     D.damage({ shape: 'sphere', pos: q, radius: 4.8 * s * c, amount: 3.3 * k * Math.pow(s, .25), kind: 'blast', impulse: 15 * c * Math.sqrt(s), upBias: wall ? .2 : .5 });
-    D.damage({ shape: 'sphere', pos: p, radius: 12 * s * c, amount: .32, kind: 'crush', impulse: 7 * c * Math.sqrt(s), upBias: .3 });
+    // 气浪掀东西。连着炸同一处时缩小一圈：一大片停稳的碎块每次都叫醒，物理线程扛不住
+    D.damage({ shape: 'sphere', pos: p, radius: (again ? 7.5 : 11) * s * c, amount: .32, kind: 'crush', impulse: 7 * c * Math.sqrt(s), upBias: .3 });
     if (wall) ctx.render.decal({ pos: [...to], normal: [...n], radius: 3.4 * s * c, kind: 'scorch', birth: ctx.time.now + .03, grow: .2, seed: ctx.rand() * 100 });
     // 屋里东西着起来：找洞里面最近的楼板
     if (wall && s > 1.05) { hv.set(to[0] - n[0] * 1.8, to[1] + .4, to[2] - n[2] * 1.8); const h = D.raycast(hv, DOWN, 4); if (h) { const f = v3(h.point); core.play({ id: 'blast', dur: 1, cues: [[.35, () => ctx.bus.emit('ignite', { pos: f, radius: .7 * s, duration: 9 + 5 * s })]] }); } }
@@ -77,7 +78,7 @@ export const blast: Make = (ctx, core) => {
     const put = (o: V3, up: number) => { const d = Math.max(0, ctx.time.now - seen); o[0] = last[0] + vel[0] * d; o[2] = last[2] + vel[2] * d; o[1] = Math.max(G(o) + .15, last[1] + vel[1] * d) + up; return o; }, q: V3 = [0, 0, 0];
     core.play({ id: 'blast', dur: 20, cues: [[.12, () => { look(); ctx.bus.emit('spark', { pos: put([0, 0, 0], .3), dir: [0, 1, 0], count: 45 }); }], [T, () => {
       look(); const p = put([0, 0, 0], .5), k = core.tune('爆炸力度'); ctx.bus.emit('explosion', { pos: p, radius: 4.6, strength: .7 }); ctx.bus.emit('shake', { pos: p, amount: .75, duration: .5 });
-      ctx.destruction.damage({ shape: 'sphere', pos: [p[0], p[1] - 1, p[2]], radius: 4.4, amount: 2.5 * k, kind: 'blast', impulse: 10, upBias: 1.1 }); ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 20, amount: .2, kind: 'crush', impulse: 1.5, upBias: .2 });
+      ctx.destruction.damage({ shape: 'sphere', pos: [p[0], p[1] - 1, p[2]], radius: 4.4, amount: 2.5 * k, kind: 'blast', impulse: 10, upBias: 1.1 }); ctx.destruction.damage({ shape: 'sphere', pos: p, radius: 20, amount: .2, kind: 'crush', impulse: 0 });
     }], [T + .12, () => { look(); const p = put([0, 0, 0], .1); fire = ctx.fx.spawn('fire', { pos: p, radius: 1.15, duration: 15 }); smoke = ctx.fx.spawn('smokeColumn', { pos: [p[0], p[1] + 1.1, p[2]], radius: .6, duration: 17, intensity: .85 }); ctx.bus.emit('ignite', { pos: p, radius: 1.15, duration: 15 }); }]],
       tick(age) { if (age < T + .15 || age > 12 || !fire) return; const now = ctx.time.now; if (now - seen > (age < 4 ? .1 : .5) || now < seen) look(); fire.set({ pos: put(q, .1) }); q[1] += 1.1; smoke?.set({ pos: q }); } });
   }
