@@ -659,7 +659,7 @@ class Asset:
             p.low = lod(p) if p.kind != 'glass' and not os.environ.get('NOLOD') else None
         s.write(out or os.environ.get('CITY_OUT') or os.path.join(ROOT, 'public/assets/city'))
     def write(s, out):
-        os.makedirs(out, exist_ok=True); g = Glb(); J = dict(name=s.name, glb=s.name + '.glb', size=None, protos={}, pieces=[], links=[list(l) for l in s.links]); r4 = lambda v: [round(float(x), 4) for x in v]
+        os.makedirs(out, exist_ok=True); g = Glb(); g.small = getattr(s, 'small', False); J = dict(name=s.name, glb=s.name + '.glb', size=None, protos={}, pieces=[], links=[list(l) for l in s.links]); r4 = lambda v: [round(float(x), 4) for x in v]
         for p in s.protos.values():
             g.mesh(p.name, p.faces()); tot = sum(c['vol'] for c in p.chunks) or 1; ch = []
             for i, c in enumerate(p.chunks): nm = f'{p.name}_c{i}'; g.mesh(nm, c['faces']); ch.append(dict(mesh=nm, pos=r4(c['pos']), half=r4(c['half']), mass=round(p.m * c['vol'] / tot, 3)))
@@ -688,6 +688,9 @@ class Glb:
         if norm: d['normalized'] = True
         if mm: d['min'], d['max'] = a.min(0).tolist(), a.max(0).tolist()
         s.acc.append(d); return len(s.acc) - 1
+    def nrm(s, N):
+        """法线存成 8 位（每个顶点省 8 字节），大楼用"""
+        q = np.zeros((len(N), 4), np.int8); q[:, :3] = np.round(N * 127); i = s.buf(q, 5120, 'VEC3', 34962, True); s.views[-1]['byteStride'] = 4; return i
     def mesh(s, name, faces):
         V, I, n = [], [], 0
         for f in faces:
@@ -700,7 +703,7 @@ class Glb:
             if tri: V.append(X); I += [(a + n, b + n, c + n) for a, b, c in tri]; n += k
         V = np.concatenate(V).astype(np.float32); I = np.array(I); K = np.round(V, 5); _, idx, inv = np.unique(K, axis=0, return_index=True, return_inverse=True); V = V[idx]; I = inv.reshape(-1)[I]; q = V[I][:, :, :3].astype(float); I = I[np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 4e-10]
         N = V[:, 3:6]; N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
-        at = dict(POSITION=s.buf(V[:, :3], 5126, 'VEC3', 34962, mm=True), NORMAL=s.buf(N.astype(np.float32), 5126, 'VEC3', 34962), TEXCOORD_0=s.buf(V[:, 6:8], 5126, 'VEC2', 34962), TEXCOORD_1=s.buf(V[:, 8:10], 5126, 'VEC2', 34962),
+        at = dict(POSITION=s.buf(V[:, :3], 5126, 'VEC3', 34962, mm=True), NORMAL=s.nrm(N) if getattr(s, 'small', 0) else s.buf(N.astype(np.float32), 5126, 'VEC3', 34962), TEXCOORD_0=s.buf(V[:, 6:8], 5126, 'VEC2', 34962), TEXCOORD_1=s.buf(V[:, 8:10], 5126, 'VEC2', 34962),
                   COLOR_0=s.buf(np.round(np.clip(V[:, 10:14], 0, 1) * 255).astype(np.uint8), 5121, 'VEC4', 34962, True))
         big = len(V) > 65535; ix = s.buf(I.reshape(-1).astype(np.uint32 if big else np.uint16), 5125 if big else 5123, 'SCALAR', 34963)
         s.meshes.append(dict(name=name, primitives=[dict(attributes=at, indices=ix)])); s.nodes.append(dict(name=name, mesh=len(s.meshes) - 1)); s.tris[name] = len(I)

@@ -3,10 +3,14 @@
 import json, struct, sys, os, glob
 import numpy as np
 D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json'))
-BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
+BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; TOWER = {'tower_a', 'tower_b', 'tower_c'}  # 大楼：核心钉死不碎，柱按梁算
+DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
 def glb(f):
-    r = open(f, 'rb').read(); jl = struct.unpack('<I', r[12:16])[0]; J = json.loads(r[20:20 + jl]); B = r[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
-    def a(i): x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]; return np.frombuffer(B, ty[x['componentType']], x['count'] * nc[x['type']], v['byteOffset']).reshape(-1, nc[x['type']])
+    r = open(f, 'rb').read(); jl = struct.unpack('<I', r[12:16])[0]; J = json.loads(r[20:20 + jl]); B = r[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8, 5120: np.int8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
+    def a(i):
+        x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]
+        if v.get('byteStride') == 4 and x['componentType'] == 5120: return np.frombuffer(B, np.int8, x['count'] * 4, v['byteOffset']).reshape(-1, 4)[:, :3] / 127.
+        return np.frombuffer(B, ty[x['componentType']], x['count'] * nc[x['type']], v['byteOffset']).reshape(-1, nc[x['type']])
     return {m['name']: ({k: a(i) for k, i in m['primitives'][0]['attributes'].items()}, a(m['primitives'][0]['indices']).reshape(-1, 3)) for m in J['meshes']}
 def rmat(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 def vol(P, I, L):
@@ -81,7 +85,7 @@ for nm in names:
         if d['kind'] != 'glass' and rho > DENS[d['mat']] * 1.15: W.append(f'{p} 按外接盒算密度 {rho:.0f}，偏重')
         C = d['chunks']
         if d['kind'] in ('column', 'beam', 'slab') and d['mat'] == 'concrete' and not 3 <= len(C) <= 9: E.append(f'{p} 碎块数 {len(C)}')
-        if d['kind'] != 'glass' and not keep(p) and not (1 if d['mat'] in ('steel', 'car', 'plastic', 'fabric', 'wood') else 2) <= len(C) <= 9: E.append(f'{p} 没有预切碎块（{d["mat"]}，{len(C)} 块）')
+        if d['kind'] not in ('glass', 'core' if nm in TOWER else '') and not keep(p) and not (1 if d['mat'] in ('steel', 'car', 'plastic', 'fabric', 'wood') else 2) <= len(C) <= 9: E.append(f'{p} 没有预切碎块（{d["mat"]}，{len(C)} 块）')
         if d.get('lod') and d['lod'] not in G: E.append(p + ' 缺远处网格')
         if len(C) > 1 and d['mat'] in ('concrete', 'tile', 'brick'):
             c0_, h_ = np.array([c['pos'] for c in C]), np.array([c['half'] for c in C]); vb = 8 * h_.prod(1); r_ = vb.sum() / max(bv, 1e-9); mx = max(np.prod(np.maximum(np.minimum(c0_[i] + h_[i], c0_[j] + h_[j]) - np.maximum(c0_[i] - h_[i], c0_[j] - h_[j]), 0)) / min(vb[i], vb[j]) for i in range(len(C)) for j in range(i)); ovc.append((p, r_, mx))
@@ -118,6 +122,9 @@ for nm in names:
     if nm in BIG:
         if not 300 <= n <= 700: E.append(f'构件数 {n}')
         if len(P) > 60: E.append(f'原型数 {len(P)}')
+        if tri > 120000: E.append(f'三角形 {tri}')
+    if nm in TOWER:
+        if n > 1700: E.append(f'构件数 {n}')
         if tri > 120000: E.append(f'三角形 {tri}')
     # 刚体互相嵌入会在脱离时弹飞
     ov = 0; ovk = {}; lo = np.array([b[0] for b in box]); hi = np.array([b[1] for b in box]); S = [i for i, q in enumerate(Q) if P[q['p']]['collider'] != 'none' and P[q['p']]['kind'] in ('column', 'beam', 'slab', 'wall')]
