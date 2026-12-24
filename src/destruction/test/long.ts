@@ -1,0 +1,9 @@
+// 长时间一直乱：龙卷卷着几百块转 75 秒，倒回 60 秒以上要归位，历史内存不超；再试 reset
+import { HIDDEN, REST } from '../defs';
+import { blast, cut, make, report, run } from './harness';
+const sim = await make(), s = sim.s; run(sim, 0.5); const t0 = s.t, col = (n: string, ok: boolean, i: unknown) => console.log(ok ? '通过' : '不过', n, JSON.stringify(i));
+run(sim, 8); const t8 = s.t; cut(sim, (_x, z, f) => f === 0 && z > 0); run(sim, 4); sim.push({ c: 'field', id: 1, f: { type: 'vortex', pos: [0, 0, 6], radius: 30, strength: 40, height: 30, maxMass: 9000 } }); let act = 0, n = 0, mb = 0;
+for (let i = 0; i < 62; i++) { run(sim, 1); act += s.act.length; n++; mb = Math.max(mb, (s.keys.bytes + s.jr.bytes) / 1048576); if (i % 9 === 4) sim.push(blast({ pos: [0, 3, 6], radius: 8, amount: 2, impulse: 18 })); }
+const end = s.t, depth = end - sim.oldest; col('可倒流不少于 60 秒', depth >= 60, { depth: +depth.toFixed(1), 平均在动: Math.round(act / n), 历史MB: +mb.toFixed(1), 键: s.keys.n - s.keys.tail }); col('历史不超 150MB', mb < 150, +mb.toFixed(1));
+const w = performance.now(); let k = 0, worst = 0; while (s.t > t8 - 0.05) { const a = performance.now(); sim.rewindTo(s.t - 5 / 60); sim.give(sim.snapshot().buf); worst = Math.max(worst, performance.now() - a); k++; } let away = 0; for (let p = 0; p < s.blds[0].nP; p++) if (s.owner[p] !== REST || s.st[p]) away++; col('倒回 66 秒前整栋归位', away === 0 && end - s.t > 60, { 倒了: +(end - s.t).toFixed(1), away, 每帧毫秒: +((performance.now() - w) / k).toFixed(2), 最慢: +worst.toFixed(1) });
+run(sim, 1); cut(sim, () => true); run(sim, 5); sim.push({ c: 'reset' }); run(sim, 1); const q = sim.s; let bad = 0; for (let p = 0; p < q.blds[0].nP; p++) if (q.owner[p] !== REST) bad++; for (let p = 0; p < q.nParts; p++) if (q.parent[p] >= 0 && q.owner[p] !== HIDDEN) bad++; col('reset 后全新', bad === 0 && q.nAlive === 5, { bad, 体: q.nAlive, ...report(sim) }); void t0;
