@@ -8,6 +8,7 @@ import { clearImpacts, handleContacts, takeShots } from './impact';
 import { ACTIVE, FROZEN, State, phys } from './state';
 import { initStructure, splitBody, stepStructure } from './structure';
 import { groundBoxes } from './ground';
+import { carve, footOf, type SBox } from '../carve';
 
 const KEEP = 95, FADE = 0.6, WIN = 0.3;
 export class Sim {
@@ -22,21 +23,27 @@ export class Sim {
   private place(c: Cmd) {
     const s = this.s, R = this.R;
     if (c.c === 'asset') s.assets[c.id] = c.def as AssetDef;
-    else if (c.c === 'spawn') initStructure(s, s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed));
-    else if (c.c === 'static') for (const b of c.boxes) s.world.createCollider(R.ColliderDesc.cuboid(b.half[0], b.half[1], b.half[2]).setTranslation(b.pos[0], b.pos[1], b.pos[2]).setRotation({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }).setFriction(0.8));
+    else if (c.c === 'spawn') { initStructure(s, s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed)); if (footOf(s.assets[c.asset], c.pos, c.yaw)) this.staticDirty = true; }
+    else if (c.c === 'static') { this.statics.push(...c.boxes); this.staticDirty = true; }
     else if (c.c === 'ground') { const G = groundBoxes(c); if (G.length) s.world.createCollider(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85)); }
+  }
+  private statics: SBox[] = []; private staticDirty = false; private staticCol: RAPIER.Collider | null = null;
+  /** 不可破坏的盒子：挖掉楼的占地后并成一个复合碰撞体 */
+  private buildStatics() {
+    this.staticDirty = false; const s = this.s, R = this.R; if (this.staticCol) s.world.removeCollider(this.staticCol, false); this.staticCol = null; const B = carve(this.statics, s.blds.filter(b => b).map(b => footOf(b.def, [b.pose[0], b.pose[1], b.pose[2]], 2 * Math.atan2(b.pose[4], b.pose[6]))).filter(f => f !== null)); if (!B.length) return;
+    this.staticCol = s.world.createCollider(R.ColliderDesc.compound(B.map(b => new R.Cuboid(b.half[0], b.half[1], b.half[2])), B.map(b => ({ x: b.pos[0], y: b.pos[1], z: b.pos[2] })), B.map(b => ({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }))).setFriction(0.8));
   }
   free() { this.s.world.free(); this.s.q.free(); clearEvents(); clearImpacts(); }
   wasReset = false;
   private reset() {
-    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1);
+    const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.statics.length = 0; this.staticCol = null; this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1);
   }
   get oldest() { return Math.max(this.started, this.s.t - KEEP + 5, this.s.keys.lost); }
   start(t: number) { if (!this.begun) { this.begun = true; this.s.t = t; this.started = t; } } private begun = false;
 
   /** 往前走一步。返回花的毫秒 */
   advance(h: number) {
-    const t0 = performance.now(), s = this.s; s.h = h; if (this.rewinding) this.release();
+    const t0 = performance.now(), s = this.s; s.h = h; if (this.rewinding) this.release(); if (this.staticDirty) this.buildStatics();
     for (const c of this.cmds) this.run(c); this.cmds.length = 0;
     for (const b of takeShots()) this.shoot(b);
     stepStructure(s); if (s.fields.size) stepFields(s, this.step);
