@@ -24,8 +24,8 @@ const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
 const CLUSTER = /* glsl */`
 #ifndef OFF_LIGHTS
 { ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix), Vv=normalize(cameraPosition-wP), F0=material.specularColorBlended, dC=material.diffuseContribution*.31831, sD=vec3(0.), sS=vec3(0.); float r0=material.roughness, a0=r0*r0; bool shiny=r0<.72||F0.g>.1;
- for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } int id=int(q[k]); vec4 la=texelFetch(tLights,ivec2(id,0),0); vec3 L=la.xyz-wP; float d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=la.w*la.w) continue; // 先用一次读取把照不到的筛掉
-  vec3 col; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(id,L,d2,la.w,col)||max(col.r,max(col.g,col.b))*nl<.004) continue; vec4 ex=texelFetch(tLights,ivec2(id,3),0); if(cLit<.5&&ex.z>.5) continue; float lv=lightVis(ex.x,L*len,len,la.w); if(lv<=.01) continue;
+ float eye=dot(vViewPosition,vViewPosition), tier=1.; for(int t=0;t<2;t++){ if(t==1){ if(eye>3000.) break; tier=smoothstep(3000.,1600.,eye); } /* 五十米外只算本格最亮的四盏 */ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } int id=int(q[k]); vec4 la=texelFetch(tLights,ivec2(id,0),0); vec3 L=la.xyz-wP; float d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=la.w*la.w) continue; // 先用一次读取把照不到的筛掉
+  vec3 col,ex; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(id,L,d2,la.w,col,ex)||cLit<.5&&ex.z>.5) continue; float mc=max(col.r,max(col.g,col.b))*nl; if(mc<.002) continue; nl*=smoothstep(.002,.008,mc); /* 太弱的不算；慢慢淡掉，湿路面的高光会把硬切放大成一道弧 */ float lv=lightVis(ex.x,L*len,len,la.w)*tier; if(lv<=.01) continue;
   col*=nl*lv; sD+=col; if(shiny){ float a1=min(1.,a0+ex.y*.5/(len+.3)), a2=a1*a1; /* 光源不是点：高光按半径/距离放宽 */ vec3 H=normalize(L+Vv); float nh=max(dot(Nw,H),0.), lh=max(dot(L,H),.0), d=(nh*a2-nh)*nh+1.; float sp=a2/(12.566*d*d*max(.1,lh*lh)*(sqrt(a1)+.5)); sS+=col*sp*(F0+(1.-F0)*exp2(-9.28*lh)); } } if(fin) break; }
  reflectedLight.directDiffuse+=sD*dC; reflectedLight.directSpecular+=sS; } }
 #endif
@@ -34,12 +34,15 @@ const CLUSTER = /* glsl */`
 const OFF = (new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean).map(k => `#define OFF_${k}\n`).join('');
 const COMMON_PARS = `${OFF}#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash; float cLit=1.; /* 0 = 自己就是灯箱，不吃常亮灯 */\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string; defines?: Record<string, unknown> };
+/** 坏法线、零长切线偶尔会算出 NaN：画面上只是一个点，可倒影图一生成 mip 就糊成一大片白光，所以在出口拦掉 */
+const NANFIX = '\n { uvec3 nb=floatBitsToUint(gl_FragColor.rgb)&uvec3(0x7f800000u); if(nb.r==0x7f800000u||nb.g==0x7f800000u||nb.b==0x7f800000u) gl_FragColor.rgb=vec3(0.); } /* 看位不看比较：驱动会把 !(x<a) 改写成 x>=a */ \n';
 /** 普通 PBR 材质的公共补丁：格子灯 + 天穹遮蔽 + 落雷环境光 */
 export function patchStandard(s: Shader) {
   Object.assign(s.uniforms, U);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_PARS}`)
     .replace('#include <lights_fragment_begin>', `${WP}\n${LIGHTS_BEGIN}\n${CLUSTER}`)
-    .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=sv; }`);
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=sv; }`)
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + NANFIX);
 }
 export function installStandardPatch() { (THREE.MeshStandardMaterial.prototype as unknown as { onBeforeCompile: (s: Shader) => void }).onBeforeCompile = function patchStandardDefault(s) { patchStandard(s); }; }
 
@@ -221,18 +224,20 @@ float cRef=0.;
  if(uPass<.5&&uReflCam.w>1.&&gW.y>.93&&abs(wP.y)<.5&&material.roughness<.62){ vec4 pr=planar(wP,normalize(mix(vec3(0.,1.,0.),transformNormalByInverseViewMatrix(normal,viewMatrix),.55)),Vw,material.roughness); cRef=pr.a*(1.-smoothstep(.45,.62,material.roughness)); radiance=mix(radiance,pr.rgb,cRef); }
 #endif
 `;
+/** 调试：?dbg=vis|n|rough|ao|alb|ind|dir|spec|scar|em 看中间量。写在着色器里而不是 defines 里，别的模块克隆的材质也生效 */
+const DBG = { vis: 'vec3(skyVis(wP,nW))', n: 'nW*.5+.5', rough: 'vec3(cR)', ao: 'vec3(cAO)', alb: 'diffuseColor.rgb', ind: 'reflectedLight.indirectDiffuse', spec: 'totalSpecular', dir: 'reflectedLight.directDiffuse', scar: 'vScar.rgb', em: 'cE' } as Record<string, string>, dbg = new URLSearchParams(location.search).get('dbg');
 function patchCity(s: Shader, glass: boolean) {
   Object.assign(s.uniforms, U);
-  s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL).replace('#include <project_vertex>', VERT_LATE); if (glass) { s.vertexShader = '#define CITY_GLASS\n' + s.vertexShader; s.fragmentShader = '#define CITY_GLASS\n' + s.fragmentShader; }
+  s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL).replace('#include <project_vertex>', VERT_LATE); if (dbg) s.fragmentShader = `#define DBG ${DBG[dbg] ?? 'vec3(1.)'}\n` + s.fragmentShader; if (glass) { s.vertexShader = '#define CITY_GLASS\n' + s.vertexShader; s.fragmentShader = '#define CITY_GLASS\n' + s.fragmentShader; }
   s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS.replace('uniform vec4 uLay[32];', `const vec4 uLay[32]=vec4[32](${U.uLay.value.map(v => `vec4(${v.toArray().map(x => x.toFixed(5)).join(',')})`).join(',')});`) /* 层表写死进着色器：每换一次材质少传 32 个 vec4 */ + DECALS).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? GLASS_LIGHTS : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
     .replace('#include <aomap_fragment>', AFTER)
-    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if(uPass>.5) gl_FragColor.a=length(cameraPosition-wP); else gl_FragColor.a=cReact>0.?2.+cReact:1.;\n#ifdef DBG\n if(uPass<.5){ vec3 nW=transformNormalByInverseViewMatrix(normal,viewMatrix); gl_FragColor.rgb=DBG; }\n#endif\n');
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + NANFIX + ' if(uPass>.5) gl_FragColor.a=length(cameraPosition-wP); else gl_FragColor.a=cReact>0.?2.+cReact:1.;\n#ifdef DBG\n if(uPass<.5){ vec3 nW=transformNormalByInverseViewMatrix(normal,viewMatrix); gl_FragColor.rgb=DBG; }\n#endif\n');
 }
 export function makeCityMaterial(kind: 'opaque' | 'glass') {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: kind === 'glass' ? THREE.DoubleSide : THREE.FrontSide }); m.name = 'city-' + kind; m.envMapIntensity = 1;
-  m.onBeforeCompile = s => patchCity(s as never, kind === 'glass'); m.customProgramCacheKey = () => 'city-' + kind; m.blending = THREE.NoBlending; const d = new URLSearchParams(location.search).get('dbg'); if (d) m.defines!.DBG = ({ vis: 'vec3(skyVis(wP,nW))', n: 'nW*.5+.5', rough: 'vec3(cR)', ao: 'vec3(cAO)', alb: 'diffuseColor.rgb', ind: 'reflectedLight.indirectDiffuse', spec: 'totalSpecular', dir: 'reflectedLight.directDiffuse' } as Record<string, string>)[d] ?? 'vec3(1.)'; return m;
+  m.onBeforeCompile = s => patchCity(s as never, kind === 'glass'); m.customProgramCacheKey = () => 'city-' + kind; m.blending = THREE.NoBlending; return m;
 }
 void MAXD;

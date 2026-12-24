@@ -39,7 +39,7 @@ function facade(o: Mb, g: Mb, w: number, floors: number, wall: number, seed: num
 function panes(g: Mb, mat: THREE.Material, x: number, y: number, z: number, yaw: number) {
   const n = g.p.length / 12, b = new THREE.BatchedMesh(n, n * 4, n * 6, mat), M = new THREE.Matrix4(), W = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
   for (let i = 0; i < n; i++) { const c = [0, 1, 2].map(k => (g.p[i * 12 + k] + g.p[i * 12 + 3 + k] + g.p[i * 12 + 6 + k] + g.p[i * 12 + 9 + k]) / 4), q = new Mb(); q.p = g.p.slice(i * 12, i * 12 + 12).map((v, j) => v - c[j % 3]); q.n = g.n.slice(i * 12, i * 12 + 12); q.u = g.u.slice(i * 8, i * 8 + 8); q.l = g.l.slice(i * 8, i * 8 + 8); q.c = g.c.slice(i * 16, i * 16 + 16); q.i = [0, 1, 2, 0, 2, 3]; b.setMatrixAt(b.addInstance(b.addGeometry(q.geo())), M.makeTranslation(c[0], c[1], c[2]).premultiply(W)); }
-  b.receiveShadow = true; return b;
+  b.receiveShadow = true; b.sortObjects = b.perObjectFrustumCulled = false; /* 几百块玻璃，逐块剔除排序比画它们还贵 */ return b;
 }
 export default async function (ctx: Ctx, game: Game) {
   const R = ctx.render, S = R.scene, cells = (R as unknown as { layers: { cells?: { kind: string; aspect: number; u0: number; v0: number; u1: number; v1: number }[] }[] }).layers[27].cells!;

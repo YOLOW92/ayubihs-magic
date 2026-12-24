@@ -2,12 +2,14 @@
 import type { Quality } from '../core/contracts';
 const L: [number, number, boolean, boolean][] = [[.9, .5, true, true], [.82, .5, true, true], [.76, .45, true, true], [.7, .4, true, true], [.65, .35, true, false], [.6, .33, false, false]]; // 渲染比例, 特效比例, 反射, 遮蔽。最高档从 0.9 上采样到满分辨率：TAA 累积后和 1.0 看不出差别，省约半毫秒；?scale=1 可强制原生
 export class GpuTimer {
-  private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; private q: { q: WebGLQuery; n: string }[] = []; private pool: WebGLQuery[] = []; ms: Record<string, number> = {}; private open = false;
+  private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; private q: { q: WebGLQuery; n: string }[] = []; private pool: WebGLQuery[] = []; ms: Record<string, number> = {}; ring: Record<string, number[]> = {}; private open = false;
   constructor(private g: WebGL2RenderingContext) { this.ext = g.getExtension('EXT_disjoint_timer_query_webgl2') as never; }
   get ok() { return !!this.ext; }
+  /** 最近 240 次的中位数，汇报用（平均值会被别的进程抢显卡带偏） */
+  med(n: string) { const r = [...(this.ring[n] ?? [])].sort((a, b) => a - b); return r[r.length >> 1] ?? 0; }
   begin(n: string) { if (!this.ext || this.open || this.q.length > 60) return; const q = this.pool.pop() ?? this.g.createQuery()!; this.g.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.q.push({ q, n }); this.open = true; }
   end() { if (this.open) { this.g.endQuery(this.ext!.TIME_ELAPSED_EXT); this.open = false; } }
-  poll() { if (!this.ext) return; const bad = this.g.getParameter(this.ext.GPU_DISJOINT_EXT); while (this.q.length && this.g.getQueryParameter(this.q[0].q, this.g.QUERY_RESULT_AVAILABLE)) { const { q, n } = this.q.shift()!, v = this.g.getQueryParameter(q, this.g.QUERY_RESULT) / 1e6; this.pool.push(q); if (!bad) this.ms[n] = this.ms[n] === undefined ? v : this.ms[n] * .92 + v * .08; } }
+  poll() { if (!this.ext) return; const bad = this.g.getParameter(this.ext.GPU_DISJOINT_EXT); while (this.q.length && this.g.getQueryParameter(this.q[0].q, this.g.QUERY_RESULT_AVAILABLE)) { const { q, n } = this.q.shift()!, v = this.g.getQueryParameter(q, this.g.QUERY_RESULT) / 1e6; this.pool.push(q); if (!bad) { const r = this.ring[n] ??= []; r.push(v); if (r.length > 240) r.shift(); } if (!bad) this.ms[n] = this.ms[n] === undefined ? v : this.ms[n] * .92 + v * .08; } }
 }
 export class AutoQuality {
   lv: number; private slow = 0; private fast = 0; private wait = 0; private backoff = 4; private lastUp = -99; private t = 0; private ema = 12;
