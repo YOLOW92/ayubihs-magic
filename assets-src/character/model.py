@@ -11,6 +11,7 @@ for s in 'LR':
     for c in range(NH):
         for r in range(len(ROWS)): ALL.append(f'sk{s}{c}_{r}')
 AI = {n: i for i, n in enumerate(ALL)}
+def nrmz(v): return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
 def tnorm(x, t):
     n = np.zeros_like(x); m = np.cross(x[t[:, 1]] - x[t[:, 0]], x[t[:, 2]] - x[t[:, 0]]); [np.add.at(n, t[:, k], m) for k in range(3)]; return n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-15)
 def lap(t, n):
@@ -55,7 +56,8 @@ def top4(w):
 # ---------- 雨衣 ----------
 hi = Garment(.006); xh = np.load(W + 'coat_hi.npz')['v']; orient(hi, xh); Ah = lap(hi.tri, hi.nv); xh = xh * .5 + (Ah @ xh) * .5; nh = tnorm(xh, hi.tri); xs = xh.copy()
 for _ in range(40): xs = xs * .4 + (Ah @ xs) * .6
-ns = tnorm(xs, hi.tri); lo = Garment(.0152); xl = transfer(hi, xh, lo); orient(lo, xl); nl = tnorm(xl, lo.tri); Al = lap(lo.tri, lo.nv); print('雨衣 高', hi.nv, len(hi.tri), '低', lo.nv, len(lo.tri))
+ns = tnorm(xs, hi.tri); lo = Garment(.0152); xl = transfer(hi, xh, lo); orient(lo, xl); wb_ = lo.field(lambda k, p: np.exp(-((p[:, 1] - WAIST) / .042) ** 4) * sm((.33 - np.abs(p[:, 0])) / .04) if k == 'back' else np.zeros(len(p))); xsl = transfer(hi, xs, lo); nsl = transfer(hi, ns, lo); xl = xl + wb_[:, None] * ((xsl - xl) * .75 - nrmz(nsl) * .012)     # 腰带下面的褶压平一点
+nl = tnorm(xl, lo.tri); Al = lap(lo.tri, lo.nv); print('雨衣 高', hi.nv, len(hi.tri), '低', lo.nv, len(lo.tri))
 kind = np.array([''] * lo.nv, dtype='U6'); pc = np.zeros((lo.nv, 2))
 for k in ('yoke', 'hoodL', 'hoodR', 'strip', 'sbL', 'sfL', 'sbR', 'sfR', 'frontL', 'frontR', 'backL', 'backR'): p = lo.pan[k]; i = lo.map[p[0]]; kind[i] = p[3]; pc[i] = p[1]
 armw = gw('uparm', 'loarm', 'hand', *F); tors = armw < .35; legs = gw('thigh', 'calf', 'foot', 'toe')
@@ -74,7 +76,7 @@ sd = dict(lo.raw['back'])['side']
 def grid_coord(k, x, y):
     xx = np.interp(y, sd[:, 1], sd[:, 0]); a = np.clip(np.abs(x) / xx, 0, 1) * .5; return a if k == 'back' else 1 - a
 for k in ('backL', 'backR', 'frontL', 'frontR'):
-    p = lo.pan[k]; i = lo.map[p[0]]; x, y = p[1][:, 0], p[1][:, 1]; sg = 1 if k[-1] == 'L' else -1; a = grid_coord(p[3], np.maximum(x * sg, 0), y) * (NH - 1); ws = sm((y - .39) / .11); r = np.interp(y, ROWS, np.arange(len(ROWS))); c0 = np.minimum(a.astype(int), NH - 2); r0 = np.minimum(r.astype(int), len(ROWS) - 2); fa, fr_ = a - c0, r - r0
+    p = lo.pan[k]; i = lo.map[p[0]]; x, y = p[1][:, 0], p[1][:, 1]; sg = 1 if k[-1] == 'L' else -1; a = grid_coord(p[3], np.maximum(x * sg, 0), y) * (NH - 1); ws = sm((y - .29) / .15); r = np.interp(y, ROWS, np.arange(len(ROWS))); c0 = np.minimum(a.astype(int), NH - 2); r0 = np.minimum(r.astype(int), len(ROWS) - 2); fa, fr_ = a - c0, r - r0
     m = ws > 0; j = i[m]; w[j] *= (1 - ws[m])[:, None]; g_ = np.zeros((m.sum(), len(ALL))); q = np.arange(m.sum())
     for dc, dr, ww in ((0, 0, (1 - fa) * (1 - fr_)), (1, 0, fa * (1 - fr_)), (0, 1, (1 - fa) * fr_), (1, 1, fa * fr_)): np.add.at(g_, (q, [AI[f'sk{k[-1]}{c}_{rr}'] for c, rr in zip(c0[m] + dc, r0[m] + dr)]), ww[m])
     w[j] += g_ * ws[m][:, None]
@@ -143,7 +145,7 @@ for k, p in lo.pan.items():
     dash = lambda s: .5 + .5 * np.clip(np.sin(s * 2 * np.pi / .0042) * 2.5, -1, 1); w1 = np.interp(s_, np.arange(0, 40, .009), rs.randn(4445)); w2 = np.interp(s2, np.arange(0, 40, .009), rs.randn(4445))
     h = .0009 * step(d - .0065, .002) - .0009 * step(d - .0002, .0012) - .0005 * np.exp(-((d - .0052) / .0008) ** 2) * (.35 + .65 * dash(s_)) + .00045 * w1 * np.exp(-d / .011)
     h += .0007 * step(d2 - .0235, .002) - .0005 * np.exp(-((d2 - .0215) / .0008) ** 2) * (.35 + .65 * dash(s2)) + .0005 * w2 * np.exp(-d2 / .016)
-    HT[yy, xx] = h + CR[yy, xx]; cav = .16 * step(d - .0002, .002) + .10 * np.exp(-((d - .0085) / .002) ** 2); ORM[yy, xx, 0] = np.clip(b[ok][:, 3], 0, 1) * (1 - cav); ORM[yy, xx, 1] = np.clip(.50 + .05 * Nr[yy, xx] + .10 * step(d - .007, .004) + .06 * step(d2 - .024, .004), .25, .8); FULL |= ok
+    HT[yy, xx] = h + CR[yy, xx]; cav = .16 * step(d - .0002, .002) + .10 * np.exp(-((d - .0085) / .002) ** 2); ORM[yy, xx, 0] = (.22 + .78 * np.clip(b[ok][:, 3], 0, 1)) * (1 - cav); ORM[yy, xx, 1] = np.clip(.50 + .05 * Nr[yy, xx] + .10 * step(d - .007, .004) + .06 * step(d2 - .024, .004), .25, .8); FULL |= ok
 
 # 贴片：扣带、拉链、袋盖、袖襻、帽襻
 parts_ = []
@@ -158,10 +160,10 @@ def patch(name):
         elif pk[:2] == 'sb': mm = 1 if pk[2] == 'L' else -1; o = fn(pk, (S1 + np.outer(q[:, 1], AD) + np.outer(q[:, 0], AN)) * [mm, 1], X)
         else: o = fn(pk, q, X)
         return o
-    a, b, n = ev(xs), ev(xh), nrmz(ev(ns)); shp = (ny + 1, nx + 1); dd = ((b - a) * n).sum(1).reshape(shp); from scipy.ndimage import maximum_filter
+    a, b, n = ev(xs), ev(xh), nrmz(ev(ns)); shp = (ny + 1, nx + 1); dd = np.maximum(((b - a) * n).sum(1), ((ev(xl, surf_lo) - a) * n).sum(1)).reshape(shp); from scipy.ndimage import maximum_filter
     if name == 'strap':                                             # 绷直的带子：横向拟合成平滑曲线
-        X_ = b.reshape(shp + (3,)); c = np.linspace(-1, 1, nx + 1); V = np.vander(c, 8); fit_ = np.stack([[V @ np.linalg.lstsq(V, X_[r_, :, k], rcond=None)[0] for k in range(3)] for r_ in range(ny + 1)]).transpose(0, 2, 1); nn = nrmz(np.gradient(fit_.mean(0), axis=0) @ np.array([[0, 0, 1], [0, 0, 0], [-1, 0, 0.]])); nn = nn * np.sign((nn * n.reshape(shp + (3,))[0]).sum()); need = ((X_ - fit_) * nn).sum(-1).max(0); need = gaussian_filter(maximum_filter(need, 5), 2); need = np.maximum(need, 0) * sm((1 - np.abs(c)) / .10) - .0035 * (1 - sm((1 - np.abs(c)) / .05)); a = (fit_ + (nn * need[:, None])[None]).reshape(-1, 3); n = np.repeat(nn[None], ny + 1, 0).reshape(-1, 3); dd = dd * 0
-    pos = a + n * (gaussian_filter(np.maximum(maximum_filter(dd, 3), 0), .7).ravel() + th)[:, None]; low = pos - n * (th + .006)[..., None] if np.ndim(th) else pos - n * (th + .007); g_ = lambda i, j: i * (nx + 1) + j; tr = []
+        X_ = b.reshape(shp + (3,)); c = np.linspace(-1, 1, nx + 1); V = np.vander(c, 8); fit_ = np.stack([[V @ np.linalg.lstsq(V, X_[r_, :, k], rcond=None)[0] for k in range(3)] for r_ in range(ny + 1)]).transpose(0, 2, 1); nn = nrmz(np.gradient(fit_.mean(0), axis=0) @ np.array([[0, 0, 1], [0, 0, 0], [-1, 0, 0.]])); nn = nn * np.sign((nn * n.reshape(shp + (3,))[0]).sum()); need = np.maximum(((X_ - fit_) * nn).sum(-1).max(0), ((ev(xl, surf_lo).reshape(shp + (3,)) - fit_) * nn).sum(-1).max(0)); need = gaussian_filter(maximum_filter(need, 5), 2); need = np.maximum(need, 0) * sm((1 - np.abs(c)) / .10) - .0035 * (1 - sm((1 - np.abs(c)) / .05)); a = (fit_ + (nn * need[:, None])[None]).reshape(-1, 3); n = np.repeat(nn[None], ny + 1, 0).reshape(-1, 3); dd = dd * 0
+    pos = a + n * (gaussian_filter(np.maximum(maximum_filter(dd, 3), 0), .7).ravel() + th + .0012)[:, None]; low = pos - n * (th + .006)[..., None] if np.ndim(th) else pos - n * (th + .007); g_ = lambda i, j: i * (nx + 1) + j; tr = []
     for i in range(ny):
         for j in range(nx): tr += [[g_(i, j), g_(i, j + 1), g_(i + 1, j)], [g_(i, j + 1), g_(i + 1, j + 1), g_(i + 1, j)]]
     ring = [g_(0, j) for j in range(nx)] + [g_(i, nx) for i in range(ny)] + [g_(ny, j) for j in range(nx, 0, -1)] + [g_(i, 0) for i in range(ny, 0, -1)]; M = len(pos); pos2 = np.vstack([pos, pos[ring], low[ring]]); R_ = len(ring)
@@ -195,7 +197,7 @@ def push(x, n, t, uv, w_, q, aux, tr):
 hyo = .5
 for pi, (k, p) in enumerate(lo.pan.items()):
     i = lo.map[p[0]]; T = p[2]
-    if p[3] == 'back': c = p[1][T].mean(1); T = T[c[:, 1] > BO(k, c[:, 0]) - .07]
+    if p[3] == 'back': c = p[1][T].mean(1); rd_ = cKDTree(np.vstack([resample(dict(lo.raw['back'])['rag'], 300)] * 2) * np.r_[np.ones((301, 2)), np.tile([-1, 1], (301, 1))]).query(c)[0]; T = T[(c[:, 1] > BO(k, c[:, 0]) - .15) | (rd_ < .03)]
     u = np.unique(T); re = -np.ones(len(i), int); re[u] = np.arange(len(u)); T = re[T]; j = i[u]
     up_ = nl[j][:, 1]; wet = sm((xl[j][:, 1] - .95) / .5) * .5 + .5 * sm(up_ * 1.5 + .35); aux = np.stack([wet, np.zeros(len(j)), np.zeros(len(j)), np.full(len(j), pi / 12)], 1); push(xl[j], nl[j], TAN[k][u], lo_uv[k][u], w[j], p[1][u], aux, T)
     # 折边：自由边向内翻
@@ -225,16 +227,17 @@ for li, s in enumerate('LR'):
     g_ = lambda r, c: li * half + r * cols + c % cols; rr = [r for r in range(0, n_, 2) if pu[g_(r, 0), 1] > .21] + ([n_ - 1] if (n_ - 1) % 2 else []); cc = list(range(0, cols, 2)); idx = np.array([[g_(r, c) for c in cc + [cols]] for r in rr]); K = len(cc) + 1; o = sum(len(x) for x in X); ii = idx.ravel(); X.append(pv[ii]); N.append(pn[ii]); q = pu[ii].copy(); Q.append(q)
     for a in range(len(rr) - 1):
         for b in range(K - 1): p0 = o + a * K + b; q_ = [[p0, p0 + K, p0 + 1], [p0 + 1, p0 + K, p0 + K + 1]]; T3 += q_
+    ft_ = P0[NAMEI['foot' + s]]; yy = X[-1][:, 1]; kn, hp = P0[NAMEI['calf' + s]], P0[NAMEI['thigh' + s]]; axx = np.stack([np.interp(yy, [ft_[1], kn[1], hp[1]], [ft_[k], kn[k], hp[k]]) for k in (0, 2)], 1); sc_ = 1 + .10 * sm((.17 - yy) / .07) - .17 * sm((yy - .17) / .13) - .09 * sm((yy - .34) / .12) - .46 * sm((yy - .58) / .11); X[-1] = X[-1].copy(); X[-1][:, [0, 2]] = axx + (X[-1][:, [0, 2]] - axx) * sc_[:, None]     # 雨衣罩住的部分收细，免得顶穿
     x = pv[ii]; kn, hp = P0[NAMEI['calf' + s]], P0[NAMEI['thigh' + s]]; w_ = np.zeros((len(ii), len(ALL))); a = sm((kn[1] + .075 - x[:, 1]) / .15); b = sm((x[:, 1] - hp[1] + .10) / .12) * .8; w_[:, AI['calf' + s]] = a; w_[:, AI['thigh' + s]] = (1 - a) * (1 - b); w_[:, AI['hips']] = (1 - a) * b; WT.append(w_)
 px_, pnn = np.vstack(X), np.vstack(N); T3 = np.array(T3); fn = tnorm(px_, T3)
 if (fn * pnn).sum() < 0: T3 = T3[:, ::-1]
 ao = aof(px_ + pnn * .004, pnn); q = np.vstack(Q); hem = np.exp(-(((q[:, 1].max() - q[:, 1]) - .022) / .004) ** 2); col = np.array([.020, .021, .026]) * (1 - .3 * hem[:, None]); G2 = dict(x=[px_], n=[pnn], w=[np.vstack(WT)], c=[np.hstack([np.tile(col[:1], (len(px_), 1)), ao[:, None]])], q=[np.hstack([q, np.zeros((len(q), 1))])], m=[np.tile([.80, 0.], (len(px_), 1))], tri=[T3])
-bv, bl = boots['v'], boots['loc']; bn = boots['n']; ao = aof(bv + bn * .003, bn); sole = bl[:, 1] < -.0036; bw = np.zeros((len(bv), len(ALL))); bw[:, :len(NAMES)] = boots['w']; bc = np.where(sole[:, None], [.012, .012, .013], [.020, .0165, .0145]); keep = ~((bl[boots['f']][:, :, 1] > .135).all(1)); G2['x'].append(bv); G2['n'].append(bn); G2['w'].append(bw); G2['c'].append(np.hstack([bc, ao[:, None] * .7 + .3])); G2['q'].append(bl); G2['m'].append(np.stack([np.where(sole, .75, .40), np.where(sole, 2, 1)], 1)); G2['tri'].append(boots['f'][keep] + len(px_))
+bv, bl = boots['v'], boots['loc']; bn = boots['n']; ao = aof(bv + bn * .003, bn); sole = bl[:, 1] < -.0036; bw = np.zeros((len(bv), len(ALL))); bw[:, :len(NAMES)] = boots['w']; bc = np.where(sole[:, None], [.012, .012, .013], [.020, .0165, .0145]); keep = ~((bl[boots['f']][:, :, 1] > .122).all(1)); G2['x'].append(bv); G2['n'].append(bn); G2['w'].append(bw); G2['c'].append(np.hstack([bc, ao[:, None] * .7 + .3])); G2['q'].append(bl); G2['m'].append(np.stack([np.where(sole, .75, .40), np.where(sole, 2, 1)], 1)); G2['tri'].append(boots['f'][keep] + len(px_))
 GE = {k: np.vstack(v) for k, v in G2.items()}; u = np.unique(GE['tri']); re = -np.ones(len(GE['x']), int); re[u] = np.arange(len(u)); GE = {k: (re[v] if k == 'tri' else v[u]) for k, v in GE.items()}; MESH['gear'] = GE; print('裤靴', len(GE['x']), len(GE['tri']))
 
 # ---------- 手和脸 ----------
 B0 = B; f, ft, vt = B0['f'], B0['ft'], B0['vt']; bn = vnorm(bodyv, f); hw, fw = gw('hand', *F), gw('head', 'neck'); fc = bodyv[f].mean(1)
-hand = (hw[f] > .02).any(1); face = (fw[f] > .6).all(1) & (fc[:, 2] > -.005) & (fc[:, 1] > 1.40); wr = {s: (P0[NAMEI['loarm' + s]], P0[NAMEI['hand' + s]]) for s in 'LR'}
+hand = (hw[f] > .02).any(1); face = (fw[f] > .6).all(1) & (fc[:, 2] > -.005) & (fc[:, 1] > 1.40) & ~((np.abs(fc[:, 0]) > .066) & (fc[:, 1] > 1.52)); wr = {s: (P0[NAMEI['loarm' + s]], P0[NAMEI['hand' + s]]) for s in 'LR'}
 for s, sg in (('L', 1), ('R', -1)): a, b = wr[s]; d = (b - a) / np.linalg.norm(b - a); hand |= ((fc - b) @ d > -.075) & (fc[:, 0] * sg > .2) & (((fc - b) @ d) < .3) & (np.linalg.norm(fc - b, axis=1) < .25)
 sel = hand | face; fs_, fts = f[sel], ft[sel]; ih = hand[sel]
 src = np.asarray(Image.open('/content/char/dl/sys/skins/young_asian_male/young_lightskinned_male_diffuse3.png').convert('RGB'), np.float32) / 255; SZ = 1024

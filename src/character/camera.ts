@@ -4,7 +4,7 @@ import type { Ctx, V3 } from '../core/contracts';
 import { clamp, damp, noise1, smooth } from './qmath';
 interface Shake { pos: V3; amount: number; dur: number; birth: number }
 export class CameraRig {
-  dist = 3.2; readonly pivot = new THREE.Vector3(); private want = 3.2; private fov = 60; private shakes: Shake[] = []; private init = false; private side = .52; private look = { w: 0, x: 0, z: 0, until: -1 }; private lift = 0; private wide = 0; private kick = 0; private kickV = 0;
+  dist = 3.4; readonly pivot = new THREE.Vector3(); private want = 3.4; private fov = 60; private shakes: Shake[] = []; private init = false; private side = .52; private look = { w: 0, x: 0, z: 0, until: -1 }; private lift = 0; private wide = 0; private kick = 0; private kickV = 0;
   private a = new THREE.Vector3(); private b = new THREE.Vector3(); private d = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private q = new THREE.Quaternion(); private r = new THREE.Vector3(); private u = new THREE.Vector3();
   constructor(private ctx: Ctx) {
     ctx.bus.on('shake', e => this.add(e.pos, e.amount, e.duration)); ctx.bus.on('collapse', e => { const t = ctx.time; if (t.rewinding) return; this.add(e.pos, clamp(e.mass / 900, .12, .6), 4.5); if (e.mass > 80) this.look = { w: 1, x: e.pos[0], z: e.pos[2], until: t.real + 5.5 }; });
@@ -21,7 +21,7 @@ export class CameraRig {
     // 塌楼：镜头略退、略低，仰角多给一点；玩家一动鼠标就让开
     const L = this.look; let near = 0; if (real < L.until) { const dx = L.x - foot.x, dz = L.z - foot.z, dd = Math.hypot(dx, dz) || 1; near = Math.max(0, (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / dd - .3) / .7 * smooth(120, 30, dd) * smooth(0, .8, L.until - real); if (st.moved) L.until -= dt * 2.5; }
     this.wide = damp(this.wide, near, 1.6, dt); this.lift = damp(this.lift, near * .06, 1.3, dt);
-    this.want = 3.2 + st.speed * .055 + st.air * .5 + this.wide * .8 - st.cast * .14; this.side = damp(this.side, .52 + st.cast * .05, 6, dt);
+    this.want = 3.4 + st.speed * .055 + st.air * .5 + this.wide * .8 - st.cast * .14; this.side = damp(this.side, .52 + st.cast * .05, 6, dt);
     const p = clamp(pitch + this.lift, -1.35, 1.3), sp = Math.sin(p), cp = Math.cos(p); d.set(-Math.sin(yaw) * cp, sp, -Math.cos(yaw) * cp); r.set(Math.cos(yaw), 0, -Math.sin(yaw));
     // 仰视时镜头往上抬一点免得扎进地里，俯视时少一点侧移
     b.copy(pivot).addScaledVector(r, this.side); b.y += .12 - this.wide * .15 + (p > 0 ? p * .25 : 0); let off = this.side; d.negate();

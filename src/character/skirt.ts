@@ -1,24 +1,30 @@
 // 雨衣下摆：左右各 9 列 x 6 行的控制点布（XPBD），上两行跟着胯，其余受重力、惯性、风、爆炸气浪，和腿碰撞。
 // 每个控制点输出一个刚体变换，网格按双线性权重跟着走。后衩和前襟下半截左右两片是分开的。
-import { qbasis, qmulInv, qrot, clamp, noise1, type F32 } from './qmath';
+import { qbasis, qrot, clamp, noise1, type F32 } from './qmath';
 import { putMat, type ModelJson, type Rig } from './rig';
 
 export interface Gust { x: number; y: number; z: number }
 export class Skirt {
-  readonly C: number; readonly R: number; readonly n: number; readonly p: F32; private v: F32; private q: F32; private rest: F32; private rf: F32; private out: F32; private e: Uint16Array; private el: F32; private ek: F32; private goal: F32; private g = new Float32Array(3); private t = new Float32Array(24); private warm = false; private acc = 0; private weld: number[] = []; private vent: number[] = []; private lim: F32; private dev = new Float32Array(4); private mid: Uint16Array; private rd = new Float32Array(12); private time = 0;
+  readonly C: number; readonly R: number; readonly n: number; readonly p: F32; private v: F32; private q: F32; private rest: F32; private rf: F32; private out: F32; private e: Uint16Array; private el: F32; private ek: F32; private goal: F32; private g = new Float32Array(3); private t = new Float32Array(24); private warm = false; private weld: number[] = []; private vent: number[] = []; private lim: F32; private dev = new Float32Array(6); private mid: Uint16Array; private rd = new Float32Array(18); private time = 0;
+  /** 跟大腿走的程度 */
+  private fol = [.30, .58, .88, .92, .75, .5];
   /** 行刚度：越往下越自由 */
-  private hold = [1, 1, .085, .042, .018, .009];
+  private hold = [1, .80, .30, .16, .045, .014];
   constructor(m: ModelJson, private rig: Rig, private first: number) {
     const C = this.C = m.skirt.cols, R = this.R = m.skirt.rows.length, n = this.n = 2 * C * R; this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3); this.q = new Float32Array(n * 3); this.goal = new Float32Array(n * 3); this.rest = new Float32Array(m.skirt.nodes.flat(3)); this.rf = new Float32Array(n * 4); this.out = new Float32Array(n * 3);
     const e: number[] = [], l: number[] = [], k: number[] = [], r = this.rest, id = (s: number, c: number, j: number) => (s * C + c) * R + j, add = (a: number, b: number, w: number) => { e.push(a, b); l.push(Math.hypot(r[a * 3] - r[b * 3], r[a * 3 + 1] - r[b * 3 + 1], r[a * 3 + 2] - r[b * 3 + 2])); k.push(w); };
-    for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 1; j < R; j++) { if (j > 1) add(id(s, c, j), id(s, c, j - 1), 1); if (j > 1 && c < C - 1) add(id(s, c, j), id(s, c + 1, j), .9); if (c < C - 1 && j > 1) { add(id(s, c, j), id(s, c + 1, j - 1), .35); add(id(s, c + 1, j), id(s, c, j - 1), .35); } if (j > 2) add(id(s, c, j), id(s, c, j - 2), .12); if (c < C - 2 && j > 1) add(id(s, c, j), id(s, c + 2, j), .06); }
+    for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 1; j < R; j++) add(id(s, c, j), id(s, c, j - 1), 1); this.nv = l.length; // 竖向的边排在最前
+    for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 1; j < R; j++) { if (c < C - 1) add(id(s, c, j), id(s, c + 1, j), .9); if (c < C - 1) { add(id(s, c, j), id(s, c + 1, j - 1), .35); add(id(s, c + 1, j), id(s, c, j - 1), .35); } if (j > 1) add(id(s, c, j), id(s, c, j - 2), .12); if (c < C - 2) add(id(s, c, j), id(s, c + 2, j), .06); }
     for (let j = 0; j <= 3; j++) { this.weld.push(id(0, 0, j), id(1, 0, j), id(0, C - 1, j), id(1, C - 1, j)); }
     for (let j = 4; j < R; j++) this.vent.push(id(0, 0, j), id(1, 0, j), id(0, C - 1, j), id(1, C - 1, j));
     // 静止时离腿本来就近的点，碰撞半径不能比静止距离还大，否则站着也会被撑开
-    this.lim = new Float32Array(n * 4).fill(9); const bp = rig.bp, leg = ['L', 'R'].flatMap(s => [[rig.id['thigh' + s], rig.id['calf' + s]], [rig.id['calf' + s], rig.id['foot' + s]]]); for (let i = 0; i < n; i++) leg.forEach(([a, b], c) => { const ex = bp[b * 3] - bp[a * 3], ey = bp[b * 3 + 1] - bp[a * 3 + 1], ez = bp[b * 3 + 2] - bp[a * 3 + 2], x = r[i * 3] - bp[a * 3], y = r[i * 3 + 1] - bp[a * 3 + 1], z = r[i * 3 + 2] - bp[a * 3 + 2], u = clamp((x * ex + y * ey + z * ez) / (ex * ex + ey * ey + ez * ez), 0, 1); this.lim[i * 4 + c] = Math.hypot(x - ex * u, y - ey * u, z - ez * u) - .004; });
-    leg.forEach(([a, b], c) => { const l = rig.len[b]; for (let z = 0; z < 3; z++) this.rd[c * 3 + z] = (bp[b * 3 + z] - bp[a * 3 + z]) / l; }); const md: number[] = []; for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 2; j < R; j++) { if (c < C - 1) md.push(id(s, c, j), id(s, c + 1, j)); md.push(id(s, c, j), id(s, c, j - 1)); } this.mid = new Uint16Array(md);
+    this.lim = new Float32Array(n * 6).fill(9); const bp = rig.bp, leg = ['L', 'R'].flatMap(s => [[rig.id['thigh' + s], rig.id['calf' + s]], [rig.id['calf' + s], rig.id['foot' + s]], [rig.id['foot' + s], rig.id['toe' + s]]]); for (let i = 0; i < n; i++) leg.forEach(([a, b], c) => { const ex = bp[b * 3] - bp[a * 3], ey = bp[b * 3 + 1] - bp[a * 3 + 1], ez = bp[b * 3 + 2] - bp[a * 3 + 2], x = r[i * 3] - bp[a * 3], y = r[i * 3 + 1] - bp[a * 3 + 1], z = r[i * 3 + 2] - bp[a * 3 + 2], u = clamp((x * ex + y * ey + z * ez) / (ex * ex + ey * ey + ez * ez), 0, 1); this.lim[i * 6 + c] = Math.hypot(x - ex * u, y - ey * u, z - ez * u) - .004; });
+    this.vl = new Float32Array(n); for (let i = 0; i < n; i++) if (i % R) this.vl[i] = Math.hypot(r[i * 3] - r[i * 3 - 3], r[i * 3 + 1] - r[i * 3 - 2], r[i * 3 + 2] - r[i * 3 - 1]);
+    this.legs = leg.flat(); leg.forEach(([a, b], c) => { const l = rig.len[b]; for (let z = 0; z < 3; z++) this.rd[c * 3 + z] = (bp[b * 3 + z] - bp[a * 3 + z]) / l; }); const md: number[] = []; for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 2; j < R; j++) { if (c < C - 1) md.push(id(s, c, j), id(s, c + 1, j), 33, id(s, c, j), id(s, c + 1, j), 67); md.push(id(s, c, j), id(s, c, j - 1), 50); } this.mid = new Uint16Array(md);
     this.e = new Uint16Array(e); this.el = new Float32Array(l); this.ek = new Float32Array(k);
     for (let i = 0; i < n; i++) { const x = r[i * 3], z = r[i * 3 + 2] - .0, d = Math.hypot(x, z) || 1; this.out[i * 3] = x / d; this.out[i * 3 + 2] = z / d; }
+    this.nb = new Int16Array(n * 4).fill(-1); for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 0; j < R; j++) { const i = id(s, c, j) * 4; if (c > 0) this.nb[i] = i - R * 4; if (c < C - 1) this.nb[i + 1] = i + R * 4; if (j > 0) this.nb[i + 2] = i - 4; if (j < R - 1) this.nb[i + 3] = i + 4; }
+    this.wn = new Float32Array(n * 3); const E = l.length; this.wa = new Float32Array(E); this.wb = new Float32Array(E); for (let c = 0; c < E; c++) { const a = e[c * 2] % R ? 1 : 0, b = e[c * 2 + 1] % R ? 1 : 0; this.wa[c] = a / (a + b || 1); this.wb[c] = b / (a + b || 1); }
     this.p.set(r); this.frames(this.rf);
   }
   private frames(o: F32) { // 每个控制点按邻居建局部坐标
@@ -32,49 +38,66 @@ export class Skirt {
   /** 平均速度，查抖动用 */
   get jitter() { let s = 0; for (let i = 0; i < this.n * 3; i++) s += Math.abs(this.v[i]); return s / this.n; }
   /** px 角色世界位置；w 稳定风速；gust 在某点的瞬时气流 */
-  step(dt: number, px: number, py: number, pz: number, wind: Gust, yaw: number, gust: (x: number, y: number, z: number, o: F32) => void) {
+  step(dt: number, px: number, py: number, pz: number, wind: Gust, yaw: number, gust: (x: number, y: number, z: number, o: F32) => void, vy0 = 0) {
     const { rig, n, p, v, q, rest, goal, R, C } = this, h0 = rig.id.hips, a = this.t; if (dt <= 0) { this.warm = this.warm && true; return; }
     const cy = Math.cos(yaw), sy = Math.sin(yaw), hx = rig.P[h0 * 3], hy = rig.P[h0 * 3 + 1], hz = rig.P[h0 * 3 + 2], bx = rig.bp[h0 * 3], by = rig.bp[h0 * 3 + 1], bz = rig.bp[h0 * 3 + 2];
-    for (let i = 0; i < n; i++) { const j = i % R; if (j < 2 || !this.warm) rig.carry(h0, rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], goal, i * 3); else { const x = rest[i * 3] - bx, y = rest[i * 3 + 1] - by, z = rest[i * 3 + 2] - bz; goal[i * 3] = hx + x * cy + z * sy; goal[i * 3 + 1] = hy + y; goal[i * 3 + 2] = hz - x * sy + z * cy; } goal[i * 3] += px; goal[i * 3 + 1] += py; goal[i * 3 + 2] += pz; }
+    for (let i = 0; i < n; i++) { const j = i % R; if (j < 2 || !this.warm) rig.carry(h0, rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], goal, i * 3); else { const x = rest[i * 3] - bx, y = rest[i * 3 + 1] - by, z = rest[i * 3 + 2] - bz; goal[i * 3] = hx + x * cy + z * sy; goal[i * 3 + 1] = hy + y; goal[i * 3 + 2] = hz - x * sy + z * cy; }
+        if (this.warm) {
+        // 大腿往哪边顶，那一侧的布就跟着走；往反方向走时布只是垂着
+        rig.carry(this.legs[i < n / 2 ? 0 : 6], rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], a, 0); const o = i * 3, dx = a[0] - goal[o], dy = a[1] - goal[o + 1], dz = a[2] - goal[o + 2], nx = this.out[o] * cy + this.out[o + 2] * sy, nz = -this.out[o] * sy + this.out[o + 2] * cy, d = dx * nx + dz * nz, k = clamp(d / .07, 0, 1) * this.fol[j]; goal[o] += dx * k; goal[o + 1] += Math.max(dy, -.05) * k; goal[o + 2] += dz * k; } goal[i * 3] += px; goal[i * 3 + 1] += py; goal[i * 3 + 2] += pz; }
     const jump = this.warm && Math.hypot(p[0] - goal[0], p[1] - goal[1], p[2] - goal[2]) > 1.5; if (!this.warm || jump) { p.set(goal); v.fill(0); this.warm = true; }
-    const sub = Math.max(2, Math.min(6, Math.ceil(dt * 180))), h = dt / sub, ih = 1 / h; this.time += dt; const T = this.time;
+    const sub = Math.max(2, Math.min(6, Math.ceil(dt * 180))), h = dt / sub, ih = 1 / h; this.time += dt; const T = this.time, { e, el, ek, wa, wb, weld, vent, wn, out, hold } = this, E = el.length, n3 = n * 3, NV = this.nv;
     const cap = this.capsules(px, py, pz); // 腿偏离站姿越多，碰撞半径越放开
-    for (let c = 0; c < 4; c++) { const o = c * 8, l = 1 / Math.hypot(cap[o + 4] - cap[o], cap[o + 5] - cap[o + 1], cap[o + 6] - cap[o + 2]), x = this.rd[c * 3], y = this.rd[c * 3 + 1], z = this.rd[c * 3 + 2]; this.dev[c] = .004 + .30 * Math.hypot((cap[o + 4] - cap[o]) * l - (x * cy + z * sy), (cap[o + 5] - cap[o + 1]) * l - y, (cap[o + 6] - cap[o + 2]) * l - (z * cy - x * sy)); }
+    for (let c = 0; c < 6; c++) { const o = c * 8, l = 1 / Math.hypot(cap[o + 4] - cap[o], cap[o + 5] - cap[o + 1], cap[o + 6] - cap[o + 2]), x = this.rd[c * 3], y = this.rd[c * 3 + 1], z = this.rd[c * 3 + 2]; this.dev[c] = .006 + .16 * Math.hypot((cap[o + 4] - cap[o]) * l - (x * cy + z * sy), (cap[o + 5] - cap[o + 1]) * l - y, (cap[o + 6] - cap[o + 2]) * l - (z * cy - x * sy)); }
+    for (let i = 0; i < n; i++) if (i % R) { const o = i * 3, tb = 1 + noise1(T * 1.7 + p[o] * 1.3, i >> 2) * .5 + noise1(T * 4.1 + p[o + 2] * 2, 9 + i % R) * .3; gust(p[o], p[o + 1], p[o + 2], a); wn[o] = wind.x * tb + a[0]; wn[o + 1] = wind.y + a[1]; wn[o + 2] = wind.z * tb + a[2]; } // 气流每帧取一次
+    for (let j = 0; j < R; j++) this.gk[j] = 1 - Math.pow(1 - hold[j], h * 60);
+    const gk = this.gk, up = clamp(.42 + (vy0 < 0 ? vy0 * .12 : 0), -.35, .42); // 下落时允许掀起来
     for (let s = 0; s < sub; s++) {
       const f = 1 / (sub - s);
-      for (let i = 0; i < n; i++) {
-        const j = i % R, o = i * 3; q[o] = p[o]; q[o + 1] = p[o + 1]; q[o + 2] = p[o + 2];
-        if (j < 2) { p[o] += (goal[o] - p[o]) * f; p[o + 1] += (goal[o + 1] - p[o + 1]) * f; p[o + 2] += (goal[o + 2] - p[o + 2]) * f; continue; }
-        // 气流：法向受力大，切向小
-        gust(p[o], p[o + 1], p[o + 2], a); const nx0 = this.out[o], nz0 = this.out[o + 2], nx = nx0 * cy + nz0 * sy, nz = -nx0 * sy + nz0 * cy, tb = noise1(T * 1.7 + p[o] * 1.3, i >> 2) * .5 + noise1(T * 4.1 + p[o + 2] * 2, 9 + j) * .3; let wx = wind.x * (1 + tb) + a[0] - v[o], wy = wind.y + a[1] - v[o + 1], wz = wind.z * (1 + tb) + a[2] - v[o + 2]; const wl = Math.hypot(wx, wy, wz), wn = wx * nx + wz * nz, kn = 1.15 * (.35 + .11 * wl), kt = .42;
-        v[o] += (wn * nx * kn + wx * kt) * h; v[o + 1] += (wy * kt * 1.5 - 9.81) * h; v[o + 2] += (wn * nz * kn + wz * kt) * h; const m = Math.hypot(v[o], v[o + 1], v[o + 2]); if (m > 22) { const c = 22 / m; v[o] *= c; v[o + 1] *= c; v[o + 2] *= c; }
-        p[o] += v[o] * h; p[o + 1] += v[o + 1] * h; p[o + 2] += v[o + 2] * h; const g = 1 - Math.pow(1 - this.hold[j], h * 60); p[o] += (goal[o] - p[o]) * g; p[o + 1] += (goal[o + 1] - p[o + 1]) * g; p[o + 2] += (goal[o + 2] - p[o + 2]) * g;
+      for (let i = 0, j = 0; i < n; i++, j = j + 1 === R ? 0 : j + 1) {
+        const o = i * 3; let x = p[o], y = p[o + 1], z = p[o + 2]; q[o] = x; q[o + 1] = y; q[o + 2] = z;
+        if (j < 1) { p[o] = x + (goal[o] - x) * f; p[o + 1] = y + (goal[o + 1] - y) * f; p[o + 2] = z + (goal[o + 2] - z) * f; continue; }
+        // 法向受力大，切向小
+        const nx0 = out[o], nz0 = out[o + 2], nx = nx0 * cy + nz0 * sy, nz = -nx0 * sy + nz0 * cy; let vx = v[o], vy = v[o + 1], vz = v[o + 2]; const wx = wn[o] - vx, wy = wn[o + 1] - vy, wz = wn[o + 2] - vz, wl = Math.sqrt(wx * wx + wy * wy + wz * wz), w = (wx * nx + wz * nz) * .80 * (.35 + .11 * wl);
+        vx += (w * nx + wx * .36) * h; vy += (wy * .54 - 9.81) * h; vz += (w * nz + wz * .36) * h; const m = vx * vx + vy * vy + vz * vz; if (m > 484) { const c = 22 / Math.sqrt(m); vx *= c; vy *= c; vz *= c; }
+        x += vx * h; y += vy * h; z += vz * h; const g = gk[j]; p[o] = x + (goal[o] - x) * g; p[o + 1] = y + (goal[o + 1] - y) * g; p[o + 2] = z + (goal[o + 2] - z) * g;
       }
-      const { e, el, ek, weld } = this;
       for (let it = 0; it < 3; it++) {
-        for (let c = 0, E = el.length; c < E; c++) { const i = e[c * 2] * 3, k = e[c * 2 + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; let u = (l - el[c]) / l * ek[c]; if (l < el[c]) u *= .35; const wa = (e[c * 2] % R) < 2 ? 0 : 1, wb = (e[c * 2 + 1] % R) < 2 ? 0 : 1; u /= wa + wb || 1; p[i] -= dx * u * wa; p[i + 1] -= dy * u * wa; p[i + 2] -= dz * u * wa; p[k] += dx * u * wb; p[k + 1] += dy * u * wb; p[k + 2] += dz * u * wb; }
+        for (let c = 0; c < E; c++) { const i = e[c * 2] * 3, k = e[c * 2 + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6, r = el[c], u = (l - r) / l * ek[c] * (l < r ? (c < NV && l < r * .82 ? .7 : .10) : 1), ua = u * wa[c], ub = u * wb[c]; p[i] -= dx * ua; p[i + 1] -= dy * ua; p[i + 2] -= dz * ua; p[k] += dx * ub; p[k + 1] += dy * ub; p[k + 2] += dz * ub; }
         for (let c = 0; c < weld.length; c += 2) { const i = weld[c] * 3, k = weld[c + 1] * 3; for (let z = 0; z < 3; z++) { const m = (p[i + z] + p[k + z]) / 2, d = (rest[i + z] - rest[k + z]) / 2; p[i + z] = m + d; p[k + z] = m - d; } }
-        const { vent } = this; for (let c = 0; c < vent.length; c += 2) { const i = vent[c] * 3, k = vent[c + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.hypot(dx, dy, dz) || 1e-6, m = .05; if (l > m) { const u = (l - m) / l * .10; p[i] -= dx * u; p[i + 1] -= dy * u; p[i + 2] -= dz * u; p[k] += dx * u; p[k + 1] += dy * u; p[k + 2] += dz * u; } } // 开衩两片有叠门，会互相带着
-        this.collide(cap, cy, sy);
+        for (let c = 0; c < vent.length; c += 2) { const i = vent[c] * 3, k = vent[c + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6; if (l > .05) { const u = (l - .05) / l * .10; p[i] -= dx * u; p[i + 1] -= dy * u; p[i + 2] -= dz * u; p[k] += dx * u; p[k + 1] += dy * u; p[k + 2] += dz * u; } } // 开衩两片有叠门，会互相带着
+        for (let i = 0, j = 0; i < n; i++, j = j + 1 === R ? 0 : j + 1) if (j > 0) { const o = i * 3 + 1, mx = p[o - 3] - up * this.vl[i]; if (p[o] > mx) p[o] += (mx - p[o]) * .5; } // 布不会自己翻到腰上去
+        if (it) this.collide(cap, cy, sy);
       }
-      for (let i = 0; i < n * 3; i++) v[i] = (p[i] - q[i]) * ih; const dm = 1 - Math.min(.5, 2.0 * h); for (let i = 0; i < n * 3; i++) v[i] *= dm;
+      const dm = (1 - Math.min(.5, 2.0 * h)) * ih; for (let i = 0; i < n3; i++) v[i] = (p[i] - q[i]) * dm;
     }
-    void C;
   }
-  private cap = new Float32Array(4 * 8);
-  private capsules(px: number, py: number, pz: number) { const { rig, cap } = this; let o = 0; for (const s of ['L', 'R']) { const a = rig.id['thigh' + s] * 3, b = rig.id['calf' + s] * 3, c = rig.id['foot' + s] * 3, P = rig.P; for (const [i, j, r0, r1] of [[a, b, .098, .078], [b, c, .080, .074]]) { cap[o] = P[i] + px; cap[o + 1] = P[i + 1] + py; cap[o + 2] = P[i + 2] + pz; cap[o + 3] = r0 + .016; cap[o + 4] = P[j] + px; cap[o + 5] = P[j + 1] + py; cap[o + 6] = P[j + 2] + pz; cap[o + 7] = r1 + .016; o += 8; } } return cap; }
-  private hit = new Float32Array(3);
+  private cap = new Float32Array(6 * 8);
+  private capsules(px: number, py: number, pz: number) { const { cap, legs: L, ct } = this, P = this.rig.P; for (let k = 0; k < 6; k++) { const s = k % 3, a = L[k * 2] * 3, b = L[k * 2 + 1] * 3, o = k * 8; cap[o] = P[a] + px; cap[o + 1] = P[a + 1] + py; cap[o + 2] = P[a + 2] + pz; cap[o + 3] = s === 0 ? .104 : s === 1 ? .100 : .075; cap[o + 4] = P[b] + px; cap[o + 5] = P[b + 1] + py; cap[o + 6] = P[b + 2] + pz; cap[o + 7] = s === 0 ? .096 : s === 1 ? .094 : .062; if (s === 2) for (let z = 0; z < 3; z++) cap[o + z] -= (cap[o + 4 + z] - cap[o + z]) * .45; /* 脚跟 */ const x = cap[o + 4] - cap[o], y = cap[o + 5] - cap[o + 1], z = cap[o + 6] - cap[o + 2]; ct[k * 4] = x; ct[k * 4 + 1] = y; ct[k * 4 + 2] = z; ct[k * 4 + 3] = 1 / (x * x + y * y + z * z); } return cap; }
+  private legs: number[]; private nv: number; private vl: F32;
+  private hit = new Float32Array(3); private wn: F32; private wa: F32; private wb: F32; private gk = new Float32Array(8); private ct = new Float32Array(24);
   /** 点 (x,y,z) 推出腿的胶囊，位移写进 hit；o 是取朝外方向的控制点 */
   private push(cap: F32, x: number, y: number, z: number, o: number, l0: number, l1: number, cy: number, sy: number) {
-    const { out, hit, lim, dev } = this; let X = x, Y = y, Z = z, any = false; const nx = out[o * 3] * cy + out[o * 3 + 2] * sy, nz = -out[o * 3] * sy + out[o * 3 + 2] * cy;
-    for (let k = 0; k < 4; k++) { const c = k * 8, ex = cap[c + 4] - cap[c], ey = cap[c + 5] - cap[c + 1], ez = cap[c + 6] - cap[c + 2], u = clamp(((X - cap[c]) * ex + (Y - cap[c + 1]) * ey + (Z - cap[c + 2]) * ez) / (ex * ex + ey * ey + ez * ez), 0, 1), r = Math.min(cap[c + 3] + (cap[c + 7] - cap[c + 3]) * u, Math.min(lim[l0 * 4 + k], lim[l1 * 4 + k]) + dev[k]); let a = X - cap[c] - ex * u, b = Y - cap[c + 1] - ey * u, d = Z - cap[c + 2] - ez * u; if (a * a + b * b + d * d >= r * r) continue; if (a * nx + d * nz < -.02) { a += nx * r * .7; d += nz * r * .7; } const l = r / (Math.sqrt(a * a + b * b + d * d) || 1e-6); X = cap[c] + ex * u + a * l; Y = cap[c + 1] + ey * u + b * l; Z = cap[c + 2] + ez * u + d * l; any = true; }
+    const { out, hit, lim, dev, ct } = this; const half = this.n / 2; let X = x, Y = y, Z = z, any = false; const nx = out[o * 3] * cy + out[o * 3 + 2] * sy, nz = -out[o * 3] * sy + out[o * 3 + 2] * cy;
+    for (let k = 0; k < 6; k++) { const c = k * 8, ex = ct[k * 4], ey = ct[k * 4 + 1], ez = ct[k * 4 + 2]; let a = X - cap[c], b = Y - cap[c + 1], d = Z - cap[c + 2], u = (a * ex + b * ey + d * ez) * ct[k * 4 + 3]; u = u < 0 ? 0 : u > 1 ? 1 : u; a -= ex * u; b -= ey * u; d -= ez * u; const dd = a * a + b * b + d * d, own = (k < 3) === (o < half);
+      if (own) { // 自己这一侧的腿：布必须在腿的外面，穿过去了也要推回来
+        let ux = nx, uy = 0, uz = nz; if (k % 3 === 0) { const L = Math.sqrt(ct[k * 4 + 3]), hz = Math.sqrt(ex * ex + ez * ez) * L, m = hz < .72 ? 0 : hz > .97 ? 1 : (hz - .72) * 4; if (m > 0 && ex * nx + ez * nz > 0) { ux *= 1 - m * .75; uz *= 1 - m * .75; uy = m; const l = 1 / Math.sqrt(ux * ux + uy * uy + uz * uz); ux *= l; uy *= l; uz *= l; } } // 蹲下时大腿放平，布搭在腿面上
+        const al = a * ux + b * uy + d * uz, pp = dd - al * al; const ft = k % 3 === 2, r2 = ft ? .0074 : .0108; if (al < -.32 || pp > r2) continue; const w = Math.sqrt(r2 - pp), m0 = Math.max(k % 3 ? .095 : .086, Math.min(lim[l0 * 6 + k], lim[l1 * 6 + k]) + dev[k]) / .104, g = (m0 < 1 && !ft ? w * m0 : w) - al; if (g <= 0) continue; const e = g > .06 ? .06 : g; X += ux * e; Y += uy * e; Z += uz * e; any = true; continue;
+      }
+      if (dd > .0109) continue; const m0 = lim[l0 * 6 + k], m1 = lim[l1 * 6 + k], r = Math.max(.084, Math.min(cap[c + 3] + (cap[c + 7] - cap[c + 3]) * u, (m0 < m1 ? m0 : m1) + dev[k])); if (dd >= r * r) continue; if (a * nx + d * nz < -.02) { a += nx * r * .7; d += nz * r * .7; } const l = r / (Math.sqrt(a * a + b * b + d * d) || 1e-6); X = cap[c] + ex * u + a * l; Y = cap[c + 1] + ey * u + b * l; Z = cap[c + 2] + ez * u + d * l; any = true; }
     hit[0] = X - x; hit[1] = Y - y; hit[2] = Z - z; return any;
   }
   private collide(cap: F32, cy: number, sy: number) {
-    const { p, n, R, mid, hit } = this; for (let i = 0; i < n; i++) { if (i % R < 2) continue; const o = i * 3; if (this.push(cap, p[o], p[o + 1], p[o + 2], i, i, i, cy, sy)) { p[o] += hit[0]; p[o + 1] += hit[1]; p[o + 2] += hit[2]; } }
-    for (let m = 0; m < mid.length; m += 2) { const i = mid[m], k = mid[m + 1], a = i * 3, b = k * 3; if (!this.push(cap, (p[a] + p[b]) / 2, (p[a + 1] + p[b + 1]) / 2, (p[a + 2] + p[b + 2]) / 2, i, i, k, cy, sy)) continue; const w = k % R < 2 ? 2 : 1; p[a] += hit[0] * w; p[a + 1] += hit[1] * w; p[a + 2] += hit[2] * w; if (w === 1) { p[b] += hit[0]; p[b + 1] += hit[1]; p[b + 2] += hit[2]; } }
+    const { p, n, R, mid, hit } = this; for (let i = 0; i < n; i++) { if (i % R < 1) continue; const o = i * 3; if (this.push(cap, p[o], p[o + 1], p[o + 2], i, i, i, cy, sy)) { p[o] += hit[0]; p[o + 1] += hit[1]; p[o + 2] += hit[2]; } }
+    for (let m = 0; m < mid.length; m += 3) { const i = mid[m], k = mid[m + 1], f = mid[m + 2] / 100, e = 1 - f, a = i * 3, b = k * 3; if (!this.push(cap, p[a] * e + p[b] * f, p[a + 1] * e + p[b + 1] * f, p[a + 2] * e + p[b + 2] * f, f > .5 ? k : i, i, k, cy, sy)) continue; const pin = k % R < 1, s = pin ? 0 : e * e + f * f, w0 = pin ? 1 / e : e / s, w1 = pin ? 0 : f / s; for (let z = 0; z < 3; z++) { p[a + z] += hit[z] * w0; p[b + z] += hit[z] * w1; } }
   }
+  /** 相邻控制点的转动互相平均一下，网格不出尖角 */
+  private blur(fr: F32) { const { rf } = this, d = this.dq ??= new Float32Array(this.n * 4), e = this.dr ??= new Float32Array(this.n * 4); for (let i = 0; i < this.n * 4; i += 4) { const ax = fr[i], ay = fr[i + 1], az = fr[i + 2], aw = fr[i + 3], bx = -rf[i], by = -rf[i + 1], bz = -rf[i + 2], bw = rf[i + 3]; d[i] = ax * bw + aw * bx + ay * bz - az * by; d[i + 1] = ay * bw + aw * by + az * bx - ax * bz; d[i + 2] = az * bw + aw * bz + ax * by - ay * bx; d[i + 3] = aw * bw - ax * bx - ay * by - az * bz; }
+    const N = this.nb; for (let i = 0, n4 = this.n * 4; i < n4; i += 4) { let x = d[i] * 2, y = d[i + 1] * 2, z = d[i + 2] * 2, w = d[i + 3] * 2; for (let m = 0; m < 4; m++) { const k = N[i + m]; if (k < 0) continue; const u = m < 2 ? 1 : .8, g = d[k] * d[i] + d[k + 1] * d[i + 1] + d[k + 2] * d[i + 2] + d[k + 3] * d[i + 3] < 0 ? -u : u; x += d[k] * g; y += d[k + 1] * g; z += d[k + 2] * g; w += d[k + 3] * g; } const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w); e[i] = x * l; e[i + 1] = y * l; e[i + 2] = z * l; e[i + 3] = w * l; }
+    for (let c = 0; c < this.weld.length; c += 2) { const i = this.weld[c] * 4, k = this.weld[c + 1] * 4, g = e[i] * e[k] + e[i + 1] * e[k + 1] + e[i + 2] * e[k + 2] + e[i + 3] * e[k + 3] < 0 ? -1 : 1; let l = 0; for (let z = 0; z < 4; z++) { const v = e[i + z] + e[k + z] * g; e[i + z] = v; l += v * v; } l = 1 / Math.sqrt(l); for (let z = 0; z < 4; z++) e[k + z] = e[i + z] *= l; } // 缝在一起的点转动也一致，缝不裂
+    for (let i = 0; i < this.n * 4; i += 4) { const ax = e[i], ay = e[i + 1], az = e[i + 2], aw = e[i + 3], bx = rf[i], by = rf[i + 1], bz = rf[i + 2], bw = rf[i + 3]; fr[i] = ax * bw + aw * bx + ay * bz - az * by; fr[i + 1] = ay * bw + aw * by + az * bx - ax * bz; fr[i + 2] = az * bw + aw * bz + ax * by - ay * bx; fr[i + 3] = aw * bw - ax * bx - ay * by - az * bz; } }
+  private nb: Int16Array; private dq: F32 | null = null; private dr: F32 | null = null;
   private fr: F32 | null = null;
-  write(m: F32, px: number, py: number, pz: number) { const { n, p, rest, rf, t } = this; const fr = this.fr ??= new Float32Array(n * 4); this.frames(fr); for (let i = 0; i < n; i++) { t[0] = -rf[i * 4]; t[1] = -rf[i * 4 + 1]; t[2] = -rf[i * 4 + 2]; t[3] = rf[i * 4 + 3]; // fr * rf^-1
-      const ax = fr[i * 4], ay = fr[i * 4 + 1], az = fr[i * 4 + 2], aw = fr[i * 4 + 3], bx = t[0], by = t[1], bz = t[2], bw = t[3]; t[4] = ax * bw + aw * bx + ay * bz - az * by; t[5] = ay * bw + aw * by + az * bx - ax * bz; t[6] = az * bw + aw * bz + ax * by - ay * bx; t[7] = aw * bw - ax * bx - ay * by - az * bz; qrot(t, 8, t, 4, rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]); putMat(m, this.first + i, t, 4, p[i * 3] - px - t[8], p[i * 3 + 1] - py - t[9], p[i * 3 + 2] - pz - t[10]); } void qmulInv; }
+  write(m: F32, px: number, py: number, pz: number) { const { n, p, rest, rf, t } = this; const fr = this.fr ??= new Float32Array(n * 4); this.frames(fr); this.blur(fr); for (let i = 0; i < n; i++) { t[0] = -rf[i * 4]; t[1] = -rf[i * 4 + 1]; t[2] = -rf[i * 4 + 2]; t[3] = rf[i * 4 + 3]; // fr * rf^-1
+      const ax = fr[i * 4], ay = fr[i * 4 + 1], az = fr[i * 4 + 2], aw = fr[i * 4 + 3], bx = t[0], by = t[1], bz = t[2], bw = t[3]; t[4] = ax * bw + aw * bx + ay * bz - az * by; t[5] = ay * bw + aw * by + az * bx - ax * bz; t[6] = az * bw + aw * bz + ax * by - ay * bx; t[7] = aw * bw - ax * bx - ay * by - az * bz; qrot(t, 8, t, 4, rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]); putMat(m, this.first + i, t, 4, p[i * 3] - px - t[8], p[i * 3 + 1] - py - t[9], p[i * 3 + 2] - pz - t[10]); } }
 }
