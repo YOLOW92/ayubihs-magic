@@ -5,6 +5,7 @@ import { Bank } from '../../../src/audio/bank';
 import { Engine } from '../../../src/audio/engine';
 import { Director } from '../../../src/audio/director';
 import real from './real.json';
+import full from './real_all.json';
 
 type Bus = ReturnType<typeof createBus>;
 interface Sim { bus: Bus; time: GameTime; r: () => number; slow(s: number, d: number): void; redo?: number; ri?: number; out: Record<string, unknown>; h?: { stop(f?: number): void }; hold(on: boolean): void; e: Engine; d: Director }
@@ -15,12 +16,14 @@ const ring = (s: Sim, c: V3, n: number) => { for (let i = 0; i < n; i++) s.bus.e
 const frac = (s: Sim, c: V3, n: number, size = 1.5, mat: MatKind = 'concrete') => { for (let i = 0; i < n; i++) s.bus.emit('fracture', { pos: [c[0] + (s.r() - .5) * 12, 1 + s.r() * 12, c[2] + (s.r() - .5) * 8], size: size * (.4 + s.r()), mat, vel: [0, 2, 3], count: 5 }); };
 const imp = (s: Sim, c: V3, n: number, e: number, mat: MatKind = 'concrete') => { for (let i = 0; i < n; i++) s.bus.emit('impact', { pos: [c[0] + (s.r() - .5) * 20, .2, c[2] + (s.r() - .5) * 14], normal: [0, 1, 0], energy: e * Math.pow(10, (s.r() - .7) * 3), mat }); };
 // 真实物理录下来的塌楼：爆炎打断底层柱子，两栋 zakkyo_a 先后塌。[t, 类型, x, y, z, 参数…]
-const replay = (keep: (x: number) => boolean = () => true): [number, (s: Sim) => void][] => (real as [number, number, number, number, number, ...unknown[]][]).filter(e => keep(e[2])).map(e => [e[0], s => {
+const replay = (keep: (x: number) => boolean = () => true, src: unknown = real): [number, (s: Sim) => void][] => (src as [number, number, number, number, number, ...unknown[]][]).filter(e => keep(e[2])).map(e => [e[0], s => {
   const pos: V3 = [e[2], e[3], e[4]], a = e.slice(5) as never[], up: V3 = [0, 1, 0];
   switch (e[1]) { case 0: s.bus.emit('explosion', { pos, radius: a[0], strength: a[1] }); break; case 1: s.bus.emit('impact', { pos, normal: up, energy: a[0], mat: a[1] }); break; case 2: s.bus.emit('fracture', { pos, size: a[0], mat: a[1], vel: [0, a[2], 0], count: a[3] }); break; case 3: s.bus.emit('glass', { pos, normal: up, area: a[0], vel: up }); break; case 4: s.bus.emit('collapse', { pos, mass: a[0], size: a[1], building: 'zakkyo_a' }); break; case 5: s.bus.emit('dust', { pos, radius: a[0], density: a[1], vel: up }); break; case 6: s.bus.emit('spark', { pos, dir: up, count: a[0] }); } }]);
 let REDO: ReturnType<typeof replay> | null = null;
 const S: Record<string, Script> = {
   real: { len: 18, ev: replay(), at: [4, 1.7, 32] }, real_one: { len: 18, ev: replay(x => x < 11), at: [4, 1.7, 32] }, real_far: { len: 18, ev: replay(), at: [20, 1.7, 95] },
+  // 底层柱子全断、整栋塌到底
+  real_all: { len: 16, ev: replay(undefined, full), at: [6, 1.7, 40] },
   // 真实塌楼之后倒流，再松手
   real_rew: { len: 22, ev: [...replay().filter(e => e[0] < 8), [8, s => s.hold(true)], [12.6, s => s.hold(false)]], at: [4, 1.7, 32] },
   // 倒流对齐：爆炸后 4 秒倒回去；玻璃和落石 2 秒后倒回去

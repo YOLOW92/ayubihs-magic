@@ -15,7 +15,7 @@ interface Wait { name: string; due: number; real: number; o: PlayOpts; pos: V3 |
 interface Acc { e: number; w: number; m: number; best: number; x: number; y: number; z: number; since: number; size: number; hit: boolean }
 interface Loop { key: string; name: string; pos: V3; gain: number; v: Voice | null; birth: number; until: number; fade: number; rate: number; occT: number; /** 没抢到声部时下次再试的时刻（真实秒） */ retry: number; /** 没有位置 */ flat?: boolean }
 /** 一处坍塌。按位置认，不按楼名认：同型号的楼名字一样 */
-interface Site { x: number; z: number; start: number; last: number; slam: number; floorT: number; mass: number; e: number }
+interface Site { x: number; z: number; start: number; last: number; slam: number; /** 又一次整体砸地（比第一次还重）的时刻 */ more: number; /** 第一次砸地的能量 */ top: number; floorT: number; mass: number; e: number }
 /** 听到的时刻 t 要做的事：k 闷耳，bed 铺底压到多少 */
 interface Near { t: number; k: number; bed: number; hold: number }
 type Cat = 'conc' | 'metal' | 'car' | 'wood' | 'glass' | 'soft' | 'ice';
@@ -121,16 +121,18 @@ export class Director {
   private collapse(p: V3, mass: number, size: V3) {
     if (this.rewinding) return; const t = this.now; let s: Site | null = null, bd = 15; for (const q of this.sites) { const d = Math.hypot(q.x - p[0], q.z - p[2]); if (t >= q.start && t - q.last < 5 && d < bd) { bd = d; s = q; } }
     const whole = size[1] > 3.7; if (whole && s) { s.last = t; s.mass = Math.max(s.mass, mass); this.add('conc', p, mass * 300, 2); return; }
-    if (!s) { s = { x: p[0], z: p[2], start: t, last: t, slam: NEVER, floorT: -9, mass, e: 0 }; if (this.sites.length > 24) this.sites.shift(); this.sites.push(s); if (whole) { const g = clamp(Math.pow(mass / 700, 0.2), 0.5, 1.2), q: V3 = [p[0], Math.max(1.5, p[1] - size[1] * 0.35), p[2]]; this.at('collapse_crack', q, { gain: g, rate: clamp(Math.pow(mass / 700, -0.07), 0.9, 1.25) * this.e.jitter(0.05) }); this.at('metal_groan', p, { gain: 0.8, rate: 0.85 * this.e.jitter(0.1) }, 0.5); this.alarm(p, 0.7); return; } }
-    s.last = t; if (t < s.slam) this.slam(s, p, mass); else if (t - s.floorT > 0.2) { s.floorT = t; this.hush = t + 0.2; this.at('floor_slam', p, { gain: clamp(Math.pow(mass / 600, 0.35), 0.45, 1.15) * (t - s.slam < 1.2 ? 0.5 : 1), rate: clamp(Math.pow(mass / 500, -0.1), 0.85, 1.25) * this.e.jitter(0.06) }); this.duck(p, 0.6, 0.12); }
+    if (!s) { s = { x: p[0], z: p[2], start: t, last: t, slam: NEVER, more: -9, top: 0, floorT: -9, mass, e: 0 }; if (this.sites.length > 24) this.sites.shift(); this.sites.push(s); if (whole) { const g = clamp(Math.pow(mass / 700, 0.2), 0.5, 1.2), q: V3 = [p[0], Math.max(1.5, p[1] - size[1] * 0.35), p[2]]; this.at('collapse_crack', q, { gain: g, rate: clamp(Math.pow(mass / 700, -0.07), 0.9, 1.25) * this.e.jitter(0.05) }); this.at('metal_groan', p, { gain: 0.8, rate: 0.85 * this.e.jitter(0.1) }, 0.5); this.alarm(p, 0.7); return; } }
+    s.last = t; if (t < s.slam) this.slam(s, p, mass); else if (t - s.floorT > 0.2) { s.floorT = t; this.hush = t + 0.2; this.at('floor_slam', p, { gain: clamp(Math.pow(mass / 600, 0.35), 0.45, 1.15) * (t - Math.max(s.slam, s.more) < 0.8 ? 0.5 : 1), rate: clamp(Math.pow(mass / 500, -0.1), 0.85, 1.25) * this.e.jitter(0.06) }); this.duck(p, 0.6, 0.12); }
   }
-  /** 主砸地：一处只有一次，由第一次整层压碎或突然的大能量触发 */
-  private slam(s: Site, p: V3, mass: number) {
-    const t = this.now, g = clamp(Math.pow(mass / 700, 0.25), 0.45, 1.2), r = clamp(Math.pow(mass / 700, -0.09), 0.88, 1.35); s.slam = s.floorT = t; this.hush = t + 0.5; this.at('collapse_slam', [s.x, 1, s.z], { gain: g, rate: r * this.e.jitter(0.03) }); this.at('sub_boom', p, { gain: g, rate: 0.85 * r }, 0.01); this.subAt = t; this.duck(p, 0.4, 0.45); this.alarm(p, 0.7);
+  /** 主砸地：由第一次整层压碎或突然的大能量触发；之后只有更重的才再放一次 */
+  private slam(s: Site, p: V3, mass: number, again = false) {
+    const t = this.now, g = clamp(Math.pow(mass / 700, 0.25), 0.45, 1.2), r = clamp(Math.pow(mass / 700, -0.09), 0.88, 1.35) * (again ? 0.93 : 1); if (again) s.more = t; else { s.slam = t; s.top = 0; } s.floorT = t; this.hush = t + 0.5; this.at('collapse_slam', [s.x, 1, s.z], { gain: g, rate: r * this.e.jitter(0.03) }); this.at('sub_boom', p, { gain: g, rate: 0.85 * r }, 0.01); this.subAt = t; this.duck(p, 0.4, 0.45); this.alarm(p, 0.7);
   }
   private duck(p: V3, bed: number, hold: number) { this.near.push({ t: this.now + this.e.dist(p) / C, k: 0, bed, hold }); }
   /** 没有收到压层事件的坍塌（小物件、侧倒）：看这处突然冒出的能量，再等不到就在落得差不多时兜底 */
-  private watch() { const t = this.now; for (const s of this.sites) { const e = s.e; s.e *= 0.6; if (t < s.start || t >= s.slam || !e) continue; const age = t - s.start, big = clamp(s.mass * 2500, 6e4, 2.4e6); if (age > 0.7 && (e > big || (age > 3 && e > big * 0.15))) this.slam(s, [s.x, 1, s.z], s.mass * 0.8); } }
+  private watch() { const t = this.now; for (const s of this.sites) { const e = s.e; s.e *= 0.6; if (t < s.start || !e) continue; const age = t - s.start, big = clamp(s.mass * 2500, 6e4, 2.4e6);
+    if (t >= s.slam) { if (t - s.slam < 0.4) s.top = Math.max(s.top, e); else if (t - Math.max(s.slam, s.more) > 1.2 && e > Math.max(big, s.top * 1.7)) { s.top = e; this.slam(s, [s.x, 1, s.z], s.mass * 0.7, true); } continue; } // 上半截最后整个拍下来，往往比第一下还重
+    if (age > 0.7 && (e > big || (age > 3 && e > big * 0.15))) this.slam(s, [s.x, 1, s.z], s.mass * 0.8); } }
   /** 塌完以后十来秒里，零星碎块还在往下掉 */
   private settle(dt: number) { const t = this.now, e = this.e; for (const s of this.sites) { const age = t - s.last; if (t < s.slam || age < 0.6 || age > 14 || e.rand() > dt * 4.5 * Math.exp(-age / 4)) continue; const p: V3 = [s.x + (e.rand() - 0.5) * 16, 0.5, s.z + (e.rand() - 0.5) * 16], big = e.rand() < 0.16; this.at(big ? 'concrete_break' : 'concrete_small', p, { gain: (big ? 0.35 : 1.1) * (0.4 + 0.6 * e.rand()), rate: e.jitter(0.2) }); } }
   private lightning(p: V3, k: number) {
@@ -180,7 +182,7 @@ export class Director {
     // 之后的历史作废，从这里重新开始。跨着这一刻的长声（坍塌、地裂、滚雷、警报）从中间接着放
     this.back.end(); e.stopAll(0.18, v => v.rev || v.name === 'rewind_loop'); this.rewV = null; e.start('rewind_end', { force: true });
     for (const h of this.hist) { if (h.t > NEVER / 2) continue; if (h.t > now) { h.t = NEVER; h.done = true; continue; } const d = e.bank.info[h.name].v[h.vi].d, off = (now - h.t) * h.rate; if (d > 2.5 && off < d - 0.4 && off > 0.02) e.start(h.name, { pos: h.has ? [...h.pos] : undefined, gain: h.gain, rate: h.rate, variant: h.vi, offset: off, fadeIn: 0.15 }); }
-    this.loops = this.loops.filter(l => l.birth <= now); this.sites = this.sites.filter(s => s.start <= now); for (const s of this.sites) { if (s.slam > now) s.slam = NEVER; s.last = Math.min(s.last, now); s.floorT = Math.min(s.floorT, now); s.e = 0; }
+    this.loops = this.loops.filter(l => l.birth <= now); this.sites = this.sites.filter(s => s.start <= now); for (const s of this.sites) { if (s.slam > now) s.slam = NEVER; s.last = Math.min(s.last, now); s.floorT = Math.min(s.floorT, now); if (s.more > now) s.more = -9; s.e = 0; }
     this.outs = this.outs.filter(o => o.t0 <= now); this.frozen = this.frozen.filter(f => f.t <= now); this.slabAt = this.subAt = this.hush = -9; if (this.alarmAt > now) this.alarmAt = -99; const i = this.level(now); this.roar = i < 0 ? 0 : this.lr[i]; this.rub = i < 0 ? 0 : this.lu[i];
   }
   /** now 那一刻的破坏功率存在哪一格 */
