@@ -22,7 +22,16 @@
 "eval": "(()=>{const D=__game.ctx.destruction,v=__destr.view,n=v.insts.find(i=>i&&i.name==='zakkyo_a'),J=n.L.json;__game.stepMode(true);window.__cut=(f)=>J.pieces.forEach((p,i)=>{if(J.protos[p.p].kind==='column'&&p.floor===0&&f(p.t))D.damage({shape:'sphere',pos:[...v.rest.subarray((n.base+i)*7,(n.base+i)*7+3)],radius:.9,amount:14,kind:'blast',impulse:5})});const q=n.pose,y=2*Math.atan2(q[4],q[6]);window.__cam=(x,h,z,lx,lh,lz,f)=>{const W=(x,y0,z)=>[q[0]+x*Math.cos(y)+z*Math.sin(y),y0,q[2]-x*Math.sin(y)+z*Math.cos(y)];__game.cam={pos:W(x,h,z),look:W(lx,lh,lz),fov:f||55}};__cam(14,5,30,0,9,0,58);__cut(t=>t[2]>-1);return 1})()"
 },
 {
-"step": 4.8
+"eval": "__game.key('KeyH',true);__game.key('KeyH',false);__cam(-13,3.5,21,0,8,0,62);1"
+},
+{
+"step": 0.4
+},
+{
+"sheet": "fall",
+"n": 12,
+"every": 0.35,
+"cols": 4
 },
 {
 "step": 14
@@ -67,10 +76,19 @@
 "shot": "top"
 },
 {
-"eval": "__cam(14,5,30,0,9,0,58);__game.key('KeyR',true);1"
+"eval": "__cam(-13,3.5,21,0,8,0,62);__game.key('KeyR',true);1"
 },
 {
-"step": 7.5
+"step": 2.2
+},
+{
+"sheet": "rew",
+"n": 8,
+"every": 0.3,
+"cols": 4
+},
+{
+"step": 4
 },
 {
 "eval": "__game.key('KeyR',false);1"
