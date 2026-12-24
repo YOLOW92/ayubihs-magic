@@ -105,7 +105,7 @@ export interface Fx extends System { spawn(kind: FxKind, p: FxParams): FxHandle 
 
 /** 动态光池：总数固定，满了挤掉最弱的。curve(age 秒) 返回 0..1，倒流时同样按年龄求值 */
 export interface Lights extends System {
-  flash(o: { pos: V3; color: V3; intensity: number; range: number; duration: number; curve?: (age: number) => number; shadow?: boolean }): { pos: V3; intensity: number; stop(): void };
+  flash(o: { pos: V3; color: V3; intensity: number; range: number; duration: number; curve?: (age: number) => number; shadow?: boolean; /** 聚光：照射方向和半角（弧度），不给就是点光 */ dir?: V3; angle?: number }): { pos: V3; intensity: number; stop(): void };
   /** 全屏瞬时照亮（落雷）。amount 1 = 街道接近全白 */
   skyFlash(amount: number, duration: number, dir?: V3): void;
 }
