@@ -10,7 +10,7 @@ LN = ('concrete_wall concrete_rough concrete_broken tile_white tile_beige tile_b
 L = {n: i for i, n in enumerate(LN)}
 CON, ROUGH, BROKEN, TILE_W, TILE_BE, TILE_BR, BRICK, PLASTER, PANEL, GALV, PAINT, RUST, REBAR, ASPHALT = range(14)
 KERB, ROOF, WOOD, PLASTIC, RUBBER, CAR, IWALL, IFLOOR, ICEIL, SHUTTER, FABRIC, SIGN, SCREEN, ROOM, SOIL, BLANK = range(16, 32)
-INDOOR = {IWALL, IFLOOR, ICEIL}; LAMPY = {SIGN, SCREEN, BLANK, ROOM}; LITK = {IWALL: 1., IFLOOR: 1., ICEIL: 1.7, CON: .65, ROUGH: .5, RUBBER: 1.}  # LITK：各层吃多少室内灯光
+INDOOR = {IWALL, IFLOOR, ICEIL}; LAMPY = {SIGN, SCREEN, BLANK, ROOM}; LITK = {IWALL: 1., IFLOOR: 1., ICEIL: 2.2, SIGN: .7, CON: .65, ROUGH: .5, RUBBER: 1.}  # LITK：各层吃多少室内灯光
 DIRS = {'+x': (1, 0, 0), '-x': (-1, 0, 0), '+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1)}
 DIRS = {k: np.array(v, float) for k, v in DIRS.items()}
 rng = np.random.default_rng(7)
@@ -623,6 +623,8 @@ class Asset:
             if len(qs) > 1:
                 fc = np.array([f.A[:, :3].mean(0) for f in fs]); fn = np.array([unit(newell(f.A[:, :3])) for f in fs]); op = np.zeros((len(fs), len(qs)))
                 for k, q in enumerate(qs): oc, bk = rays_((fc + fn * .012) @ q['R'].T + q['t'], fn @ q['R'].T, Hs, 1.); op[:, k] = np.where(bk > .5, 0, 1 - oc)
+                pk = {}; [pk.setdefault((*np.round(fn[i], 1), round(float(fc[i] @ fn[i]), 2)), []).append(i) for i in range(len(fs))]  # 同一平面上的面用同一批实例，不然拼缝两边亮度不同
+                for g_ in pk.values(): op[g_] = op[g_].mean(0)
                 sel = op >= .6 * op.max(1, keepdims=True); sel &= np.cumsum(sel, 1) <= inst
             pt = V[:, :3] + V[:, 3:6] * .012; dc = ctr - V[:, :3]; ld = np.linalg.norm(dc, axis=1, keepdims=True); pt = pt + dc / np.maximum(ld, 1e-9) * np.minimum(.04, ld * .4); K0 = len(V)
             acc = np.zeros((K0, 4)); wt = np.zeros(K0)
@@ -646,7 +648,7 @@ class Asset:
                 elif b_.all():  # 整面都埋在别的件里：借同朝向的面
                     m = ~bad & (V[:, 3:6] @ f.A[0, 3:6] > .9)
                     if m.any(): v[:] = acc[m].mean(0)
-                ins = np.clip(1.15 - v[:, 3] / .3, 0, 1); lit = len(Lp) and f.lay not in LAMPY and f.tag != 'gap' and ins.max() > .1 and v[:, 2].mean() > .012  # 灯照得到、淋不着雨的面，不分层，按各层反光写进自发光
+                ins = np.clip(1.15 - v[:, 3] / .3, 0, 1); lit = len(Lp) and (f.lay not in LAMPY or f.lay == SIGN and f.A[:, 10].max() < .15) and f.tag != 'gap' and ins.max() > .1 and v[:, 2].mean() > .012  # 灯照得到、淋不着雨的面，不分层，按各层反光写进自发光
                 f.A[:, 8] = np.clip(v[:, 0], .22 if lit else .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1] * (.35 if lit else 1)) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1) * (.15 if f.tag == 'dry' else 1)
                 if f.tag == 'gap': f.A[:, 8] = .04; f.A[:, 9] = .6; f.A[:, 11] = 0  # 缝里：黑、不湿、不反光
                 if f.lay in INDOOR or f.tag == 'in' or lit: f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light * LITK.get(f.lay, .8) * (ins if f.tag != 'in' else 1)), 0, s.cap)
