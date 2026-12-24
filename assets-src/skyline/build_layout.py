@@ -67,12 +67,12 @@ def run(a, b, off=.42):
 rails = run((-94, -14), (-38, -12.7))+run((-92, 3.4), (-38, 3.4))+run((5.8, -21), (22.6, -90))+run((19.6, -14), (38.5, -92))+run((38, -1.4), (49, -1.1))+run((36, 13.6), (46, 14.4))+run((-25, 22), (-30, 48))+run((9, 24), (1.5, 50))
 # 车：信号变了没人开，停得乱一点；lights=车灯开着，door=有门开着
 def car(a, x, z, dx, dz, **k): put(a, x, z, yaw(dx, dz)+rng.normal(0, .02), y=0, **k)
-W, B, C_, K, KB, MV, TB, V, VB = 'car_sedan_b', 'car_sedan', 'car_sedan_c', 'car_kei', 'car_kei_b', 'car_minivan', 'car_taxi_b', 'car_van', 'car_van_b'; TX = 'car_taxi'
+W, B, C_, K, KB, MV, TB, V, VB = 'car_sedan_b', 'car_sedan', 'car_sedan_c', 'car_kei', 'car_kei_b', 'car_minivan', 'car_taxi_b', 'car_van', 'car_van_b'; TX = 'car_taxi'; TC = 'car_taxi_c'   # 同一份网格，车牌不同
 # 路口里和停止线前看得最清楚，同款不过两辆、浅色过半
 car(TX, -45.5, -10.4, 1, .1, lights=1); car(K, -52.4, -11.9, 1, .09, lights=1); car(V, -47.2, -6.4, 1, .07, lights=1, door=1); car(MV, -70.8, -9.0, 1, -.02); car('bus', -84, -11.6, 1, -.03, lights=1)
-car(B, 6.2, -2.6, -1, .28, lights=1, door=1); car(TB, -31.6, -7.4, 1, .12, lights=1); car(V, 24.6, 4.4, -1, -.1); car(W, -10.6, -7.6, 1, .16, lights=1); car(TX, 43.2, 8.1, -1, -.02, lights=1, door=1); car(K, 44.0, 11.9, -1, .02, lights=1); car(VB, 51.6, 8.6, -1, 0); car(TX, 74.5, 9.0, -1, .05, lights=1); car(W, 82, 1.9, 1, -.05)
+car(B, 6.2, -2.6, -1, .28, lights=1, door=1); car(TB, -31.6, -7.4, 1, .12, lights=1); car(V, 24.6, 4.4, -1, -.1); car(W, -10.6, -7.6, 1, .16, lights=1); car(TX, 43.2, 8.1, -1, -.02, lights=1, door=1); car(K, 44.0, 11.9, -1, .02, lights=1); car(VB, 51.6, 8.6, -1, 0); car(TC, 74.5, 9.0, -1, .05, lights=1); car(W, 82, 1.9, 1, -.05)
 car(W, 21.6, -32.5, -.24, 1, lights=1); car(TB, 18.0, -31.0, -.2, 1, lights=1); car(B, 24.6, -43.2, -.25, 1, door=1); car(VB, 30.4, -68, -.22, 1); car(C_, 17.1, -57.5, .22, -1); car(TX, 23.6, -87, .2, -1, lights=1); car(K, 27.6, -56, -.23, 1, lights=1)
-car(TX, -21.4, 31.6, .22, -1, lights=1); car(MV, -16.8, 33.0, .23, -1, lights=1); car(TB, -26.6, 40.2, .2, -1); car(KB, -28.0, 46.4, .2, -1, lights=1); car(K, -13.2, 9.6, .62, -.8, lights=1); car(W, -58, .4, -1, -.05, lights=1); car('bus', 1.0, 40.5, -.27, 1, lights=1); car(KB, -86, .2, -1, .05)
+car(TC, -21.4, 31.6, .22, -1, lights=1); car(MV, -16.8, 33.0, .23, -1, lights=1); car(TB, -26.6, 40.2, .2, -1); car(KB, -28.0, 46.4, .2, -1, lights=1); car(K, -13.2, 9.6, .62, -.8, lights=1); car(W, -58, .4, -1, -.05, lights=1); car('bus', 1.0, 40.5, -.27, 1, lights=1); car(KB, -86, .2, -1, .05)
 for i in items:
     if i['a'].startswith('car_') and not road.buffer(-.8).contains(Point(i['p'][0], i['p'][2])): print('车不在车道里', i['a'], i['p'])
 # 街道物件

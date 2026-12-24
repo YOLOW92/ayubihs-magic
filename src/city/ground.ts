@@ -1,6 +1,7 @@
 // 地面：真实路沿网格 + 世界坐标材质（湿沥青、铺砖、路沿石、标线、导盲砖、积水、路灯在湿地上的高光）
 import * as THREE from 'three';
 import type { Ctx } from '../core/contracts';
+import { mulberry } from '../core/bus';
 import { BASE, bin, bitmap, json } from './load';
 import { NOISE } from './glsl';
 import { MIST, MISTC } from './far';
@@ -13,6 +14,9 @@ let hp: Promise<ArrayBuffer> | null = null;
 export const loadHeight = () => (hp ??= bin('height.bin').then(b => { H = new Int16Array(b); return b; }));
 /** 地面高度（米）。范围外返回 0 */
 export function groundY(x: number, z: number): number { if (!H) return 0; const i = Math.floor((x + HR) * 4), j = Math.floor((z + HR) * 4); return i < 0 || j < 0 || i >= HN || j >= HN ? 0 : H[j * HN + i] / 1000; }
+/** 高度表做成贴图，给会飞的小东西找落点 */
+let hTex: THREE.DataTexture | null = null;
+export function heightTexture(): THREE.DataTexture { if (hTex) return hTex; const f = new Float32Array(HN * HN); for (let i = 0; i < f.length; i++) f[i] = H![i] / 1000; hTex = new THREE.DataTexture(f, HN, HN, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true; return hTex; }
 /** 车灯照在地上的光由灯光模块画；这里只留招牌、店面映在地上的烘焙光 */
 function tex(img: TexImageSource & { width: number; height: number }, o: { srgb?: boolean; repeat?: boolean; mips?: boolean; aniso?: number } = {}) {
   const t = new THREE.Texture(img as ImageBitmap); t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.flipY = false; t.premultiplyAlpha = false;
@@ -70,7 +74,10 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
     float seam=1.-smoothstep(.006,.016+fw,abs(sd.b)+n3*.008); alb*=1.-seam*.34*n2*step(-.39,sd.b); nrm*=1.-.35*clamp(wear,0.,1.);
     // 裂缝：细而断续
     if(dist<30.){ float cr=abs(mNoise(p*.8+n3*.12)-.5); cr=(1.-smoothstep(.0,.007+fw*.12,cr))*smoothstep(.55,.72,t1.g)*(1.-smoothstep(8.,30.,dist)); alb*=1.-cr*.6; }
-    rough=mix(.5,.62,mm3.z); rough-=wear*.1; rough-=clamp(-wear,0.,1.)*.12;
+    // 灌缝的沥青胶：蜿蜒的亮黑条；停车处滴的油
+    float tar=0.; if(dist<45.){ float tm=smoothstep(.56,.66,texture(tNoise,p*.0091+.61).r); if(tm>0.){ float tl=min(abs(mNoise(p*.27+n3*.05)-.5),abs(mNoise(p*.27+37.)-.47)); tar=(1.-smoothstep(.006,.011+fw*.25,tl))*tm*(1.-smoothstep(25.,45.,dist)); alb=mix(alb,vec3(.012),tar*.85); nrm*=1.-tar*.8; } }
+    if(dist<22.){ vec2 oc=floor(p*1.7), of=fract(p*1.7)-.5; float oh=mHash(oc+71.); if(oh>.93){ float od=length(of-(vec2(mHash(oc+5.),mHash(oc+8.))-.5)*.5)/(.10+.16*fract(oh*31.)); alb*=1.-.55*smoothstep(1.,.55,od+n3*.4)*(1.-smoothstep(14.,22.,dist)); } }
+    rough=mix(.5,.62,mm3.z); rough-=wear*.1; rough=mix(rough,.24,tar); rough-=clamp(-wear,0.,1.)*.12;
     // 标线：热熔漆有厚度，车辙里磨掉一些，露出骨料
     float aa=fw*.75+.004; float w=smoothstep(-aa,aa,sd.r), ye=smoothstep(-aa,aa,sd.g);
 #ifdef FARG
@@ -90,6 +97,9 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
     vec3 an=abs(vWN); vec2 q=an.y>.6?p:vec2(p.x+p.y,vW.y*1.); vec4 a1=texture(tAlb,vec3(q,16.)); vec3 c=a1.rgb,mm3=vec3(texture(tNrm,vec3(q,16.)).rg,a1.a); nrm=(mm3.xy*2.-1.)*.5; alb=c*.62*(.75+.5*n2); rough=mix(.45,.6,mm3.z); float base=smoothstep(.08,-.03,vW.y); alb*=1.-.5*base; mm=-9.; alb*=.9+.2*step(.5,fract((p.x+p.y)*.5));
   } else { // —— 人行道
     vec2 q=p/2.; vec4 a1=texture(tAlb,vec3(q,15.)); vec3 c=a1.rgb,mm3=vec3(texture(tNrm,vec3(q,15.)).rg,a1.a); nrm=mm3.xy*2.-1.; vec2 br=floor(p*2.); alb=c*.47*mix(vec3(.93,.9,.84),vec3(1.02,1.,.98),mHash(br))*(.72+.5*n1+.14*(n2-.5)); { float fo=clamp(-(fd.g-.5)*2.,0.,1.); alb*=1.-.75*fo*(.7+.5*n3); } rough=mix(.42,.66,mm3.z);
+    // 开挖过又补上的一片：砖新旧不一；个别碎角；砖缝里的青苔和水泥灰
+    if(dist<48.){ float fd2=1.-smoothstep(30.,48.,dist); vec2 rc=floor(p/vec2(5.5,4.)+.31), rf=p-(rc+.5-.31)*vec2(5.5,4.); float rh=mHash(rc+17.); if(rh>.70){ vec2 hs=vec2(.5+fract(rh*13.)*1.5,.4+fract(rh*29.)*1.1); hs=floor(hs*2.)*.5; vec2 rq=abs(rf-floor(rf*0.)); float in_=step(rq.x,hs.x)*step(rq.y,hs.y); alb=mix(alb,alb*(rh>.86?vec3(1.32,1.29,1.22):vec3(.70,.70,.73)),in_*.8*fd2); }
+     float jn=smoothstep(.55,.25,mm3.z)*smoothstep(.45,.7,n1); alb=mix(alb,vec3(.045,.055,.025)*(.6+n3),jn*.5*fd2); float st=smoothstep(.60,.74,texture(tNoise,p*.31+.17).r)*smoothstep(.45,.65,n2); alb*=1.-.38*st*fd2; rough+=.08*st; }
     // 口香糖印
     vec2 gq=p*2.3,gc=floor(gq); float gh=mHash(gc+9.); float gu=smoothstep(.09,.05,length(fract(gq)-.5-(vec2(mHash(gc),mHash(gc+4.))-.5)*.6)*(1.+gh))*step(.72,gh); alb*=1.-gu*.42;
     // 导盲砖：0.3 米一块，警示砖圆点，引导砖条
@@ -120,7 +130,7 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
   const mesh = new THREE.Group(); mesh.name = 'ground'; for (const t of tiles(g, 60)) { const q = new THREE.Mesh(t, m); q.name = 'ground'; q.receiveShadow = true; q.matrixAutoUpdate = false; q.userData.reflect = false; q.renderOrder = 3; mesh.add(q); } ctx.render.scene.add(mesh);
   const farTris = await buildFarGround(ctx, pars, uni);
   // —— 井盖、雨水篦：贴在路面上的薄片，共用光照函数
-  const cv = meta.covers, pos: number[] = [], uv: number[] = [], ix: number[] = [], cy: number[] = [];
+  const cv = [...meta.covers, ...moreCovers(meta.covers)], pos: number[] = [], uv: number[] = [], ix: number[] = [], cy: number[] = [];
   for (const [x, z, yaw, k, a, b] of cv) { const o = pos.length / 3, c = Math.cos(yaw), s = Math.sin(yaw), y = groundY(x, z) + 0.006; for (const [i, j] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const lx = i * a, lz = j * b; pos.push(x + lx * c + lz * s, y, z - lx * s + lz * c); uv.push(((k % 2) + (i * 0.49 + 0.5)) / 2, (Math.floor(k / 2) + (j * 0.49 + 0.5)) / 2); cy.push(yaw); } ix.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); cg.setAttribute('cuv', new THREE.Float32BufferAttribute(uv, 2)); cg.setAttribute('cyaw', new THREE.Float32BufferAttribute(cy, 1)); cg.setIndex(ix);
   const cm = onCity(ctx, 'covers', `in vec2 vCu; in float vYw; uniform sampler2D uCov;${GLOW}`, ['in vec2 cuv; in float cyaw; out vec2 vCu; out float vYw;', 'vCu=cuv; vYw=cyaw;'],
@@ -128,6 +138,13 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
     { uCov: { value: tex(cover, { aniso: an }) }, uGlow: uni.uGlow, uGlowK: uni.uGlowK }, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const cmesh = new THREE.Mesh(cg, cm); cmesh.name = 'covers'; cmesh.receiveShadow = true; cmesh.matrixAutoUpdate = false; cmesh.userData.reflect = false; cmesh.renderOrder = 4; ctx.render.scene.add(cmesh);
   return { mesh, meta, tris: meta.tris + cv.length * 2 + farTris };
+}
+/** 路面上还有数不清的小盖子：水阀、煤气阀、电缆手孔。撒在平地上，不压路沿、不挨着大井盖 */
+function moreCovers(have: number[][]): number[][] {
+  const r = mulberry(33), out: number[][] = []; let n = 0; while (out.length < 230 && n++ < 6000) {
+    const x = (r() - 0.5) * 150, z = (r() - 0.5) * 130, y = groundY(x, z), k = r(), walk = y > 0.12, a = walk ? (k < 0.45 ? 0.1 : k < 0.7 ? 0.16 : k < 0.9 ? 0.24 : 0.36) : k < 0.5 ? 0.11 : k < 0.78 ? 0.17 : 0.33, e = a + 0.12; if ([[-e, 0], [e, 0], [0, -e], [0, e]].some(([p, q]) => Math.abs(groundY(x + p, z + q) - y) > 0.012)) continue; if ([...have, ...out].some(c => Math.hypot(c[0] - x, c[1] - z) < 0.5 + a + c[4])) continue;
+    const t = walk && k > 0.7 ? 2 : r() < 0.5 ? 0 : 1; out.push([x, z, walk ? Math.floor(r() * 4) * 1.5708 + 0.05 : r() * 6.28, t, a, t === 2 && r() < 0.4 ? a * 1.6 : a]); if (r() < 0.35 && a < 0.2) { const u = r() * 6.28; out.push([x + Math.cos(u) * 0.55, z + Math.sin(u) * 0.55, r() * 6, 1, a, a]); }
+  } return out;
 }
 /** 按平面格把三角形分开，顶点共用，看不见的格子能剔掉 */
 function tiles(g: THREE.BufferGeometry, size: number): THREE.BufferGeometry[] {

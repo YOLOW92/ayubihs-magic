@@ -13,10 +13,10 @@ cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
   float id=floor(vC.b*16.), lit=vC.a, shop=step(wP.y,3.9), h=fract(sd*131.7), h2=fract(sd*57.3), n=max(1.,floor(W/4.2+.5)), tw=W/n; vec2 cell=vec2(mod(id,4.),floor(id*.25));
   if(pw<.995) lit*=step(h*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),sd*91.)));
   vec3 warm=mix(vec3(1.05,.93,.78),vec3(.92,.98,1.06),step(.45,h2)); float px=dist*.0011/tw*512.;
-  if(uPass>.5||px>130.){ inside=textureLod(tRoom,(cell+vec2(.5,.55))*.25,7.).rgb*warm*uEmis.w*lit; }
+  if(uPass>.5||px>130.){ inside=textureLod(tRoom,(cell+vec2(.5,.55))*.25,7.).rgb*warm*uEmis.w*lit*(shop<.5&&id>3.5&&id<6.5?.52:1.); }
   else {
    vec3 r=vec3(-dot(Vw,T),-Vw.y,max(dot(Vw,gW),.05)); vec2 m=vM;
-   vec3 t3=vec3(((r.x>0.?W:0.)-m.x)/(abs(r.x)<1e-4?1e-4:r.x),((r.y>0.?3.2:0.)-m.y)/(abs(r.y)<1e-4?1e-4:r.y),3.8/r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 q3=vec3(m,0.)+r*t; float z=q3.z/3.8;
+   vec2 sg=vec2(r.x<0.?-1.:1.,r.y<0.?-1.:1.), rr=sg*max(abs(r.xy),1e-4); vec3 t3=vec3(((sg.x>0.?W:0.)-m.x)/rr.x,((sg.y>0.?3.2:0.)-m.y)/rr.y,3.8/r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 q3=vec3(m,0.)+r*t; float z=q3.z/3.8;
    float f=q3.x/tw, k=floor(f), u=fract(f); if(mod(k,2.)>.5) u=1.-u; float yl=q3.y/1.6-1., pz=1./(1.+z); vec2 q=vec2(u*2.-1.,yl)*pz*.5+.5;
    if(t3.x<=min(t3.y,t3.z)) q=id<4.?vec2(.26+.48*abs(fract(z*1.5+.5)*2.-1.),yl*.25+.5):vec2((r.x>0.?1.:-1.)*pz*.5+.5,yl*pz*.5+.5);
    q=clamp(q,.006,.994); q.y=1.-q.y;
@@ -24,7 +24,21 @@ cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
    float fr=step(.75,sd)*(shop>.5?smoothstep(.42,.44,m.y)*smoothstep(2.02,2.0,m.y):1.); float lod=max(log2(max(px*(1.+t/max(dist,1.)),1.)),fr*5.2);
    vec3 room=textureLod(tRoom,(cell+q)*.25,lod).rgb; room=mix(room,dot(room,vec3(.33))*vec3(.92,.96,.95)*(.75+.5*m.y/3.2)+.05,fr*.8);
    // 从街上仰看多半是天花和墙顶：天花压暗、只留灯管亮，墙往上渐暗，免得整排窗像白纸板
-   float lum=dot(room,vec3(.33)); if(shop<.5){ if(r.y>0.&&t3.y<=min(t3.x,t3.z)) room*=mix(.26,1.5,smoothstep(.80,.97,lum)); else room*=mix(1.,.42,smoothstep(.9,3.1,q3.y)); } else room*=mix(1.,.72,smoothstep(1.8,3.1,q3.y));
+   float lum=dot(room,vec3(.33)); bool cl=r.y>0.&&t3.y<=min(t3.x,t3.z), offi=shop<.5&&id>3.5&&id<6.5;
+   if(offi){ // 办公室、会议室、补习班：天花是一格格矿棉板、灯盘和空调，墙边立着柜子，屋子中间有隔断和高架子
+    float fz=q3.z, aw=max(dist*.0011,.002)*(1.+t/max(dist,1.)); vec3 wl=mix(vec3(.50,.50,.48),vec3(.44,.40,.34),step(.6,h2));
+    if(cl){ vec2 c=vec2(q3.x+sd*7.,fz), lc=c/vec2(2.4,1.5), li=floor(lc), lf=(fract(lc)-.5)*vec2(2.4,1.5); float on=step(.24,h21(li+floor(sd*61.))), tube=smoothstep(.62+aw,.62-aw,abs(lf.x))*smoothstep(.15+aw,.15-aw,abs(lf.y)), lam=.55+.45*step(.012,abs(abs(lf.y)-.05)); vec2 g6=.5-abs(fract(c/.6)-.5); float gl=1.-smoothstep(.008,.02+aw*2.,min(g6.x,g6.y)); gl*=.05/(.05+aw*2.);
+     room=vec3(.13+.17*on*exp(-dot(lf,lf)*1.3))*mix(vec3(1.),wl*2.,.3)*(1.-.35*gl); room=mix(room,vec3(on>.5?1.75*lam:.10),tube); vec2 ac=(fract(c/vec2(4.8,3.6)+vec2(.2,.62))-.5)*vec2(4.8,3.6); float am=max(abs(ac.x),abs(ac.y)); if(am<.43){ float sl=step(.30,am)*step(am,.37); room=mix(room,vec3(.21)*(1.-.8*sl)*(1.-.4*step(.41,am)),1.-tube); } }
+    else { bool sideW=t3.x<=t3.z; float a=sideW?fz+31.:q3.x; float ci=floor(a/1.3), cf=fract(a/1.3)*1.3, hh=h21(vec2(ci,sd*173.+(sideW?sg.x*3.:0.))), h3=fract(hh*17.3); room=q3.y<1.15&&!sideW?room*.75:wl*(.92-.20*q3.y)*(sideW?.8:1.)*(.86+.14*texture(tNoise,vec2(a*.13,q3.y*.21)+sd).r);
+     float top=hh<.40?1.75+.5*h3:0., e=min(cf,1.3-cf); if(q3.y<top&&e>.03){ vec3 cc=h3<.35?vec3(.30,.31,.31):h3<.6?vec3(.17,.105,.055):h3<.8?vec3(.085,.10,.13):vec3(.42,.40,.36); float sh=abs(fract(q3.y/.38)-.5); vec3 bk=mix(vec3(.10,.13,.22),vec3(.42,.34,.24),h21(vec2(floor(a*22.),floor(q3.y/.38))))*(.4+.6*h21(vec2(floor(a*22.)+9.,floor(q3.y/.38)))); room=(h3>.42?cc*(1.-.6*step(abs(cf-.65),.012)-.3*step(.47,sh)):mix(bk,cc,step(.42,sh)))*(.62+.12*q3.y); }
+     else if(hh>.40&&hh<.62&&abs(cf-.65)<.30&&abs(q3.y-1.85)<.40) room=mix(vec3(.55,.54,.50),vec3(.45,.16,.10)*(.4+h3),step(.5,fract(hh*31.)))*(.6+.4*step(.2,fract(q3.y*4.+h3)))*.8;
+     else if(hh>.62&&hh<.70){ float d=length(vec2(cf-.65,q3.y-2.45)); room=mix(room,d<.13?vec3(.62):vec3(.03),smoothstep(.16+aw,.16-aw,d)); }
+     else if(hh>.70&&hh<.82&&q3.y<2.08&&e>.2) room=vec3(.20,.15,.10)*(.8+.2*h3)*(1.-.7*step(e,.24)); }
+    for(int k=0;k<2;k++){ float zb=k==0?2.7:1.35, tb=zb/r.z; if(tb>t) continue; vec2 b=m+r.xy*tb; float wd=k==0?1.5:1.1, bi=floor(b.x/wd+sd*5.), bf=(fract(b.x/wd+sd*5.)-.5)*wd, hh=h21(vec2(bi,sd*401.+float(k)*13.)), h3=fract(hh*23.7); if(b.x<0.||b.x>W||b.y<0.) continue;
+     float top=hh<.22?1.5+.12*h3:hh<.34?1.95+.35*h3:hh<.42?1.55+.3*h3+.22*(texture(tNoise,vec2(b.x*1.4,b.y*1.1)).g-.4):0., hw=hh<.22?wd*.5:hh<.34?.46:.34+.20*(texture(tNoise,vec2(b.y*1.3,b.x*.9)+hh).r-.5); float in_=step(b.y,top)*step(abs(bf),hw);
+     if(hh>.80&&abs(b.y-2.42)<.13&&abs(bf)<.42) { room=vec3(.05,.16,.34)*(.5+h3)+step(abs(b.y-2.42),.045)*step(.3,fract(b.x*7.+h3))*.4; in_=0.; } // 吊着的指示牌
+     if(in_>.5){ vec3 cc=hh<.22?mix(vec3(.24,.25,.27),vec3(.12,.17,.22),h3):hh<.34?mix(vec3(.38,.37,.34),vec3(.15,.095,.05),step(.5,h3)):vec3(.035,.07,.022)*(.5+1.2*texture(tNoise,b*2.3).r); float lit_=.55+.30*b.y/2.2; room=cc*lit_*(1.-.55*step(hw-.02,abs(bf))*step(hh,.34)-.4*step(top-.03,b.y)*step(hh,.22)); } }
+   } else if(shop<.5){ if(cl) room*=mix(.26,1.5,smoothstep(.80,.97,lum)); else room*=mix(1.,.42,smoothstep(.9,3.1,q3.y)); } else room*=mix(1.,.72,smoothstep(1.8,3.1,q3.y));
    inside=room*warm*uEmis.w*lit+mix(vec3(dot(room,vec3(.3,.5,.2))),room,.35)*vec3(.014,.016,.020); // 关了灯只剩窗外漫进来的一点天光
    if(shop<.5&&h2>.3){ // 贴着窗台的柜子、纸箱、文件、绿植，逆光只见剪影
     float bu=m.x*1.9, bi=floor(bu), hh=h21(vec2(bi,sd*317.)), top=hh>.4?.08+.62*fract(hh*9.7)*fract(hh*23.1):0., s=step(m.y-.78,top)*step(.07,fract(bu)+hh*.3); inside=mix(inside,inside*.10+vec3(.012,.013,.016)*(1.+fract(hh*5.)*3.)*(.3+lit),s*.9); }

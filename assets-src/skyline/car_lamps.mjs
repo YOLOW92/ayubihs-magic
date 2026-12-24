@@ -1,0 +1,10 @@
+// 车灯自带电瓶，停电不灭：把车类 GLB 里发光镜片（31 层、COLOR_0.b > 0.3）的种子写成 (桶号 + 0.25) / 8，渲染材质按这个小数认。
+// 原地改写，可重复跑。重新生成过汽车、公交之后要再跑一次：node assets-src/skyline/car_lamps.mjs
+import fs from 'fs';
+const D = new URL('../../public/assets/city/', import.meta.url).pathname, T = { 5126: Float32Array, 5123: Uint16Array, 5121: Uint8Array };
+for (const f of fs.readdirSync(D).filter(f => /^(car_|bus\.).*glb$/.test(f))) {
+  const r = fs.readFileSync(D + f), jl = r.readUInt32LE(12), J = JSON.parse(r.subarray(20, 20 + jl)), base = 28 + jl; let n = 0;
+  const acc = i => { const x = J.accessors[i], v = J.bufferViews[x.bufferView], A = T[x.componentType], k = { VEC2: 2, VEC3: 3, VEC4: 4 }[x.type], step = v.byteStride ?? k * A.BYTES_PER_ELEMENT, o = base + (v.byteOffset ?? 0) + (x.byteOffset ?? 0), max = A === Float32Array ? 1 : A === Uint16Array ? 65535 : 255; return { count: x.count, max, at: (i, c) => o + i * step + c * A.BYTES_PER_ELEMENT, get(i, c) { const p = this.at(i, c); return A === Float32Array ? r.readFloatLE(p) : A === Uint16Array ? r.readUInt16LE(p) : r[p]; }, set(i, c, q) { const p = this.at(i, c); if (A === Float32Array) r.writeFloatLE(q, p); else if (A === Uint16Array) r.writeUInt16LE(Math.round(q * max), p); else r[p] = Math.round(q * max); } }; };
+  for (const m of J.meshes) for (const p of m.primitives) { const L = acc(p.attributes.TEXCOORD_1), C = acc(p.attributes.COLOR_0); for (let i = 0; i < L.count; i++) if (Math.round(L.get(i, 0)) === 31 && C.get(i, 2) / C.max > 0.3) { const s = L.get(i, 1), q = (Math.floor(s * 8 + 1e-4) + 0.25) / 8; if (Math.abs(q - s) > 1e-5) { L.set(i, 1, q); n++; } } }
+  if (n) fs.writeFileSync(D + f, r); console.log(f, n, '个顶点');
+}

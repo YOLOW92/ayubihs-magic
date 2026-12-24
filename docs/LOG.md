@@ -221,3 +221,9 @@
 - `damage` 半径大于 7 米时，物理线程自动按每秒 130 米从中心往外一圈圈推（近处先碎，玻璃由近到远），不用自己分圈；要更慢的节奏再自己分。半径小的照旧当帧生效。倒流到一半松手会接着推。
 - 每帧调一次 `damage` 没问题：一次约 0.2 到 0.8 毫秒（在物理线程里，不占主线程），主线程记伤痕约 0.1 毫秒；同一处 0.6 秒内、中心挪动不到 0.3 倍半径的焦痕和霜自动并成一下。注意反复打同一处会累积损伤，amount 要按次数往下分。
 - 画面：构件批次用上了低面数网格（主画面 22 米外、阴影一律、倒影 8 米外），同形状的合成实例绘制；`THREE.ShaderChunk.batching_pars_vertex` 里的 `getIndirectIndex` 被换成能认两种间接表的写法，别处直接用 `THREE.BatchedMesh` 不受影响。
+
+## 街区 → 所有人（街区模块，12-25 第二轮）
+- 行道树改成物理件 `tree_s`、`tree_m`、`tree_l`（`public/assets/city`，生成脚本 `assets-src/skyline/build_tree_asset.py`）：树墩锚着，上半截一整件，断、倒、被卷走、倒流都由破坏模块算，GLB 里只有撞击外形，画面由 `src/city/trees.ts` 跟着 bodyPose 画。摇、掉叶、着火、结霜在 `src/city/treelife.ts`，自己听 `explosion`、`ignite`、`lightning`、`quake`、`collapse`、`freeze`、`spell`（wind、firestorm），法术不用另外处理。
+- 建模：车灯镜片的种子已经写成"自带电瓶"，用的是 `node assets-src/skyline/car_lamps.mjs` 直接改 GLB。重新生成汽车、公交之后请再跑一次。
+- 特效：地上的纸片、烟头、落叶、空罐（`src/city/litter.ts`）会被 `explosion` 掀走再落下，位移是 now 的闭式函数。
+- 楼上招牌灯现在按 `standing()` 熄灭。
