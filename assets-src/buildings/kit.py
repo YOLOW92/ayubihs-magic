@@ -390,7 +390,7 @@ STR = {('column', 'slab'): (5000, 900, 2500), ('beam', 'column'): (5000, 500, 16
        ('slab', 'wall'): (260, 40, 150), ('beam', 'wall'): (160, 30, 120), ('column', 'wall'): (120, 20, 90), ('wall', 'wall'): (70, 6, 40), ('core', 'wall'): (120, 20, 90), ('beam', 'beam'): (3000, 100, 600), ('slab', 'stair'): (300, 40, 160), ('stair', 'stair'): (400, 50, 200), ('stair', 'wall'): (150, 12, 60), ('beam', 'stair'): (300, 40, 160), ('column', 'stair'): (300, 40, 160)}
 
 class Asset:
-    def __init__(s, name, size=None): s.name, s.size, s.protos, s.pieces, s.links, s.lights, s.lamps, s.nolink, s.occ, s.force, s.extra, s.dirt = name, size, {}, [], [], [], [], set(), [], {}, {}, 1.
+    def __init__(s, name, size=None): s.name, s.size, s.protos, s.pieces, s.links, s.lights, s.lamps, s.nolink, s.occ, s.force, s.extra, s.dirt, s.light, s.cap = name, size, {}, [], [], [], [], set(), [], {}, {}, 1., 1., .45
     def proto(s, *a, **k): p = Proto(*a, **k); p.center(); assert p.name not in s.protos, p.name; s.protos[p.name] = p; return p
     def put(s, name, t=(0, 0, 0), yaw=0, floor=0, anchored=False, R=None):
         """t 是建模原点的位置（不是盒中心）"""
@@ -465,7 +465,7 @@ class Asset:
                         if not m.any(): continue
                         dn = d / ds[:, None]; cs = np.clip((dn * n).sum(1) * .7 + .3, 0, 1); tf, pid = cast(o[m], dn[m]); vis = (pid < 0) | (tf > ds[m] - .12); li[m] += I * cs[m] * vis / (1.2 + ds[m] ** 2)
                 ny, h = n[:, 1], o[:, 1]; ns = np.array([noise(x, 1.3) for x in o]); wall = np.abs(ny) < .5; out = np.clip(sky * 1.5, 0, 1)
-                ind = np.array([l in INDOOR for l in lay]); gr = np.where(ind, .16, 1.) * (np.where(wall, .1 + .28 * ns, .22 + .35 * ns) * (.3 + .7 * out) + np.where(wall, .4 * np.exp(-np.maximum(h - ground, 0) / .35), 0) * (ao < 1) + .25 * np.clip(1 - ao, 0, 1))
+                ind = np.array([l in INDOOR for l in lay]); gr = np.where(ind, .16, 1.) * (np.where(wall, .1 + .28 * ns, .22 + .35 * ns) * (.3 + .7 * out) + np.where(wall, .26 * np.exp(-np.maximum(h - ground, 0) / .3), 0) * (ao < 1) + .25 * np.clip(1 - ao, 0, 1))
                 w = np.where(inside, 1e-4, 1.); acc += np.stack([ao, gr, li, sky], 1) * w[:, None]; wt += w
             acc /= wt[:, None]; bad = wt < .5
             for k, f in enumerate(fs):
@@ -475,9 +475,9 @@ class Asset:
                     m = ~bad & (V[:, 3:6] @ f.A[0, 3:6] > .9)
                     if m.any(): v[:] = acc[m].mean(0)
                 f.A[:, 8] = np.clip(v[:, 0], .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1]) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1)
-                if f.lay in INDOOR or f.tag == 'in': f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light), 0, .45)
+                if f.lay in INDOOR or f.tag == 'in' or (s.cap > .5 and p.kind == 'core' and f.lay in (FABRIC, GALV, PLASTIC) and v[:, 3].mean() < .02 and v[:, 2].mean() > .02): f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light), 0, s.cap)
     def finish(s, seed=5, out=None):
-        s.masses(); s.autolink(); s.bake(); r = np.random.default_rng(seed)
+        s.masses(); s.autolink(); s.bake(light=s.light); r = np.random.default_rng(seed)
         for p in s.protos.values():
             if p.nchunk: fracture(p, r)
         s.write(out or os.environ.get('CITY_OUT') or os.path.join(ROOT, 'public/assets/city'))

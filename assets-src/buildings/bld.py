@@ -76,7 +76,7 @@ def sash(w, h, d=.07, fr=.045, lay=GALV, seed=.5, sill=.05, slide=True, mull=1, 
     for i in range(n):
         x0, x1 = fr + i * iw - (.02 if i else 0), fr + (i + 1) * iw + (.02 if i < n - 1 else 0); z = -.018 - (.026 * (i % 2) if slide else 0); q = dict(lay=lay, seed=seed, bev=0)
         B += [box(x0, x0 + r, fr, h - fr, z - .022, z, **q), box(x1 - r, x1, fr, h - fr, z - .022, z, **q), box(x0 + r, x1 - r, fr, fr + r * 1.3, z - .022, z, hide='+x -x', **q), box(x0 + r, x1 - r, h - fr - r, h - fr, z - .022, z, hide='+x -x', **q)]
-        G.append(card([(x0 + r, fr + r * 1.3, z - .011), (x1 - r, fr + r * 1.3, z - .011), (x1 - r, h - fr - r, z - .011), (x0 + r, h - fr - r, z - .011)], BLANK, both=True))
+        G.append(card([(x0 + r, fr + r * 1.3, z - .011), (x1 - r, fr + r * 1.3, z - .011), (x1 - r, h - fr - r, z - .011), (x0 + r, h - fr - r, z - .011)], ROOM, seed=.3 + .4 * i))
     return B, G
 def glass_body(G):
     for g in G: g.body = True

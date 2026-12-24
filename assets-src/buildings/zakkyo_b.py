@@ -44,7 +44,7 @@ D_ = lambda t: np.array([math.sin(t), 0, math.cos(t)]); th = np.radians(np.linsp
 A.proto('bay_c', 'wall', 'steel', [cyl(C_ + D_(t) * rp, C_ + D_(t) * rp + (0, WH, 0), .032, 6, PANEL, seed=DK) for t in th] + arc(*cc, rp - .03, rp + .03, 0, 90, 5, 0, .05, PANEL, DK) + arc(*cc, rp - .03, rp + .03, 0, 90, 5, WH - .05, WH, PANEL, DK), .5, 'box', 0, mass=46)
 gc = []
 for i in range(5):
-    a, b = C_ + D_(th[i]) * rp, C_ + D_(th[i + 1]) * rp; k = card([a + (0, .05, 0), b + (0, .05, 0), b + (0, WH - .05, 0), a + (0, WH - .05, 0)], BLANK, both=True)
+    a, b = C_ + D_(th[i]) * rp, C_ + D_(th[i + 1]) * rp; k = card([a + (0, .05, 0), b + (0, .05, 0), b + (0, WH - .05, 0), a + (0, WH - .05, 0)], ROOM)
     for f in k.f:
         for v in f.A: d = unit(v[:3] * (1, 0, 1) - C_); v[3:6] = d if v[3:6] @ d > 0 else -d
     gc.append(k)
@@ -60,15 +60,11 @@ for i in (0, 1): A.put('band', (BX + bw * i, y, 0), 0, n); A.put('band', (BX + b
 A.put('band_c', (0, y, 0), 0, n); A.put('band_c', (0, y + SH, 0), 0, n)
 
 # ---- 窗内 ----
-zi = BZ - .13
+zi = BZ - .026
 def film(name, parts, mat='plastic', mass=4): A.proto(name, 'prop', mat, parts, .15, mass=mass)
 sf = lambda face, w, h, x, y, em: box(x - w / 2, x + w / 2, y, y + h, zi - .008, zi, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0))
-film('film_manga', [sf('h_manga', 2.28, .57, bw / 2, .2, .95), sf('p_vend_b', .4, .8, .4, 1.0, .5)]); film('film_seitai', [sf('h_seitai', 2.2, .55, bw / 2, .12, .8)]); film('film_vintage', [sf('h_vintage', 2.0, .5, bw / 2, 1.55, .9)])
-bl = []
-for i in range(30): q = box(.06, bw - .06, -.012, -.008, -.02, .02, PLASTIC, 0, seed=sd(1)); bl.append(q.xf(rot('x', 35), (0, WH - .1 - i * .05, zi - .03)))
-A.proto('blind', 'prop', 'plastic', bl, .1, mass=4)
-A.proto('curtain', 'prop', 'fabric', [box(.05 + i * .085, .05 + i * .085 + .08, .05, WH - .1, zi - .08 - .03 * (i % 2), zi - .05 - .03 * (i % 2), FABRIC, 0, seed=sd(2)) for i in range(9)], .1, mass=5)
-for f, (a, b) in {1: ('film_vintage', 'film_vintage'), 2: ('film_seitai', 'blind'), 3: ('blind', 'curtain'), 4: ('film_manga', 'film_manga'), 5: ('curtain', 'curtain'), 6: ('blind', None), 7: ('curtain', 'blind')}.items():
+film('film_manga', [sf('h_manga', 2.28, .57, bw / 2, .2, .95)]); film('film_seitai', [sf('h_seitai', 2.2, .55, bw / 2, .12, .8)]); film('film_vintage', [sf('h_vintage', 2.0, .5, bw / 2, 1.55, .9)])
+for f, (a, b) in {1: ('film_vintage', 'film_vintage'), 2: ('film_seitai', None), 4: ('film_manga', 'film_manga')}.items():
     for i, k in enumerate((a, b)):
         if k: A.put(k, (BX + bw * i, F[f] + yS + SH, 0), 0, f)
 
@@ -78,7 +74,7 @@ A.proto('pier_1f', 'wall', 'tile', [box(-.35, .35, 0, 3.64, ZF, FR, TILE_BR, .00
 q = dict(lay=GALV, seed=sd(0), bev=.004); sw = SWD / 4; sf_, sg = [], []
 for i in range(4):
     a, b = i * sw, (i + 1) * sw; o = .05 if i in (1, 2) else 0
-    sf_ += [box(a, a + .05, 0, 2.5, z - .05 - o, z - o, **q), box(b - .05, b, 0, 2.5, z - .05 - o, z - o, **q), box(a + .05, b - .05, 0, .09, z - .05 - o, z - o, **q), box(a + .05, b - .05, 2.42, 2.5, z - .05 - o, z - o, **q)]; sg.append(card([(a + .05, .09, z - .025 - o), (b - .05, .09, z - .025 - o), (b - .05, 2.42, z - .025 - o), (a + .05, 2.42, z - .025 - o)], BLANK, both=True))
+    sf_ += [box(a, a + .05, 0, 2.5, z - .05 - o, z - o, **q), box(b - .05, b, 0, 2.5, z - .05 - o, z - o, **q), box(a + .05, b - .05, 0, .09, z - .05 - o, z - o, **q), box(a + .05, b - .05, 2.42, 2.5, z - .05 - o, z - o, **q)]; sg.append(card([(a + .05, .09, z - .025 - o), (b - .05, .09, z - .025 - o), (b - .05, 2.42, z - .025 - o), (a + .05, 2.42, z - .025 - o)], ROOM))
 sf_ += [box(0, SWD, 2.5, 2.62, z - .09, z + .06, **q), box(0, SWD, 2.62, HS, z - .05, z + .02, PANEL, .006, seed=sd(6)), box(sw * 1.7, sw * 2.3, 2.52, 2.6, z + .06, z + .1, PLASTIC, .008, seed=sd(2)), box(sw + .1, sw * 2 - .1, 1.0, 1.25, z - .072, z - .07, PLASTIC, 0, {'+z': S('h_vend', .4, rect=None)}, seed=sd(0))]
 A.proto('shopfront', 'wall', 'steel', sf_, .5, 'box', 0, mass=210); A.proto('glass_shop', 'glass', 'glass', glass_body(sg), .1, 'none')
 A.proto('fascia', 'sign', 'plastic', signbox(5.3, .66, .2, 'f_drug', 1., seed=sd(6)), .3, mass=75)

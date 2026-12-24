@@ -235,7 +235,7 @@ for q in src:
     if im is None: print('空格', q['kind'], i); continue
     x0, y0, x1, y1 = [round(q[k] * SZ) for k in ('u0', 'v0', 'u1', 'v1')]; w, h = x1 - x0, y1 - y0; im = im.resize((w, h), Image.LANCZOS); A.paste(im, (x0, y0))
     e = .5 * 4 / SZ; name, use, city = cells[(q['kind'], i)]; meta.append(dict(id=q['id'], name=name, kind=q['kind'], use=use, city=city, uv=[round(v, 6) for v in (q['u0'] + e, q['v0'] + e, q['u1'] - e, q['v1'] - e)]))
-os.makedirs(OUT, exist_ok=True); A.save(f'{OUT}/signage.png', optimize=False, compress_level=9)
+os.makedirs(OUT, exist_ok=True); A.save(f'{OUT}/signage.png', optimize=False, compress_level=9); A.save(f'{OUT}/signage.avif', quality=82, speed=4)
 json.dump(dict(note='uv = [左, 上, 右, 下]，v 向下。city=true 的可以给大楼随便挑；false 的是拼格，只给指定物件用', size=SZ, cells=meta), open(f'{OUT}/signage.json', 'w'), ensure_ascii=False, indent=0)
 
 # ---------- 大屏 2x4，每格 2048x1024 按 16:9 内容压进 2:1 格 ----------
@@ -274,6 +274,6 @@ def s_food(c):
 for f in (s_drink, s_news, s_perfume, s_sneaker, s_game, s_movie, s_abstract, s_food): scr(f)
 B = Image.new('RGB', (2048, 2048))
 for i, im in enumerate(F): B.paste(im, ((i % 2) * 1024, (i // 2) * 512))
-B.save(f'{OUT}/screen.png', compress_level=9)
+B.save(f'{OUT}/screen.png', compress_level=9); B.save(f'{OUT}/screen.avif', quality=85, speed=4)
 json.dump(dict(note='2 列 x 4 行，每格是一条节目的静帧（内容按 2:1 画）；整屏 uv 0..1 先乘 (0.5,0.25) 再加格子偏移。建议每 6 到 10 秒换一格，换格时横推或淡入', cols=2, rows=4, aspect=2.0, names=['茶饮', '新闻天气', '香水', '球鞋', '手游', '电影', '台标', '拉面']), open(f'{OUT}/screen.json', 'w'), ensure_ascii=False, indent=0)
 print('图集完成', len(meta))

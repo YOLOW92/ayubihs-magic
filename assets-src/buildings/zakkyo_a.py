@@ -48,18 +48,14 @@ for f in range(1, n):
 for x in (-4.3, -1.9, .5, 2.9): A.put('parapet_f', (x, F[n] - .66, 0), 0, n)
 
 # ---- 每层租户的窗内 ----
-zi = FR - .17; back = lambda w, h, y=0, lay=BLANK, em=0., seed=.5: box(-w / 2, w / 2, y, y + h, zi - .012, zi - .002, lay, 0, seed=seed, em=em)
+zi = FR - .058; back = lambda w, h, y=0, lay=BLANK, em=0., seed=.5: box(-w / 2, w / 2, y, y + h, zi - .012, zi - .002, lay, 0, seed=seed, em=em)
 def window_film(name, parts, mat='plastic', mass=4): A.proto(name, 'prop', mat, parts, .15, mass=mass)
 sf = lambda face, w, h, y, em=.75, x=0: box(x - w / 2, x + w / 2, y, y + h, zi - .008, zi, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0))
-window_film('film_kissa', [sf('h_kissa', 1.96, .49, .12, .8)] + [box(-.98 + i * .098, -.98 + i * .098 + .06, .66, 1.05, zi - .05 - .025 * (i % 2), zi - .03 - .025 * (i % 2), FABRIC, 0, seed=sd(4)) for i in range(20)] + [cyl((-1., 1.06, zi - .045), (1., 1.06, zi - .045), .008, 5, GALV)], 'fabric')
-window_film('film_karaoke', [sf('h_karaoke', 2.02, .505, .55, .95), back(2.04, 1.52, .05, FABRIC, seed=sd(5)), sf('p_karaoke', .24, .48, 1.08, .8, -.8), sf('h_karaoke', 1.5, .375, .12, .5, .1)])
-window_film('film_mahjong', [sf('h_mahjong', 2.0, .5, .58, .85), back(2.04, 1.5, .06, PLASTIC, .16, sd(0))])
-window_film('film_dental', [sf('h_dental', 1.96, .49, .1, .75)])
-bl = [box(-1., 1., .1 + i * .058, .1 + i * .058 + .004, zi - .05, zi - .008, PLASTIC, 0, seed=sd(7)).xf(t=(0, 0, 0)) for i in range(24)]
-for q in bl:
-    c0 = np.array([0, q.pts()[:, 1].mean(), zi - .03]); q.f = q.xf(t=-c0).xf(rot('x', 38), c0).f
-A.proto('blind', 'prop', 'plastic', bl + [box(-1.02, 1.02, 1.5, 1.55, zi - .06, zi - .005, PLASTIC, 0, seed=sd(7))], .1, mass=3)
-plan = {1: ['film_kissa', 'film_kissa', None, 'film_kissa'], 2: ['film_karaoke', 'film_karaoke', 'film_karaoke', 'film_karaoke'], 3: ['film_mahjong', 'blind', 'film_mahjong', 'film_mahjong'], 4: ['film_dental', 'film_dental', 'blind', 'blind'], 5: ['blind', None, 'blind', 'blind']}
+window_film('film_kissa', [sf('h_kissa', 1.96, .49, .12, .8)], 'fabric')
+window_film('film_karaoke', [sf('h_karaoke', 2.02, .505, .52, .95), sf('p_karaoke', .24, .48, 1.05, .8, -.8), sf('h_karaoke', 1.56, .39, .1, .6, .1)])
+window_film('film_mahjong', [sf('h_mahjong', 2.0, .5, .1, .85)])
+window_film('film_english', [sf('h_english', 2.0, .5, .1, .85)]); window_film('film_dental', [sf('h_dental', 1.96, .49, .1, .75)])
+plan = {1: ['film_kissa', 'film_kissa', None, 'film_kissa'], 2: ['film_karaoke', 'film_karaoke', 'film_karaoke', 'film_karaoke'], 3: ['film_mahjong', None, 'film_mahjong', None], 4: ['film_dental', 'film_dental', None, None], 5: [None, 'film_english', 'film_english', None]}
 for f, L_ in plan.items():
     for x, p in zip(WX, L_):
         if p: A.put(p, (x, F[f] + .97, 0), 0, f)
@@ -70,9 +66,9 @@ W2 = 2.25; wd = sd(4); z = FR - .1; sf_, sg = [], []  # 木格子推拉门一扇
 for x0 in (0, W2 / 2):
     a, b = x0 + .02, x0 + W2 / 2 - .02; q = dict(lay=WOOD, seed=wd, bev=.005)
     sf_ += [box(a, a + .07, .06, 2.2, z - .04, z, **q), box(b - .07, b, .06, 2.2, z - .04, z, **q), box(a + .07, b - .07, .06, .5, z - .04, z, **q), box(a + .07, b - .07, 2.1, 2.2, z - .04, z, **q)] + [box(x, x + .022, .5, 2.1, z - .03, z - .005, WOOD, 0, seed=wd) for x in np.linspace(a + .2, b - .22, 4)]
-    sg.append(card([(a + .07, .5, z - .02), (b - .07, .5, z - .02), (b - .07, 2.1, z - .02), (a + .07, 2.1, z - .02)], BLANK, both=True))
+    sg.append(card([(a + .07, .5, z - .02), (b - .07, .5, z - .02), (b - .07, 2.1, z - .02), (a + .07, 2.1, z - .02)], ROOM))
 q = dict(lay=WOOD, seed=wd, bev=.008); sf_ += [box(0, W2, 0, .06, z - .048, z + .06, **q), box(0, W2, 2.2, 2.32, z - .048, z + .06, **q), box(0, .02, .06, HS, z - .048, z + .06, **q), box(W2 - .02, W2, .06, HS, z - .048, z + .06, **q), box(0, W2, HS - .1, HS, z - .048, z + .06, **q)] + [box(x, x + .03, 2.32, HS - .1, z - .05, z, WOOD, 0, seed=wd) for x in np.linspace(.2, W2 - .2, 9)]
-sg.append(card([(.02, 2.32, z - .06), (W2 - .02, 2.32, z - .06), (W2 - .02, HS - .1, z - .06), (.02, HS - .1, z - .06)], BLANK, both=True))
+sg.append(card([(.02, 2.32, z - .06), (W2 - .02, 2.32, z - .06), (W2 - .02, HS - .1, z - .06), (.02, HS - .1, z - .06)], ROOM))
 A.proto('shopfront', 'wall', 'wood', sf_, .5, 'box', 0, mass=95); A.proto('glass_shop', 'glass', 'glass', glass_body(sg), .1, 'none')
 SW = 1.85; sh = [box(0, SW, 0, 2.7, FR - .14, FR - .11, SHUTTER, 0, {'-z': GALV}, seed=sd(0)).split('x', [.9]).split('y', [.5, 1.5]), box(0, .07, 0, 2.7, FR - .17, FR - .06, GALV, .005), box(SW - .07, SW, 0, 2.7, FR - .17, FR - .06, GALV, .005), box(0, SW, 2.7, HS, FR - .3, FR - .03, PAINT, .015, seed=sd(7)), box(0, SW, 0, .05, FR - .15, FR - .09, GALV, .005), box(.3, 1.3, 1.2, 1.45, FR - .11, FR - .106, PLASTIC, 0, {'+z': S('h_forrent', .0)}, seed=sd(0))]
 A.proto('shutter', 'wall', 'steel', drip(sh, 0, SW, 2.7, 1.6, .3), .7, 'box', 0, mass=70)

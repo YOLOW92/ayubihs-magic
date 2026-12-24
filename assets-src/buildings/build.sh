@@ -5,7 +5,8 @@ S "mkdir -p $W/public/assets/mat $W/public/assets/city $W/out"
 rsync -e "ssh -F $C" -a --delete --exclude cache --exclude __pycache__ assets-src/buildings sim:$W/assets-src/ && rsync -e "ssh -F $C" -a public/assets/mat sim:$W/public/assets/ || exit 4
 case $1 in
 atlas) S "cd $W && python3 assets-src/buildings/atlas.py out/atlas" && rsync -e "ssh -F $C" -a sim:$W/out/atlas/ public/assets/mat/;;
-rooms) S ". /content/bin/env.sh; cd $W && blender -b --factory-startup -noaudio -t 12 --python-exit-code 1 --python assets-src/buildings/rooms.py -- out/rooms 2>&1 | grep -vE 'Fra:|Saved|^$' | tail -15";;
+rooms) # 分四路并行渲 16 间，再拼图集
+  S ". /content/bin/env.sh; cd $W && for k in 0 1 2 3; do (NICE=5 blender -b --factory-startup -noaudio -t 4 --python assets-src/buildings/rooms.py -- out/rooms \$((k*4)) \$((k*4+1)) \$((k*4+2)) \$((k*4+3)) 2>&1 | grep -E 'Error|error|Traceback|line |房间') & done; wait; python3 assets-src/buildings/rooms_pack.py out/rooms" && rsync -e "ssh -F $C" -a sim:$W/out/rooms/window_interior.{png,avif,json} public/assets/mat/;;
 shot) # shot <名字> <preview.py 其余参数...>，可同时跑几张：参数之间用 -- 隔开
   shift; S "mkdir -p $W/shots"; J=""; cur=""; for a in "$@" --; do if [ "$a" = -- ]; then set -- $cur; n=$1; shift; J="$J (blender -b --factory-startup -noaudio -t ${THREADS:-8} --python assets-src/buildings/preview.py -- $W/shots/$n.jpg $* 2>&1 | grep -E 'Error|error|Traceback|File .*line' ) &"; cur=""; else cur="$cur $a"; fi; done
   S ". /content/bin/env.sh; cd $W; $J wait"; mkdir -p .run/out/bld; rsync -e "ssh -F $C" -a sim:$W/shots/ .run/out/bld/; ls -t .run/out/bld/*.jpg | head -5;;

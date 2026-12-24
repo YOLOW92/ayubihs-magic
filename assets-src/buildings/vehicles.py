@@ -166,7 +166,7 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
     # 轮拱
     for s_, pk in ((1, right), (-1, left)):
         for zc in (wb, -wb):
-            c = circ2((zc, wr + .01), wr + .052, 22); _, low, _, fo = carve(low, c, 'side', pk, 0, .05); body.append(soup(fo, PAINT, sd(5)))
+            c = circ2((zc, wr + .01), wr + .052, 22); _, low, _, fo = carve(low, c, 'side', pk, 0, .05); body.append(soup(fo, RUBBER))
             _, lin, _, _ = carve(lin, circ2((zc, wr + .01), wr + .06, 14), 'side', lambda A, s_=s_: A[:, 3].mean() * s_ < -.3)
             th = np.radians(np.linspace(-12, 192, 13)); R_ = wr + .055; pr = [(zc + R_ * math.cos(a), wr + .01 + R_ * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .03), s_ * (W2 - .27)
             for i in range(12): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; Q = Q if s_ < 0 else Q[::-1]; body.append(card(Q, RUBBER))
@@ -174,14 +174,14 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
     # 车窗（先切玻璃再切门，缝才会贯通）
     def window(src, poly, view, pk, key, em=0.):
         ins, src, fi, fo = carve(src, poly, view, pk, 0, .012); ring_ = rpoly(poly, 0, 0) if False else poly
-        glass_.setdefault(key, []).append(soup(ins, BLANK, .5, 0, .006)); glass_[key].append(soup(flip(ins), BLANK, .5, 0, .008)); return src, fo
+        glass_.setdefault(key, []).append(soup(ins, BLANK, .5, 0, .006)); return src, fo
     def shrink(poly, d): c = poly.mean(0); return np.array([p + unit(c - p) * d for p in poly])
     doors = g['doors']; cabA = cab; seals = []
     for s_, pk, sd_ in ((1, right, 'l'), (-1, left, 'r')):
         for k, wp in g['wins'].items():
-            poly = rpoly(wp, .045); blk, cabA, _, _ = carve(cabA, poly, 'side', pk, 0); inner = rpoly([np.array(p) for p in shrink(np.array(wp), .024)], .035); gi, fr0, _, fo = carve(blk, inner, 'side', pk, 0, .012); seals += [('side', s_, k, fr0, fo)]; glass_.setdefault(k + sd_ if k != 'q' else 'q' + sd_, []).extend([soup(gi, BLANK, .5, 0, .006), soup(flip(gi), BLANK, .5, 0, .009)])
+            poly = rpoly(wp, .045); blk, cabA, _, _ = carve(cabA, poly, 'side', pk, 0); inner = rpoly([np.array(p) for p in shrink(np.array(wp), .024)], .035); gi, fr0, _, fo = carve(blk, inner, 'side', pk, 0, .012); seals += [('side', s_, k, fr0, fo)]; glass_.setdefault(k + sd_ if k != 'q' else 'q' + sd_, []).extend([soup(gi, BLANK, .5, 0, .006)])
     for nm, key, pk in (('ws', 'ws', fr_), ('rw', 'rw', rr_)):
-        poly = rpoly(g[nm], .07); blk, cabA, _, _ = carve(cabA, poly, 'front', pk, 0); inner = rpoly(shrink(np.array(g[nm], float), .035), .06); gi, fr0, _, fo = carve(blk, inner, 'front', pk, 0, .012); body += [soup(fr0, RUBBER, .5), soup(fo, RUBBER, .5)]; glass_[key] = [soup(gi, BLANK, .5, 0, .005), soup(flip(gi), BLANK, .5, 0, .008)]
+        poly = rpoly(g[nm], .07); blk, cabA, _, _ = carve(cabA, poly, 'front', pk, 0); inner = rpoly(shrink(np.array(g[nm], float), .035), .06); gi, fr0, _, fo = carve(blk, inner, 'front', pk, 0, .012); body += [soup(fr0, RUBBER, .5), soup(fo, RUBBER, .5)]; glass_[key] = [soup(gi, BLANK, .5, 0, .005)]
     # 灯、格栅、保险杠
     fb, rb = [], []
     def lamp_(src, poly, view, pk, lay, seed, em, r=.03, d=.012):
@@ -215,12 +215,12 @@ def passenger(name, sp, paint, trim=None, plate=(0, 0), variant='', openl=False,
     for s_, pk, sd_ in ((1, right, 'l'), (-1, left, 'r')):
         for k, dp in doors.items():
             poly = rpoly(dp, [.05] * len(dp)); a, low, f1, f2 = carve(low, poly, 'side', pk, .006, .022); b, cabA, f3, f4 = carve(cabA, poly, 'side', pk, .006, .022); c, lin, _, _ = carve(lin, poly, 'side', lambda A, s_=s_: A[:, 3].mean() * s_ < -.3, .006); D = [soup(c, PLASTIC, sd(2))]
-            tone(D, a + f1, paint, P2, yt); tone(D, b + f3, paint, P2, yt); tone(body, f2 + f4, paint, P2, yt); parts['door_' + k + sd_] = D
+            tone(D, a, paint, P2, yt); tone(D, b, paint, P2, yt); D.append(soup(f1 + f3, RUBBER)); body.append(soup(f2 + f4, RUBBER)); parts['door_' + k + sd_] = D
     for v, s_, k, fr0, fo in seals:
         sd_ = 'l' if s_ > 0 else 'r'; (parts['door_' + k + sd_] if k in doors else body).extend([soup(fr0, RUBBER, .5), soup(fo, RUBBER, .5)])
     # 机盖、后盖
-    hp = rpoly(g['hood'], .06); a, low, f1, f2 = carve(low, hp, 'top', upf, .007, .02); parts['hood'] = [soup(a + f1, CAR, paint), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, CAR, paint)); body.append(box(-W2 + .2, W2 - .2, .35, ys(L2 - .5) - .06, wb - .45, L2 - .35, RUBBER, 0))
-    if 'trunk' in g: tp = rpoly(g['trunk'], .06); a, low, f1, f2 = carve(low, tp, 'top', upf, .007, .02); parts['trunk'] = [soup(a + f1, CAR, paint), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, CAR, paint))
+    hp = rpoly(g['hood'], .06); a, low, f1, f2 = carve(low, hp, 'top', upf, .007, .02); parts['hood'] = [soup(a, CAR, paint), soup(f1, RUBBER), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, RUBBER)); body.append(box(-W2 + .2, W2 - .2, .35, ys(L2 - .5) - .06, wb - .45, L2 - .35, RUBBER, 0))
+    if 'trunk' in g: tp = rpoly(g['trunk'], .06); a, low, f1, f2 = carve(low, tp, 'top', upf, .007, .02); parts['trunk'] = [soup(a, CAR, paint), soup(f1, RUBBER), soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - np.array([0, .03, 0])), B)[1])(x.copy()) for x in a]), RUBBER)]; body.append(soup(f2, RUBBER))
     # 保险杠：前后端下半截
     fr0, rest = [], []
     for A_ in low:
@@ -337,12 +337,12 @@ def shell2(lv, crown=.02, ang=40, c0=None, ns=10, nc=4, nf=4):
 def cutout(src, poly, view, pk, r=.05, rim_=.02, em=0., gl=True, d=.012):
     """开窗：黑胶条加玻璃。返回 (剩余, 胶条件, 玻璃件)"""
     P = rpoly(poly, r); blk, src, _, _ = carve(src, P, view, pk, 0); c = np.array(poly, float); m = c.mean(0); inner = rpoly([p + unit(m - p) * rim_ * 1.4 for p in c], r * .8); gi, fr0, _, fo = carve(blk, inner, view, pk, 0, d)
-    return src, [soup(fr0, RUBBER, .5), soup(fo, RUBBER, .5)], [soup(gi, BLANK, .5, 0, .006), soup(flip(gi), BLANK, .5, 0, .009)], gi
+    return src, [soup(fr0, RUBBER, .5), soup(fo, RUBBER, .5)], [soup(gi, BLANK, .5, 0, .006)], gi
 def arches(low, zs, r, W2, ins=.3):
     out = []
     for s_, pk in ((1, right), (-1, left)):
         for zc in zs:
-            _, low, _, fo = carve(low, circ2((zc, r - .05), r, 18), 'side', pk, 0, .05); out.append(soup(fo, PAINT, sd(5))); th = np.radians(np.linspace(-5, 185, 11)); pr = [(zc + r * math.cos(a), r - .05 + r * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .02), s_ * (W2 - ins)
+            _, low, _, fo = carve(low, circ2((zc, r - .05), r, 18), 'side', pk, 0, .05); out.append(soup(fo, RUBBER)); th = np.radians(np.linspace(-5, 185, 11)); pr = [(zc + r * math.cos(a), r - .05 + r * math.sin(a)) for a in th]; x0, x1 = s_ * (W2 - .02), s_ * (W2 - ins)
             for i in range(10): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; out.append(card(Q if s_ < 0 else Q[::-1], RUBBER))
             Q = [(x1, y, z) for z, y in pr]; out.append(Comp([Face(mk(Q if newell(np.array(Q)) @ (s_, 0, 0) > 0 else Q[::-1]), RUBBER)], False, False))
     return low, out
@@ -358,7 +358,7 @@ def van(name='car_van', paint=sd(0), openl=False):
     cab, a, G['ws'], _ = cutout(cab, [(-.76, 1.08), (.76, 1.08), (.70, 1.80), (-.70, 1.80)], 'front', fr_, .08, .03); body += a; parts = {}
     for s_, pk, sd_ in ((1, right, 'l'), (-1, left, 'r')):
         cab, a, g_, _ = cutout(cab, [(2.02, 1.10), (1.90, 1.74), (1.02, 1.74), (1.02, 1.10)], 'side', pk, .06, .025); G['f' + sd_] = g_
-        dp = rpoly([(2.0, .62), (2.12, 1.0), (1.97, 1.82), (.93, 1.82), (.93, .50), (1.2, .50)], .06); i_, cab, f1, f2 = carve(cab, dp, 'side', pk, .007, .03); D = a; tone(D, i_ + f1, paint, paint, None); body.append(soup(f2, CAR, paint)); D += [soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - B[:, 3:6] * .05), B)[1])(q.copy()) for q in i_ if q[:, 1].max() < 1.12]), PLASTIC, sd(1)), box(s_ * (W2 - .004), s_ * (W2 + .022), 1.0, 1.03, 1.02, 1.2, PLASTIC, .008, seed=sd(2)).detail(), box(s_ * (W2 + .06), s_ * (W2 + .22), 1.2, 1.52, 2.02, 2.08, PLASTIC, .02, {'-z': GALV}, seed=sd(2)).detail(), tube([(s_ * (W2 - .02), 1.55, 1.98), (s_ * (W2 + .12), 1.56, 2.05), (s_ * (W2 + .12), 1.15, 2.05), (s_ * (W2 - .02), 1.12, 2.02)], .012, 5, PLASTIC, sd(2))]; parts['door_f' + sd_] = D
+        dp = rpoly([(2.0, .62), (2.12, 1.0), (1.97, 1.82), (.93, 1.82), (.93, .50), (1.2, .50)], .06); i_, cab, f1, f2 = carve(cab, dp, 'side', pk, .007, .03); D = a; tone(D, i_, paint, paint, None); D.append(soup(f1, RUBBER)); body.append(soup(f2, RUBBER)); D += [soup(flip([(lambda B: (B.__setitem__((slice(None), slice(0, 3)), B[:, :3] - B[:, 3:6] * .05), B)[1])(q.copy()) for q in i_ if q[:, 1].max() < 1.12]), PLASTIC, sd(1)), box(s_ * (W2 - .004), s_ * (W2 + .022), 1.0, 1.03, 1.02, 1.2, PLASTIC, .008, seed=sd(2)).detail(), box(s_ * (W2 + .06), s_ * (W2 + .22), 1.2, 1.52, 2.02, 2.08, PLASTIC, .02, {'-z': GALV}, seed=sd(2)).detail(), tube([(s_ * (W2 - .02), 1.55, 1.98), (s_ * (W2 + .12), 1.56, 2.05), (s_ * (W2 + .12), 1.15, 2.05), (s_ * (W2 - .02), 1.12, 2.02)], .012, 5, PLASTIC, sd(2))]; parts['door_f' + sd_] = D
     tone(body, cab, paint, paint, None); zf = lambda x, y: L2 + lean(y)
     for s_ in (1, -1): body += lens(s_ * .62, .78, L2 - .005, .30, .17, GALV, .06, 0.); body.append(cyl((s_ * .58, .78, L2 + .02), (s_ * .58, .78, L2 + .034), .06, 12, BLANK, em=1.)); body += lens(s_ * .62, .62, L2 - .005, .26, .06, PLASTIC, sd(5), .35)
     body += [box(-.42, .42, .72, .86, L2 - .012, L2 + .012, PLASTIC, .01, seed=sd(2))] + [box(-.40, .40, y, y + .012, L2 + .012, L2 + .022, GALV, 0) for y in (.75, .79, .83)] + [tube([(x, 1.10, L2 + .03 + lean(1.1)), (x + .5, 1.13, L2 + .03 + lean(1.1))], .008, 4, RUBBER) for x in (-.62, .05)]
@@ -441,11 +441,11 @@ def bus():
     A.proto('roofbox', 'prop', 'steel', [box(-.75, .75, H - .005, H + .2, -1.1, .9, CAR, .06, seed=cream)] + [box(-.6, .6, H + .2, H + .206, z, z + .05, PAINT, 0, seed=sd(5)) for z in np.arange(-.9, .7, .12)], .6, 'box', 0, mass=190); A.link(ids['mid'], A.put('roofbox'), 12)
     for k, c in Dq.items(): A.proto(k, 'prop', 'car', c, .5, 'box', 0, mass=48); ids[k] = A.put(k); A.link(ids['nose' if k == 'door_f' else 'mid'], ids[k], 8)
     own = dict(ws='nose', rw='tail', sl0='tail', sl1='mid', sr0='tail', sr1='mid', door_m='door_m', door_f='door_f')
-    for k, c in G.items(): A.proto('g_' + k, 'glass', 'glass', c, .1, 'none'); A.link(ids[own[k]], A.put('g_' + k), 1.)
+    for k in ('ws', 'rw'): A.proto('g_' + k, 'glass', 'glass', G[k], .1, 'none'); A.link(ids[own[k]], A.put('g_' + k), 1.)  # 侧窗敞着，看得见亮的车厢
     A.proto('wheel', 'prop', 'plastic', wheel(r, .28, .62, steel=True, seed=sd(7)), 1., 'hull', 0, mass=68)
     for s_ in (1, -1):
         for zc in wz: A.link(ids['mid' if zc > 0 else 'tail'], A.put('wheel', (s_ * (W2 - .16), r, zc), 0 if s_ > 0 else 180), 45)
-    A.lamps = [((s_ * .55, 2.5, z), .5) for s_ in (-1, 1) for z in np.arange(-4.5, 4.8, 1.5)]
+    A.light, A.cap = 2.6, .85; A.lamps = [((s_ * .55, 2.5, z), .5) for s_ in (-1, 1) for z in np.arange(-4.5, 4.8, 1.5)]
     A.lights = [dict(pos=[s_ * .92, .74, L2 + .05], color=[1, .93, .82], intensity=220, range=24) for s_ in (1, -1)] + [dict(pos=[0, 2.2, 0], color=[1, .96, .88], intensity=18, range=6)] + [dict(pos=[s_ * 1.06, 1.0, -L2 - .1], color=[1, .08, .04], intensity=6, range=4) for s_ in (1, -1)]; return A
 
 if __name__ == '__main__':
