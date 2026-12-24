@@ -58,7 +58,7 @@ export class State {
   /** 本步里有东西离开或挪动的地方：压在上面的静止块要醒 */
   disturbed: number[] = []; splitQueue = new Set<number>(); extraKeys = new Set<number>();
   /** 画面要再收一次位姿的体：刚停下、刚出生、倒流里变了的 */
-  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
+  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); /** 停住的体现在有没有碰撞体 */ solid = new Uint8Array(MAX_BODIES); nearT = new Float64Array(MAX_BODIES); private gLo = new Float32Array(4096); private gHi = new Float32Array(4096); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
   eye = [0, 2, 40]; wokeAny = false; maxBodies: number; undoing = false;
   static = { boxes: [] as { p: number[]; q: number[]; h: number[] }[] };
 
@@ -138,10 +138,11 @@ export class State {
     this.log(J.BORN, b, 0); this.alive[b] = 1; this.rad[b] = 0; this.bmass[b] = 0; this.nAlive++; this.single[b] = single ? 1 : 0; this.bbld[b] = bld; this.parts[b].length = 0; this.keys.last[b] = -1;
     for (let k = 0; k < 7; k++) this.pose[b * 7 + k] = this.prev[b * 7 + k] = pose[pi + k];
     for (let k = 0; k < 3; k++) { const v = vel ? vel[k] : 0, w = vel ? vel[3 + k] : 0; this.lv[b * 3 + k] = this.lv1[b * 3 + k] = this.lv2[b * 3 + k] = v; this.av[b * 3 + k] = this.av1[b * 3 + k] = this.av2[b * 3 + k] = w; }
-    this.born[b] = this.t; this.fade[b] = Infinity; this.still[b] = 0; this.cool[b] = 0; this.lively[b] = this.t + 2.5; this.bst[b] = 0; this.setBst(b, ACTIVE, true); this.massDirty[b] = 1; this.touchBody(b); this.extraKeys.add(b); return b;
+    this.born[b] = this.t; this.fade[b] = Infinity; this.still[b] = 0; this.cool[b] = 0; this.lively[b] = this.t + 2.5; this.bst[b] = 0; this.solid[b] = 1; this.setBst(b, ACTIVE, true); this.massDirty[b] = 1; this.touchBody(b); this.extraKeys.add(b); return b;
   }
   setBst(b: number, s: number, quiet = false) {
     if (this.bst[b] === s) return; if (!quiet) this.log(J.BST, b, this.bst[b]); this.bst[b] = s; this.touchBody(b); this.extraKeys.add(b); this.sendOnce.add(b); this.still[b] = 0; this.quiet[b] = 0; this.moved[b] = 0;
+    if (s === ACTIVE && !this.solid[b]) this.bodyOn(b, 1); if (s === FROZEN) this.nearT[b] = this.t;
     if (s === ACTIVE) { this.wokeAny = true; if (this.actAt[b] < 0) { this.actAt[b] = this.act.length; this.act.push(b); } for (let k = 0; k < 3; k++) this.wakePos[b * 3 + k] = this.pose[b * 7 + k]; for (let k = 0; k < 7; k++) this.ref[b * 7 + k] = this.pose[b * 7 + k]; }
     else { this.dropAct(b); for (let k = 0; k < 3; k++) this.lv[b * 3 + k] = this.av[b * 3 + k] = 0; if (s === FROZEN) this.bodyAabb(b); }
   }
@@ -198,11 +199,17 @@ export class State {
 
   /** 每隔几步看一次：活动体附近的层放进物理世界，两秒没人靠近就拿出来 */
   wakeCells() {
-    const a = this.act, P = this.pose; let tick = 0;
-    for (const b of this.blds) { if (!b || b.car) continue; for (let n = 0; n < a.length; n++) { const i = a[n] * 7, j = a[n] * 3, m = this.rad[a[n]] + 1.5 + 0.12 * (Math.abs(this.lv[j]) + Math.abs(this.lv[j + 1]) + Math.abs(this.lv[j + 2])), big = this.parts[a[n]].length > 1 && !this.single[a[n]]; let x = P[i], y = P[i + 1], z = P[i + 2]; if (big) { this.worldCom(a[n], C3); x = C3[0]; y = C3[1]; z = C3[2]; }
-      if (x + m < b.min[0] || x - m > b.max[0] || y + m < b.min[1] || y - m > b.max[1] || z + m < b.min[2] || z - m > b.max[2]) continue; for (const c of b.cells) if (c.near !== this.t && x + m > c.min[0] && x - m < c.max[0] && y + m > c.min[1] && y - m < c.max[1] && z + m > c.min[2] && z - m < c.max[2]) { if (c.near < 0) this.cellOn(c, 1); c.near = this.t; } }
-      for (const c of b.cells) if (c.near >= 0 && this.t - c.near > 2) { c.near = -1; this.cellOn(c, 0); tick++; } } return tick;
+    const a = this.act, P = this.pose, lo = this.gLo, hi = this.gHi, t = this.t; lo.fill(1e9); hi.fill(-1e9);
+    // 先把活动体（加上余量）涂到 4 米一格的平面图上，每格记高度范围，再让静止的东西去查
+    for (let n = 0; n < a.length; n++) {
+      const b = a[n], i = b * 7, j = b * 3, m = this.rad[b] + 1.2 + 0.1 * (Math.abs(this.lv[j]) + Math.abs(this.lv[j + 1]) + Math.abs(this.lv[j + 2])); let x = P[i], y = P[i + 1], z = P[i + 2]; if (!this.single[b]) { this.worldCom(b, C3); x = C3[0]; y = C3[1]; z = C3[2]; }
+      const x0 = cl((x - m) / 4 + 32), x1 = cl((x + m) / 4 + 32), z0 = cl((z - m) / 4 + 32), z1 = cl((z + m) / 4 + 32); for (let u = z0; u <= z1; u++) for (let v = x0; v <= x1; v++) { const k = u * 64 + v; if (y - m < lo[k]) lo[k] = y - m; if (y + m > hi[k]) hi[k] = y + m; }
+    }
+    const near = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => { const x0 = cl(ax / 4 + 32), x1 = cl(bx / 4 + 32), z0 = cl(az / 4 + 32), z1 = cl(bz / 4 + 32); for (let u = z0; u <= z1; u++) for (let v = x0; v <= x1; v++) { const k = u * 64 + v; if (lo[k] < by && hi[k] > ay) return true; } return false; };
+    for (const b of this.blds) { if (!b || b.car) continue; for (const c of b.cells) { if (a.length && near(c.min[0], c.min[1], c.min[2], c.max[0], c.max[1], c.max[2])) { if (c.near < 0) this.cellOn(c, 1); c.near = t; } else if (c.near >= 0 && t - c.near > 1.5) { c.near = -1; this.cellOn(c, 0); } } }
+    const A = this.aabb; for (let b = 0; b < this.nb; b++) { if (!this.alive[b] || this.bst[b] !== FROZEN) continue; const i = b * 6; if (a.length && near(A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) { if (!this.solid[b]) this.bodyOn(b, 1); this.nearT[b] = t; } else if (this.solid[b] && t - this.nearT[b] > 1.5) this.bodyOn(b, 0); }
   }
+  private bodyOn(b: number, v: number) { this.solid[b] = v; for (const p of this.parts[b]) this.touchPart(p); }
   private cellOn(c: Bld['cells'][number], v: number) { for (const p of c.parts) { this.awake[p] = v; this.touchPart(p); for (let k = this.chunk0[p]; k < this.chunk0[p] + this.chunkN[p]; k++) { this.awake[k] = v; if (this.owner[k] === REST) this.touchPart(k); } } }
 
   sweep() { for (const b of this.empty) if (this.alive[b] && !this.parts[b].length && !this.shot.has(b)) this.kill(b); this.empty.length = 0; }
@@ -236,7 +243,7 @@ export class State {
   }
   pushVel(b: number) { this.velDirty[b] = 0; const r = this.rb[b], j = b * 3; if (!r || this.bst[b] !== ACTIVE) return; V.x = this.lv[j]; V.y = this.lv[j + 1]; V.z = this.lv[j + 2]; r.setLinvel(V, true); V.x = this.av[j]; V.y = this.av[j + 1]; V.z = this.av[j + 2]; r.setAngvel(V, true); }
   /** 这块现在该有哪种碰撞体 */
-  private colWant(p: number) { const o = this.owner[p]; return (o === REST && !this.awake[p]) || this.shape[p] === 2 || this.st[p] !== INTACT || o === HIDDEN || (o >= 0 && (!this.alive[o] || this.fade[o] < Infinity)) ? HIDDEN : o; }
+  private colWant(p: number) { const o = this.owner[p]; return (o === REST && !this.awake[p]) || (o >= 0 && this.bst[o] === FROZEN && !this.solid[o]) || this.shape[p] === 2 || this.st[p] !== INTACT || o === HIDDEN || (o >= 0 && (!this.alive[o] || this.fade[o] < Infinity)) ? HIDDEN : o; }
   private makeCollider(p: number, o: number) {
     const R = this.R, h = this.half, i = p * 3, j = p * 7; let hx = h[i], hy = h[i + 1], hz = h[i + 2]; const chunk = this.parent[p] >= 0;
     // 动体的碰撞盒略小：预切块的包围盒互相重叠，不缩会一出生就弹开
@@ -273,6 +280,7 @@ export class State {
   evicted(kind: number, i: number) { if (kind === J.DEAD && !this.alive[i]) { this.freeB.push(i); this.shot.delete(i); this.extOf.delete(i); } }
 }
 /** 物理用的质量压缩过：几百吨的大块压着几十公斤的碎块，原样给解算器会抖会炸。能量按真实质量另算 */
+const cl = (v: number) => (v < 0 ? 0 : v > 63 ? 63 : v | 0);
 export const phys = (m: number) => 1000 * Math.pow(Math.max(m, 4) / 1000, 0.55);
 const E3 = new Float64Array(3), C3 = new Float64Array(3), D3 = new Float64Array(3), P7 = new Float64Array(7), V = { x: 0, y: 0, z: 0 }, ZERO = { x: 0, y: 0, z: 0 }, IDQ = { x: 0, y: 0, z: 0, w: 1 };
 /** 碎块相对它的构件的位姿（预切块和构件同向） */

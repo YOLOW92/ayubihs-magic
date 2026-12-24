@@ -24,8 +24,9 @@ export class Sim {
     if (c.c === 'asset') s.assets[c.id] = c.def as AssetDef;
     else if (c.c === 'spawn') initStructure(s, s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed));
     else if (c.c === 'static') for (const b of c.boxes) s.world.createCollider(R.ColliderDesc.cuboid(b.half[0], b.half[1], b.half[2]).setTranslation(b.pos[0], b.pos[1], b.pos[2]).setRotation({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }).setFriction(0.8));
-    else if (c.c === 'ground') for (const g of groundBoxes(c)) s.world.createCollider(R.ColliderDesc.cuboid(g[2], 0.5, g[3]).setTranslation(g[0], g[4] - 0.5, g[1]).setFriction(0.85));
+    else if (c.c === 'ground') { const G = groundBoxes(c); if (G.length) s.world.createCollider(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85)); }
   }
+  free() { this.s.world.free(); this.s.q.free(); clearEvents(); clearImpacts(); }
   wasReset = false;
   private reset() {
     const t = this.s.t, eye = this.s.eye; this.s.world.free(); this.s.q.free(); (this.s as { world: unknown }).world = null; (this.s as { q: unknown }).q = null; this.s = new State(this.R, this.maxBodies, this.seed); this.s.t = t; this.s.eye = eye; this.started = t; this.cmds.length = 0; clearEvents(); clearImpacts(); this.flat(); for (const c of this.log) this.place(c); this.wasReset = true; this.rewinding = false; this.kb.fill(-1);
@@ -100,7 +101,7 @@ export class Sim {
   /** 松手：从这一刻的位姿和速度接着走 */
   private release() {
     const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear();
-    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; for (let c = 0; c < 3; c++) s.wakePos[j + c] = s.pose[b * 7 + c]; s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); }
+    for (let b = 0; b < s.nb; b++) { if (!s.alive[b]) continue; const j = b * 3; if (s.massDirty[b]) { const l = s.lv.slice(j, j + 3); s.recalc(b); s.lv.set(l, j); } if (s.bst[b] === FROZEN) for (let c = 0; c < 3; c++) s.lv[j + c] = s.av[j + c] = 0; else s.extraKeys.add(b); for (const [x, y] of [[s.lv1, s.lv], [s.lv2, s.lv], [s.av1, s.av], [s.av2, s.av]]) for (let c = 0; c < 3; c++) x[j + c] = y[j + c]; for (let c = 0; c < 3; c++) s.wakePos[j + c] = s.pose[b * 7 + c]; s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b); if (s.bst[b] === FROZEN) s.bodyAabb(b); s.nearT[b] = s.t; }
     for (const b of s.blds) if (b) { for (const c of b.cells) if (c.near >= 0) c.near = s.t; b.pending = 0; b.dirty = !b.car; b.hot = s.t + 0.5; }
     s.flush();
   }

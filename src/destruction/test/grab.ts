@@ -1,0 +1,5 @@
+// 引力：抓成一团后抖不抖、炸不炸
+import { make, run, cut, report } from './harness';
+const sim = await make(), s = sim.s; run(sim, 0.3); cut(sim, (_x, z, f) => f === 0 && z > 4); run(sim, 0.8); const z0 = s.blds[0].max[2] + 9; sim.push({ c: 'field', id: 1, f: { type: 'attract', pos: [0, 9, z0], radius: 18, strength: 34, hold: 2, maxMass: 9000 } });
+for (let i = 0; i < 12; i++) { const r = run(sim, 0.75); let n = 0, v = 0, w = 0, m = 0, far = 0, vm = 0; for (const b of s.act) { const d = Math.hypot(s.pose[b * 7], s.pose[b * 7 + 1] - 9, s.pose[b * 7 + 2] - z0); if (d < 7) { const q = Math.hypot(...s.lv.subarray(b * 3, b * 3 + 3)); n++; v += q; vm = Math.max(vm, q); w += Math.hypot(...s.av.subarray(b * 3, b * 3 + 3)); m += s.bmass[b]; far = Math.max(far, d); } } console.log(s.t.toFixed(2), 'n', n, 't', (m / 1000).toFixed(1), 'v均', (v / n).toFixed(2), 'v大', vm.toFixed(1), 'w均', (w / n).toFixed(2), '半径', far.toFixed(1), 'ms', r.avg, r.worst, 'act', s.act.length, 'rest', report(sim).rest); }
+sim.push({ c: 'field', id: 1, f: null }); run(sim, 6); console.log(report(sim));
