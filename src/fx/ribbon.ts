@@ -47,9 +47,10 @@ void main() { float r = abs(vQ.x), c = exp(-r * r / (vI.y * vI.y) * 1.2), g = po
   }
 }
 
+const BLANK = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = true;
 /** 地裂 */
 export class Cracks {
-  readonly seg = new Ring(900, 16, 11); readonly slab = new Ring(700, 16, 11); readonly mesh: THREE.Mesh; readonly blocks: THREE.Mesh; readonly mats: THREE.MeshStandardMaterial[]; readonly u = { uNow: { value: 0 } };
+  readonly seg = new Ring(900, 16, 11); readonly slab = new Ring(700, 16, 11); readonly mesh: THREE.Mesh; readonly blocks: THREE.Mesh; readonly mats: THREE.MeshStandardMaterial[]; readonly u = { uNow: { value: 0 }, uMark: { value: BLANK as THREE.Texture }, uMarkOn: { value: 0 } };
   constructor() {
     const g = new THREE.InstancedBufferGeometry(), pos: number[] = [], ix: number[] = []; for (let i = 0; i <= 3; i++) pos.push(-1, 0, i / 3, 1, 0, i / 3); for (let i = 0; i < 3; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3)); g.setIndex(ix); this.seg.attrs(g, 'd'); g.instanceCount = this.seg.n;
@@ -72,14 +73,16 @@ vec3 transformed = c + nr * position.x * w * 1.35 + vec3(0., .014, 0.); if (t < 
     for (let i = 0; i < A; i++) { quad(q(i, 0, 0), q(i, 0, 1), q(i + 1, 0, 1), q(i + 1, 0, 0)); quad(q(i + 1, B, 0), q(i + 1, B, 1), q(i, B, 1), q(i, B, 0)); }
     for (let j = 0; j < B; j++) { quad(q(0, j + 1, 0), q(0, j + 1, 1), q(0, j, 1), q(0, j, 0)); quad(q(A, j, 0), q(A, j, 1), q(A, j + 1, 1), q(A, j + 1, 0)); }
     const b = new THREE.InstancedBufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => +(i % 3 === 1)), 3)); this.slab.attrs(b, 'd'); b.instanceCount = this.slab.n;
-    const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .75, flatShading: true, side: THREE.DoubleSide }); bm.onBeforeCompile = s => { patchStandard(s as never); s.uniforms.uNow = this.u.uNow; s.uniforms.tAlb = U.tAlb; // d0 内沿两端xz | d1 外沿两端xz | d2 抬高0,抬高1,地面y,出生 | d3 种子,厚,外沿抬高,-
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 d0, d1, d2, d3; uniform float uNow; varying vec4 vL; ${noise}`)
+    const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .75, flatShading: true, side: THREE.DoubleSide }); bm.onBeforeCompile = s => { patchStandard(s as never); Object.assign(s.uniforms, this.u); s.uniforms.tAlb = U.tAlb; // d0 内沿两端xz | d1 外沿两端xz | d2 抬高0,抬高1,地面y,出生 | d3 种子,厚,外沿抬高,-
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 d0, d1, d2, d3; uniform float uNow; varying vec4 vL; varying vec2 vA; ${noise}`)
         .replace('#include <begin_vertex>', `float t = uNow - d2.w, k = t < 0. ? 0. : 1. - exp(-t * 8.) * cos(t * 13.), sd = d3.x * 97.; vec2 pi = mix(d0.xy, d0.zw, position.x), po = mix(d1.xy, d1.zw, position.x), ac = normalize(po - pi + 1e-5), al = normalize(d0.zw - d0.xy + 1e-5); float W = length(po - pi), j0 = n1(vec2(position.x * 5.3 + sd, 1.)) - .5, j1 = n1(vec2(position.x * 4.1 + sd, 7.)) - .5, j2 = n1(vec2(position.z * 3.7 + sd, step(.5, position.x) * 9.)) - .5;
-vec2 xz = mix(pi + ac * j0 * W * .34, po + ac * j1 * W * .5, position.z) + al * j2 * .16; float up = mix(mix(d2.x, d2.y, position.x), d3.z, position.z) * k + (n1(xz * 3.) - .5) * .02;
-vec3 transformed = vec3(xz.x, d2.z + .006 + up - (1. - position.y) * d3.y, xz.y); if (position.y < .5) transformed.xz += ac * W * .10 * (.5 - position.z); if (t < 0.) transformed = vec3(0., -999., 0.); vL = vec4(xz, position.y, d3.x);`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vL; precision highp sampler2DArray; uniform sampler2DArray tAlb; ${noise}`).replace('#include <color_fragment>', `#include <color_fragment>
-{ float dep = 1. - vL.z, tp = smoothstep(.02, .0, dep); vec3 as = texture(tAlb, vec3(vL.xy / 2.5, 13.)).rgb, br = texture(tAlb, vec3(vL.x * .7 + vL.y * .7, dep * .3 + vL.w, 2.)).rgb; float f = fb(vL.xy * 2.3);
-  diffuseColor.rgb = mix(mix(as * .8, br * vec3(.62, .55, .47), smoothstep(.35, .6, dep + (f - .5) * .25)) * (.55 + .6 * f), as * .62 * (.75 + .5 * f), tp); }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.95, .42 + .25 * fb(vL.xy * 1.7), step(.98, vL.z));'); };
+vec2 xz = mix(pi + ac * j0 * W * .34, po + ac * j1 * W * .5, position.z) + al * j2 * .16, mi = (d0.xy + d0.zw) * .5, ax = (d1.xy + d1.zw) * .5 - mi; float Wm = max(length(ax), .05); ax /= Wm;
+float up = mix(d2.x, d3.z, clamp(dot(xz - mi, ax) / Wm, -.4, 1.3)) * k + dot(xz - mi, vec2(-ax.y, ax.x)) * (d2.y - d2.x) * .6 * k;
+vec3 transformed = vec3(xz.x, d2.z + .006 + max(up, 0.) - (1. - position.y) * d3.y, xz.y); if (position.y < .5) transformed.xz += ac * W * .10 * (.5 - position.z); if (t < 0.) transformed = vec3(0., -999., 0.); vL = vec4(xz, position.y, d3.x); vA = vec2(position.x * length(d0.zw - d0.xy) + position.z * W, (1. - position.y) * d3.y);`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vL; varying vec2 vA; precision highp sampler2DArray; uniform sampler2DArray tAlb; uniform sampler2D uMark; uniform float uMarkOn; ${noise}`).replace('#include <color_fragment>', `#include <color_fragment>
+{ float dep = 1. - vL.z, tp = smoothstep(.02, .0, dep); vec3 as = texture(tAlb, vec3(vL.xy / 2.5, 13.)).rgb, br = texture(tAlb, vec3(vA * .6 + vL.w * 7., 2.)).rgb; float f = fb(vL.xy * 2.3);
+  diffuseColor.rgb = mix(mix(as * .8, br * vec3(.62, .55, .47), smoothstep(.05, .09, vA.y + (f - .5) * .03)) * (.55 + .6 * f), as * .62 * (.75 + .5 * f), tp);
+  if (uMarkOn > .5 && tp > .5) { vec3 mk = (texture2D(uMark, vL.xy / 240. + .5).rgb - .5) * .8; float wear = smoothstep(.62, .40, n1(vL.xy * 7.) * .5 + f * .5), ye = smoothstep(-.012, .012, mk.g), pt = max(smoothstep(-.012, .012, mk.r), ye) * mix(.35, 1., wear); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.52, .52, .50), vec3(.48, .27, .05), ye), pt); } }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.95, .42 + .25 * fb(vL.xy * 1.7), step(.98, vL.z));'); };
     this.blocks = new THREE.Mesh(b, bm); this.blocks.frustumCulled = false; this.blocks.name = 'fx.slabs'; this.blocks.visible = false; this.blocks.castShadow = true; this.blocks.receiveShadow = this.mesh.receiveShadow = true; this.mats = [m, bm];
   }
   /** 从 a 裂到 b，w 最大半宽（米），speed 裂口推进速度。返回路径点供喷土用 */
@@ -105,7 +108,7 @@ function n1(x: number) { const f = (n: number) => { const s = Math.sin(n * 127.1
 export class Crystals {
   readonly ring = new Ring(2400, 12, 3); readonly mesh: THREE.Mesh; readonly mat: THREE.MeshStandardMaterial; readonly u = { uNow: { value: 0 } };
   constructor() {
-    const P: number[] = []; for (let i = 0; i < 5; i++) { const a = i * Math.PI * .4, b = a + Math.PI * .4, c = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]; P.push(c[0] * .8, 0, c[1] * .8, c[0], .68, c[1], c[2] * .8, 0, c[3] * .8, c[2] * .8, 0, c[3] * .8, c[0], .68, c[1], c[2], .68, c[3], c[0], .68, c[1], .25, 1, .1, c[2], .68, c[3]); }
+    const P: number[] = []; for (let i = 0; i < 5; i++) { const a = i * Math.PI * .4, b = a + Math.PI * .4, c = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]; P.push(c[0], 0, c[1], c[0] * .82, .5, c[1] * .82, c[2], 0, c[3], c[2], 0, c[3], c[0] * .82, .5, c[1] * .82, c[2] * .82, .5, c[3] * .82, c[0] * .82, .5, c[1] * .82, .15, 1, .1, c[2] * .82, .5, c[3] * .82); }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); this.ring.attrs(g, 'd'); g.instanceCount = this.ring.n;
     const m = this.mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .22, metalness: 0, emissive: 0x9fb8d0, emissiveIntensity: .42 }); m.onBeforeCompile = s => { patchStandard(s as never); s.uniforms.uNow = this.u.uNow; // d0 位置,出生 | d1 朝向,粗 | d2 长,自转,种子,化掉的时刻
       const X = `float t = uNow - d0.w, k = t < 0. ? 0. : 1. - exp(-t * 3.2); k *= 1. - smoothstep(d2.w - 1.5, d2.w, t); vec3 Y = normalize(d1.xyz), Xx = normalize(abs(Y.y) < .9 ? cross(vec3(0., 1., 0.), Y) : cross(vec3(1., 0., 0.), Y)), Zz = cross(Xx, Y); float cr = cos(d2.y), sr = sin(d2.y); mat3 mR = mat3(Xx * cr + Zz * sr, Y, Zz * cr - Xx * sr);`;

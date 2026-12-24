@@ -21,7 +21,7 @@ const N3 = (seed: number, n: number): V3 => { const a = hs(seed, n) * PI2, z = h
 
 // 每帧写面片用的草稿，不分配对象
 const O = { em: 0, flip: 1, up: 1, th: 1, lean: 0, amb: 1, sun: 1, bias: 0, kt: 1, roll: 0, bot: 0, r: .3, g: .3, b: .3 };
-export const DUST: V3 = [.30, .275, .245], SMOKE: V3 = [.056, .055, .055], MIST: V3 = [.62, .66, .70];
+export const DUST: V3 = [.285, .275, .255], SMOKE: V3 = [.056, .055, .055], MIST: V3 = [.62, .66, .70];
 function reset() { O.em = 0; O.flip = 1; O.up = 1; O.th = 1; O.lean = 0; O.amb = 1; O.sun = 1; O.bias = 0; O.kt = 1; O.roll = 0; O.bot = 0; }
 const tint = (c: V3, k = 1) => { O.r = c[0] * k; O.g = c[1] * k; O.b = c[2] * k; };
 /** 放一张面片。贴地的 y 是格子底边高度；悬空的（O.bot=1）y 是烟团中心，绕中心转。t 是模拟时间，循环层自动取模 */
@@ -107,12 +107,12 @@ export const DEFS: Record<FxKind, Def> = {
       const N = 4; for (let k = 0; k < N; k++) {
         const q = t - (k ? .02 + .1 * sd(i, k) : 0); if (q <= 0) continue; const a = sd(i, k + 10) * PI2, d = k ? r * (.34 + .3 * sd(i, k + 20)) : 0, H = r * (k ? 2.4 + 1.1 * sd(i, k + 30) : 4.4), st = q * s0, sim = st < 1.7 ? st * 1.0 : 1.7 + (st - 1.7) * .42, w = Math.max(0, q - .8), L = (k + (i.seed < .5 ? 1 : 0)) & 1 ? E.id.fireB : E.id.fireA;
         O.flip = sd(i, k + 40) < .5 ? -1 : 1; O.th = H * .22; O.em = 16 * f * vis * (1 + 4.5 * Math.exp(-q * 8)); O.sun = mix(.12, .7, ss(.4, 1.6, q)); O.kt = 1.06 + .28 * Math.exp(-q * 6); O.lean = .025 * w * E.wind[0]; O.bias = k === 3 ? r * .5 : 0; O.up = g ? 1 : .6; O.bot = g ? 0 : 1;
-        const life = DEFS.fireball.life(i), op = ss(life, life * .32, q) * vis * (k ? .8 : 1.1);
+        const life = DEFS.fireball.life(i), op = ss(life, life * .32, q) * vis * (k ? .8 : 1.1) * mix(.22, 1, ss(.02, .34, q)); // 头几帧几乎全是光，别让冷下来的外壳描出一圈黑边
         put(E, L, i.pos[0] + Math.cos(a) * d + E.wind[0] * w * .8, (g ? i.gy - H * .02 : i.pos[1] + H * .05 + Math.min(w, 5) * r * .16) + (k && !g ? (sd(i, k + 50) - .5) * r * .7 : 0) + w * .22, i.pos[2] + Math.sin(a) * d + E.wind[2] * w * .8, H * (1 + .035 * w), sim, op);
       }
       if (g) { const q = t * s0; reset(); tint(DUST, .7); O.th = r * .4; for (let k = 0; k < 10; k++) { const a = (k + sd(i, k + 60)) / 10 * PI2, d = r * (.5 + (.9 + .5 * sd(i, k + 80)) * (1 - Math.exp(-q * 2.4))), h = r * (.34 + .55 * sd(i, k + 70) ** 1.5); O.flip = k & 1 ? 1 : -1; put(E, k % 3 ? E.id.surge : E.id.dustUpB, i.pos[0] + Math.cos(a) * d + E.wind[0] * q * .4, i.gy - h * .06, i.pos[2] + Math.sin(a) * d + E.wind[2] * q * .4, h, .15 + q * 1.1, .5 * vis * ss(5.5, 1, q) * ss(.03, .2, q), 1.5 + 1.1 * sd(i, k + 90)); } }
       const c = fireCurve(t) * f * vis, y = i.pos[1] + r * (g ? .55 : .1) + t * .5; if (c > .002) { }
-      if (t < .35) { reset(); halo(E, i.pos[0], y, i.pos[2], r * 7.5, 26 * f * Math.exp(-t * 16), HOT); } halo(E, i.pos[0], y, i.pos[2], r * 6, 1.1 * c, FIRE);
+      if (t < .35) { reset(); O.bias = r; halo(E, i.pos[0], y, i.pos[2], r * 7.5, 30 * f * Math.exp(-t * 15), HOT); halo(E, i.pos[0], y, i.pos[2], r * 3.2, 90 * f * Math.exp(-t * 26), HOT); O.bias = 0; } halo(E, i.pos[0], y, i.pos[2], r * 6, 1.1 * c, FIRE);
     },
     tick(E, i, t) { const r = i.r; if (t < .4) { const q = t / .4; E.ctx.render.distort({ pos: i.pos, radius: r * (.5 + 4.5 * (1 - (1 - q) * (1 - q))), strength: (1 - q) * (1 - q) * .9 * i.k, kind: 'ring' }); } if (t > .1 && t < 4) { P[0] = i.pos[0]; P[1] = i.pos[1] + r * (.9 + t * .3); P[2] = i.pos[2]; E.ctx.render.distort({ pos: P, radius: r * 1.5, strength: .5 * ss(4, .8, t) * i.k, kind: 'haze' }); } },
   },

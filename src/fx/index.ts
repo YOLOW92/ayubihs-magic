@@ -106,6 +106,8 @@ export function create(ctx: Ctx): Fx & { dbg(): unknown } {
       // 几何原点都在世界原点，别让俯视高度图、环境图、水面反射把没展开的几何画进去：单独一层，只给主相机看
       R.camera.layers.enable(2); for (const m of [bits.solid, bits.glass, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh]) { m.layers.set(2); m.userData.reflect = false; }
       sp.mesh.onBeforeRender = r => { const t = r.getRenderTarget(), w = t ? t.width : r.domElement.width, h = t ? t.height : r.domElement.height, v = sp.u.uRes.value; if (v.x !== w || v.y !== h) { v.set(w, h); (sp.mesh.material as THREE.RawShaderMaterial).uniformsNeedUpdate = true; } };
+      // 翘起的路面板要接着斑马线：路面材质编译时顺手记下它的标线贴图（只读，不改它的着色器）
+      R.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (!m || m.name !== 'ground') return; const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f.call(m, s, r); const t = s.uniforms.uMark?.value as THREE.Texture | undefined; if (t) { cracks.u.uMark.value = t; cracks.u.uMarkOn.value = 1; } }; });
       try { await load(); ready = true; } catch (e) { console.error('特效图集没加载成：' + e); ready = true; } listen();
       // 预热：全部设成可见编译一次，避免第一次爆炸时卡
       const all = [sp.mesh, bits.glass, bits.streak, bolts.mesh, bits.solid, cracks.mesh, cracks.blocks, ice.mesh], v = all.map(m => m.visible); all.forEach(m => m.visible = true); await Promise.all([R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]).catch(() => 0); all.forEach((m, i) => m.visible = v[i]);

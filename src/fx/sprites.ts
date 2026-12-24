@@ -48,7 +48,7 @@ float grain(vec2 q) { float a = texture(tNoise, q).b; return a * .6 + texture(tN
 void main() {
   float z = vUv.z, fade = 1., th = vPar.z;
   if (uHasDepth > .5) { float s = texelFetch(tDepth, ivec2(gl_FragCoord.xy / uRes * vec2(textureSize(tDepth, 0))), 0).r, b = sqrt(max(0., 1. - dot(vQ, vQ) * .7)); fade = clamp((s - z + th * b * .75) / (th * 1.1 + .05), 0., 1.); fade = fade * fade * (3. - 2. * fade); if (fade <= .002) discard; }
-  fade *= smoothstep(.25, .8 + min(th, 2.), z); float lay = vTex.x;
+  fade *= smoothstep(.25, .8 + min(th, 2.), z) * (vUv.y < 0. ? smoothstep(-.14, 0., vUv.y) : 1.); float lay = vTex.x;
   if (lay < 0.) { // 纯光晕，没有贴图
     float r = length(vQ), g = max(0., exp(-r * r * 4.5) - .0111); o = vec4(vCol.rgb * (g * vPar.x * fade), 0.); return; }
   vec2 mv = uMv[int(lay)], c = vec2(vUv.x, abs(vUv.y)); // 贴地的多往下画一截，镜像取样，烟就漫到前面的地上
@@ -98,10 +98,10 @@ export class Sprites {
       const vx = e[0] * x + e[4] * y + e[8] * z + e[12], vy = e[1] * x + e[5] * y + e[9] * z + e[13], w = Math.max(vz, .5), sx = vx / w * f / as, sy = vy / w * f;
       const hx = d[o + 4] * (d[o + 14] - d[o + 12]) * .5 / w * f / as, hy = d[o + 5] * (d[o + 15] - d[o + 13]) * .5 / w * f, rx = Math.hypot(hx, hy * .3) + r * .1 / w, ry = Math.hypot(hy, hx * .3) + r * .1 / w;
       const cx = Math.min(1, sx + rx) - Math.max(-1, sx - rx), cy = Math.min(1, sy + ry) - Math.max(-1, sy - ry); if (cx <= 0 || cy <= 0) continue;
-      cov[i] = cx * cy * .25; k[i] = vz - d[o + 27]; ix[n++] = i;
+      cov[i] = cx * cy * .25; IMP[i] = cov[i] * (d[o + 20] > 0 ? 5 : 1); k[i] = vz - d[o + 27]; ix[n++] = i;
     }
-    // 先按屏幕面积从大到小累加，超预算的（远的、小的）渐隐掉
-    sortDesc(ix, n, cov, 6e5); let m = 0;
+    // 先按屏幕面积从大到小累加（发光的多给几倍分量），超预算的（远的、小的）渐隐掉
+    sortDesc(ix, n, IMP, 6e5); let m = 0;
     for (let i = 0; i < n && i < DRAWN; i++) { const s = ix[i]; total += cov[s]; const w = Math.min(1 - Math.max(0, Math.min(1, (total - budget * .85) / (budget * .15))), n > DRAWN ? Math.min(1, (DRAWN - i) / 40) : 1); // 名额不够时末尾 40 张渐隐，不突然消失
       if (w <= .01) continue; FADE[s] = w; ix[m++] = s; }
     sortDesc(ix, m, k, 6e3); const q = this.out; for (let i = 0; i < m; i++) { const o = i * STRIDE, p = ix[i] * STRIDE, w = FADE[ix[i]]; for (let j = 0; j < STRIDE; j++) q[o + j] = d[p + j]; q[o + 19] *= w; q[o + 20] *= w; }
@@ -109,7 +109,7 @@ export class Sprites {
     if (m) { this.buf.clearUpdateRanges(); this.buf.addUpdateRange(0, m * STRIDE); this.buf.needsUpdate = true; }
   }
 }
-const SCRATCH = new Float32Array(MAX_SPRITES), FADE = new Float32Array(MAX_SPRITES);
+const SCRATCH = new Float32Array(MAX_SPRITES), FADE = new Float32Array(MAX_SPRITES), IMP = new Float32Array(MAX_SPRITES);
 const PACK = new Uint32Array(MAX_SPRITES);
 /** 按 key 从大到小排：量化成 22 位和下标拼在一个整数里，走原生排序 */
 function sortDesc(ix: Uint16Array, n: number, key: Float32Array, scale: number) { for (let i = 0; i < n; i++) PACK[i] = (4194303 - Math.max(0, Math.min(4194303, key[ix[i]] * scale | 0))) * 1024 + ix[i]; const a = PACK.subarray(0, n).sort(); for (let i = 0; i < n; i++) ix[i] = a[i] & 1023; }

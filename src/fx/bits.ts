@@ -37,21 +37,23 @@ export class Bits {
   constructor(nSolid: number, nStreak: number) {
     this.rs = ring(nSolid); this.rk = ring(nStreak);
     // 三种外形塞进同一个几何：碎块、玻璃片、纸。每种 8 个三角形，顶点数相同，按类型选
-    const chunk: number[] = [], glass: number[] = [], paper: number[] = [], o = [[1, .1, 0], [-.9, 0, .15], [.1, .75, .1], [0, -.7, 0], [.15, 0, .85], [-.1, .1, -.95]];
-    for (const [a, b, c] of [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [4, 3, 0], [1, 3, 4], [5, 3, 1], [0, 3, 5]]) chunk.push(...o[a], ...o[b], ...o[c]);
+    const chunk: number[] = [], glass: number[] = [], paper: number[] = []; let sd = 11; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+    { const g = new THREE.IcosahedronGeometry(1, 0).attributes.position, cut = Array.from({ length: 7 }, () => { const v = new THREE.Vector3(R() - .5, R() - .5, R() - .5).normalize(); return { v, d: .5 + .28 * R() }; }), v = new THREE.Vector3();
+      for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); let r = 1; for (const c of cut) { const q = v.dot(c.v); if (q > .1) r = Math.min(r, c.d / q); } chunk.push(v.x * r, v.y * r, v.z * r); } }
     const t = [[-.8, -.5], [1, -.35], [.05, .8]], h = .035, T = t.map(p => [p[0], h, p[1]]), B = t.map(p => [p[0], -h, p[1]]); glass.push(...T[0], ...T[2], ...T[1], ...B[0], ...B[1], ...B[2]);
     for (let i = 0; i < 3; i++) { const j = (i + 1) % 3; glass.push(...T[i], ...T[j], ...B[i], ...T[j], ...B[j], ...B[i]); }
     for (let i = 0; i < 4; i++) { const x0 = i / 2 - 1, x1 = x0 + .5; paper.push(x0, 0, -.7, x0, 0, .7, x1, 0, .7, x0, 0, -.7, x1, 0, .7, x1, 0, -.7); }
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(chunk, 3)); g.setAttribute('pB', new THREE.Float32BufferAttribute(glass, 3)); g.setAttribute('pC', new THREE.Float32BufferAttribute(paper, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(72).map((_, i) => +(i % 3 === 1)), 3));
+    while (glass.length < chunk.length) glass.push(0, 0, 0); while (paper.length < chunk.length) paper.push(0, 0, 0);
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(chunk, 3)); g.setAttribute('pB', new THREE.Float32BufferAttribute(glass, 3)); g.setAttribute('pC', new THREE.Float32BufferAttribute(paper, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(chunk.length).map((_, i) => +(i % 3 === 1)), 3));
     for (let i = 0; i < 5; i++) g.setAttribute('b' + i, new THREE.InterleavedBufferAttribute(this.rs.buf, 4, i * 4)); g.instanceCount = nSolid;
     // 同一批实例画两遍：不透明的碎块和纸；半透明的玻璃片
     const make = (gl: boolean) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, metalness: 0, flatShading: true, side: THREE.DoubleSide, transparent: gl, depthWrite: !gl, premultipliedAlpha: true }); m.name = gl ? 'fx-glass' : 'fx-bits'; m.customProgramCacheKey = () => m.name; m.onBeforeCompile = s => {
       patchStandard(s as never);
       Object.assign(s.uniforms, { uNow: this.u.uNow, uTor: this.u.uTor, uTorP: this.u.uTorP });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec3 pB, pC; attribute vec4 b0, b1, b2, b3, b4; uniform float uNow; flat varying vec4 vBit; varying float vEdge; ${common} ${orbit}
+attribute vec3 pB, pC; attribute vec4 b0, b1, b2, b3, b4; uniform float uNow; flat varying vec4 vBit; varying float vEdge; varying vec3 vO; ${common} ${orbit}
 mat3 spin(vec3 a, float t) { float c = cos(t), s = sin(t), i = 1. - c; return mat3(c + a.x*a.x*i, a.x*a.y*i + a.z*s, a.x*a.z*i - a.y*s, a.x*a.y*i - a.z*s, c + a.y*a.y*i, a.y*a.z*i + a.x*s, a.x*a.z*i + a.y*s, a.y*a.z*i - a.x*s, c + a.z*a.z*i); }`)
-        .replace('#include <begin_vertex>', `float t = uNow - b0.w, sd = b2.z, vis = 1.; vec3 transformed = vec3(0.); vBit = vec4(b2.x, sd, b3.w, 0.); vEdge = b2.x > .5 && b2.x < 1.5 && gl_VertexID >= 6 ? 1. : 0.;
+        .replace('#include <begin_vertex>', `float t = uNow - b0.w, sd = b2.z, vis = 1.; vec3 transformed = vec3(0.); vBit = vec4(b2.x, sd, b3.w, 0.); vEdge = b2.x > .5 && b2.x < 1.5 && gl_VertexID >= 6 ? 1. : 0.; vO = position;
 if (t < 0. || t > b1.w && b4.z < .5 || ${gl ? '' : '!'}(abs(b2.x - 1.) > .5)) { transformed = vec3(0., -9999., 0.); } else {
   vec3 q = b2.x < .5 ? position * vec3(.7 + .6 * h1(sd * 9.1), .5 + .5 * h1(sd * 4.7), .7 + .6 * h1(sd * 2.3)) : b2.x < 1.5 ? (pB + vec3(pB.z * (h1(sd * 3.9) - .5) * 1.1, 0., 0.)) * vec3(.6 + .7 * h1(sd * 8.7), 1., .5 + h1(sd * 6.1)) : pC + vec3(0., .22 * sin(pC.x * 2.2 + t * 7. + sd * 20.), 0.);
   vec3 ax = normalize(vec3(h1(sd * 1.7) - .5, h1(sd * 2.9) - .5, h1(sd * 3.3) - .5) + 1e-3); float w = (4. + 14. * h1(sd * 8.3)) * (b2.x > 1.5 ? .45 : 1.), rest = b2.w + hop(b1, b2, b3, b4), T = min(t, rest); vec3 p;
@@ -59,9 +61,9 @@ if (t < 0. || t > b1.w && b4.z < .5 || ${gl ? '' : '!'}(abs(b2.x - 1.) > .5)) { 
   if (b2.x > 1.5 && t < b2.w) p += vec3(sin(t * 3.1 + sd * 40.), 0., cos(t * 2.7 + sd * 31.)) * .35 * min(t, 1.);
   mat3 m = spin(ax, sd * 40. + T * w); vec3 f = m * q; if (b2.x > .5) f = mix(f, spin(vec3(0., 1., 0.), sd * 60.) * q, smoothstep(rest - .12, rest, t)); // 片状的最后躺平
   float sc = b2.y * vis * (b4.z > .5 ? 1. : smoothstep(b1.w, b1.w * .85, t)); transformed = p + f * sc; if (t >= b2.w && b4.z < .5) transformed.y += b2.y * (b2.x < .5 ? .3 : .04); }`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec4 vBit; varying float vEdge;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec4 vBit; varying float vEdge; varying vec3 vO; precision highp sampler2DArray; uniform sampler2DArray tAlb;\nvec3 chunkTex(vec3 p) { vec3 n = abs(normalize(cross(dFdx(vO), dFdy(vO)))); vec2 q = n.y > .6 ? p.xz : n.x > .6 ? p.zy : p.xy; return texture(tAlb, vec3(q, 2.)).rgb; }')
         .replace('#include <color_fragment>', `#include <color_fragment>
-{ float r = fract(vBit.y * 17.31), g = fract(vBit.y * 91.7); vec3 k = vBit.x < .5 ? mix(vec3(.23, .22, .21), vec3(.42, .39, .35), r) * (.55 + .7 * g) : vBit.x < 1.5 ? mix(vec3(.36, .44, .43), vec3(.38, .62, .55), vEdge) : mix(vec3(.68, .66, .6), r < .3 ? vec3(.45, .2, .16) : vec3(.5, .56, .6), g * .6);
+{ float r = fract(vBit.y * 17.31), g = fract(vBit.y * 91.7); vec3 k = vBit.x < .5 ? mix(vec3(.9, .88, .85), vec3(1.15, 1.08, .98), r) * (.55 + .6 * g) * chunkTex(vO * .16 + vBit.y * 3.) : vBit.x < 1.5 ? mix(vec3(.36, .44, .43), vec3(.38, .62, .55), vEdge) : mix(vec3(.68, .66, .6), r < .3 ? vec3(.45, .2, .16) : vec3(.5, .56, .6), g * .6);
   if (vBit.x < .5 && vBit.z > 0.) k = mix(k, vec3(.045, .04, .037), min(vBit.z, 1.)); diffuseColor.rgb = k; }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vBit.x > .5 && vBit.x < 1.5 ? .06 : .85;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
