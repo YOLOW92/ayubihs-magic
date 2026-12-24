@@ -2,7 +2,7 @@
 G0 = 20.; PWd = .9; WL = BAY - PWd; m = 5 / 3; TS = sd(4); SP = 1.35
 spandrel('sp', WL, SP, TILE_BR, TS, -.06); pier('pr', PWd, H, TILE_BR, TS, 0., 4, .14); pier('prh', PWd / 2, H, TILE_BR, TS, 0., 3); window('wn', WL, H - SP - .035, 2, .20)
 curtain('g', m, 1, sd(7), .05, GAP + .12, .30, spand=BLANK); curtain('h', m, 2, sd(7), .05, GAP + .12, .30, spand=BLANK, bev=0)
-pier('blk', BAY, H, TILE_BR, TS, 0., 6); LEDF = (4, 5)
+pier('blk', BAY, H, TILE_BR, TS, 0., 4); LEDF = (4, 5)
 def bay(side, i, f, d=0.):
     y = F[f] - .5; u = BAY * i + PWd / 2; P('sp', side, u, y, f, d); win('wn', side, u, y + SP + .035, f, d)
 for f in range(1, n):
@@ -36,7 +36,7 @@ for i in range(7): P('pier1', 'f', min(max(BAY * i, .35), W - .35), F[0], 0)
 for i, k in enumerate(('shut', 'sh_r', 'sh_a', 'sh_w', 'sh_a', 'sh_w')): P(k, 'f', BAY * i + .35, F[0], 0); k != 'shut' and P(k + '_g', 'f', BAY * i + .35, F[0], 0)
 yf = y1 + .52; fascia('f_ramen', 4.3, 'f', 7.5, yf, .58, 1., seed=sd(4)); fascia('f_drug', 8.4, 'f', 17.5, yf + .24, .58, 1., seed=sd(6)); fascia('h_vintage', 3.0, 'f', 22.5, yf + .1, .58, .9, ratio=4.); fascia('f_kissa', 4.4, 'f', 27.4, yf, .58, .95)
 sode(('v_izakaya', 's_karaoke', 'v_sauna', 's_english'), 'f', .75, 5.0, .02); sode(('v_drug', 's_seitai', 'v_billiard', 's_mahjong', 'v_meeting'), 'f', 19.5, 5.0, .02)
-def film(face, em=.8): A.proto('fl_' + face, 'prop', 'plastic', [box(.05, 1.30, .12, .12 + 1.25 / 4, -.225, -.217, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0), hide='-z')], .15, mass=3)
+def film(face, em=.8): A.proto('fl_' + face, 'prop', 'plastic', [box(.05, 1.30, .12, .12 + 1.25 / 4, -.225, -.217, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0), hide='-z')], .15, 'box', 1, mass=3)
 for face, f, us in (('h_mahjong', 1, (0, 1)), ('h_manga', 2, (0, 2, 3)), ('h_dental', 3, (1, 2)), ('h_english', 6, (0, 1, 2, 3))):
     film(face)
     for i in us: [P('fl_' + face, 'f', BAY * i + PWd / 2 + 1.37 * k, F[f] - .5 + SP + .035, f) for k in ((0, 1, 2) if f != 3 else (0, 2))]

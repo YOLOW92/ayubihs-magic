@@ -3,7 +3,7 @@ PWd = .8; WL = BAY - PWd; TS = sd(0); SP = 1.35; ST2 = sd(5)
 spandrel('sp', WL, SP, TILE_BE, TS, -.05); pier('pr', PWd, H, TILE_BE, TS, 0., 4); pier('prh', PWd / 2, H, TILE_BE, TS, 0., 3); window('wn', WL, H - SP - .035, 1, .22)
 spandrel('sp2', WL, .8, TILE_BE, ST2, -.05); window('wb', WL, H - .8 - .035, 1, .22, sd(5)); pier('pr2', PWd, H, TILE_BE, ST2, 0., 4); pier('prh2', PWd / 2, H, TILE_BE, ST2, 0., 3)
 bl = [box(0, BAY, 0, H, -GAP, 0, TILE_BE, .004, {'-z': IWALL}, flat='+x -x +y -y', seed=TS, o=(0, H, 0)).split('x', [1.33, 2.67]).split('y', [1.6])] + [box(x - .09, x + .09, 0, H, 0, .16, TILE_BE, .008, hide='-z', flat='+y -y', seed=TS) for x in (.5, 1.5, 2.5, 3.5)]
-A.proto('blk', 'wall', 'tile', bl, 1.1, 'box', 6, rb(BAY, H, -.1, 6, 5), bar_r=.007)
+A.proto('blk', 'wall', 'tile', bl, 1.1, 'box', 4, rb(BAY, H, -.1, 6, 5), bar_r=.007)
 BLK = lambda f, i: 3 <= f <= 5 and 1 <= i <= 5
 def bay(side, i, f, d=0., k=''):
     y = F[f] - .5; u = BAY * i + PWd / 2
@@ -42,7 +42,7 @@ for i in range(7): P('lin', 'f', BAY * i, y1, 0); P('can', 'f', BAY * i, y1, 0)
 for i in range(8): P('pier1', 'f', min(max(BAY * i, .35), W - .35), F[0], 0)
 for i, k in enumerate(('sh_s', 'sh_a', 'sh_s', 'sh_a', 'sh_a', 'sh_s', 'sh_s')): shop(k, 'f', BAY * i + .35)
 yf = y1 + .56; fascia('h_vintage', 3.0, 'f', 6., yf + .1, .9, .9, ratio=4.); fascia('f_kissa', 5.2, 'f', 14.0, yf + .05, .9, 1.); fascia('f_drug', 5.2, 'f', 22.5, yf + .05, .9, 1., seed=sd(6))
-def film(face, em=.75): A.proto('fl_' + face, 'prop', 'plastic', [box(.06, 1.54, .10, .10 + 1.48 / 4, -.245, -.237, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0), hide='-z')], .15, mass=3)
+def film(face, em=.75): A.proto('fl_' + face, 'prop', 'plastic', [box(.06, 1.54, .10, .10 + 1.48 / 4, -.245, -.237, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0), hide='-z')], .15, 'box', 1, mass=3)
 for face, f, us in (('h_english', 7, (1, 2, 5)), ('h_seitai', 6, (4, 6)), ('h_dental', 8, (0, 3))):
     film(face)
     for i in us: [P('fl_' + face, 'f', BAY * i + PWd / 2 + 1.6 * k, F[f] - .5 + SP + .035, f) for k in (0, 1)]

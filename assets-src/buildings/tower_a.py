@@ -1,7 +1,7 @@
 # 玻璃幕墙带大屏。正面（南）和东侧临街，西、北两面贴着旁边的楼，EXP 层以上才露出来
 m = 5 / 3; SCR = range(3, 6)
 curtain('1', m, 1, DK, spand=BLANK); curtain('2', m, 2, DK, bev=0)
-A.proto('back', 'wall', 'steel', [box(0, 2 * m, 0, H, -.16, -.02, PANEL, .006, {'-z': IWALL}, flat='+x -x', seed=DK).split('x', [m]), box(0, 2 * m, 0, .08, -GAP, -.16, GALV, 0), box(0, 2 * m, H - .5, H - .42, -GAP, -.16, GALV, 0)], .7, 'box', 5, mass=210, bend=16, cap=PANEL)
+A.proto('back', 'wall', 'steel', [box(0, 2 * m, 0, H, -.16, -.02, PANEL, .006, {'-z': IWALL}, flat='+x -x', seed=DK).split('x', [m]), box(0, 2 * m, 0, .08, -GAP, -.16, GALV, 0), box(0, 2 * m, H - .5, H - .42, -GAP, -.16, GALV, 0)], .7, 'box', 3, mass=210, bend=16, cap=PANEL)
 for f in range(1, LOW):
     row('1', 'f', 0, m, 12, f, skip=range(1, 11) if f in SCR else ()); row('1', 'r', 0, m, 12, f)
     if f in SCR: [P('back', 'f', m * (1 + 2 * i), F[f] - .5, f) for i in range(5)]
@@ -39,7 +39,7 @@ fascia('f_ramen', 4.3, 'f', 2.4, yf, .62, 1., seed=sd(4)); fascia('f_conbini', 6
 fascia('f_kissa', 4.4, 'r', 2.8, yf, .62, .9); fascia('h_vintage', 2.6, 'r', 12.9, yf + .07, .62, .9, ratio=4.); fascia('h_karaoke', 3.0, 'r', 17.6, yf + .1, .62, 1., ratio=4.)
 sode(('v_karaoke', 's_izakaya', 's_bar', 'v_yakiniku', 's_dental', 'v_english'), 'r', 1.1, 5.0); sode(('s_seitai', 'v_manga', 's_mahjong', 'v_hair'), 'r', 18.6, 5.0)
 # 楼上租户贴在玻璃上的字
-def film(face, em=.8): A.proto('fl_' + face, 'prop', 'plastic', [box(.06, m - .06, 1.12, 1.12 + (m - .12) / 4, -.045, -.038, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0), hide='-z')], .15, mass=3)
+def film(face, em=.8): A.proto('fl_' + face, 'prop', 'plastic', [box(.06, m - .06, 1.12, 1.12 + (m - .12) / 4, -.045, -.038, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0), hide='-z')], .15, 'box', 1, mass=3)
 for face, s, f, us in (('h_kissa', 'f', 1, (0, 2, 5, 8, 11)), ('h_english', 'f', 2, (1, 4, 6, 9)), ('h_karaoke', 'r', 1, (3, 4, 7, 8)), ('h_seitai', 'r', 3, (1, 5, 9)), ('h_dental', 'r', 2, (2, 6))):
     film(face)
     for i in us: P('fl_' + face, s, m * i, F[f] - .5, f)

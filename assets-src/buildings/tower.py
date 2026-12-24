@@ -32,13 +32,13 @@ xl, xr, zb, zf = -W / 2, W / 2, -D / 2, D / 2
 core('core_0', H1, xl, xr - DP * two, zb, zf - DP); core('core_l', H, xl, xr - DP * two, zb, zf - DP); core('core_u', H, xl, xr - DU * two, zb, zf - DU)
 for f in range(n): A.put('core_0' if f == 0 else 'core_l' if f < LOW else 'core_u', (0, F[f], 0), 0, f, True)
 ST_ = .18
-def slab(name, w, d, top, t=ST_, bot=CON, chunks=6, seed=sd(4), lampy=False, on=1.):
+def slab(name, w, d, top, t=ST_, bot=CON, chunks=4, seed=sd(4), lampy=False, on=1.):
     """楼板：u 0..w，z 0..-d，顶面 y=0"""
     c = box(0, w, -t, 0, -d, 0, CON, .01, {'+y': top, '-y': bot, '+x': BROKEN, '-x': BROKEN, '-z': BROKEN}, flat='+x -x +z -z', seed=seed).split('x', [w / 2]).split('z', [-d / 2]); m = -t * .55
     ex = [box(w / 2 - .7, w / 2 + .7, -t - .03, -t, -d * .55 - .15, -d * .55 + .15, PAINT, 0, {'-y': S(None, on, BLANK, [0, 0, 1.4, .3])}, seed=sd(0), hide='+y').detail()] if lampy else []
     A.proto(name, 'slab', 'concrete', [c] + ex, 1.6, 'box', chunks, [((x, m, -d + .03), (x, m, -.03)) for x in np.linspace(.3, w - .3, 6)] + [((.03, m, z), (w - .03, m, z)) for z in np.linspace(-d + .25, -.25, 4)], amp=.04, bar_r=.008)
 GAP = .27; D2 = (DP - GAP) / 2
-slab('slab', BAY, D2, IFLOOR, seed=sd({'a': 4, 'b': 1, 'c': 0}[T_])); slab('slab_g', BAY, D2, IFLOOR, .3, seed=sd(6), chunks=4); slab('slab_u', BAY, DU - GAP, IFLOOR, bot=ICEIL, chunks=5, lampy=True); slab('slab_ud', BAY, DU - GAP, IFLOOR, bot=ICEIL, chunks=5, lampy=True, on=0.)
+slab('slab', BAY, D2, IFLOOR, seed=sd({'a': 4, 'b': 1, 'c': 0}[T_])); slab('slab_g', BAY, D2, IFLOOR, .3, seed=sd(6), chunks=4); slab('slab_u', BAY, DU - GAP, IFLOOR, bot=ICEIL, chunks=3, lampy=True); slab('slab_ud', BAY, DU - GAP, IFLOOR, bot=ICEIL, chunks=3, lampy=True, on=0.)
 slab('slab_r', BAY, DU - GAP, ROOF, bot=CON, chunks=5)
 RUN = [('f', BAY * i) for i in range(NB)] + ([('r', DP + BAY * i) for i in range(NB)] if two else [])
 if two: slab('slab_c', DP - GAP, D2, IFLOOR, seed=sd(4)); slab('slab_cg', DP - GAP, D2, IFLOOR, .3, seed=sd(6), chunks=4)
@@ -49,7 +49,7 @@ for f in range(0, LOW + 1):   # 第 LOW 层的楼板也是下面那层的顶
     if two:
         for k in (0, 1): P('slab_cg' if f == 0 else 'slab_c', 'f', W - DP, F[f], SF(f), -GAP - D2 * k, anc=f == 0 or k == 1)
 UR = [('f', BAY * i) for i in range(NB)] + ([('f', W - DP)] if two else []) + ([('r', DU + (D - DU) / 4 * i) for i in range(4)] if two else [])
-if two: slab('slab_uc', DP - GAP, DU - GAP, IFLOOR, bot=ICEIL, chunks=5, lampy=True); slab('slab_us', (D - DU) / 4, DU - GAP, IFLOOR, bot=ICEIL, chunks=5, lampy=True)
+if two: slab('slab_uc', DP - GAP, DU - GAP, IFLOOR, bot=ICEIL, chunks=3, lampy=True); slab('slab_us', (D - DU) / 4, DU - GAP, IFLOOR, bot=ICEIL, chunks=3, lampy=True)
 for f in range(LOW + 1, n + 1):
     for i, (s, u) in enumerate(UR): P('slab_uc' if two and i == NB else 'slab_us' if s == 'r' else 'slab_u' if R_.random() < .45 else 'slab_ud', s, u, F[f], n if f == n else 100 + f, -GAP, anc=True)
 
@@ -91,7 +91,7 @@ def curtain(tag, m, k, seed, cap=.10, back=GAP, band=0, spand=BLANK, bev=.006, y
     for i in range(k): x = i * m; c += [bk_(box(x - .032, x + .032, 0, H, -back if i == 0 else -.14, .0, PANEL, 0, seed=seed, hide='+y -y')), box(x - .028, x + .028, 0, H, .0, cap, PANEL, bev, seed=seed, hide='+y -y -z', flat='+y -y')]
     for y in (0, yv): c.append(box(.032, w - .032, y, y + .055, -.12, .022, PANEL, bev * .6, seed=seed, hide='+x -x', flat='+x -x'))
     if band: c.append(box(0, w, -.04, .30, .0, band, PANEL, .012, seed=WH_, hide='-z', flat='+x -x'))
-    A.proto('cw' + tag, 'wall', 'steel', c, .5, 'box', 2, mass=26 * k + 12, bend=22); z = -.05
+    A.proto('cw' + tag, 'wall', 'steel', c, .5, 'box', 1, mass=26 * k + 12, bend=22); z = -.05
     def gl(nm, y0, y1, lay, s_, tough): A.proto(nm, 'glass', 'glass', glass_body([card([(i * m + .032, y0, z), (i * m + m - .032, y0, z), (i * m + m - .032, y1, z), (i * m + .032, y1, z)], lay, seed=s_) for i in range(k)]), tough, 'none')
     for j in range(3): gl(f'gv{tag}{j}', yv + .055, H, ROOM, .2 + .23 * j, TG[j])
     MK['gv' + tag] = lambda b: [card([(i * m + .032, yv + .055, z), (i * m + m - .032, yv + .055, z), (i * m + m - .032, H, z), (i * m + .032, H, z)], ROOM, seed=.35, em=b) for i in range(k)]; MK[tag] = k
@@ -106,10 +106,10 @@ def post(name, w, z0, z1, lay, seed, h=H): A.proto(name, 'wall', 'steel', [box(-
 # ================= 贴砖墙 =================
 def spandrel(name, w, h, lay, seed, d=0., cop=PAINT, stain=.35):
     c = box(0, w, 0, h, -GAP, d, lay, .006, {'-z': IWALL, '+x': lay, '-x': lay, '+y': lay, '-y': lay}, flat='+x -x', seed=seed, o=(0, h, 0)); c.split('x', grid3(0, w, .5)).split('y', [h * .5, h - .3]); drip([c], 0, w, h, .8, stain)
-    A.proto(name, 'wall', 'tile', [c, box(0, w, h, h + .035, -GAP, d + .05, cop, .005, flat='+x -x', seed=sd(7))], 1., 'box', 6, rb(w, h, d - .09, 5, 3), bar_r=.007)
+    A.proto(name, 'wall', 'tile', [c, box(0, w, h, h + .035, -GAP, d + .05, cop, .005, flat='+x -x', seed=sd(7))], 1., 'box', 4, rb(w, h, d - .09, 5, 3), bar_r=.007)
 def pier(name, w, h, lay, seed, d=0., ch=4, rib=0): A.proto(name, 'wall', 'tile', [box(-w / 2, w / 2, 0, h, -GAP, d, lay, .008, {'-z': IWALL}, seed=seed, o=(-w / 2, h, 0), hide='', flat='+y -y').split('y', [h / 2])] + [box(-rib / 2, rib / 2, 0, h, d, d + rib, lay, .008, seed=seed, hide='-z', flat='+y -y')][:1 if rib else 0], 1.1, 'box', ch, [((x, .03, d - .09), (x, h - .03, d - .09)) for x in (-w / 2 + .1, w / 2 - .1)], bar_r=.008)
 def window(name, w, h, mull, rec, seed=sd(5)):
-    b, g = sash(w, h, .08, .05, PANEL, seed, .06, False, mull, 0); mv = lambda c: [q.xf(t=(0, 0, -rec)) for q in c]; A.proto(name, 'wall', 'steel', mv(b), .5, 'box', 3, mass=48, bend=24)
+    b, g = sash(w, h, .08, .05, PANEL, seed, .06, False, mull, 0); mv = lambda c: [q.xf(t=(0, 0, -rec)) for q in c]; A.proto(name, 'wall', 'steel', mv(b), .5, 'box', 1, mass=48, bend=24)
     for j in range(3):
         k = [q.copy() for q in g]; [q.seed(.15 + .3 * j) for q in k]; A.proto(f'{name}_g{j}', 'glass', 'glass', glass_body(mv(k)), TG[j], 'none')
     def make(b_):
@@ -132,12 +132,12 @@ def screen(side, u0, y0, w, h, nx, ny, d, f0, seed):
             for q in c.f:
                 if q.tag == '+z': q.seed = seed
             c.split('x', [pw / 2]).split('y', [ph / 2]); bk = [box(pw * a - .14, pw * a + .14, ph * .5 - .2, ph * .5 + .2, -.14, -.09, PLASTIC, 0, seed=sd(2), hide='+z').detail() for a in (.28, .72)] + [tube([(pw * .28, ph * .5 - .2, -.12), (pw * .4, ph * .2, -.17), (pw * .5, ph * .02, -.13)], .012, 4, RUBBER)]
-            A.proto(f'led{i}_{j}', 'sign', 'plastic', [c] + bk, .65, 'box', 6, mass=46, brk='vor', cap=PLASTIC, amp=.02, cells=2); P(f'led{i}_{j}', side, u0 + pw * i, y0 + ph * j, f0 + int(ph * j / H), d)
+            A.proto(f'led{i}_{j}', 'sign', 'plastic', [c] + bk, .65, 'box', 4, mass=46, brk='vor', cap=PLASTIC, amp=.02, cells=2); P(f'led{i}_{j}', side, u0 + pw * i, y0 + ph * j, f0 + int(ph * j / H), d)
     rl = 2 * ph
-    if 'rib' not in A.protos: A.proto('rib', 'prop', 'steel', [box(-.04, .04, 0, rl, -d + .015, -.10, PAINT, .006, seed=sd(7)), box(-.10, .10, .0, .012, -d + .015, -.10, PAINT, 0, seed=sd(7))] + [box(-pw / 2, pw / 2, y - .025, y + .025, -.18, -.13, GALV, 0) for y in (ph * .12, ph * .88, ph * 1.12, ph * 1.88)] + [tube([(.07, 0, -.2), (.09, rl * .3, -.21), (.06, rl * .7, -.2), (.08, rl, -.21)], .014, 4, RUBBER), tube([(-.08, 0, -.2), (-.07, rl * .5, -.22), (-.09, rl, -.2)], .010, 4, RUBBER)], 1.1, 'box', 3, mass=70, bend=14)
+    if 'rib' not in A.protos: A.proto('rib', 'prop', 'steel', [box(-.04, .04, 0, rl, -d + .015, -.10, PAINT, .006, seed=sd(7)), box(-.10, .10, .0, .012, -d + .015, -.10, PAINT, 0, seed=sd(7))] + [box(-pw / 2, pw / 2, y - .025, y + .025, -.18, -.13, GALV, 0) for y in (ph * .12, ph * .88, ph * 1.12, ph * 1.88)] + [tube([(.07, 0, -.2), (.09, rl * .3, -.21), (.06, rl * .7, -.2), (.08, rl, -.21)], .014, 4, RUBBER), tube([(-.08, 0, -.2), (-.07, rl * .5, -.22), (-.09, rl, -.2)], .010, 4, RUBBER)], 1.1, 'box', 1, mass=70, bend=14)
     for i in range(nx + 1):
         for j in range(ny // 2): P('rib', side, u0 + pw * i, y0 + rl * j, f0 + int(rl * j / H), d)
-    A.proto('rim_h', 'wall', 'steel', [box(0, 2 * pw, 0, .22, -d + .02, .06, PANEL, .012, seed=DK, flat='+x -x')], .8, 'box', 2, mass=66, bend=12); A.proto('rim_v', 'wall', 'steel', [box(0, .22, 0, rl, -d + .02, .06, PANEL, .012, seed=DK, flat='+y -y')], .8, 'box', 2, mass=66, bend=12)
+    A.proto('rim_h', 'wall', 'steel', [box(0, 2 * pw, 0, .22, -d + .02, .06, PANEL, .012, seed=DK, flat='+x -x')], .8, 'box', 1, mass=66, bend=12); A.proto('rim_v', 'wall', 'steel', [box(0, .22, 0, rl, -d + .02, .06, PANEL, .012, seed=DK, flat='+y -y')], .8, 'box', 2, mass=66, bend=12)
     for i in range(nx // 2): P('rim_h', side, u0 + 2 * pw * i, y0 - .22, f0, d); P('rim_h', side, u0 + 2 * pw * i, y0 + h, f0 + int(h / H), d)
     for j in range(ny // 2): P('rim_v', side, u0 - .22, y0 + rl * j, f0 + int(rl * j / H), d); P('rim_v', side, u0 + w, y0 + rl * j, f0 + int(rl * j / H), d)
     c = np.array(SIDE[side][1](u0 + w / 2, y0 + h / 2, d + 3.)); return [round(float(v), 2) for v in c]
@@ -179,13 +179,13 @@ def banner(face, w, h, side, u, y, d, f, em=.32, mat='fabric'):
     A.proto('ban_' + face, 'sign', mat, c, .3, 'box', 6, mass=70, brk='vor', cap=FABRIC, amp=.02); P('ban_' + face, side, u, y, f, d)
 
 # ================= 室内 =================
-def ceilp(name, w, d): A.proto(name, 'prop', 'concrete', [q.xf(t=(w / 2, 0, -d / 2)) for q in ceiling(w - .02, d, ((-w * .25, .1), (w * .25, .1)), seed=sd(0))], .2, 'box', 4, mass=95)
+def ceilp(name, w, d): A.proto(name, 'prop', 'concrete', [q.xf(t=(w / 2, 0, -d / 2)) for q in ceiling(w - .02, d, ((-w * .25, .1), (w * .25, .1)), seed=sd(0))], .34, 'box', 2, mass=95)
 CE = DP - GAP - .02; ceilp('ceil', BAY, CE)
 if two: ceilp('ceil_c', CE, CE)
 furniture(A, ('f_shelf', 'f_counter', 'f_sofa'))
 def seat(x, z, a, s=sd(2)): R = rot('y', a); return [k.xf(R, (x, 0, z)) for k in [box(-.2, .2, .42, .46, -.2, .2, FABRIC, 0, seed=s), box(-.19, .19, .50, .86, -.215, -.18, FABRIC, 0, seed=s)] + [box(u * .18 - .012, u * .18 + .012, 0, .86 if b < 0 else .42, b * .18 - .014, b * .18 + .014, PAINT, 0, seed=sd(5), hide='+y -y') for u in (-1, 1) for b in (-1, 1)]]
 G_ = [[box(-.6, .6, .69, .72, -.375, .375, WOOD, .006, seed=sd(4)), cyl((0, .02, 0), (0, .69, 0), .035, 6, PAINT, seed=sd(5)), box(-.24, .24, 0, .02, -.24, .24, PAINT, 0, seed=sd(5), hide='-y'), box(-.42, -.36, .72, .84, .06, .12, PLASTIC, 0, seed=sd(2), hide='-y'), box(.30, .52, .72, .73, -.2, .1, PLASTIC, 0, seed=sd(0), hide='-y')], seat(-.3, .62, 180), seat(.3, .62, 172), seat(-.32, -.62, 6), seat(.3, -.60, 0)]
-A.proto('f_table', 'prop', 'wood', G_, .5, 'box', 3, mass=34, groups=[[G_[0]], G_[1:3], G_[3:]])
+A.proto('f_table', 'prop', 'wood', G_, .5, 'box', 2, mass=34, groups=[G_[:3], G_[3:]])
 r_ = np.random.default_rng(17)
 A.proto('gondola', 'prop', 'steel', gondola(r_, 2.0), .5, 'box', 3, mass=120, bend=16); A.proto('cooler', 'prop', 'steel', coolers(r_, 3), .7, 'box', 2, mass=260, bend=12)
 def rack(L_=1.5):
@@ -197,7 +197,7 @@ def rack(L_=1.5):
             if x < L_ / 2 - .08: c.append(prism([(-w / 2, 1.33), (-w * .55, 1.36 - h), (w * .55, 1.36 - h), (w / 2, 1.33)][::-1], 'x', x, x + .035, FABRIC, s_)); x += .052
         x += .04
     return c
-A.proto('rack', 'prop', 'fabric', rack(), .25, 'box', 3, mass=30, bend=18)
+A.proto('rack', 'prop', 'fabric', rack(), .3, 'box', 1, mass=30, bend=18)
 def display():
     c = [box(-.7, .7, .0, .72, -.4, .4, WOOD, .01, seed=sd(6)), box(-.76, .76, .72, .77, -.46, .46, WOOD, .008, seed=sd(0))]
     for i in range(4):
@@ -205,7 +205,7 @@ def display():
             s_ = sd(int(r_.choice([1, 2, 3, 4, 6, 7]))); y = .77
             for _ in range(int(r_.integers(2, 5))): c.append(box(-.62 + i * .33, -.62 + i * .33 + .26, y, y + .035, -.36 + j * .38, -.36 + j * .38 + .30, FABRIC, 0, seed=s_, hide='-y')); y += .036
     return c
-A.proto('display', 'prop', 'wood', display(), .4, 'box', 4, mass=60)
+A.proto('display', 'prop', 'wood', display(), .4, 'box', 2, mass=60)
 def cluster():
     """四张办公桌一组，屏幕、椅子、抽屉"""
     c = []
@@ -213,13 +213,13 @@ def cluster():
         for sz in (-1, 1):
             R = rot('y', 0 if sz > 0 else 180); g = [box(-.6, .6, .69, .72, .02, .72, PANEL, 0, seed=sd(6)), box(.28, .58, .04, .68, .10, .68, PAINT, 0, seed=sd(7), hide='+y'), box(-.27, .27, .84, 1.18, .16, .185, PLASTIC, 0, {'+z': S(None, .16, SIGN, sub('p_timetable', .1, .1, .5, .4).rect)}, seed=sd(2)), box(-.03, .03, .72, .86, .14, .165, PLASTIC, 0, seed=sd(2)), box(-.2, .2, .72, .735, .36, .50, PLASTIC, 0, seed=sd(2)), box(.32, .52, .72, .72 + r_.uniform(.03, .22), .2, .46, PLASTIC, 0, seed=sd(int(r_.choice([0, 7, 4])))), box(-.22, .22, .42, .48, .92, 1.34, FABRIC, 0, seed=sd(5)), box(-.2, .2, .52, 1.0, 1.30, 1.36, FABRIC, 0, seed=sd(5)), cyl((0, .1, 1.12), (0, .42, 1.12), .03, 6, PLASTIC, seed=sd(2)), box(-.26, .26, .03, .08, 1.09, 1.15, PLASTIC, 0, seed=sd(2)), box(-.03, .03, .03, .08, .86, 1.38, PLASTIC, 0, seed=sd(2))]; c.append([k.xf(R, (sx, 0, 0)) for k in g])
     c.append([box(-1.22, 1.22, .72, 1.06, -.012, .012, FABRIC, 0, seed=sd(7))]); return c
-cl = cluster(); A.proto('cluster', 'prop', 'wood', cl, .5, 'box', 3, mass=160, groups=[cl[:2] + cl[4:], [cl[2]], [cl[3]]])
+cl = cluster(); A.proto('cluster', 'prop', 'wood', cl, .5, 'box', 2, mass=160, groups=[cl[:2] + cl[4:], cl[2:4]])
 def partition(name, L_, door=True, seed=sd(1), hh=2.5):
     x = L_ * .62; c = [box(0, x - .45, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('x', [L_ * .3]).split('y', [.4, 2.]), box(x + .45, L_, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('y', [.4, 2.]), box(x - .45, x + .45, 2.1, hh, -.05, .05, IWALL, 0, seed=seed)] + [box(a, a + .07, 0, 2.1, -.065, .065, WOOD, 0, seed=sd(4)) for a in (x - .45, x + .38)] + [box(x - .45, x + .45, 2.1, 2.17, -.065, .065, WOOD, 0, seed=sd(4))] if door else [box(0, L_, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('x', [L_ / 3, L_ * .66]).split('y', [.4, 2.])]
-    A.proto(name, 'wall', 'wood', c, .35, 'box', 4, mass=170, cap=IWALL)
+    A.proto(name, 'wall', 'wood', c, .35, 'box', 3, mass=170, cap=IWALL)
 PL_ = DP - GAP - CW_ - .75; partition('part', PL_ + .35); partition('part_s', PL_ + .35, False, sd(3)); A.proto('part_w', 'wall', 'wood', [box(0, PL_ + .35, 0, 2.7, -.05, .05, IWALL, 0, {'+z': WOOD, '-z': WOOD}, seed=sd(4)).split('x', [1.4, 2.8]).split('y', [.95, 2.])], .35, 'box', 4, mass=190, cap=WOOD)
 drs = [box(-.5, .5, 0, 2.15, 0, .05, PAINT, 0, seed=sd(7)), box(-.58, -.5, 0, 2.23, 0, .08, PAINT, 0, seed=sd(5)), box(.5, .58, 0, 2.23, 0, .08, PAINT, 0, seed=sd(5)), box(-.5, .5, 2.15, 2.23, 0, .08, PAINT, 0, seed=sd(5)), box(.30, .42, 1.0, 1.03, .05, .09, CAR, 0, seed=sd(2), hide='-z'), box(-.22, .22, 2.32, 2.5, 0, .06, PLASTIC, 0, {'+z': S(None, 1., BLANK, [0, 0, .4, .2])}, seed=sd(6))]
-A.proto('door', 'prop', 'steel', drs, .5, 'box', 2, mass=48, bend=24)
+A.proto('door', 'prop', 'steel', drs, .5, 'box', 1, mass=48, bend=24)
 evd = [box(-1.15, 1.15, 0, 2.5, 0, .05, KERB, .008, seed=sd(6))] + [k for s_ in (-1, 1) for k in (box(s_ * .58 - .46, s_ * .58 - .005, 0, 2.1, .05, .065, CAR, .004, seed=sd(2)), box(s_ * .58 + .005, s_ * .58 + .46, 0, 2.1, .05, .065, CAR, .004, seed=sd(2)), box(s_ * .58 - .5, s_ * .58 + .5, 2.12, 2.2, .05, .09, CAR, .004, seed=sd(3)), box(s_ * .58 - .12, s_ * .58 + .12, 2.27, 2.37, .05, .07, PLASTIC, 0, {'+z': S(None, .8, BLANK, [0, 0, .2, .1])}, seed=sd(2)))] + [box(-.04, .04, 1., 1.2, .05, .065, GALV, .003)]
 A.proto('evd', 'prop', 'steel', evd, .7, 'box', 3, mass=220, brk='vor', cap=BROKEN)
 A.proto('case', 'prop', 'wood', [box(-.9, .9, 0, .5, -.25, .25, WOOD, .008, seed=sd(6)), box(-.86, .86, .5, .515, -.22, .22, FABRIC, 0, seed=sd(4))] + [k for x, c_ in ((-.55, 2), (0, 6), (.55, 3)) for k in (box(x - .17, x + .17, .515, .515 + .28, -.09, .09, CAR, .03, seed=sd(int(c_) if c_ != 6 else 5)), tube([(x - .09, .79, 0), (x - .07, .93, 0), (x + .07, .93, 0), (x + .09, .79, 0)], .008, 4, RUBBER))], .4, 'box', 3, mass=45)
@@ -305,7 +305,7 @@ def front(p):
             if n_[2] > .5 or zm > .03 and (abs(n_[0]) > .9 or ar > .05 and abs(n_[1]) > .9): out.append(f)
     return out or None
 for k, q in A.protos.items():
-    if q.kind == 'wall' and k.startswith(('cw', 'sp', 'pr', 'wn', 'wb', 'para', 'post', 'cor', 'cp', 'cq', 'cnr', 'back', 'blk', 'lin')) and k != 'para_c': q.lowf = front
+    if q.kind == 'wall' and k.startswith(('cw', 'sp', 'pr', 'wn', 'wb', 'post', 'cor', 'cp', 'cq', 'cnr', 'back', 'blk', 'lin')): q.lowf = front
 def few(cut, side=.5):
     """货架、衣架一类的远处版：大件照旧，小商品只留正面"""
     def f_(p):
