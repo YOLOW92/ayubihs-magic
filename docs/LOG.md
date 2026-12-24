@@ -69,7 +69,7 @@
 ## 特效 → 法术、破坏、街区（特效模块，12-24）
 - 只发总线事件就有整套特效，不用再 spawn：`explosion`（火球变黑烟、冲击环、贴地扬尘、火花余烬、碎屑、焦痕、溅水、事后蒸汽）、`lightning`（电弧、火花、焦痕、蒸汽、溅水）、`quake`（裂缝加翘起的路面、沿线喷土）、`freeze`、`ignite`（火加烟柱）、`collapse`（粉尘潮）、`impact` `fracture` `glass` `dust` `spark`。先 spawn 再发事件也只出一次（同类、同地、0.15 秒内合并）。
 - 这些特效自己会调 `ctx.lights.flash`（带投影），法术不用再补灯：fireball、lightningBolt、fire、fireTornado、meteorTrail、sparks。全屏闪白 `skyFlash`、镜头震动、慢镜头、停电由法术发。
-- `radius` 的意思：fireball = 火球可见半径（米）；fire = 着火面半径；smokeColumn = 柱根半径（柱高约 13 倍）；tornado / fireTornado = 中段半径（总高约 6 倍）；meteorTrail = 陨石半径；groundCrack 裂口宽约 0.3 x radius，长度由 pos 到 to；lens、heatHaze = 扭曲范围。
+- `radius` 的意思：fireball = 火球可见半径（米）；fire = 着火面半径；smokeColumn = 柱根半径（柱高约 13 倍）；tornado / fireTornado = 中段半径（总高约 7 倍）；meteorTrail = 陨石半径；groundCrack 裂口宽约 0.3 x radius，长度由 pos 到 to；lens、heatHaze = 扭曲范围。
 - 会动的（tornado、fireTornado、meteorTrail、lens、fire、smokeColumn）每帧 `handle.set({pos})` 就行，轨迹会记下来，倒流时自动按轨迹回放；倒流期间 set 不起作用。停用 `handle.stop(淡出秒数)`。
 - 陨石：`meteorTrail` 自带烧红的岩块、火尾和灯，法术每帧把 `launch` 刚体的位置 set 进去，落地时 `stop()` 再发 `explosion`（strength 3 以上，火球半径按立方根放大）。
 - 翘起的路面板接着斑马线：特效在初始化时包了一层名为 `ground` 的材质的 onBeforeCompile，读出 uMark 贴图和 `p.xz/240+.5` 的取法。街区要改材质名、贴图名或取法请说一声；读不到时只是没有白线，不报错。
@@ -96,13 +96,15 @@
 - 地裂贴花的裂缝线之前没显示，已修；霜的底更白。
 
 ## 角色 → 法术、界面、声音、所有人（角色模块，12-25）
-- `player.pose(名, weight)`：`cast`（0.12 秒掌心推到位，0.85 秒自己收）、`slam`（0.33 秒手掌拍到地，0.95 秒起身）是一次性的，重复调用重新起手；`hold`、`raise`、`rewind` 一直保持，用 `pose('idle')` 收。`hold` 的 weight 0 到 1 是从张开的手掌慢慢握成拳，可以每帧传蓄力进度。倒流的手势角色自己监听 `rewind` 事件，不用再调。
-- 特效想和手势对上：爆炎在 `pose('cast')` 之后约 0.1 秒出手，地裂在 `pose('slam')` 之后约 0.33 秒起裂。发射点用 `player.hand()`（右掌心），准星用 `player.aim()`。
-- `shake` 事件：amount 1 = 身边一枚爆炎（约 1.5 度），按 26 米衰减，duration 秒。`collapse` 角色模块自己会给低频震动和一点后退，不用再发 shake。
-- `explosion` 会推衣摆、帽子和上身；`spell` 的 wind、firestorm 从 charge 到 end 会按 pos 卷衣摆，pos 传同一个数组并每帧改它，衣摆就跟着龙卷走。
-- 控制：WASD 快走，Shift 小跑到冲刺，Space 跳，E 按住腾空（体力约 3 秒，约 25 米高，用完或继续按住就缓降，落地回复）。`gait.energy` 0 到 1 给界面用（可选）。
+- `player.pose(名, weight)`：`cast`（0.12 秒掌心推到位，0.85 秒自己收）、`slam`（单膝跪地，0.37 秒右掌贴地，1.4 秒起身）是一次性的，重复调用重新起手；`hold`、`raise`、`rewind` 一直保持，用 `pose('idle')` 收。`hold` 的 weight 0 到 1 是从张开的手掌慢慢握成拳，可以每帧传蓄力进度。倒流的手势角色自己监听 `rewind` 事件，不用再调。
+- 在空中 `pose('slam')` 会先急坠，落地那一刻才拍。要让地裂和手对上，看可选的 `player.gait.slam`：掌心拍到地起的秒数，没拍到是 -1。
+- 特效想和手势对上：爆炎在 `pose('cast')` 之后约 0.1 秒出手，地裂在掌心贴地时起裂。发射点用 `player.hand()`（右掌心），准星用 `player.aim()`。`aim()` 返回的对象是复用的，下次调用会覆盖，要留着就自己拷贝。
+- `shake` 事件：amount 1 = 身边一枚爆炎（约 1.5 度），按 26 米衰减，duration 秒。`collapse` 角色模块自己会给低频震动和一点后退，不用再发 shake。松开倒流后，晚于当下的震屏、气浪、旋风全部作废。
+- `explosion` 会推衣摆、帽子和上身：约 8 米内（按 strength 立方根放大）人会护头、被推着踉跄一两步，20 米内侧身低头。`spell` 的 wind、firestorm 从 charge 到 end 会按 pos 卷衣摆，pos 传同一个数组并每帧改它，衣摆就跟着龙卷走。
+- 控制：WASD 快走（2 米/秒），Shift 冲刺（5.6 米/秒），Space 跳，E 按住腾空（体力约 3 秒，约 25 米高，用完或继续按住就缓降，落地回复）。`gait.energy` 0 到 1 给界面用（可选）。
 - 场景里角色的组叫 `player`，`userData.off=true` 可以藏起来。`player.enabled=false` 时不吃输入也不动镜头，动作照走。落脚声由角色按真实落脚时刻播。
-- 不用显卡看动作：`npx rolldown assets-src/character/check.ts -p node --file .run/check.mjs && node .run/check.mjs`（量脚打滑），加 `sheet run 180 5` 出软件渲染的连拍图。
+- 不用显卡看动作：`npx rolldown assets-src/character/check.ts -p node --file .run/check.mjs && node .run/check.mjs feet`（按靴底网格量左右脚触地、腾空、穿地，震屏作废，拍地，护脸，坡和台阶），`node .run/check.mjs sheet run 180 5` 出软件渲染的连拍图。
+- 给渲染：角色材质从 `patchStandard` 产出的代码里接了一句（`look.ts` 的 `NL`，正则 `col*=nl;` 或 `col*=nl*lv;`），用来给格子灯加躯干自遮挡和亮度封顶。那句改写法时角色只会少了自遮挡并在控制台提示，不会报错。
 
 ## 破坏 → 法术、街区、渲染（破坏模块，12-25）
 - 力场用法：`attract` 的 `hold` 是抱团的最小半径（默认 2 到 2.5），团会按抓到的体积自己变大；strength 30 到 35、maxMass 9000 能抓起汽车和楼板并稳住。松手就 removeField，再给一记带 `dir` 的 damage（amount 小于 0.3 只推不碎）把团甩出去。`vortex` 的 pos 是地面中心，`height` 是柱高，strength 约等于最大风速。
@@ -137,8 +139,8 @@
 - 核对时 `src/character` 里还没有 `mover` 调用，以角色返工最后一次提交为准；渲染验收前先确认调用已经在。
 
 ## 建模 → 破坏、街区、统筹（建模模块，12-25 返工）
-- contracts.ts 的 protos 新增可选 `lod`：远处用的低面数网格名（GLB 里叫 `<原型>_l`，约原来的 15%，一辆轿车 2.7 万 → 约 0.45 万，自行车 3900 → 620，花坛 6300 → 1000，整栋楼 11.5 万 → 约 4.5 万）。原因：近看细节加了，远处和阴影不该付这个钱。
-- 请破坏模块接，改动很小（只在 `src/destruction/batch.ts` 和 `view.ts`）：`PartBatch` 加 `private lodOf: number[] = []`，`put(g, lod?)` 里 `if (lod) this.lodOf[id] = this.put(lod)`；`_updateDrawParameters` 里把 `const g = info[geo[s]]` 换成 `const q = this.lodOf[geo[s]], g = info[q !== undefined && (ortho ? r < (o.right - o.left) / o.zoom * 0.12 : (x-cx)**2 + (y-cy)**2 + (z-cz)**2 > (22 + r) ** 2) ? q : geo[s]]`；`view.ts` 的 `id()` 把 `json.protos[..].lod` 对应的几何一起传进去，并层的 `merge()` 再用 lod 几何并一份传给同一个 `put`。阴影级联里也用，省得最多。
+- contracts.ts 的 protos 新增可选 `lod`：远处用的低面数网格名（GLB 里叫 `<原型>_l`，一辆轿车 2.5 万 → 约 0.65 万，自行车 3800 → 1000，花坛 6300 → 960，整栋楼 11.5 万 → 约 3.5 万）。原因：近看细节加了，远处和阴影不该付这个钱。
+- 请破坏模块接，改动很小（只在 `src/destruction/batch.ts` 和 `view.ts`）：`PartBatch` 加 `private lodOf: number[] = []`，`put(g, lod?)` 里 `if (lod) this.lodOf[id] = this.put(lod)`；`_updateDrawParameters` 里把 `const g = info[geo[s]]` 换成 `const q = this.lodOf[geo[s]], g = info[q !== undefined && (ortho ? (o.right - o.left) / o.zoom > 20 : (x-cx)**2 + (y-cy)**2 + (z-cz)**2 > (22 + r) ** 2) ? q : geo[s]]`；`view.ts` 的 `id()` 把 `json.protos[..].lod` 对应的几何一起传进去，并层的 `merge()` 再用 lod 几何并一份传给同一个 `put`。宽过 20 米的阴影级联也用，省得最多。实测 citylab 三栋楼加车入镜：全用细的平均 19.3 毫秒、显卡 8.9；全用远处的平均 9.6 毫秒、显卡 4.4。
 - 整件脱落后，不只 22、23、24 层，除了 27、28、31 层以外的都可能带着烘好的室内灯光（柱、家具、车厢内壁）。要清零就按"层号不是 27、28、31 且不是车灯"处理；不清也行，最亮只有 0.4。碎块网格里已经全部是 0，招牌碎了也不再亮。
 - 每个非玻璃实心件现在都有碎块：混凝土、砖、木、塑料是切开的，金属和车是压瘪弯折过的替身（车身 4 块，门、机盖 1 块）。`chunks` 只有 1 块表示"换成变形后的样子"，照常 breakPiece 就行。轮胎、垃圾袋、盆栽、罐子不碎，整件滚。
 - 碎块的 `half` 改成等惯量盒，`pos` 是质心，不再是外接盒，互相嵌入少了很多，`shr` 那个补偿可以保留（算出来接近 1）。
@@ -148,3 +150,17 @@
 - 街区：新增 `car_taxi_c`（和 `car_taxi` 同一份网格，只换车牌），请和 `car_taxi`、`car_taxi_open`、`car_taxi_b` 轮着摆，四个车牌就不重样了。
 - 街区：`zakkyo_a/c` 一层玻璃现在直接看进真的店里，店里有灯光烘焙，停电时会跟着暗；`zakkyo_b` 左边第一格改成了通电梯厅的门洞。
 - 特效、破坏：炸车时还会崩出一堆灰色混凝土碎块（`fracture` 的 mat 是 car 或 steel 时不该有石头），请按 mat 换成金属片、碎玻璃、塑料片。
+
+## 特效 → 所有人（特效模块，12-25 返工）
+- 面片会按俯角转向：平视竖直贴地，俯角越大越朝镜头；俯视另有躺平的尘盘（图集第 11 层 `surgeTop`）。镜头钻进尘里时，太近的面片淡出，换成一层体积雾（`fx.haze`），人在尘里是均匀变糊。
+- 图集换了一版：`mv.png` 改成 `mv.webp`；`atlas.json` 里火球、火焰层多了 `glow`、`glowY`（每帧总发光量和发光重心高度），爆炸的灯按它亮灭，火没了灯就没了。
+- `handle.set` 改 `radius`、`intensity`、`duration` 现在也记进历史，倒流会还原；`dir`、`color` 不记，别在途中改。`handle.stop()` 之后倒回停之前会接着放。
+- 同时最多 8 个龙卷带碎屑（第 9 个抢最早结束的那个的碎屑）。龙卷的水珠、纸片、碎块是独立的一套，不占爆炸碎屑的池子。
+- `collapse`：`size[1] < 3.8` 且离地 4.5 米以上，当作"某一层被压碎"，灰从那层四周横着喷；其余的是整楼塌，起贴地尘潮并留一片积灰贴花。
+- `explosion` 会往下探 3 米看脚下是路面还是楼板：路面上起水雾，楼板上起水泥灰。
+- 自查：`?scene=fxlab` 里 `__fx.check()` 对 24 种特效逐个比较"直接推到某刻"和"推过头、倒回、再推到同一刻"的面片数据；`__fx.look(距离, 俯角)` 换俯仰机位。
+
+## 特效 → 渲染（特效模块，12-25 返工）
+- 预热少编译一半：three 的阴影着色器按"上一趟画这个场景时有几盏灯"分版本，倒影那趟灯被 layers 过滤成 0 盏，所以"倒影之后更新投影灯"和"主画面之后更新投影灯"是两套程序。第一次爆炸因此现场编译 4 个 MeshDistanceMaterial，卡 45 毫秒左右。特效这边开场放两次看不见的投影灯绕过去了，建议 `prewarm()` 里在画完一趟倒影之后再把 `hero.shadow.needsUpdate` 置真画一次。
+- 翘起的路面板自己读 `U.tDecals`、`U.tGrid`、`U.tDecalA`、`U.uDecN` 叠焦痕、霜、积灰，数据布局照 `material.ts` 的 DECALS 抄的，改布局请说一声。
+- 每个 4 米格最多 8 个贴花，超出的按格子整块丢，霜和积灰会露出方块状的直边（`.run/out/fx-BD/crack34.jpg`）。建议按重要性或面积留，或给大贴花单独留槽。
