@@ -10,7 +10,7 @@ import { View } from './view';
 const QT = new THREE.Quaternion(), QL = new THREE.Quaternion(), PL = new THREE.Vector3(), PP = new Float64Array(7);
 export function create(ctx: Ctx): Destruction {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); const send = (m: ToWorker, t?: Transferable[]) => worker.postMessage(m, t ?? []);
-  let view!: View, grit!: ReturnType<typeof createGrit>, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 1000000, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', syncId = 0, wasRew = false, lastStats: Record<string, number> = {}, underrun = 0, mainMax = 0, mainSum = 0, mainN = 0, workMax = 0, warmed = false; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), ext = new Map<number, number>();
+  let view!: View, grit!: ReturnType<typeof createGrit>, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 1000000, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', syncId = 0, wasRew = false, lastStats: Record<string, number> = {}, underrun = 0, mainMax = 0, mainSum = 0, mainN = 0, workMax = 0, warmed = false, asked = false; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), ext = new Map<number, number>();
   let ready!: () => void; const up = new Promise<void>(r => { ready = r; }); const mats = MATS as MatKind[];
   worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') queue.push(m); else if (m.k === 'ready') ready(); else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
   worker.onerror = e => { err = e.message; console.error('物理线程起不来：' + e.message); ready(); for (const f of syncs.values()) f(); syncs.clear(); };
@@ -46,14 +46,15 @@ export function create(ctx: Ctx): Destruction {
     get rewindDepth() { return Math.max(0, ctx.time.now - oldest); },
     setGround(g) { q.ground = g; send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'ground', ...g }] }); },
     addStatic(b) { q.addStatic(b); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'static', boxes: b }] }); },
-    sync() { det = true; if (err && !queue.length) return Promise.resolve(); const id = ++syncId; return new Promise(r => { syncs.set(id, r); send({ k: 'sync', id }); }); },
+    // 只有正在被 sync 推着走时才按固定步长；回到实时就恢复自适应
+    sync() { asked = true; if (err && !queue.length) return Promise.resolve(); const id = ++syncId; return new Promise(r => { syncs.set(id, r); send({ k: 'sync', id }); }); },
     update(c) { const t0 = performance.now(); step(c); const ms = performance.now() - t0; if (ms > mainMax) mainMax = ms; mainSum += ms; mainN++; if (lastStats.last_ms > workMax) workMax = lastStats.last_ms; },
     stats() {
       const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, shown: view.batch.opaque.shown + view.batch.glass.shown, draws: Math.round((view.batch.opaque.draws + view.batch.glass.draws) / Math.max(1, mainN)), grit: grit.count(), depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; mainMax = mainSum = mainN = workMax = underrun = 0; view.batch.opaque.draws = view.batch.glass.draws = 0; return o;
     },
   };
   function step(c: Ctx) {
-      const t = c.time, e = c.render.camera.position; send({ k: 'frame', now: t.now, rewinding: t.rewinding, det, cmds, eye: [e.x, e.y, e.z] }); if (cmds.length) cmds = []; view.age(t.now); grit.at(t.now);
+      det = asked; asked = false; const t = c.time, e = c.render.camera.position; send({ k: 'frame', now: t.now, rewinding: t.rewinding, det, cmds, eye: [e.x, e.y, e.z] }); if (cmds.length) cmds = []; view.age(t.now); grit.at(t.now);
       if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) fields.clear(); }
       if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); return; }
       // 画面比物理晚一点点：晚多少按最近的到达情况自动定，保证前后两个快照都在手里

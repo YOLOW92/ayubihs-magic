@@ -32,7 +32,7 @@ function on(m: ToWorker) {
   if (!sim) { if (m.k !== 'init') wait.push(m); return; }
   if (m.k === 'buf') sim.give(m.b);
   else if (m.k === 'frame') { sim.start(m.now); sim.s.eye[0] = m.eye[0]; sim.s.eye[1] = m.eye[1]; sim.s.eye[2] = m.eye[2]; target = m.now; rew = m.rewinding; det = m.det; try { for (const c of m.cmds) { if (c.c === 'asset') warm(c.def); sim.push(c); } } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); } if (det) pump(); else later(); }
-  else if (m.k === 'sync') { syncs.push(m.id); pump(); }
+  else if (m.k === 'sync') { syncs.push(m.id); det = true; pump(); }
 }
 port.onmessage = async e => {
   if (e.data.k === 'init') { const m = e.data; await RAPIER.init(); sim = new Sim(RAPIER, m.maxBodies, m.seed); port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);

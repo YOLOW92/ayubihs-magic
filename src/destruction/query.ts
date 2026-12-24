@@ -62,10 +62,14 @@ export class Query {
   private floor(x: number, z: number, top: number, low: number) {
     let h = Math.max(low - 1, this.height(x, z)); for (let i = 0; i < this.n; i++) { const p = i * 7, q = i * 3; qrotInv(L, 0, this.cp, p + 3, x - this.cp[p], top - this.cp[p + 1], z - this.cp[p + 2]); qrotInv(D, 0, this.cp, p + 3, 0, -1, 0); let a = -1e9, b = 1e9; for (let k = 0; k < 3; k++) { const s = this.ch[q + k]; if (Math.abs(D[k]) < 1e-9) { if (Math.abs(L[k]) > s) { b = -1e9; break; } continue; } const u = (-s - L[k]) / D[k], w = (s - L[k]) / D[k]; a = Math.max(a, Math.min(u, w)); b = Math.min(b, Math.max(u, w)); } if (a > b || a < 0) continue; const y = top - a; if (y > h && y >= low) h = y; } return h;
   }
-  grounded = false;
+  grounded = false; private climb = -1e9; private cx = 0; private cz = 0; private hold = 0;
   /** pos 是脚底。胶囊下面 STEP 高的一段不参与横向碰撞，改由"脚下有多高"托着走：路缘、碎块自然上得去，也不会卡在缝里 */
   move(pos: THREE.Vector3, delta: THREE.Vector3, r: number, height: number) {
-    const STEP = 0.42, dist = Math.hypot(delta.x, delta.z), n = Math.max(1, Math.min(8, Math.ceil(dist / (r * 0.6)))); this.gather(pos.x + delta.x / 2, pos.y + Math.min(0, delta.y), pos.z + delta.z / 2, r + dist / 2 + 0.15, height + Math.abs(delta.y)); let stuck = 0;
+    const STEP = 0.42, dist = Math.hypot(delta.x, delta.z);
+    if (this.climb > -1e8) { // 正在往上爬：方向没变就继续，到顶以后给十几步不下坠，好迈上去
+      if (dist > 1e-4 && delta.y <= 0.001 && (delta.x * this.cx + delta.z * this.cz) / dist > 0.5) { pos.y += Math.min(0.05, Math.max(0, this.climb - pos.y)); if (pos.y >= this.climb - 0.06) { this.climb = -1e9; this.hold = 14; } this.grounded = true; return { grounded: true }; } this.climb = -1e9;
+    }
+    const n = Math.max(1, Math.min(8, Math.ceil(dist / (r * 0.6)))); this.gather(pos.x + delta.x / 2, pos.y + Math.min(0, delta.y), pos.z + delta.z / 2, r + dist / 2 + 0.15, height + Math.abs(delta.y)); let stuck = 0; const x0 = pos.x, z0 = pos.z;
     for (let s = 0; s < n; s++) {
       pos.x += delta.x / n; pos.z += delta.z / n;
       for (let it = 0; it < 4; it++) {
@@ -79,6 +83,12 @@ export class Query {
         } if (!moved) break;
       }
     }
+    // 被齐腰以下的东西挡住还往前顶：慢慢爬上去（废墟、车头），不顶就落回来
+    if (dist > 1e-4 && delta.y <= 0.001 && Math.hypot(pos.x - x0, pos.z - z0) < dist * 0.45) {
+      const ux = delta.x / dist, uz = delta.z / dist, h = this.floor(pos.x + ux * (r + 0.22), pos.z + uz * (r + 0.22), pos.y + 1.2, pos.y + 0.05), head = this.floor(pos.x + ux * r, pos.z + uz * r, h + height + 0.1, h + 0.5);
+      if (h > pos.y + 0.1 && h < pos.y + 1.15 && head <= h + 0.45) { this.climb = h; this.cx = ux; this.cz = uz; pos.x = x0; pos.z = z0; this.grounded = true; return { grounded: true }; }
+    }
+    if (this.hold > 0) { this.hold--; delta.y = Math.max(delta.y, 0); }
     pos.y += delta.y; const top = pos.y + STEP + Math.max(0, -delta.y), low = pos.y - (delta.y <= 0.001 ? 0.3 : 0), g = this.height(pos.x, pos.z); let f = -1e9; for (let k = 0; k < 5; k++) { const a = k * 1.5708, q = k === 4 ? 0 : r * 0.55; f = Math.max(f, this.floor(pos.x + Math.cos(a) * q, pos.z + Math.sin(a) * q, top, low)); }
     let on = false; if (delta.y <= 0.001 && f >= pos.y - 0.3 && f >= low) { const up = f - pos.y; pos.y += up > 0 ? Math.min(up, 0.14) : Math.max(up, -0.2); on = true; } if (stuck) { pos.y += 0.12; on = true; } if (pos.y < g) { pos.y = g; on = true; } this.grounded = on; return { grounded: on };
   }
