@@ -59,7 +59,7 @@ export class Baker {
     const f = ok ? { bc7srgb: 0x8e8d, bc7: 0x8e8c, bc5: 0x8dbd, bc4: 0x8dbb }[kind] : { bc7srgb: g.SRGB8_ALPHA8, bc7: g.RGBA8, bc5: g.RGBA8, bc4: g.RGBA8 }[kind];
     g.bindTexture(T, t); if (layers) g.texStorage3D(T, n, f, w, h, layers); else g.texStorage2D(T, n, f, w, h);
     g.texParameteri(T, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.texParameteri(T, g.TEXTURE_MAG_FILTER, g.LINEAR); g.texParameteri(T, g.TEXTURE_WRAP_S, wrap ? g.REPEAT : g.CLAMP_TO_EDGE); g.texParameteri(T, g.TEXTURE_WRAP_T, wrap ? g.REPEAT : g.CLAMP_TO_EDGE);
-    if (this.aniso) g.texParameterf(T, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    if (this.aniso) g.texParameterf(T, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, kind === 'bc7srgb' ? 8 : kind === 'bc5' ? 4 : 2);
     this.bytes += w * h * Math.max(layers, 1) * 1.33 * (ok ? (kind === 'bc4' ? .5 : 1) : 4); return { t, n, f, ok, w, h, layers, kind, T };
   }
   /** 把一张带 mip 的源贴图压进目标的某一层。所有 mip 画进同一块画布，只回读一次 */
@@ -89,16 +89,17 @@ export class Baker {
   flat(img: ImageBitmap, kind: Kind, srgb: boolean, wrap = false) { this.begin(); const g = this.gl, s = this.temp(img, img.width, img.height, g.RGBA8, false), p = this.prep(s, img.width, img.height, srgb ? 4 : 5, 0, 0), d = this.alloc(kind, img.width, img.height, 0, wrap); this.encode(p, d, 0, srgb); this.free(s, p); this.end(); return this.wrapTex(d); }
 }
 export async function image(url: string): Promise<ImageBitmap | null> { try { const r = await fetch(url); if (!r.ok) return null; return await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch { return null; } }
-export async function gunzip(url: string) { return new Response((await fetch(url)).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
 
 export interface CityTextures { albedo: THREE.Texture; normal: THREE.Texture; height: THREE.Texture; signage: THREE.Texture | null; screen: THREE.Texture | null; interior: THREE.Texture | null }
 export interface LayerInfo { name: string; file: string; metres: number; mat: string; metal: number; rough: number; palette: string[]; cells?: { id: number; kind: string; aspect: number; u0: number; v0: number; u1: number; v1: number }[] }
-/** 全城材质：32 层。layers.json 决定顺序 */
-export async function loadCity(b: Baker, layers: LayerInfo[], size = 1024): Promise<CityTextures> {
-  const base = 'assets/mat/', g = b.gl, N = layers.length, ims = layers.map(l => image(`${base}${l.file}.avif`)), hi = image(base + 'height.avif'), atl = ['signage', 'screen', 'window_interior'].map(n => image(`${base}${n}.avif`).then(i => i ?? image(`${base}${n}.png`)));
-  b.begin(); const A = b.alloc('bc7srgb', size, size, N), M = b.alloc('bc5', size, size, N), H = b.alloc('bc4', 512, 512, N); b.end();
+/** 全城材质：32 层。layers.json 决定顺序。调用时就开始下载解码，返回的函数拿到显卡后再压缩上传 */
+export function loadCity(info: Promise<LayerInfo[]>, size = 1024) {
+  const base = 'assets/mat/', src = info.then(layers => ({ N: layers.length, ims: layers.map(l => l.name === 'signage' || l.name === 'screen' || l.name === 'window_interior' ? Promise.resolve(null) : image(`${base}${l.file}.avif`)), hi: image(base + 'height.avif'), atl: ['signage.png', 'screen.png', 'window_interior.png'].map(n => image(base + n)) }));
+  return async (b: Baker, mark: (n: string) => void = () => {}): Promise<CityTextures> => {
+  const g = b.gl, { N, ims, hi, atl } = await src;   await Promise.all(ims); mark('解码'); b.begin(); const A = b.alloc('bc7srgb', size, size, N), M = b.alloc('bc5', size, size, N), H = b.alloc('bc4', 512, 512, N); b.end();
   for (let i = 0; i < N; i++) { const im = await ims[i]; if (!im) continue; b.begin(); const s = b.temp(im, im.width, im.height, g.RGBA8, false), a = b.prep(s, im.height, im.height, 0, im.height, 0), n = b.prep(s, im.height, im.height, 1, im.height, 0); b.encode(a, A, i, true); b.encode(n, M, i, false); b.free(s, a, n); b.end(); im.close(); }
-  const h = await hi; if (h) { b.begin(); const s = b.temp(h, h.width, h.height, g.RGBA8, false); for (let i = 0; i < N; i++) { const t = b.prep(s, 512, 512, 3, i % 8 * 512, (i >> 3) * 512); b.encode(t, H, i, false); b.free(t); } b.free(s); b.end(); h.close(); }
-  const at: (THREE.Texture | null)[] = []; for (const p of atl) { const im = await p; at.push(im ? b.flat(im, 'bc7srgb', true) : null); im?.close(); }
-  return { albedo: b.wrapTex(A), normal: b.wrapTex(M), height: b.wrapTex(H), signage: at[0], screen: at[1], interior: at[2] };
+  mark('层'); const h = await hi; if (h) { b.begin(); const s = b.temp(h, h.width, h.height, g.RGBA8, false); for (let i = 0; i < N; i++) { const t = b.prep(s, 512, 512, 3, i % 8 * 512, (i >> 3) * 512); b.encode(t, H, i, false); b.free(t); } b.free(s); b.end(); h.close(); }
+  b.gl.finish(); mark('32 层'); const at: (THREE.Texture | null)[] = []; for (const p of atl) { const im = await p; at.push(im ? b.flat(im, 'bc7srgb', true) : null); im?.close(); }
+  b.gl.finish(); mark('图集'); return { albedo: b.wrapTex(A), normal: b.wrapTex(M), height: b.wrapTex(H), signage: at[0], screen: at[1], interior: at[2] };
+};
 }

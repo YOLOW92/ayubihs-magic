@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""天空：Poly Haven 的 industrial_sunset_puresky（CC0）8K → 压掉太阳、调成日落后二十分钟 → 上半球 8192x2048 对数编码 AVIF（加载时在显卡上压 BC7） + 512x256 半浮点环境图（gzip）。
-输出 sky.avif / env.bin / sky.json。正西（-X）对准原图太阳方位。单位：头顶云的中位亮度 = 1。"""
-import sys, os, gzip, json, numpy as np, cv2
+"""天空：Poly Haven 的 industrial_sunset_puresky（CC0）8K → 压掉太阳、调成日落后二十分钟 → 上半球 8192x2048 对数编码 AVIF（加载时在显卡上压 BC7）。
+输出 sky.avif / sky.json。正西（-X）对准原图太阳方位。单位：头顶云的中位亮度 = 1。"""
+import sys, os, json, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from sky_compare import rgbe, fetch
 from PIL import Image
 O = sys.argv[1]; os.makedirs(O, exist_ok=True); a = rgbe(fetch('industrial_sunset_puresky', os.environ.get('RES', '8k'))); H, W = a.shape[:2]; Y = np.array([.2126, .7152, .0722], np.float32)
@@ -21,8 +21,6 @@ z = cv2.resize(np.roll(s, W // 2, 1), (1800, 450), interpolation=cv2.INTER_AREA)
 if os.environ.get('PREVIEW'): sys.exit()
 LO, HI = -3.0, 4.6  # 对数编码范围（2 的幂），着色器里解回来：exp2(LO + x*(HI-LO))
 q = (np.log2(np.maximum(s, 1e-4)) - LO) / (HI - LO); Image.fromarray(np.rint(q.clip(0, 1) * 255).astype(np.uint8)).save(f'{O}/sky.avif', quality=int(os.environ.get('Q', 90)), subsampling='4:4:4', speed=4)
-e = np.zeros((256, 512, 3), np.float32); e[:128] = cv2.resize(s, (512, 128), interpolation=cv2.INTER_AREA); up = e[:128] * np.cos((np.arange(128) + .5) / 256 * np.pi - 0)[:, None, None] * 0 + e[:128]
-base = up[100:128].mean((0, 1)); fall = np.linspace(0, 1, 128)[:, None, None]; e[128:] = (up[120:128].mean(0, keepdims=True) * .35 * (1 - fall) ** 3 + base * .10)
-open(f'{O}/env.bin', 'wb').write(gzip.compress(np.dstack([e, np.ones((256, 512), np.float32)]).astype(np.float16).tobytes(), 9))
+
 wl = s[-256:, np.r_[0:W // 12, -W // 12:0]].mean((0, 1)); zen = s[:H // 8].mean((0, 1))
 json.dump(dict(lo=LO, hi=HI, west=[round(float(v), 3) for v in wl], zenith=[round(float(v), 3) for v in zen]), open(f'{O}/sky.json', 'w')); print(os.path.getsize(f'{O}/sky.avif') / 1e6, wl, zen, s.max())

@@ -27,24 +27,24 @@ void main(){ vec2 px=1./uSize; vec3 P=vp(vUv); float z=-P.z; if(uOn<.5||z>140.){
 /** 特效缓冲先灌深度，特效里开 depthTest 也对 */
 export const FXDEPTH = `uniform sampler2D tDepth; void main(){ gl_FragDepth=textureLod(tDepth,vUv,0.).r; o=vec4(0.); }`;
 
-export const FOG = `uniform vec3 uFogP; /* 地面密度,高度衰减,天光系数 */ uniform vec4 uGlowP[6]; uniform vec3 uGlowC[6];
+export const FOG = `uniform float uFogP2; uniform vec3 uFogP; /* 地面密度,高度衰减,天光系数 */ uniform vec4 uGlowP[6]; uniform vec3 uGlowC[6];
 // 高度雾透过率和天色散射；光晕用点光源在雾里的解析积分
 float fogOD(vec3 ro, vec3 rd, float t){ float k=uFogP.y, y=max(ro.y,0.); float e=rd.y*t*k; float f=abs(e)<1e-3?1.:(1.-exp(-e))/e; return uFogP.x*exp(-y*k)*t*f; }
-vec3 glowIn(vec3 ro, vec3 rd, float t){ vec3 s=vec3(0.); for(int i=0;i<6;i++){ vec3 q=ro-uGlowP[i].xyz; float b=dot(rd,q), c2=dot(q,q)-b*b+.04; float h=sqrt(c2); s+=uGlowC[i]*(atan((t+b)/h)-atan(b/h))/h*exp(-c2/(uGlowP[i].w*uGlowP[i].w*.18)); } return s; }`;
+vec3 glowIn(vec3 ro, vec3 rd, float t){ vec3 s=vec3(0.); for(int i=0;i<6;i++){ vec3 q=ro-uGlowP[i].xyz; float b=dot(rd,q), c2=dot(q,q)-b*b+.3; float h=sqrt(c2); s+=uGlowC[i]*(atan((t+b)/h)-atan(b/h))/h*exp(-c2/(uGlowP[i].w*uGlowP[i].w*.18)); } return s; }`;
 /** 合成：遮蔽、雾、光晕、特效层深度感知上采样、扭曲。输出 rgb=HDR，a=反应度（TAA 少信历史） */
-export const COMP = `uniform sampler2D tCol,tDepth,tAO,tFx; uniform vec2 uNF,uSize,uAOSize,uFxSize; uniform vec4 uProj; uniform mat4 uInvV; uniform float uAOOn,uFxOn,uTime; uniform int uDn; uniform vec4 uDa[8]; uniform vec4 uDb[8]; ${HASH}${SKY}${FOG}
+export const COMP = `uniform sampler2D tCol,tDepth,tAO,tFx,tNoise; uniform vec2 uNF,uSize,uAOSize,uFxSize; uniform vec4 uProj; uniform mat4 uInvV; uniform float uAOOn,uFxOn,uTime; uniform int uDn; uniform vec4 uDa[8]; uniform vec4 uDb[8]; ${HASH}${SKY}${FOG}
 float lz(float d){ return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }
 void main(){ vec2 uv=vUv; float react=0.; float z0=lz(textureLod(tDepth,uv,0.).r);
  if(uDn>0){ vec2 off=vec2(0.); float asp=uSize.x/uSize.y; for(int i=0;i<uDn;i++){ vec4 a=uDa[i],b=uDb[i]; vec2 d=(vUv-a.xy)*vec2(asp,1.); float r=length(d), R=a.z; if(r>R*1.6) continue; vec2 dir=d/max(r,1e-5); float behind=smoothstep(a.w-b.y,a.w+b.y*.2,z0);
-   if(b.z<.5){ float q=r/R; float e=b.x*.30; float df=e*e*R/(q+.06)*(1.-smoothstep(.75,1.5,q)); off-=dir*df*behind; }
-   else if(b.z<1.5){ vec2 p=d*(28./max(R,.05))*.12; float t=uTime; vec2 w=vec2(sin(p.y*21.+t*9.+sin(p.x*17.+t*5.)*1.7),cos(p.x*19.-t*7.+sin(p.y*23.-t*11.)*1.5)); off+=w*b.x*.0035*(1.-smoothstep(.35,1.,r/R))*behind; }
+   if(b.z<.5){ float q=r/R; float df=b.x*.36*R*q/(q*q+.16)*(1.-smoothstep(.55,1.5,q)); off-=dir*df*behind; }
+   else if(b.z<1.5){ vec2 p=d/max(R,.03)*.16; float t=uTime; vec2 w=textureLod(tNoise,p*vec2(1.,.55)+vec2(.0,-t*.11),1.5).rg+textureLod(tNoise,p*2.1+vec2(.3,-t*.19),1.5).gr*.6-.78; off+=w*b.x*min(R,.5)*.022*(1.-smoothstep(.3,1.,r/R))*behind; }
    else { float w=R*.16; float q=(r-R)/w; off-=dir*exp(-q*q)*b.x*R*.10*sign(q+.001)*min(1.,abs(q)+.35)*behind; } }
   vec2 o2=off/vec2(asp,1.); vec2 nv=clamp(vUv+o2,vec2(.001),vec2(.999)); react=clamp(length(o2*uSize)*.35,0.,.6); uv=nv; }
  float d=textureLod(tDepth,uv,0.).r, z=lz(d); vec3 c=react>0.?textureLod(tCol,uv,0.).rgb:texelFetch(tCol,ivec2(gl_FragCoord.xy),0).rgb; c=min(c,vec3(400.));
  vec3 vd=vec3((uv*2.-1.)*uProj.xy,-1.); float vl=length(vd); vec3 rd=normalize((uInvV*vec4(vd,0.)).xyz), ro=uInvV[3].xyz; bool sky=d>=.9999999; float t=sky?900.:z*vl;
  if(uAOOn>.5&&!sky){ vec2 q=uv*uAOSize-.5, f=fract(q); ivec2 b=ivec2(floor(q)); vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y); float s=0.,ws=1e-4; for(int i=0;i<4;i++){ vec2 a=texelFetch(tAO,clamp(b+ivec2(i&1,i>>1),ivec2(0),ivec2(uAOSize)-1),0).rg; float k=w[i]*exp(-abs(a.r-z)/(z*.02+.02))+1e-5; s+=a.g*k; ws+=k; } float ao=s/ws; float l=dot(c,vec3(.3,.6,.1)); c*=mix(ao,1.,smoothstep(1.5,8.,l)); }
  // 雾：远处融进天色，西边偏暖
- vec3 hd=normalize(vec3(rd.x,max(rd.y,.0)*.6+.05,rd.z)); vec3 fc=skyCol(hd,6.5)*uFogP.z; float od=fogOD(ro,rd,t); float tr=exp(-od); if(sky) tr=mix(1.,tr,smoothstep(.16,.0,rd.y)*.85); c=c*tr+fc*(1.-tr); c+=glowIn(ro,rd,min(t,160.))*uFogP.x*.055;
+ vec3 hd=normalize(vec3(rd.x,max(rd.y,.0)*.6+.05,rd.z)); vec3 fz=skyCol(vec3(.2,.9,.1),8.), fh=skyCol(hd,7.); float lf=dot(fh,vec3(.3,.6,.1)); fh*=min(1.,1.6/max(lf,1e-3)); vec3 fc=mix(fz,fh,.45)*uFogP.z; float od=fogOD(ro,rd,max(0.,t-uFogP2)*smoothstep(uFogP2*.5,uFogP2*2.5,t)); float tr=exp(-od); if(sky) tr=mix(1.,tr,smoothstep(.16,.0,rd.y)*.85); c=c*tr+fc*(1.-tr); c+=glowIn(ro,rd,min(t,160.))*uFogP.x*.03;
  if(uFxOn>.5){ vec2 q=uv*uFxSize-.5; ivec2 b=ivec2(floor(q)); vec4 fx=textureLod(tFx,uv,0.); float lo=1e9,hi=0.,be=1e9; ivec2 bi=b; for(int i=0;i<4;i++){ ivec2 p=clamp(b+ivec2(i&1,i>>1),ivec2(0),ivec2(uFxSize)-1); float a=textureLod(tAO,(vec2(p)+.5)/uFxSize,0.).r; lo=min(lo,a); hi=max(hi,a); float e=abs(a-z); if(e<be){ be=e; bi=p; } } if(hi-lo>z*.06) fx=texelFetch(tFx,bi,0); fx=max(fx,vec4(0.)); fx.a=min(fx.a,1.); c=c*(1.-fx.a)+fx.rgb; react=max(react,clamp(fx.a*.6+dot(fx.rgb,vec3(.15)),0.,.7)); }
  o=vec4(max(c,vec3(0.)),react); }`;
 
