@@ -1,4 +1,5 @@
-// 特效试验场。?scene=fxlab&fx=fireball&r=4.5[&dur=6][&k=1][&every=0 只放一次][&cam=near|far|top]，或 fx=chaos 压力测试。
+// 特效试验场。?scene=fxlab&fx=fireball&r=4.5[&dur=6][&k=1][&every=0 只放一次][&cam=near|mid|far|top|low|crack][&x=&z= 平移场子]，或 fx=chaos 压力测试。
+// 默认是一块地加几面墙；&noground=1&nowalls=1 在真街上放。测试脚本里用 __fx.fire('名字')、__fx.emit(事件, 参数)、__fx.clear()。
 import * as THREE from 'three';
 import type { Ctx, FxKind, V3 } from '../../core/contracts';
 import type { Game } from '../../main';
@@ -6,7 +7,8 @@ const RAD: Partial<Record<FxKind, number>> = { fireball: 4.5, smokeColumn: 1.4, 
 export default async function (ctx: Ctx, game: Game) {
   const q = ctx.params, S = ctx.render.scene, kind = (q.get('fx') ?? 'fireball') as FxKind, r = +(q.get('r') ?? RAD[kind] ?? 2), k = +(q.get('k') ?? 1), dur = q.has('dur') ? +q.get('dur')! : undefined;
   const mat = ctx.render.cityMaterial('opaque'), g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: .45 })); g.receiveShadow = true;
-  if (!q.has('noground')) S.add(g);
+  // 默认是空场子：把街区藏起来，只留天和太阳；加 &noground=1&nowalls=1 就在真街上放
+  if (!q.has('noground')) { for (const o of S.children) if (!/^(sky|sun|hero|fx\.)/.test(o.name) && !(o as THREE.Light).isLight && o !== ctx.render.camera) o.visible = false; S.add(g); }
   const box = (x: number, y: number, z: number, w: number, h: number, d: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: .85 })); b.position.set(x, y + h / 2, z); b.castShadow = b.receiveShadow = true; S.add(b); }; void mat;
   if (!q.has('nowalls')) { box(-14, 0, -16, 12, 22, 10); box(12, 0, -20, 16, 30, 12); box(-24, 0, 2, 8, 14, 16); box(5.5, 0, -3.5, 1.2, 3, 5); box(-5, 0, 3.2, 1.8, 1.4, 4.2); box(3, 0, 5, .5, 1.7, .5); }
   const views: Record<string, { pos: V3; look: V3; fov: number }> = { near: { pos: [1.5, 1.7, 14], look: [0, 3, 0], fov: 60 }, mid: { pos: [4, 2.2, 24], look: [0, 5, 0], fov: 55 }, far: { pos: [-3, 3, 36], look: [0, 7.5, 0], fov: 58 }, top: { pos: [6, 16, 16], look: [0, 0, 0], fov: 55 }, low: { pos: [.8, 1.6, 6.5], look: [0, 1.2, 0], fov: 60 }, crack: { pos: [2.5, 3.2, 9], look: [0, 0, 1], fov: 60 } };

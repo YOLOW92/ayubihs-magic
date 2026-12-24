@@ -12,7 +12,7 @@ import { DEFS, DUST, used, type Env, type Inst, type LayerMeta } from './kinds';
 const KEEP = 62; // 死掉的特效再留这么久，供倒流
 const DUSTY: Partial<Record<MatKind, V3>> = { concrete: DUST, tile: [.36, .34, .31], brick: [.30, .19, .14], asphalt: [.17, .165, .16], soil: [.18, .14, .10], wood: [.30, .24, .18] };
 
-export function create(ctx: Ctx): Fx & { dbg(): unknown } {
+export function create(ctx: Ctx): Fx {
   const sp = new Sprites(), low = ctx.quality.level === 'low', bits = new Bits(low ? 1100 : 2200, low ? 1100 : 2200), bolts = new Bolts(), cracks = new Cracks(), ice = new Crystals(), rock = new Rock(), list: Inst[] = [];
   const E: Env = { ctx, sp, bits, bolts, cracks, ice, rock, layers: [], id: {}, wind: [.9, 0, .35], now: 0, hot: 0, torAlive: false, spawn: (k, p, d = 0) => make(k, p, d) };
   const cost = { sprites: 0, insts: 0, coverage: 0, ms: 0, sort: 0 }; let ready = false, budget = 26, warm = 4;
@@ -124,7 +124,6 @@ export function create(ctx: Ctx): Fx & { dbg(): unknown } {
       if (warm > 0) { warm--; for (const m of [sp.mesh, bits.solid, bits.glass, bits.streak, bolts.mesh, cracks.mesh, cracks.blocks, ice.mesh, rock.mesh]) m.visible = true; if (!rock.mesh.position.y) rock.mesh.position.y = -500; } // 开头几帧空画一遍，把真正用到的着色器变体编译好
       cost.ms = cost.ms * .9 + (performance.now() - a) * .1; cost.insts = list.length; if (!sp.n) cost.sprites = cost.coverage = 0;
     },
-    dbg: () => ({ n: sp.n, drawn: sp.drawn, layers: E.layers.length, id: E.id, d: Array.from(sp.data.slice(0, 84)).map(x => +x.toFixed(2)), l: list.map(i => ({ k: i.kind, b: i.born, dur: i.dur, r: i.r, st: i.stop, tr: i.track.slice(0, 12), n: i.track.length })) }),
     stats: () => ({ sprites: cost.sprites, insts: cost.insts, coverage: +cost.coverage.toFixed(1), ms: +(cost.ms + cost.sort).toFixed(2) }),
   };
 }

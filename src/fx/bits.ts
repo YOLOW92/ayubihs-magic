@@ -84,7 +84,7 @@ void main() { float t = uNow - b0.w; gl_Position = vec4(2., 2., 2., 1.); if (t <
   float ww = max(w, px * .7), ll = max(L + w * 2., ww * 2.), thin = min(1., w / ww) * min(1., (L + w * 2.) / ll); // 细到不足一个像素就按面积减亮度，不闪
   vec3 r = cross(d, v); float rl = length(r); r = rl > .05 ? r / rl : normalize(cross(v, vec3(.3, 1., .2)));
   vec3 P = p + r * position.x * ww + d * ((position.y - .5) * ll); vec4 q = viewMatrix * vec4(P, 1.); gl_Position = projectionMatrix * q; vQ = vec3(position.x, position.y * 2. - 1., -q.z);
-  if (b2.x < 1.5) { float K = b3.w * (b2.x < .5 ? mix(1., .42, u) : mix(1., .55, u) * (.85 + .15 * sin(t * 9. + sd * 60.))), e = pow(K / 1800., 5.) * (b2.x < .5 ? 38. : 16.) * smoothstep(1., .75, u) * thin * vis; vC = vec4(vec3(1., clamp(.033 + (K - 1000.) * .000215, .02, .8), pow(clamp((K - 1900.) / 1900., 0., 1.), 1.5) * .5) * e, 0.); }
+  if (b2.x < 1.5) { float K = b3.w * (b2.x < .5 ? mix(1., .42, u) : mix(1., .55, u) * (.85 + .15 * sin(t * 9. + sd * 60.))), e = pow(K / 1800., 5.) * (b2.x < .5 ? 38. : 34.) * smoothstep(1., .75, u) * thin * vis; vC = vec4(vec3(1., clamp(.033 + (K - 1000.) * .000215, .02, .8), pow(clamp((K - 1900.) / 1900., 0., 1.), 1.5) * .5) * e, 0.); }
   else { float a = .42 * thin * vis * smoothstep(1., .8, u) * (t > b2.w ? 0. : 1.); vC = vec4(uAmb * 1.5 * a, a * .55); } }`,
       fragmentShader: /* glsl */`precision highp float; precision highp int; in vec3 vQ; flat in vec4 vC; out vec4 o;
 void main() { vec2 q = vQ.xy; float g = max(0., 1. - q.x * q.x) * max(0., 1. - q.y * q.y); o = vC * g; }` }));
