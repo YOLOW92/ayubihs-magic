@@ -19,7 +19,12 @@ class Surf:
         else: i, j = np.unravel_index(np.argmin(((s.T[:, :, [s.a, s.b]] - (u, v)) ** 2).sum(2)), (len(s.T), 3)); q = s.T[i, j].copy(); q[s.a], q[s.b] = u, v; return q, unit(s.N[i, j])
         w = np.stack([1 - x[m] - y[m], x[m], y[m]], 1); P = np.einsum('ij,ijk->ik', w, s.T[m]); k = int(np.argmax(P[:, s.c] * sg)); q = P[k].copy(); q[s.a], q[s.b] = u, v; return q, unit(w[k] @ s.N[m[k]])
 
-def lining(As, d, lay, seed=.5, tag=None): return soup(flip([inset(a, d) for a in As]), lay, seed, tag=tag)
+def lining(As, d, lay, seed=.5, tag=None, thin=.42):
+    """内衬：外壳往里偏一层、法线朝里；面减到四成多"""
+    c = soup(flip([inset(a, d) for a in As]), lay, seed, tag=tag); n = sum(len(f.A) - 2 for f in c.f)
+    if n > 160 and thin < 1: c.f = decim(c.f, int(n * thin), 3.)
+    for f in c.f: f.tag = tag
+    return c
 def inset(a, d): b = a.copy(); b[:, :3] -= b[:, 3:6] * d; return b
 def dice(As, step, view='front'):
     """按投影网格细分，给发光留渐变"""
@@ -60,7 +65,7 @@ def steering(x, y, z, R=.18):
     return k + [tube([c + v * .05, c + v * (R - .005)], [.018, .011], 5, PLASTIC, BLK) for v in (a, -a, -b if b[1] > 0 else b)]
 
 # ---------- 轮子 ----------
-def wheel(r=.315, w=.2, rim=.64, spokes=10, steel=False, seed=SILV, n=30):
+def wheel(r=.315, w=.2, rim=.64, spokes=10, steel=False, seed=SILV, n=26):
     """轴沿 X，外侧 +X，中心原点。胎面三道沟、胎肩、胎侧凸圈；铝轮是带锥度内凹的双辐，铁轮是冲压盘加盖"""
     h = w / 2; q = r * rim; g = h * .5; d_ = .007
     tr = [(q, -h * .9), (r * .955, -h * .93), (r * .992, -h * .74)] + [(r, -.10 * h), (r - d_, -.04 * h), (r - d_, .04 * h), (r, .10 * h)] + [(r * .992, h * .74), (r * .955, h * .93), (r * .84, h * 1.01), (q * 1.03, h * .93)]
@@ -164,9 +169,9 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
             for i in range(18): Q = [(x0, pr[i][1], pr[i][0]), (x0, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i + 1][1], pr[i + 1][0]), (x1, pr[i][1], pr[i][0])]; body.append(card(Q if s_ < 0 else Q[::-1], RUBBER)); body[-1].f[0].tag = 'gap'
             Q = [(x1, y, z) for z, y in pr]; body.append(Comp([Face(mk(Q if (newell(np.array(Q)) @ (s_, 0, 0)) > 0 else Q[::-1]), RUBBER)], False, False))
             g2 = body[-19:]; body.append(soup(flip([inset(f.A, .015) for c_ in g2 for f in c_.f]), FABRIC, sd(5)))  # 轮罩朝车里的一面
-            th = np.radians(np.linspace(-9, 189, 25)); at = lambda r, up: [(lambda p, n: p + np.array([s_ * up, 0, 0]))(*side[s_](zc + r * math.cos(a), max(yc + r * math.sin(a), .20), s_)) for a in th]; R0, R1, R2 = at(ra + .034, .0005), at(ra + .012, .010), at(ra - .002, .007); R3 = [p - np.array([s_ * .03, 0, 0]) for p in R2]; lip = []
-            for a, b in ((R0, R1), (R1, R2), (R2, R3)): lip += [np.array([a[i], a[i + 1], b[i + 1], b[i]]) for i in range(24)]
-            lip = [f if (newell(f) @ (s_, 0, 0) > 0 if i < 48 else newell(f) @ (0, yc - f[:, 1].mean(), zc - f[:, 2].mean()) > 0) else f[::-1] for i, f in enumerate(lip)]; tone(body, smooth(lip, 45), paint, P2, yt)
+            th = np.radians(np.linspace(-9, 189, 19)); at = lambda r, up: [(lambda p, n: p + np.array([s_ * up, 0, 0]))(*side[s_](zc + r * math.cos(a), max(yc + r * math.sin(a), .20), s_)) for a in th]; R0, R1, R2 = at(ra + .034, .0005), at(ra + .012, .010), at(ra - .002, .007); R3 = [p - np.array([s_ * .03, 0, 0]) for p in R2]; lip = []
+            for a, b in ((R0, R1), (R1, R2), (R2, R3)): lip += [np.array([a[i], a[i + 1], b[i + 1], b[i]]) for i in range(18)]
+            lip = [f if (newell(f) @ (s_, 0, 0) > 0 if i < 36 else newell(f) @ (0, yc - f[:, 1].mean(), zc - f[:, 2].mean()) > 0) else f[::-1] for i, f in enumerate(lip)]; tone(body, smooth(lip, 45), paint, P2, yt)
     pside = {s_: (lambda A, s_=s_: A[:, 0].mean() * s_ > .3) for s_ in (1, -1)}
     # 座舱口：掏空顶板，露出里面；窗台内沿和门内板
     zr, zf = q['rb'] + g.get('shelf', .30), q['fb'] - .14; a_ = q['wb'] - .055; topf = lambda A: A[0, 4] > .3 and A[:, 1].mean() > .6
@@ -203,7 +208,7 @@ def passenger(name, g, paint, P2=None, plate=0, openl=False, extra=None):
         P = np.array(P, float); m = P.mean(0); pk = lambda A: A[0, 5] > .2 and A[:, 2].mean() > L2 - .6; out = rpoly([p + unit(p - m) * .018 for p in P], .035); r_, low, _, fo0 = carve(low, out, 'front', pk, 0, .004); i_, r_, _, fo = carve(r_, rpoly(P, .025), 'front', pk, 0, .05); sf = Surf(i_, 'front'); fb += [soup(r_, CAR, SILV if frame else 0.) if frame else plast(r_), soup(i_, RUBBER, .5, 0, .048, 'gap'), plast(fo)]
         y0, y1 = P[:, 1].min(), P[:, 1].max()
         for k in range(n):
-            y = y0 + (y1 - y0) * (k + .6) / (n + .2); xs = [p for a, b in zip(P, np.roll(P, -1, 0)) if (a[1] - y) * (b[1] - y) < 0 for p in [a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])]]; x0, x1 = min(xs) + .004, max(xs) - .004; X = np.linspace(x0, x1, 9); pt = [sf(x, y)[0] for x in X]; hh = .0055 if frame else .005; Q = []
+            y = y0 + (y1 - y0) * (k + .6) / (n + .2); xs = [p for a, b in zip(P, np.roll(P, -1, 0)) if (a[1] - y) * (b[1] - y) < 0 for p in [a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])]]; x0, x1 = min(xs) + .004, max(xs) - .004; X = np.linspace(x0, x1, 7); pt = [sf(x, y)[0] for x in X]; hh = .0055 if frame else .005; Q = []
             for a, b in zip(pt[:-1], pt[1:]):
                 f = lambda p, dy, dz: p + np.array([0, dy, -dz]); Q += [[f(a, -hh, .010), f(b, -hh, .010), f(b, hh, .014), f(a, hh, .014)], [f(a, hh, .014), f(b, hh, .014), f(b, hh, .040), f(a, hh, .040)], [f(a, -hh, .040), f(b, -hh, .040), f(b, -hh, .010), f(a, -hh, .010)]]
             fb.append(soup(smooth([np.array(v) for v in Q], 40), CAR if frame else PLASTIC, SILV if frame else BLK))

@@ -696,7 +696,7 @@ class Glb:
                     if m > best: best, bi = m, st
             tri = [(bi, (bi + i) % k, (bi + i + 1) % k) for i in range(1, k - 1)]; tri = [t for t in tri if np.linalg.norm(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]])) > 1.2e-7]
             if tri: V.append(X); I += [(a + n, b + n, c + n) for a, b, c in tri]; n += k
-        V = np.concatenate(V).astype(np.float32); I = np.array(I); K = np.round(V, 5); _, idx, inv = np.unique(K, axis=0, return_index=True, return_inverse=True); V = V[idx]; I = inv.reshape(-1)[I]
+        V = np.concatenate(V).astype(np.float32); I = np.array(I); K = np.round(V, 5); _, idx, inv = np.unique(K, axis=0, return_index=True, return_inverse=True); V = V[idx]; I = inv.reshape(-1)[I]; q = V[I][:, :, :3].astype(float); I = I[np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 4e-10]
         N = V[:, 3:6]; N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
         at = dict(POSITION=s.buf(V[:, :3], 5126, 'VEC3', 34962, mm=True), NORMAL=s.buf(N.astype(np.float32), 5126, 'VEC3', 34962), TEXCOORD_0=s.buf(V[:, 6:8], 5126, 'VEC2', 34962), TEXCOORD_1=s.buf(V[:, 8:10], 5126, 'VEC2', 34962),
                   COLOR_0=s.buf(np.round(np.clip(V[:, 10:14], 0, 1) * 255).astype(np.uint8), 5121, 'VEC4', 34962, True))

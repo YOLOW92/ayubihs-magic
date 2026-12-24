@@ -25,11 +25,12 @@ def sloft(st, n=12, lay=PAINT, seed=.5, e=.75, ang=50, axis='z'):
     C_ = np.array([(x, y, z) for x, y, z, _, _ in st]); o = np.argsort(C_[:, 2]); f = lambda c: np.array([np.interp(c[2], C_[o, 2], C_[o, 0]), np.interp(c[2], C_[o, 2], C_[o, 1]), np.clip(c[2], C_[:, 2].min() + 1e-3, C_[:, 2].max() - 1e-3)]); c = soup(smooth(orient(fs, f), ang), lay, seed)
     for q in c.f: q.A[:, 6:8] *= .2
     return c
+LEAF_HI = [True]  # 盆栽摆在眼前，叶子一片 8 个三角；花坛多，一片 4 个
 def leaf(p, d, up, L_, w, lay, seed):
     """一片叶子：沿中脉折一下、叶尖下垂，两面都有。每片 8 个三角"""
     d = unit(d); s_ = unit(np.cross(d, up)); n = np.cross(s_, d); t = p + d * L_ - n * L_ * .20; q0 = lambda k, a, sg: p + d * L_ * k + s_ * w * a * sg + n * (w * a * .42 - L_ * .20 * k * k); l, l2, r, r2 = q0(.28, .92, 1), q0(.68, .78, 1), q0(.28, .92, -1), q0(.68, .78, -1); fs = []; u = unit(n + np.array([0, .4, 0]))
-    for T in ([p, t, l2, l], [p, r, r2, t]):
-        A = mk(np.array(T)); nn = A[0, 3:6]; nn = nn if nn @ n > 0 else -nn; A = A if newell(A[:, :3]) @ n > 0 else A[::-1].copy(); A[:, 3:6] = unit(nn * .6 + u * .4); A[:, 6:8] = [[0, 0], [.03, 0], [.03, .03], [0, .03]]; B = A[::-1].copy(); B[:, 3:6] *= -1; fs += [Face(A, lay, seed, 'dry'), Face(B, lay, seed, 'dry')]
+    for T in ([p, t, l2, l], [p, r, r2, t]) if LEAF_HI[0] else ([p, t, (l + l2) / 2 + s_ * w * .12], [p, (r + r2) / 2 - s_ * w * .12, t]):
+        A = mk(np.array(T)); nn = A[0, 3:6]; nn = nn if nn @ n > 0 else -nn; A = A if newell(A[:, :3]) @ n > 0 else A[::-1].copy(); A[:, 3:6] = unit(nn * .6 + u * .4); A[:, 6:8] = [[0, 0], [.03, 0], [.03, .03], [0, .03]][:len(A)]; B = A[::-1].copy(); B[:, 3:6] *= -1; fs += [Face(A, lay, seed, 'dry'), Face(B, lay, seed, 'dry')]
     return fs
 GREEN = [(FABRIC, sd(1, .3)), (FABRIC, sd(1, .9)), (PLASTIC, sd(6, .1)), (PLASTIC, sd(6, .5)), (PLASTIC, sd(6, .95)), (PAINT, sd(1, .9))]
 def shrub(r, base, H, spread, n1=5, n2=4, leaves=7, L_=.06, r0=.012, trunk=.35, wid=.36):
@@ -81,11 +82,11 @@ def vending(name='vending', c=sd(3), rs=5, hot0=6):
 
 def bag(r, sx, sy, sz, seed, sdc):
     """垃圾袋：袋口放射的竖褶、装的东西顶出来的鼓包、底下坠出来压平，扎口上面散开的一圈皱边"""
-    q = np.random.default_rng(seed); nu, nv = 26, 14; k1 = int(q.integers(9, 13)); ph = q.uniform(0, 6.28, 6); D = q.normal(size=(9, 3)); D[:, 1] = -abs(D[:, 1]) * .5 - .1 + q.uniform(-.2, .5, 9); D /= np.linalg.norm(D, axis=1, keepdims=True); am = q.uniform(.05, .13, 9); W_ = q.normal(size=(7, 3)) * 7; P = np.zeros((nv + 1, nu, 3)); DR = np.zeros((nv + 1, nu)); lean = q.uniform(-.10, .10, 2)
+    q = np.random.default_rng(seed); nu, nv = 26, 13; k1 = int(q.integers(9, 13)); ph = q.uniform(0, 6.28, 6); D = q.normal(size=(9, 3)); D[:, 1] = -abs(D[:, 1]) * .5 - .1 + q.uniform(-.2, .5, 9); D /= np.linalg.norm(D, axis=1, keepdims=True); am = q.uniform(.05, .13, 9); W_ = q.normal(size=(7, 3)) * 7; P = np.zeros((nv + 1, nu, 3)); DR = np.zeros((nv + 1, nu)); lean = q.uniform(-.10, .10, 2)
     for i in range(nv + 1):
         t = math.pi * (i / nv) ** .92
         for j in range(nu):
-            a = 2 * math.pi * j / nu; v = np.array([math.sin(t) * math.cos(a), -math.cos(t), math.sin(t) * math.sin(a)]); up = max(0., (t / math.pi - .38) / .62); lump = sum(m * max(0, (v @ d - .72) / .28) ** 1.5 for m, d in zip(am, D)); pl = up ** 1.3 * (.075 * abs(math.sin(k1 * a / 2 + ph[0] + .7 * math.sin(3 * t))) + .035 * abs(math.sin((k1 + 5) * a / 2 + ph[1]))) * math.sin(t) ** .4 * -1; cr = sum(.013 * abs(math.sin(v @ w + p)) for w, p in zip(W_, ph.tolist() + [1.])) - .045
+            a = 2 * math.pi * j / nu; v = np.array([math.sin(t) * math.cos(a), -math.cos(t), math.sin(t) * math.sin(a)]); up = max(0., (t / math.pi - .38) / .62); lump = sum(m * max(0, (v @ d - .72) / .28) ** 1.5 for m, d in zip(am, D)); pl = up ** 1.3 * (.115 * abs(math.sin(k1 * a / 2 + ph[0] + .7 * math.sin(3 * t))) + .055 * abs(math.sin((k1 + 5) * a / 2 + ph[1]))) * math.sin(t) ** .4 * -1; cr = sum(.019 * abs(math.sin(v @ w + p)) for w, p in zip(W_, ph.tolist() + [1.])) - .066
             v = v * (1 + lump + pl + cr); neck = max(0, (t / math.pi - .86) / .14); v[1] = v[1] * (1 - .10 * up) + .16 * neck ** 1.5; v[0] *= 1 - .45 * neck; v[2] *= 1 - .45 * neck; P[i, j] = v * (sx, sy, sz); DR[i, j] = np.clip(-(pl + cr) * 4 + lump * .8, 0, .5)
     P[:, :, 1] = np.where(P[:, :, 1] < -sy * .5, -sy * .5 + (P[:, :, 1] + sy * .5) * .10, P[:, :, 1]); low = np.clip((-P[:, :, 1] + .1) / .6, 0, 1); P[:, :, 0] *= 1 + .10 * low; P[:, :, 2] *= 1 + .10 * low; P[:, :, 1] -= P[:, :, 1].min(); hh = P[:, :, 1] / P[:, :, 1].max(); P[:, :, 0] += lean[0] * hh; P[:, :, 2] += lean[1] * hh; P *= r; fs = []
     for i in range(nv):
@@ -94,17 +95,17 @@ def bag(r, sx, sy, sz, seed, sdc):
             fs.append(np.array([P[0].mean(0), Q[1], Q[2]] if i == 0 else Q))
     tp = P[-1].mean(0); R0 = P[-1]; kn = []; m = 16; tw = tp + (0, .010, 0)
     for lv, (rr, yy, rag) in enumerate(((.022, .012, 0), (.034, .045, .3), (.060, .082, .5), (.078, .098, .7))): kn.append(np.array([tw + (rr * (1 + rag * q.uniform(-.5, .6)) * math.cos(a), yy + rag * q.uniform(-.018, .018), rr * (1 + rag * q.uniform(-.5, .6)) * math.sin(a)) for a in np.arange(m) * 2 * math.pi / m]))
-    c = soup(smooth([np.array(f) for f in fs], 50), PLASTIC, sdc); dk = {tuple(np.round(P[i, j], 4)): DR[i, j] for i in range(nv + 1) for j in range(nu)}
+    c = soup(smooth([np.array(f) for f in fs], 34), PLASTIC, sdc); dk = {tuple(np.round(P[i, j], 4)): DR[i, j] for i in range(nv + 1) for j in range(nu)}
     for f in c.f:
         for v in f.A: v[9] = dk.get(tuple(np.round(v[:3], 4)), 0)
-    for f in c.f: f.A[:, 6:8] *= .12
+    for f in c.f: f.A[:, 6:8] *= .45
     c.body = True; ruf = [np.array([a[j], a[(j + 1) % m], b[(j + 1) % m], b[j]]) for a, b in zip(kn[:-1], kn[1:]) for j in range(m)]; ro = smooth(ruf, 40); k2 = [soup(ro, PLASTIC, sdc), soup(flip(ro), PLASTIC, sdc), lathe([(R0[:, 0].std() * 1.5 + .012, -.012), (.022, .0), (.018, .012), (.024, .022)], tw, n=10, lay=PLASTIC, seed=sdc)]; return [c] + [x.detail() for x in k2]
 def trash():
     A = Asset('trash'); sp = [('bag_a', .27, 1.12, .95, 1., 3, sd(0)), ('bag_b', .25, 1.18, .82, 1.05, 8, sd(7)), ('bag_c', .25, 1.02, 1.0, .98, 13, sd(2))]
     for n, r, a, b, c, s_, k in sp: A.proto(n, 'prop', 'plastic', bag(r, a, b, c, s_, k), .15, 'hull', 0, mass=4.5, brk='keep')
     r = np.random.default_rng(3); cb = []; y = 0; CB = lambda: FABRIC
     for i in range(8):  # 压扁的纸箱：两层面纸夹瓦楞，摞得不齐
-        h = r.uniform(.010, .022); t, u, a = r.uniform(-.03, .03), r.uniform(-.03, .03), r.uniform(-5, 5); w, dd = r.uniform(.28, .36), r.uniform(.22, .27); s_ = sd(4 if r.random() < .55 else 6, r.uniform(.1, .9)); cb += [k.xf(rot('y', a), (t, y, u)) for k in (box(-w, w, 0, h, -dd, dd, FABRIC, 0, {'+x': SHUTTER, '-x': SHUTTER}, seed=s_), box(-w, w, h, h + .0015, -.004, .004, PLASTIC, 0, seed=sd(2)))]; y += h + .003
+        h = r.uniform(.010, .022); t, u, a = r.uniform(-.03, .03), r.uniform(-.03, .03), r.uniform(-5, 5); w, dd = r.uniform(.28, .36), r.uniform(.22, .27); s_ = sd(4 if r.random() < .75 else 6, r.uniform(.1, .9)); cb += [k.xf(rot('y', a), (t, y, u)) for k in (box(-w, w, 0, h, -dd, dd, FABRIC, 0, {'+x': SHUTTER, '-x': SHUTTER}, seed=s_), box(-w, w, h, h + .0015, -.004, .004, PLASTIC, 0, seed=sd(2)))]; y += h + .003
     cb += [card([(-.12, y + .0005, .16), (.12, y + .0005, .16), (.12, y + .0005, .04), (-.12, y + .0005, .04)], pack(18, 0.)), tube([(-.37, y * .4, 0), (-.365, y + .004, .0), (.365, y + .004, .0), (.37, y * .4, 0)], .004, 4, PLASTIC, WH_), tube([(0, y * .4, -.28), (0, y + .004, -.272), (0, y + .004, .272), (0, y * .4, .28)], .004, 4, PLASTIC, WH_)]
     A.proto('cardboard', 'prop', 'wood', cb, .15, 'box', 3, mass=6, cap=FABRIC); A.protos['cardboard'].cells = 1
     for n, x, z, yw in (('bag_a', -.42, 0, 10), ('bag_b', .12, .1, 80), ('bag_c', -.12, -.42, 200), ('bag_a', .55, -.28, 140), ('bag_b', -.6, -.45, 30), ('bag_c', .62, .3, 300)): A.put(n, (x, 0, z), yw)
@@ -113,7 +114,7 @@ def trash():
 def bicycle():
     A = Asset('bicycle'); fr = sd(4); R_ = .33; wb = .55; AL = lambda pts, r, n=6: tube(pts, r, n, CAR, sd(2))
     def whl():
-        t = [lathe([(R_ - .034, -.016), (R_ - .012, -.021), (R_, -.006), (R_, .006), (R_ - .012, .021), (R_ - .034, .016)], (0, R_, 0), 'x', 28, RUBBER), lathe([(R_ - .034, .016), (R_ - .050, .009), (R_ - .050, -.009), (R_ - .034, -.016)], (0, R_, 0), 'x', 28, CAR, sd(2)), cyl((-.045, R_, 0), (.045, R_, 0), .018, 8, CAR, seed=sd(2))]
+        t = [lathe([(R_ - .034, -.016), (R_ - .012, -.021), (R_, -.006), (R_, .006), (R_ - .012, .021), (R_ - .034, .016)], (0, R_, 0), 'x', 24, RUBBER), lathe([(R_ - .034, .016), (R_ - .050, .009), (R_ - .050, -.009), (R_ - .034, -.016)], (0, R_, 0), 'x', 24, CAR, sd(2)), cyl((-.045, R_, 0), (.045, R_, 0), .018, 8, CAR, seed=sd(2))]
         for i in range(16): a = i * 2 * math.pi / 16; s_ = (-1) ** i; t.append(tube([(.03 * s_, R_ + .02 * math.sin(a + .9), .02 * math.cos(a + .9)), (0, R_ + (R_ - .045) * math.sin(a), (R_ - .045) * math.cos(a))], .0016, 3, CAR, sd(2), ends=False))
         t.append(box(-.008, .008, R_ + .20, R_ + .26, -.012, .012, PLASTIC, .003, seed=sd(5)))
         for q in t: q.body = True
@@ -133,12 +134,14 @@ def bicycle():
     A.proto('frame', 'prop', 'steel', f, .6, 'box', 2, mass=15, bend=22); A.put('frame'); A.put('wheel', (0, 0, wb)); A.put('wheel', (0, 0, -wb)); return A
 
 def planter():
+    LEAF_HI[0] = False
     A = Asset('planter'); w, d, h = .8, .28, .5; t = .07; k = dict(lay=CON, bev=.018)
     P = [box(-w, w, 0, h, d - t, d, **k).split('x', [-.3, .3]).split('y', [.18]), box(-w, w, 0, h, -d, -d + t, **k).split('x', [-.3, .3]).split('y', [.18]), box(-w, -w + t, 0, h, -d + t, d - t, **k), box(w - t, w, 0, h, -d + t, d - t, **k), box(-w + t, w - t, .02, .08, -d + t, d - t, CON, 0), box(-w - .012, w + .012, h - .09, h - .02, d, d + .012, CON, .005).detail(), box(-w - .012, w + .012, h - .09, h - .02, -d - .012, -d, CON, .005).detail()]
     A.proto('pot', 'prop', 'concrete', P, .9, 'box', 7, amp=.02); r = np.random.default_rng(6); so = box(-w + t, w - t, .08, h - .05, -d + t, d - t, SOIL, .0).split('x', [0]); pl = []
     for i, x in enumerate(np.linspace(-.60, .60, 6)): pl += shrub(r, (x, h - .06, r.uniform(-.05, .05)), r.uniform(.22, .36), r.uniform(.17, .22), 7, 4, 5, .062, .008, .06, .40)
     A.proto('plant', 'prop', 'soil', [so] + pl, .2, 'box', 4, mass=95, cap=SOIL); A.put('pot'); A.put('plant'); return A
 def pots():
+    LEAF_HI[0] = True
     """店门口一排盆栽：两株高的、一株大的、两盆矮的"""
     A = Asset('pots'); r = np.random.default_rng(8)
     def pot(R_, H_, c, pl): return [lathe([(0, .0), (R_ * .72, 0), (R_ * .97, H_ * .82), (R_ * 1.06, H_ * .84), (R_ * 1.08, H_ + .012), (R_ * 1.02, H_ + .02), (R_ * .92, H_ + .012), (R_ * .88, H_ - .03), (0, H_ - .025)], n=18, lay=PLASTIC, seed=c), lathe([(R_ * .88, H_ - .028), (0, H_ - .018)], n=10, lay=SOIL).detail()] + [q.detail() for q in pl]

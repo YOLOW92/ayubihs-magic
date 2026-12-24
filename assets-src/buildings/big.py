@@ -80,7 +80,7 @@ def van(name='car_van', paint=sd(0), openl=False, plate=6):
     A = Asset(name); A.dirt = .55; L2, W2 = 2.35, .85; wf, wr_ = 1.62, -.98; body = []; zb = .72
     cab = shell2(rbox(-W2, W2, .42, 1.98, zb, L2, .16, CAR), ang=45); lean = lambda y: -.22 * max(0, y - 1.05)
     for a in cab: f = a[:, 2] > 1.6; a[f, 2] += np.array([lean(y) for y in a[f, 1]]) * np.clip((a[f, 2] - 1.6) / .5, 0, 1)
-    inner = lambda As: lining(As, .035, PLASTIC, sd(7)); cab, ar = arches(cab, [wf], .40, W2); body += ar; G = {}
+    inner = lambda As: lining(As, .035, PLASTIC, sd(7), thin=1); cab, ar = arches(cab, [wf], .40, W2); body += ar; G = {}
     cab, a, _, gi = cutout(cab, [(-.76, 1.08), (.76, 1.08), (.70, 1.80), (-.70, 1.80)], 'front', fr_, .08, .03, d=.035); G['ws'] = [soup(gi, BLANK, .5, 0, .010)]; body += a; parts = {}
     front = lambda A: A[0, 5] > .3 and A[:, 1].mean() < 1.1
     for s_ in (1, -1):  # 灯：方形腔体，外侧一格橙色转向灯
