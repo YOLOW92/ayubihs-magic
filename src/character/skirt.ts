@@ -20,7 +20,7 @@ export class Skirt {
     // 静止时离腿本来就近的点，碰撞半径不能比静止距离还大，否则站着也会被撑开
     this.lim = new Float32Array(n * 6).fill(9); const bp = rig.bp, leg = ['L', 'R'].flatMap(s => [[rig.id['thigh' + s], rig.id['calf' + s]], [rig.id['calf' + s], rig.id['foot' + s]], [rig.id['foot' + s], rig.id['toe' + s]]]); for (let i = 0; i < n; i++) leg.forEach(([a, b], c) => { const ex = bp[b * 3] - bp[a * 3], ey = bp[b * 3 + 1] - bp[a * 3 + 1], ez = bp[b * 3 + 2] - bp[a * 3 + 2], x = r[i * 3] - bp[a * 3], y = r[i * 3 + 1] - bp[a * 3 + 1], z = r[i * 3 + 2] - bp[a * 3 + 2], u = clamp((x * ex + y * ey + z * ez) / (ex * ex + ey * ey + ez * ez), 0, 1); this.lim[i * 6 + c] = Math.hypot(x - ex * u, y - ey * u, z - ez * u) - .004; });
     this.vl = new Float32Array(n); for (let i = 0; i < n; i++) if (i % R) this.vl[i] = Math.hypot(r[i * 3] - r[i * 3 - 3], r[i * 3 + 1] - r[i * 3 - 2], r[i * 3 + 2] - r[i * 3 - 1]);
-    this.legs = leg.flat(); leg.forEach(([a, b], c) => { const l = rig.len[b]; for (let z = 0; z < 3; z++) this.rd[c * 3 + z] = (bp[b * 3 + z] - bp[a * 3 + z]) / l; }); const md: number[] = []; for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 2; j < R; j++) { if (c < C - 1) md.push(id(s, c, j), id(s, c + 1, j), 33, id(s, c, j), id(s, c + 1, j), 67); md.push(id(s, c, j), id(s, c, j - 1), 50); } this.mid = new Uint16Array(md);
+    this.legs = leg.flat(); leg.forEach(([a, b], c) => { const l = rig.len[b]; for (let z = 0; z < 3; z++) this.rd[c * 3 + z] = (bp[b * 3 + z] - bp[a * 3 + z]) / l; }); const md: number[] = []; for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 2; j < R; j++) { if (c < C - 1) md.push(id(s, c, j), id(s, c + 1, j), 33, id(s, c, j), id(s, c + 1, j), 67); if (j > 2) md.push(id(s, c, j), id(s, c, j - 1), 50); } this.mid = new Uint16Array(md);
     this.e = new Uint16Array(e); this.el = new Float32Array(l); this.ek = new Float32Array(k);
     for (let i = 0; i < n; i++) { const x = r[i * 3], z = r[i * 3 + 2] - .0, d = Math.hypot(x, z) || 1; this.out[i * 3] = x / d; this.out[i * 3 + 2] = z / d; }
     this.nb = new Int16Array(n * 4).fill(-1); for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) for (let j = 0; j < R; j++) { const i = id(s, c, j) * 4; if (c > 0) this.nb[i] = i - R * 4; if (c < C - 1) this.nb[i + 1] = i + R * 4; if (j > 0) this.nb[i + 2] = i - 4; if (j < R - 1) this.nb[i + 3] = i + 4; }
@@ -34,6 +34,8 @@ export class Skirt {
       qbasis(o, i * 4, xx, xy, xz, yx, yy, yz, xy * yz - xz * yy, xz * yx - xx * yz, xx * yy - xy * yx);
     }
   }
+  private xf = new Float32Array(36);
+  private mat(b: number, o: number) { const { rig, t, xf: m } = this, { bp, P } = rig; rig.delta(b, t, 0); const x = t[0], y = t[1], z = t[2], w = t[3]; m[o] = 1 - 2 * (y * y + z * z); m[o + 1] = 2 * (x * y - z * w); m[o + 2] = 2 * (x * z + y * w); m[o + 3] = 2 * (x * y + z * w); m[o + 4] = 1 - 2 * (x * x + z * z); m[o + 5] = 2 * (y * z - x * w); m[o + 6] = 2 * (x * z - y * w); m[o + 7] = 2 * (y * z + x * w); m[o + 8] = 1 - 2 * (x * x + y * y); for (let k = 0; k < 3; k++) m[o + 9 + k] = P[b * 3 + k] - m[o + k * 3] * bp[b * 3] - m[o + k * 3 + 1] * bp[b * 3 + 1] - m[o + k * 3 + 2] * bp[b * 3 + 2]; }
   reset() { this.warm = false; }
   /** 平均速度，查抖动用 */
   get jitter() { let s = 0; for (let i = 0; i < this.n * 3; i++) s += Math.abs(this.v[i]); return s / this.n; }
@@ -41,10 +43,13 @@ export class Skirt {
   step(dt: number, px: number, py: number, pz: number, wind: Gust, yaw: number, gust: (x: number, y: number, z: number, o: F32) => void, vy0 = 0) {
     const { rig, n, p, v, q, rest, goal, R, C } = this, h0 = rig.id.hips, a = this.t; if (dt <= 0) { this.warm = this.warm && true; return; }
     const cy = Math.cos(yaw), sy = Math.sin(yaw), hx = rig.P[h0 * 3], hy = rig.P[h0 * 3 + 1], hz = rig.P[h0 * 3 + 2], bx = rig.bp[h0 * 3], by = rig.bp[h0 * 3 + 1], bz = rig.bp[h0 * 3 + 2];
-    for (let i = 0; i < n; i++) { const j = i % R; if (j < 2 || !this.warm) rig.carry(h0, rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], goal, i * 3); else { const x = rest[i * 3] - bx, y = rest[i * 3 + 1] - by, z = rest[i * 3 + 2] - bz; goal[i * 3] = hx + x * cy + z * sy; goal[i * 3 + 1] = hy + y; goal[i * 3 + 2] = hz - x * sy + z * cy; }
-        if (this.warm) {
-        // 大腿往哪边顶，那一侧的布就跟着走；往反方向走时布只是垂着
-        rig.carry(this.legs[i < n / 2 ? 0 : 6], rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], a, 0); const o = i * 3, dx = a[0] - goal[o], dy = a[1] - goal[o + 1], dz = a[2] - goal[o + 2], nx = this.out[o] * cy + this.out[o + 2] * sy, nz = -this.out[o] * sy + this.out[o + 2] * cy, d = dx * nx + dz * nz, k = clamp(d / .07, 0, 1) * this.fol[j]; goal[o] += dx * k; goal[o + 1] += Math.max(dy, -.05) * k; goal[o + 2] += dz * k; } goal[i * 3] += px; goal[i * 3 + 1] += py; goal[i * 3 + 2] += pz; }
+    // 胯和两条大腿的刚体变换各算一次，控制点直接乘
+    const X = this.xf, legs = this.legs, warm = this.warm; this.mat(h0, 0); this.mat(legs[0], 12); this.mat(legs[6], 24);
+    for (let i = 0, j = 0, hf = n / 2; i < n; i++, j = j + 1 === R ? 0 : j + 1) {
+      const o = i * 3, rx = rest[o], ry = rest[o + 1], rz = rest[o + 2]; let gx, gy, gz; if (j < 2 || !warm) { gx = X[0] * rx + X[1] * ry + X[2] * rz + X[9]; gy = X[3] * rx + X[4] * ry + X[5] * rz + X[10]; gz = X[6] * rx + X[7] * ry + X[8] * rz + X[11]; } else { const x = rx - bx, z = rz - bz; gx = hx + x * cy + z * sy; gy = hy + ry - by; gz = hz - x * sy + z * cy; }
+      if (warm) { // 大腿往哪边顶，那一侧的布就跟着走；往反方向走时布只是垂着
+        const m = i < hf ? 12 : 24, dx = X[m] * rx + X[m + 1] * ry + X[m + 2] * rz + X[m + 9] - gx, dy = X[m + 3] * rx + X[m + 4] * ry + X[m + 5] * rz + X[m + 10] - gy, dz = X[m + 6] * rx + X[m + 7] * ry + X[m + 8] * rz + X[m + 11] - gz, nx = this.out[o] * cy + this.out[o + 2] * sy, nz = -this.out[o] * sy + this.out[o + 2] * cy, d = dx * nx + dz * nz; if (d > 0) { const k = (d > .07 ? 1 : d / .07) * this.fol[j]; gx += dx * k; gy += (dy > -.05 ? dy : -.05) * k; gz += dz * k; } }
+      goal[o] = gx + px; goal[o + 1] = gy + py; goal[o + 2] = gz + pz; }
     const jump = this.warm && Math.hypot(p[0] - goal[0], p[1] - goal[1], p[2] - goal[2]) > 1.5; if (!this.warm || jump) { p.set(goal); v.fill(0); this.warm = true; }
     const sub = Math.max(2, Math.min(5, Math.ceil(dt * 125))), h = dt / sub, ih = 1 / h; this.time += dt; const T = this.time, { e, el, ek, wa, wb, weld, vent, wn, out, hold } = this, E = el.length, n3 = n * 3, NV = this.nv;
     const cap = this.capsules(px, py, pz); // 腿偏离站姿越多，碰撞半径越放开
@@ -67,8 +72,9 @@ export class Skirt {
         for (let c = 0; c < weld.length; c += 2) { const i = weld[c] * 3, k = weld[c + 1] * 3; for (let z = 0; z < 3; z++) { const m = (p[i + z] + p[k + z]) / 2, d = (rest[i + z] - rest[k + z]) / 2; p[i + z] = m + d; p[k + z] = m - d; } }
         for (let c = 0; c < vent.length; c += 2) { const i = vent[c] * 3, k = vent[c + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6; if (l > .05) { const u = (l - .05) / l * .10; p[i] -= dx * u; p[i + 1] -= dy * u; p[i + 2] -= dz * u; p[k] += dx * u; p[k + 1] += dy * u; p[k + 2] += dz * u; } } // 开衩两片有叠门，会互相带着
         for (let i = 0, j = 0; i < n; i++, j = j + 1 === R ? 0 : j + 1) if (j > 0) { const o = i * 3 + 1, mx = p[o - 3] - up * this.vl[i]; if (p[o] > mx) p[o] += (mx - p[o]) * .5; } // 布不会自己翻到腰上去
-        if (it === 2) this.collide(cap, cy, sy);
+        if (it === 1) this.collide(cap, cy, sy);
       }
+      if (vy0 === 0) for (let o = 0; o < n3; o += 3) if (p[o + 1] < py + .02) { p[o + 1] = py + .02; p[o] += (q[o] - p[o]) * .5; p[o + 2] += (q[o + 2] - p[o + 2]) * .5; } // 蹲下时下摆铺在地上
       const dm = (1 - Math.min(.5, 2.0 * h)) * ih; for (let i = 0; i < n3; i++) v[i] = (p[i] - q[i]) * dm;
     }
   }

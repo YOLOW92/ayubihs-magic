@@ -5,7 +5,7 @@ import { clamp, damp, noise1, smooth } from './qmath';
 interface Shake { pos: V3; amount: number; dur: number; birth: number }
 export class CameraRig {
   dist = 3.4; readonly pivot = new THREE.Vector3(); private want = 3.4; private fov = 60; private shakes: Shake[] = []; private init = false; private side = .52; private look = { w: 0, x: 0, z: 0, until: -1 }; private lift = 0; private turn = 0; private hits = [1e9, 1e9, 1e9, 1e9, 1e9]; private wide = 0; private kick = 0; private kickV = 0;
-  private a = new THREE.Vector3(); private b = new THREE.Vector3(); private d = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private q = new THREE.Quaternion(); private r = new THREE.Vector3(); private u = new THREE.Vector3();
+  private a = new THREE.Vector3(); private b = new THREE.Vector3(); private d = new THREE.Vector3(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private r = new THREE.Vector3(); private u = new THREE.Vector3();
   constructor(private ctx: Ctx) {
     ctx.bus.on('shake', e => this.add(e.pos, e.amount, e.duration)); ctx.bus.on('collapse', e => { const t = ctx.time; if (t.rewinding) return; this.add(e.pos, clamp(e.mass / 900, .12, .6), 4.5); if (e.mass > 80) this.look = { w: 1, x: e.pos[0], z: e.pos[2], until: t.real + 5.5 }; });
     ctx.bus.on('reset', () => { this.shakes.length = 0; this.look.until = -1; });
@@ -34,7 +34,7 @@ export class CameraRig {
     this.e.set(p + noise1(w, 1) * br + noise1(w * 2.3, 2) * br * .4 + S * .026 * (noise1(n, 5) + .5 * noise1(n * 2.3, 6)) + this.kick, yaw + noise1(w * .9, 3) * br + S * .022 * (noise1(n * .93, 7) + .5 * noise1(n * 2.1, 8)), noise1(w * .7, 4) * br * .8 + S * .030 * (noise1(n * .81, 9) + .4 * noise1(n * 1.9, 10)));
     cam.quaternion.setFromEuler(this.e); if (S > .001) { cam.position.x += S * .035 * noise1(n * .7, 11); cam.position.y += S * .045 * noise1(n * .77, 12); cam.position.z += S * .035 * noise1(n * .73, 13); }
     this.fov = damp(this.fov, 60 + smooth(2.6, 5.8, st.speed) * 5 - st.cast * 1.8 + st.air * 2, 5, dt); if (Math.abs(cam.fov - this.fov) > .004) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
-    cam.updateMatrixWorld(); void this.q;
+    cam.updateMatrixWorld();
   }
   /** 镜头离角色太近时淡出，1 不透明 */
   fade(foot: THREE.Vector3) { const c = this.ctx.render.camera.position; return smooth(.55, 1.05, Math.hypot(c.x - foot.x, c.z - foot.z, c.y - clamp(c.y, foot.y + .3, foot.y + 1.65))); }

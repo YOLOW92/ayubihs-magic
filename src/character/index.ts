@@ -5,7 +5,7 @@ import { CameraRig } from './camera';
 import { Gestures, type PoseName } from './gesture';
 import { CU, Contact, coatMaterial, gearMaterial, skinMaterial } from './look';
 import { clamp, damp, noise1, qarc, qaxis, qmul, qnlerp, qrot, smooth, wrap, type F32 } from './qmath';
-import { CORE, Rig, newPose, putMat, type ClipsJson, type ModelJson, type Pose } from './rig';
+import { Rig, newPose, putMat, type ClipsJson, type ModelJson, type Pose } from './rig';
 import { Skirt } from './skirt';
 
 const T: Record<string, [new (b: ArrayBuffer, o: number, n: number) => ArrayLike<number>, number]> = { f4: [Float32Array, 4], i2: [Int16Array, 2], u2: [Uint16Array, 2], u1: [Uint8Array, 1], u4: [Uint32Array, 4] };
@@ -51,7 +51,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
   function move(dt: number, input: boolean) {
     const i = ctx.input, me = api, f = input ? (i.down('KeyW') ? 1 : 0) - (i.down('KeyS') ? 1 : 0) : 0, r = input ? (i.down('KeyD') ? 1 : 0) - (i.down('KeyA') ? 1 : 0) : 0, any = f !== 0 || r !== 0, run = any && (i.down('ShiftLeft') || i.down('ShiftRight')), busy = gest.name !== 'hover' && gest.active > .35;
     const l = Math.hypot(f, r) || 1, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), dx = (-sy * f + cy * r) / l, dz = (-cy * f - sy * r) / l; let max = any ? (run ? (busy ? 3.3 : 5.7) : busy ? 1.65 : 2.05) : 0; if (gest.plant || (landT < .35 && landV > 8)) max = 0;
-    const tx = dx * max, tz = dz * max; let ex = tx - vel.x, ez = tz - vel.z; const el = Math.hypot(ex, ez), sp = Math.hypot(vel.x, vel.z); let acc = grounded ? (any ? (sp > 2 ? 6.5 : 8) : 9.5) : any ? 5 : .6; if (hovering) { acc = 9; const hx = dx * (any ? 7 : 0), hz = dz * (any ? 7 : 0); ex = hx - vel.x; ez = hz - vel.z; } const e2 = Math.hypot(ex, ez) || 1, dv = Math.min(e2, acc * dt); vel.x += ex / e2 * dv; vel.z += ez / e2 * dv; void el;
+    const tx = dx * max, tz = dz * max; let ex = tx - vel.x, ez = tz - vel.z; const sp = Math.hypot(vel.x, vel.z); let acc = grounded ? (any ? (sp > 2 ? 6.5 : 8) : 9.5) : any ? 5 : .6; if (hovering) { acc = 9; const hx = dx * (any ? 7 : 0), hz = dz * (any ? 7 : 0); ex = hx - vel.x; ez = hz - vel.z; } const e2 = Math.hypot(ex, ez) || 1, dv = Math.min(e2, acc * dt); vel.x += ex / e2 * dv; vel.z += ez / e2 * dv;
     // 跳
     if (input && i.pressed('Space') && grounded && !gest.plant) { vel.y = 4.9; grounded = false; airT = 0; landT = 9; launchT = -1; }
     // E：借魔法托起来。地面按下先沉一下再腾空，空中按住是缓降；体力约 3 秒，落地恢复
@@ -78,7 +78,6 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
   }
   const SP = ['spine1', 'spine2', 'chest'], SK = [.3, .33, .37], NK = ['neck', 'head'];
   const J = { up: 10, top: 19, down: 25.5, land: 27, end: 45 };
-  const PX = 1, PY = 2; void PX; void PY;
   function add(b: string, x: number, y: number, z: number, rad: number) { if (Math.abs(rad) < 1e-5) return; qaxis(t, 40, x, y, z, rad); rig.pre(rig.id[b], t, 40); }
   const FN = ['thumb', 'index', 'middle', 'ring', 'pinky'], fid = new Int16Array(30), last = new Float32Array(6).fill(-9);
   function fingers(h: number, th: number, cu: number, sp: number) { // h 0 左 1 右
@@ -94,14 +93,14 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
     { const e = wrap(tgt - heading), w = rate; hv += (e * w * w - 2 * w * hv) * Math.min(dt, .04); if (rate === 0) hv = damp(hv, 0, 14, dt); hv = clamp(hv, -11, 11); heading = wrap(heading + hv * dt); }
     // 混合
     loco(C, slow, dt, back ? -1 : 1); const cl = rig.clips.jump; airW = damp(airW, grounded ? 0 : 1, grounded ? 16 : 15, dt); landT += dt;
-    if (airW > .01) { const f = vel.y > 0 ? J.top - (J.top - J.up) * clamp(vel.y / 4.9, 0, 1) : J.top + (J.down - J.top) * clamp(-vel.y / 6, 0, 1); rig.sample(cl, hovering || hoverW > .3 ? 20 + Math.sin(clock * 1.3) * .8 : f, A); const y = A[1]; rig.sample(rig.clips.run, .22 * rig.clips.run.n, B); const rw = clamp((slow - 2.5) / 3, 0, .55) * (1 - hoverW); rig.mix(A, A, B, rw); A[0] = A[2] = 0; A[1] = .955; void y; rig.mix(C, C, A, airW); }
+    if (airW > .01) { const f = vel.y > 0 ? J.top - (J.top - J.up) * clamp(vel.y / 4.9, 0, 1) : J.top + (J.down - J.top) * clamp(-vel.y / 6, 0, 1); rig.sample(cl, hovering || hoverW > .3 ? 20 + Math.sin(clock * 1.3) * .8 : f, A); rig.sample(rig.clips.run, .22 * rig.clips.run.n, B); const rw = clamp((slow - 2.5) / 3, 0, .55) * (1 - hoverW); rig.mix(A, A, B, rw); A[0] = A[2] = 0; A[1] = .955; rig.mix(C, C, A, airW); }
     const lw = landT < .62 ? (1 - smooth(.28, .62, landT)) * clamp((landV - 2.2) / 5, 0, 1) * (sp > 1 ? .55 : 1) : 0; if (lw > .01) { rig.sample(cl, J.land + landT * 27, A); A[0] = A[2] = 0; rig.mix(C, C, A, lw); }
     // 头颈前倾太多的动捕，拉回到站立的角度
     qnlerp(C, 3 + 4 * 4, C, 3 + 4 * 4, idle0, 3 + 4 * 4, .55); qnlerp(C, 3 + 5 * 4, C, 3 + 5 * 4, idle0, 3 + 5 * 4, .7); rig.apply(C); { const r = smooth(2.3, 4.2, slow) * .42, a = 1 - clamp(G[9], 0, 1), b = 1 - clamp(G[19], 0, 1); fingers(1, G[24] + r * a * .8, G[25] + r * a, G[26]); fingers(0, G[27] + r * b * .8, G[28] + r * b, G[29]); }
     // 惯性：起步前倾、转弯侧倾，被气浪推一下
     const ax = dt > 0 ? (vel.x - pvx) / dt : 0, az = dt > 0 ? (vel.z - pvz) / dt : 0; pvx = vel.x; pvz = vel.z; const sh = Math.sin(heading), ch = Math.cos(heading); leanF = damp(leanF, grounded ? clamp((ax * sh + az * ch) * .014, -.12, .13) : clamp(-(vel.x * sh + vel.z * ch) * .012, -.1, .1) * -1, 7, dt); leanS = damp(leanS, grounded ? clamp((ax * ch - az * sh) * .011 , -.12, .12) : 0, 7, dt);
     gust(pos.x, pos.y + 1.2, pos.z, t); flinch.vx += (t[0] * .55 - flinch.x * 120 - flinch.vx * 13) * dt; flinch.vz += (t[2] * .55 - flinch.z * 120 - flinch.vz * 13) * dt; flinch.x += flinch.vx * dt; flinch.z += flinch.vz * dt; const fl = clamp(flinch.x * sh + flinch.z * ch, -.3, .3), fs = clamp(flinch.x * ch - flinch.z * sh, -.3, .3);
-    const pull = Math.max(0, wrap(0)); void pull; crouchJ = damp(crouchJ, launchT >= 0 ? .22 : 0, launchT >= 0 ? 18 : 10, dt); hoverW = damp(hoverW, hovering ? 1 : 0, hovering ? 6 : 4, dt);
+    crouchJ = damp(crouchJ, launchT >= 0 ? .22 : 0, launchT >= 0 ? 18 : 10, dt); hoverW = damp(hoverW, hovering ? 1 : 0, hovering ? 6 : 4, dt);
     // 上身扭向准星
     const twist = clamp(wrap(ha - heading), -1.25, 1.25) * aimW + G[20] * Math.max(G[9], .2) * (gest.name === 'hover' ? 0 : 1), lean = G[21] + leanF + fl * .8 + smooth(3.4, 5.6, slow) * .13 * (1 - airW); for (let i = 0; i < 3; i++) { const b = SP[i], k = SK[i]; add(b, 0, 1, 0, twist * k); add(b, 1, 0, 0, lean * k); add(b, 0, 0, 1, (-leanS * .8 - fs * .8) * k); }
     // 手臂离雨衣远一点；空中和浮空时张开
@@ -119,7 +118,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
   function legs(dt: number, sp: number, resid: number) {
     const P = rig.P, G = rig.G, still = sp < .3 && grounded, cs = Math.cos(resid), sn = Math.sin(resid), s1 = warp, vx = sp > .1 ? vel.x / sp : 0, vz = sp > .1 ? vel.z / sp : 0; let low = 0; const cr = Math.max(0, gest.x[22]) + crouchJ;
     for (const f of feet) { const o = feet[f.k > 0 ? 1 : 0], c = f.c * 3, e3 = f.toe * 3, hx = P[0], hz = P[2], ox = P[c] - P[e3], oz = P[c + 2] - P[e3 + 2]; // 锁的是前脚掌，脚跟抬起时绕它转
-      let x = P[e3] - hx, y = P[c + 1] - pelvis + cr, z = P[e3 + 2] - hz; if (resid) { const a = x * cs + z * sn; z = -x * sn + z * cs; x = a; } if (s1 !== 1 && grounded) { const d = x * vx + z * vz; x += vx * d * (s1 - 1); z += vz * d * (s1 - 1); if (cr > .2) { /* 蹲下时前后脚分开 */ } } x += hx; z += hz; if (cr > .12) { const k = (cr - .12) * .75 * f.k; x += Math.sin(heading) * k + Math.cos(heading) * f.k * cr * .10; z += Math.cos(heading) * k - Math.sin(heading) * f.k * cr * .10; }
+      let x = P[e3] - hx, y = P[c + 1] - pelvis + cr, z = P[e3 + 2] - hz; if (resid) { const a = x * cs + z * sn; z = -x * sn + z * cs; x = a; } if (s1 !== 1 && grounded) { const d = x * vx + z * vz; x += vx * d * (s1 - 1); z += vz * d * (s1 - 1); } x += hx; z += hz; if (cr > .12) { const k = (cr - .12) * .75 * f.k; x += Math.sin(heading) * k + Math.cos(heading) * f.k * cr * .10; z += Math.cos(heading) * k - Math.sin(heading) * f.k * cr * .10; }
       qrot(t, 0, G, f.c * 4, 0, 0, 1); const fy = Math.atan2(t[0], t[2]) + resid * .6, lift = Math.min(P[c + 1] + cr - pelvis - rig.ankle, P[f.toe * 3 + 1] + cr - pelvis - rig.toeh), wx = x + pos.x, wz = z + pos.z, along = x * vx + z * vz, back_ = along - f.lz < 0; f.lz = along; let w = 0;
       if (!grounded) { f.on = false; f.st = 1; f.w = damp(f.w, 0, 20, dt); f.air = 1; } else {
         if (f.air === 1 && dt > 0) { f.air = 0; f.on = false; }
@@ -141,7 +140,7 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
   // 腿解完以后脚的前方向
   const tf = new Float32Array(3); const t0x = (f: Foot) => { qrot(tf, 0, rig.G, f.c * 4, 0, 0, 1); return tf[0]; }, t0z = (_: Foot) => tf[2];
   function arms() {
-    const G = gest.x, P = rig.P; if (G[9] < .01 && G[19] < .01) return; const free = gest.name === 'hover' || (gest.name === 'idle' && hoverW > .2), a = free ? heading + Math.PI : api.yaw, sy = Math.sin(a), cy = Math.cos(a), pt = api.pitch * G[30] * .85, cp = Math.cos(pt), sp = Math.sin(pt), c = rig.id.chest * 3, uL = rig.id.uparmL * 3, uR = rig.id.uparmR * 3; void c;
+    const G = gest.x, P = rig.P; if (G[9] < .01 && G[19] < .01) return; const free = gest.name === 'hover' || (gest.name === 'idle' && hoverW > .2), a = free ? heading + Math.PI : api.yaw, sy = Math.sin(a), cy = Math.cos(a), pt = api.pitch * G[30] * .85, cp = Math.cos(pt), sp = Math.sin(pt) , uL = rig.id.uparmL * 3, uR = rig.id.uparmR * 3;
     const ox = (P[uL] + P[uR]) / 2, oy = (P[uL + 1] + P[uR + 1]) / 2 + .015, oz = (P[uL + 2] + P[uR + 2]) / 2, V = (i: number, o: number, tilt: boolean) => { const r = G[i], u0 = G[i + 1], f0 = G[i + 2], u = tilt ? u0 * cp + f0 * sp : u0, f = tilt ? f0 * cp - u0 * sp : f0; tw[o] = cy * r - sy * f; tw[o + 1] = u; tw[o + 2] = -sy * r - cy * f; };
     for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9]; if (w < .01) continue; V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (s === 0 && G[31] > .01) { const g = groundAt(pos.x + tw[0], pos.z + tw[2]) - pos.y + .045; tw[1] += (g - tw[1]) * G[31]; } // 肘朝外下
       const k = s === 0 ? 1 : -1; tw[9] = cy * .75 * k + sy * .35; tw[10] = -.85; tw[11] = -sy * .75 * k + cy * .35; rig.arm(rig.id[s === 0 ? 'uparmR' : 'uparmL'], s === 0 ? -1 : 1, tw, 0, tw, 9, tw, 3, tw, 6, smooth(0, 1, w)); }
@@ -185,6 +184,6 @@ export function create(ctx: Ctx): Player & { gait: { speed: number; grounded: bo
     debug: () => ({ foot: (k: number) => { const i = feet[k].c * 3; return [pos.x + rig.P[i], visY + rig.P[i + 1] - rig.ankle, pos.z + rig.P[i + 2]]; }, toe: (k: number) => { const i = feet[k].toe * 3; return [pos.x + rig.P[i], visY + rig.P[i + 1] - rig.toeh, pos.z + rig.P[i + 2]]; }, mats: () => mats, skirt: () => skirt, visY: () => visY, group, lock: (k: number) => [+feet[k].on, feet[k].w, feet[k].dx, feet[k].dz, phase, feet[k].lf] }),
     init, update(c: Ctx) { step(c, c.time.rewinding ? c.time.realDt : Math.max(0, c.time.dt)); },
     stats: () => ({ speed: +gait.speed.toFixed(2), state: hovering ? 'hover' : grounded ? 'ground' : 'air', pose: gest.name, cam: +cam.dist.toFixed(2), hem: +(skirt?.jitter ?? 0).toFixed(3), ms: `移动${tm.move.toFixed(2)} 动作${tm.pose.toFixed(2)} 布${tm.cloth.toFixed(2)} 镜头${tm.cam.toFixed(2)}` }),
-  }; void CORE;
+  };
   return api;
 }

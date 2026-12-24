@@ -237,7 +237,7 @@ GE = {k: np.vstack(v) for k, v in G2.items()}; u = np.unique(GE['tri']); re = -n
 
 # ---------- 手和脸 ----------
 B0 = B; f, ft, vt = B0['f'], B0['ft'], B0['vt']; bn = vnorm(bodyv, f); hw, fw = gw('hand', *F), gw('head', 'neck'); fc = bodyv[f].mean(1)
-hand = (hw[f] > .02).any(1); face = (fw[f] > .6).all(1) & (fc[:, 2] > -.005) & (fc[:, 1] > 1.40) & ~((np.abs(fc[:, 0]) > .066) & (fc[:, 1] > 1.52)); wr = {s: (P0[NAMEI['loarm' + s]], P0[NAMEI['hand' + s]]) for s in 'LR'}
+hand = (hw[f] > .02).any(1); face = (fw[f] > .6).all(1) & (fc[:, 2] > -.005) & (fc[:, 1] > 1.40) & ~((np.abs(fc[:, 0]) > .066) & (fc[:, 1] > 1.52)) & ~((np.abs(fc[:, 0]) > .058) & (fc[:, 1] > 1.575)) & (fc[:, 1] < 1.665); wr = {s: (P0[NAMEI['loarm' + s]], P0[NAMEI['hand' + s]]) for s in 'LR'}
 for s, sg in (('L', 1), ('R', -1)): a, b = wr[s]; d = (b - a) / np.linalg.norm(b - a); hand |= ((fc - b) @ d > -.075) & (fc[:, 0] * sg > .2) & (((fc - b) @ d) < .3) & (np.linalg.norm(fc - b, axis=1) < .25)
 sel = hand | face; fs_, fts = f[sel], ft[sel]; ih = hand[sel]
 src = np.asarray(Image.open('/content/char/dl/sys/skins/young_asian_male/young_lightskinned_male_diffuse3.png').convert('RGB'), np.float32) / 255; SZ = 1024
