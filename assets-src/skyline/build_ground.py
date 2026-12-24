@@ -20,14 +20,24 @@ def raster(g, n=N):
         d.polygon([((x+R)*s-.5, (z+R)*s-.5) for x, z in p.exterior.coords], fill=1)
         for h in p.interiors: d.polygon([((x+R)*s-.5, (z+R)*s-.5) for x, z in h.coords], fill=0)
     return np.array(im)
-def sdf(m, rng=.4):
-    a = nd.distance_transform_edt(m).astype(np.float32); b = nd.distance_transform_edt(~m).astype(np.float32); d = (a-b)/S; d -= np.sign(d)*.5/S
-    d = d.reshape(N//2, 2, N//2, 2).mean((1, 3)); return np.clip(127.5+d/rng*127.5, 0, 255).astype(np.uint8)
+def sdf(shapes, rng=.4):
+    """按线段精确求有向距离（栅格化再求距离会让斜边起波纹）"""
+    n = N//2; s = n/(2*R); g = unary_union([q for h in shapes for q in polys(h)]).simplify(.002); D = np.full((n, n), 9., np.float32); rg = rng+.12
+    for p in polys(g):
+        for r in [p.exterior, *p.interiors]:
+            c = np.array(r.coords)
+            for a, b in zip(c[:-1], c[1:]):
+                L = np.linalg.norm(b-a); m = max(1, int(L/6))
+                for k in range(m):
+                    p0, p1 = a+(b-a)*k/m, a+(b-a)*(k+1)/m; lo = np.floor((np.minimum(p0, p1)-rg+R)*s).astype(int).clip(0, n-1); hi = np.ceil((np.maximum(p0, p1)+rg+R)*s).astype(int).clip(0, n-1)
+                    if (hi <= lo).any(): continue
+                    x = (np.arange(lo[0], hi[0]+1)+.5)/s-R; z = (np.arange(lo[1], hi[1]+1)+.5)/s-R; X, Zz = np.meshgrid(x, z); d = p1-p0; t = np.clip(((X-p0[0])*d[0]+(Zz-p0[1])*d[1])/max(d@d, 1e-9), 0, 1); q = np.hypot(X-p0[0]-d[0]*t, Zz-p0[1]-d[1]*t); w = D[lo[1]:hi[1]+1, lo[0]:hi[0]+1]; np.minimum(w, q, out=w)
+    m = raster(g, n).copy(); jj, ii = np.nonzero(D < .1); prepare(g); m[jj, ii] = contains_xy(g, (ii+.5)/s-R, (jj+.5)/s-R); return np.clip(127.5+np.where(m, D, -D)/rng*127.5, 0, 255).round().astype(np.uint8)
 from concurrent.futures import ProcessPoolExecutor
 def job(k):
-    if k == 0: return sdf(raster(P['white']))
-    if k == 1: return sdf(raster(unary_union([P['yellow'], P['tact_warn'], P['tact_bar']])))
-    if k == 2: return sdf(raster([g for g, _ in P['patch']]) | raster(P['tact_warn']))
+    if k == 0: return sdf([P['white']])
+    if k == 1: return sdf([P['yellow'], P['tact_warn'], P['tact_bar']])
+    if k == 2: return sdf([g for g, _ in P['patch']]+[P['tact_warn']])
 if __name__ == '__main__':
     with ProcessPoolExecutor(3) as ex: ch = list(ex.map(job, range(3)))
     Image.fromarray(np.stack(ch, -1)).save(OUT+'/mark.png', optimize=True)

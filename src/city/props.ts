@@ -4,7 +4,7 @@ import layoutJson from './layout.json';
 export interface Item { a: string; p: V3; yaw: number; lights?: number; door?: number; wire?: number; phase?: number }
 export interface Slot { a: string; slot: string; front: [number, number]; yaw: number; want: V3 }
 export interface View { pos: V3; look: V3; fov?: number; note?: string }
-export interface Layout { buildings: Slot[]; items: Item[]; guardrail: [number, number][][]; rail: { a: string; x: number; z0: number; z1: number; train: { a: string; n: number; z: number } }; trees: [number, number, number][]; views: Record<string, View>; spawn: { p: V3; yaw: number } }
+export interface Layout { buildings: Slot[]; items: Item[]; guardrail: [number, number][][]; rail: { a: string; x: number; z0: number; z1: number; zc: number; train: { a: string; n: number; z: number } }; trees: [number, number, number][]; views: Record<string, View>; spawn: { p: V3; yaw: number } }
 export const layout = layoutJson as unknown as Layout;
 const cache = new Map<string, Promise<BuildingAsset | null>>();
 /** 资产说明；没有就返回 null 并警告一次 */
@@ -24,10 +24,10 @@ export async function placeAll(ctx: Ctx): Promise<{ placed: Placed[]; filled: Se
   jobs.push(asset('guardrail').then(s => { if (!s) return; const alongX = s.size[0] >= s.size[2], L = Math.max(s.size[0], s.size[2]); for (const run of layout.guardrail) { let i = 0, prev = run[0]; while (i < run.length - 1) { let j = i + 1; while (j < run.length && Math.hypot(run[j][0] - prev[0], run[j][1] - prev[1]) < L) j++; if (j >= run.length) break; const dx = run[j][0] - prev[0], dz = run[j][1] - prev[1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, e: [number, number] = [prev[0] + ux * L, prev[1] + uz * L]; spawn({ a: 'guardrail', p: [prev[0] + ux * L / 2, 0.15, prev[1] + uz * L / 2], yaw: alongX ? Math.atan2(-uz, ux) : Math.atan2(ux, uz) }); prev = e; i = j - 1; } } }));
   const R = layout.rail;
   jobs.push(asset(R.a).then(s => {
-    if (!s) return; const alongX = s.size[0] >= s.size[2], L = Math.max(s.size[0], s.size[2]), n = Math.floor((R.z1 - R.z0) / L), z0 = -n * L / 2 + 2, yaw = alongX ? Math.PI / 2 : 0; filled.add('RAIL');
-    for (let i = 0; i < n; i++) spawn({ a: R.a, p: [R.x, 0, z0 + (i + 0.5) * L], yaw });
+    if (!s) return; const alongX = s.size[0] >= s.size[2], L = Math.max(s.size[0], s.size[2]), k0 = Math.ceil((R.z0 - R.zc) / L), k1 = Math.floor((R.z1 - R.zc) / L), yaw = alongX ? Math.PI / 2 : 0; filled.add('RAIL');
+    for (let i = k0; i <= k1; i++) spawn({ a: R.a, p: [R.x, 0, R.zc + i * L], yaw }); // zc 让桥墩落在路两边和中心线上
     const top = (s as { railY?: number }).railY ?? s.size[1] - 1.1, off = (s as { trackX?: number }).trackX ?? 0;
-    jobs.push(asset(R.train.a).then(t => { if (!t) return; const ax = t.size[0] >= t.size[2], l = Math.max(t.size[0], t.size[2]) + 0.35; for (let i = 0; i < R.train.n; i++) spawn({ a: R.train.a, p: [R.x + off, top, R.train.z + i * l], yaw: ax ? Math.PI / 2 : 0 }); }));
+    jobs.push(asset(R.train.a).then(t => { if (!t) return; const ax = t.size[0] >= t.size[2], l = Math.max(t.size[0], t.size[2]) + 0.35; for (let i = 0; i < R.train.n; i++) spawn({ a: R.train.a, p: [R.x - off, top, R.train.z + i * l], yaw: ax ? Math.PI / 2 : 0 }); }));
   }));
   await Promise.all(jobs.splice(0)); while (jobs.length) await Promise.all(jobs.splice(0));
   return { placed, filled };

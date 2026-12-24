@@ -26,8 +26,8 @@ for t in L['items']:
 # 高处的竖招牌、墙面广告并成真灯（渲染的格子灯），挑离路口近、最亮的；低处店面烤进 glow
 B2 = np.array(big); w = B2[:, 6:9].sum(1); left = np.ones(len(B2), bool); LT = []
 for i in np.argsort(-w/(20+np.hypot(B2[:, 0], B2[:, 2]))):
-    if not left[i] or len(LT) >= 64: continue
-    m = left & (np.linalg.norm(B2[:, :3]-B2[i, :3], axis=1) < 5.5); left &= ~m; c = B2[m, 6:9].sum(0); q = (B2[m, :3]*w[m, None]).sum(0)/w[m].sum(); n = B2[m, 3:6].mean(0); q = q+n*.5; I = float(c.max()); LT.append([*[round(float(v), 2) for v in q], *[round(float(v/I), 3) for v in c], round(min(I*2.1, 60), 2)])
+    if not left[i] or len(LT) >= 40: continue
+    m = left & (np.linalg.norm(B2[:, :3]-B2[i, :3], axis=1) < 5.5); left &= ~m; c = B2[m, 6:9].sum(0); q = (B2[m, :3]*w[m, None]).sum(0)/w[m].sum(); n = B2[m, 3:6].mean(0); q = q+n*2.0; I = float(c.max()); LT.append([*[round(float(v), 2) for v in q], *[round(float(v/I), 3) for v in c], round(min(I*1.7, 24), 2)])
     if math.hypot(q[0], q[2]) > 105 or I < .8: LT.pop()
 print('招牌灯', len(LT), [l[6] for l in LT[:12]])
 E = np.array(em); print('发光面', len(E)); M = 384; ax = (np.arange(M)+.5)/M*240-120; gx, gz = np.meshgrid(ax, ax); I = np.zeros((M, M, 3))

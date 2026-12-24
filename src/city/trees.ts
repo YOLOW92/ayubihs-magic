@@ -45,7 +45,7 @@ export async function buildTrees(ctx: Ctx, list: [number, number, number][], shr
  vB=bend; { vec3 o=instanceMatrix[3].xyz; float t=uNow*1.15+o.x*.31+o.z*.23, g=.6+.4*sin(uNow*.23+o.x*.05); transformed.xz+=vec2(sin(t),cos(t*.83+1.))*bend.x*bend.x*.9*g; ${isLeaf ? 'float f=uNow*4.6+position.x*5.+position.z*4.+position.y*3.; transformed+=vec3(sin(f),sin(f*1.3+1.)*.6,cos(f*.9))*.014*g;' : ''} }`)
         .replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec3 vW; varying vec2 vB;\nvoid main() {')
-        .replace('#include <color_fragment>', isLeaf ? 'diffuseColor.rgb*=mix(vec3(.62,.75,.6),vec3(1.05,.95,.7),vB.y)*.8;' : 'diffuseColor.rgb*=(.55+.6*h21(floor(vW.xy*vec2(40.,14.))+floor(vW.z*40.)))*vB.y;')
+        .replace('#include <color_fragment>', isLeaf ? 'diffuseColor.rgb*=mix(vec3(.62,.75,.6),vec3(1.15,1.,.7),vB.y)*1.25;' : 'diffuseColor.rgb*=(.55+.6*h21(floor(vW.xy*vec2(40.,14.))+floor(vW.z*40.)))*vB.y;')
         // 透贴在远处按覆盖率保住叶量
         .replace('#include <alphatest_fragment>', isLeaf ? 'diffuseColor.a*=1.+max(0.,length(fwidth(vMapUv))*1024./3.-1.)*.28; if(diffuseColor.a<.42) discard;' : '')
         // 叶子透光：背面来的灯也亮一点

@@ -40,14 +40,14 @@ vec2 rot(vec2 p,float a){ float c=cos(a),s=sin(a); return vec2(c*p.x-s*p.y,s*p.x
 vec2 drips(vec2 p){ vec2 r=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(k==0?.9:1.45)+float(k)*17.3, c=floor(q); float h=mHash(c+3.1), T=2.6+h*7., t=fract(uNow/T+h)*T; if(t<1.1&&h>.35){ vec2 o=vec2(mHash(c+floor(uNow/T+h)*7.),mHash(c+11.+floor(uNow/T+h)*3.))*.5+.25, d=fract(q)-o; float l=length(d), R=t*.42; r+=d/max(l,1e-3)*sin((l-R)*62.)*exp(-pow((l-R)*13.,2.))*(1.-t/1.1)*.34; } } return r; }
 void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
   vec2 p=vW.xz, guv=p/240.+.5; vec3 mk=texture(uMark,guv).rgb, fd=texture(uField,guv).rgb, gN, gAlb; float gRo;
-  vec3 sd=(mk-.5)*.8; float fw=max(length(fwidth(p))*.7,.004); float n1=mNoise(p*.21),n2=mNoise(p*1.3+5.),n3=mNoise(p*6.5); vec2 nrm; float rough; vec3 alb; float mm=(fd.r*255.-128.)*.2;
+  vec3 sd=(mk-.5)*.8; float fw=max(length(fwidth(p))*.7,.004); vec4 t1=texture(tNoise,p*.037),t2=texture(tNoise,p*.23+.37); float n1=clamp((t1.r-.5)*1.5+.5,0.,1.),n2=clamp((t2.g-.5)*1.6+.5,0.,1.),n3=clamp((texture(tNoise,p*1.13).r-.5)*1.5+.5,0.,1.); vec2 nrm; float rough; vec3 alb; float mm=(fd.r*255.-128.)*.2;
   float zk=vZ; float wetK=uWet;
   if(zk<.5){ // —— 车道
-    vec2 u1=p/2.5, u2=rot(p,1.1)/3.7+.37; vec4 a1=texture(tAlb,vec3(u1,13.)),a2=texture(tAlb,vec3(u2,13.)); vec3 c1=a1.rgb,c2=a2.rgb,m1=vec3(texture(tNrm,vec3(u1,13.)).rg,a1.a),m2=vec3(texture(tNrm,vec3(u2,13.)).rg,a2.a); float bl=smoothstep(.35,.65,mNoise(p*.45+2.)); vec3 c=mix(c1,c2,bl),mm3=mix(m1,m2,bl); nrm=mm3.xy*2.-1.; float agg=dot(c,vec3(.33));
+    vec2 u1=p/2.5, u2=rot(p,1.1)/3.7+.37; vec4 a1=texture(tAlb,vec3(u1,13.)),a2=texture(tAlb,vec3(u2,13.)); vec3 c1=a1.rgb,c2=a2.rgb,m1=vec3(texture(tNrm,vec3(u1,13.)).rg,a1.a),m2=vec3(texture(tNrm,vec3(u2,13.)).rg,a2.a); float bl=smoothstep(.35,.65,(t1.g*.5+t2.r*.5)); vec3 c=mix(c1,c2,bl),mm3=mix(m1,m2,bl); nrm=mm3.xy*2.-1.; float agg=dot(c,vec3(.33));
     float wear=(fd.g-.5)*2., tone=(fd.b-.5)*2.; alb=c*.62*(1.+tone*.42+wear*.16+(n1-.5)*.3); alb=mix(alb,alb*vec3(.8,.83,.92),.35);
     float seam=1.-smoothstep(.006,.016+fw,abs(sd.b)+n3*.008); alb*=1.-seam*.34*n2*step(-.39,sd.b); nrm*=1.-.35*clamp(wear,0.,1.);
     // 裂缝：细而断续
-    float cr=abs(mNoise(p*.8+n3*.12)-.5); cr=(1.-smoothstep(.0,.007+fw*.12,cr))*smoothstep(.55,.75,mNoise(p*.13+31.))*(1.-smoothstep(8.,30.,dist)); alb*=1.-cr*.6;
+    if(dist<30.){ float cr=abs(mNoise(p*.8+n3*.12)-.5); cr=(1.-smoothstep(.0,.007+fw*.12,cr))*smoothstep(.55,.72,t1.g)*(1.-smoothstep(8.,30.,dist)); alb*=1.-cr*.6; }
     rough=mix(.5,.62,mm3.z); rough-=wear*.1; rough-=clamp(-wear,0.,1.)*.12;
     // 标线：热熔漆有厚度，车辙里磨掉一些，露出骨料
     float aa=fw*.75+.004; float w=smoothstep(-aa,aa,sd.r), ye=smoothstep(-aa,aa,sd.g); float ag=(agg-.083)/.037; float er=smoothstep(-.3,.3,ag*.42+1.75-clamp(wear,0.,1.)*1.9-smoothstep(.45,.95,n2)*1.5-n1*.7); float age=mix(1.,er,mix(.92,.6,smoothstep(6.,40.,dist)));
@@ -67,8 +67,8 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
   // 贴花（焦痕、裂缝、霜、积灰）先改表面，再按剩下的湿度走
   vec3 nb=normalize(vec3(vWN.x+nrm.x*.85,vWN.y,vWN.z+(zk>.5&&zk<1.5?0.:-nrm.y*.85))); float dw=1.; vec3 em=vec3(0.); vec3 n0=nb; if(uPass<.5) decals(vW,gW,dist*.0011,alb,rough,nb,dw,em); cE=em;
   // —— 湿度：整体潮，低洼处积水
-  float rim=smoothstep(-3.2,-.1,mm+(n3-.5)*1.4), pud=smoothstep(-.12,.3,mm+(n3-.5)*.7+(n2-.5)*1.1); float damp=clamp(.5+.5*rim+(n1-.5)*.35,0.,1.)*wetK*dw; pud=max(pud*wetK*dw,cPud2)*step(.7,vWN.y);
-  alb*=mix(1.,.5,damp); rough=mix(rough,zk<.5?.26:.25,damp*.8); nb=normalize(mix(nb,normalize(vWN*.6+n0*.4),damp*.6*dw));
+  float rim=smoothstep(-3.2,-.1,mm+(n3-.5)*1.4), pud=smoothstep(-.12,.3,mm+(n3-.5)*.7+(n2-.5)*1.1); float damp=clamp((zk<.5?.8:.66)+.34*rim+(n1-.5)*.4,0.,1.)*wetK*dw; pud=max(pud*wetK*dw,cPud2)*step(.7,vWN.y);
+  float film=smoothstep(.3,.75,n1*.55+n2*.3+rim*.35)*dw; alb*=mix(1.,.46,damp); rough=mix(rough,mix(.24,.115,film),damp*.94); nb=normalize(mix(nb,normalize(vWN*.6+n0*.4),damp*(.55+.35*film)*dw));
   vec2 rp=vec2(0.); if(pud>.02&&dist<34.){ rp=drips(p)*(1.-smoothstep(16.,34.,dist)); rp+=(vec2(mNoise(p*7.+uNow*.7),mNoise(p*7.+40.-uNow*.6))-.5)*.012; }
   vec3 np=normalize(vec3(rp.x,1.,rp.y)); gN=normalize(mix(nb,np,pud)); gRo=mix(rough,.03,pud); gAlb=mix(alb,alb*.55+vec3(.004,.0045,.004),pud);
   // 远处法线细节滤掉，补成粗糙度，防闪烁
