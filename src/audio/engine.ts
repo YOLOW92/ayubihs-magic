@@ -15,7 +15,7 @@ const setT = (p: AudioParam, v: number, t: number, tau: number) => p.setTargetAt
 
 export class Engine {
   voices: Voice[] = []; bus: Record<string, GainNode> = {}; master: GainNode; tone: BiquadFilterNode; ear: BiquadFilterNode; convS: ConvolverNode; convF: ConvolverNode; pre: GainNode; volFx: GainNode; volAmb: GainNode; private inS: AudioNode; private inF: AudioNode; comp: DynamicsCompressorNode; lim: DynamicsCompressorNode;
-  lx = 0; ly = 1.6; lz = 0; rate = 1; nStart = 0; nSteal = 0; nDrop = 0; private ids = 1; private rnd = mulberry(4242); private last = new Map<string, number>(); private warned = new Set<string>(); private ring: { o: OscillatorNode; g: GainNode } | null = null;
+  /** 0 全开；1 关远场混响和 HRTF；2 再关街谷混响并减声部 */ lite = 0; private cap = CAP; lx = 0; ly = 1.6; lz = 0; rate = 1; nStart = 0; nSteal = 0; nDrop = 0; private ids = 1; private rnd = mulberry(4242); private last = new Map<string, number>(); private warned = new Set<string>(); private ring: { o: OscillatorNode; g: GainNode } | null = null;
   constructor(public ctx: BaseAudioContext, public bank: Bank) {
     const c = ctx, G = (v: number, to?: AudioNode) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
     this.master = G(1, c.destination);
@@ -31,7 +31,7 @@ export class Engine {
     this.convS = c.createConvolver(); this.convS.buffer = makeIR(c, 'street'); this.convS.connect(G(0.8, this.volFx));
     this.convF = c.createConvolver(); this.convF.buffer = makeIR(c, 'far'); this.convF.connect(G(0.42, this.volFx));
     // 送混响前先切掉超低频，不然尾巴糊成一片
-    const cut = (hz: number, to: AudioNode) => { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hz; f.Q.value = 0.5; f.connect(to); return f; }; this.inS = cut(150, this.convS); this.inF = cut(55, this.convF);
+    const cut = (hz: number, to: AudioNode) => { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hz; f.Q.value = 0.5; f.channelCount = 1; f.channelCountMode = 'explicit'; f.connect(to); return f; }; this.inS = cut(150, this.convS); this.inF = cut(55, this.convF);
     const slow = (...a: AudioParam[]) => { for (const p of a) try { p.automationRate = 'k-rate'; } catch { /* 不支持就算了 */ } }; const L = c.listener; if (L.positionX) slow(L.positionX, L.positionY, L.positionZ, L.forwardX, L.forwardY, L.forwardZ, L.upX, L.upY, L.upZ); slow(this.tone.frequency, this.ear.frequency);
     for (let i = 0; i < POOL; i++) {
       const pan = c.createPanner(); pan.panningModel = i < HRTF ? 'HRTF' : 'equalpower'; pan.distanceModel = 'linear'; pan.rolloffFactor = 0;
@@ -53,7 +53,7 @@ export class Engine {
   rand() { return this.rnd(); }
   listener(p: { x: number; y: number; z: number }, f: { x: number; y: number; z: number }, u: { x: number; y: number; z: number }) {
     this.lx = p.x; this.ly = p.y; this.lz = p.z; const l = this.ctx.listener;
-    if (l.positionX) { const r = (a: AudioParam, v: number) => { a.value = v; }; r(l.positionX, p.x); r(l.positionY, p.y); r(l.positionZ, p.z); r(l.forwardX, f.x); r(l.forwardY, f.y); r(l.forwardZ, f.z); r(l.upX, u.x); r(l.upY, u.y); r(l.upZ, u.z); }
+    if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z; }
     else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
   }
   /** 立即（或 when 秒后）出声。拿不到声部返回 null */
@@ -62,13 +62,13 @@ export class Engine {
     let buf = this.bank.get(name, vi); if (!buf) { void this.bank.load(name, vi); for (let i = 0; i < inf.v.length && !buf; i++) if ((buf = this.bank.get(name, i))) return this.start(name0, { ...o, variant: i }); return null; }
     const pos = o.pos ?? null, d = this.dist(pos), gain = o.gain ?? 1, lvl = this.cal(name, vi, meta) * gain, loud = 20 * Math.log10(Math.max(1e-6, gain * this.atten(meta, d))) + meta.db;
     if (loud < -62 && !o.force) return null;
-    const v = this.claim(name, meta, loud, !!pos && (meta.pr >= 6 || d < 22), !!o.force); if (!v) { this.nDrop++; return null; }
+    const v = this.claim(name, meta, loud, !!pos && this.lite < 1 && (meta.pr >= 6 || d < 22), !!o.force); if (!v) { this.nDrop++; return null; }
     const c = this.ctx, t = Math.max(c.currentTime, c.currentTime + (o.when ?? 0)), src = c.createBufferSource(), loop = o.loop ?? !!inf.loop, fin = o.fadeIn ?? (loop ? 0.25 : 0);
     if (o.reverse) buf = this.bank.reversed(name, vi, (a, b, s) => c.createBuffer(a, b, s))!; src.buffer = buf; v.rate = o.rate ?? 1; src.playbackRate.setValueAtTime(v.rate * (o.reverse || meta.bus === 'ui' ? 1 : this.rate), t);
     if (loop && inf.loop) { src.loop = true; src.loopStart = inf.loop[0]; src.loopEnd = inf.loop[1]; }
     Object.assign(v, { src, state: 1, name, vi, meta, pos, lvl, gain, loud, loop, rev: !!o.reverse, id: this.ids++, started: t, endAt: loop ? 1e9 : t + (o.dur ?? buf.duration) / v.rate });
     const w = pos ? meta.wide : 1, bn = o.reverse ? 'rev' : (o.bus ?? meta.bus ?? 'fx');
-    v.bus = bn; v.out.connect(this.bus[bn]); if (meta.rv > 0) v.rv.connect(this.inS); if (meta.far > 0) v.far.connect(this.inF); // 空闲的链不挂在图上：挂着也要算，42 条能吃掉 8% 单核
+    v.bus = bn; v.out.connect(this.bus[bn]); if (meta.rv > 0 && this.lite < 2) v.rv.connect(this.inS); if (meta.far > 0 && this.lite < 1) v.far.connect(this.inF); // 空闲的链不挂在图上：挂着也要算，42 条能吃掉 8% 单核
     v.dir.gain.setValueAtTime(1 - w * 0.7, t); v.wide.gain.setValueAtTime(w * 0.7, t);
     for (const p of [v.g.gain, v.lp.frequency, v.rv.gain, v.far.gain, v.pan.positionX, v.pan.positionY, v.pan.positionZ]) p.cancelScheduledValues(0);
     const a = this.atten(meta, d); v.lp.frequency.setValueAtTime(this.cutoff(d), t); this.sends(v, d, t, 0);
@@ -82,13 +82,13 @@ export class Engine {
   private claim(name: string, m: Meta, loud: number, wantH: boolean, force: boolean): Voice | null {
     let n = 0, same = 0, weakS: Voice | null = null, weak: Voice | null = null, free: Voice | null = null, freeAny: Voice | null = null; const now = this.ctx.currentTime;
     for (const v of this.voices) {
-      if (v.state === 0) { freeAny = v; if (v.hrtf === wantH) free = v; continue; } if (v.state === 2) continue; n++;
+      if (v.state === 0) { if (!this.lite || !v.hrtf) freeAny = v; if (v.hrtf === wantH) free = v; continue; } if (v.state === 2) continue; n++;
       if (v.name === name && !v.rev) { same++; if (!weakS || this.score(v, now) < this.score(weakS, now)) weakS = v; }
       if (!v.meta.bus && (!weak || this.score(v, now) < this.score(weak, now))) weak = v;
     }
     const mine = loud + m.pr * 4;
     if (same >= m.max && weakS) { if (!force && this.score(weakS, now) > mine + 1) return null; this.kill(weakS, 0.03); this.nSteal++; }
-    else if (n >= CAP && weak) { if (!force && this.score(weak, now) > mine) return null; this.kill(weak, 0.02); this.nSteal++; }
+    else if (n >= this.cap && weak) { if (!force && this.score(weak, now) > mine) return null; this.kill(weak, 0.02); this.nSteal++; }
     return free ?? freeAny;
   }
   /** 声部的价值：越响、越重要、越新越高；快放完的先让位 */
@@ -114,6 +114,7 @@ export class Engine {
     if (!this.ring) { const o = c.createOscillator(), g = c.createGain(), o2 = c.createOscillator(); o.frequency.value = 3820; o2.frequency.value = 4610; g.gain.value = 0; o.connect(g); o2.connect(g); g.connect(this.pre); o.start(); o2.start(); this.ring = { o, g }; }
     const g = this.ring.g.gain; g.cancelScheduledValues(t); setT(g, 0.0042 * k, t + 0.2, 0.12); setT(g, 0, t + 0.7, 0.9);
   }
+  setLite(l: number) { this.lite = l; this.cap = [CAP, 22, 14][l]; if (l > 0) for (const v of this.voices) { v.far.disconnect(); if (l > 1) v.rv.disconnect(); } }
   active() { let n = 0; for (const v of this.voices) if (v.state === 1) n++; return n; }
 }
 /** 浏览器压限器会自动补偿增益 (1/满幅输出)^0.6，这里算出来好除掉。软拐点按 Blink 的指数曲线近似 */

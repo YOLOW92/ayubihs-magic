@@ -1,7 +1,7 @@
 // 合成脉冲响应：街谷（两侧楼面来回反射 + 短尾）和远场（城市里滚动的长尾）。
 import { mulberry } from '../core/bus';
 export function makeIR(ctx: BaseAudioContext, kind: 'street' | 'far'): AudioBuffer {
-  const sr = ctx.sampleRate, far = kind === 'far', len = far ? 3.6 : 1.8, n = Math.floor(sr * len), b = ctx.createBuffer(2, n, sr), t60 = far ? 4.2 : 1.7;
+  const sr = ctx.sampleRate, far = kind === 'far', len = far ? 2.8 : 1.6, n = Math.floor(sr * len), b = ctx.createBuffer(2, n, sr), t60 = far ? 3.6 : 1.6;
   for (let c = 0; c < 2; c++) {
     const r = mulberry((far ? 91 : 17) + c * 1013), d = b.getChannelData(c); let lp = 0, lp2 = 0;
     for (let i = 0; i < n; i++) { // 尾音：高频先没，低频后没

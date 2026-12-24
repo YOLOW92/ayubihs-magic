@@ -22,10 +22,10 @@ export class Bank {
       } catch (e) { this.failed++; console.warn('声音加载失败', k, String(e)); return null; }
     })();
   }
-  /** 并发 4 个，按清单顺序。pre=true 只载预载类 */
-  async loadAll(pre: boolean) {
+  /** 默认并发 4 个，按清单顺序。pre=true 只载预载类 */
+  async loadAll(pre: boolean, par = 4) {
     const q: [string, number][] = []; for (const n in this.info) if (!pre || TABLE[n]?.pre) this.info[n].v.forEach((_, i) => q.push([n, i]));
-    const run = async () => { for (let j = q.shift(); j; j = q.shift()) await this.load(j[0], j[1]); }; await Promise.all([run(), run(), run(), run()]);
+    const run = async () => { for (let j = q.shift(); j; j = q.shift()) await this.load(j[0], j[1]); }; await Promise.all(Array.from({ length: par }, run));
   }
   /** 倒放缓冲，第一次用到才做 */
   reversed(name: string, i: number, make: (c: number, n: number, sr: number) => AudioBuffer) {
