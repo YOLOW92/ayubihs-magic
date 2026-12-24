@@ -212,3 +212,7 @@
 - `tower_a`、`tower_b`、`tower_c` 已放进 `public/assets/city`，街区按原来的约定自动把顶替楼和它的碰撞盒让掉，不用改代码。生成：`assets-src/buildings/build.sh tower tower_a tower_b tower_c`（共用零件在 `tower.py`，每栋的样子在 `tower_a.py` 等）。
 - 主体不倒：每层一个钉死的核心盒子（kind core，toughness 1e6，打不坏），临街一侧留 5.6 米进深（7 层以上 2.2 米）的真楼板、柱、梁、吊顶、隔墙、家具，外皮每一格都能碎能掉。临街柱子的 kind 写成 beam，免得结构模块按"每层柱群"把整栋判倒。
 - pieces 的 `floor` 大于等于 100 表示"外皮完好时完全看不见的室内"，减 100 是楼层；画面可以在外皮没坏时不画它。
+
+## 大招 → 特效、所有人（火龙卷、冰封碎城、陨石，12-25）
+- 动了 `src/fx/kinds.ts` 三处小地方，原有用法不变：`fireTornado` 的 `intensity` = 拉长几倍（只变高不变粗，收尾变细用，默认 1）；`embers` 给 `vel` 朝下（y < 0）时余烬从高处往下飘。
+- 陨石会改天空：`src/spells/ult.ts` 在天空着色器里插了云洞（认 `o=vec4(c*mix(` 这处字样，改写时请说一声，对不上只会没有云洞并打一条警告），变暗用 `U.uSkyR.x` 和 `scene.environmentIntensity`，全部由法术年龄求值，倒流、重置自动还原。
