@@ -1,1 +1,2 @@
 # 素材来源
+- 3D都市モデル（Project PLATEAU）渋谷区 2025年度（建築物 LOD1/LOD2、道路 LOD3、橋梁 LOD2）。著作権：渋谷区／東京都ほか整備地方公共団体、公開：国土交通省。https://www.geospatial.jp/ckan/dataset/plateau ，瓦片取自 PLATEAU VIEW 分发地址。许可：公共データ利用規約（第1.0版）（与 CC BY 4.0 兼容，https://www.mlit.go.jp/plateau/site-policy/ ）。出典：国土交通省 PLATEAUウェブサイト（https://www.mlit.go.jp/plateau/ ）；「3D都市モデル（Project PLATEAU）渋谷区」（国土交通省）を加工して作成。加工内容：截取路口周边、平移到局部坐标、简化、立面和标线为程序生成，与实际景观不同。用于 public/assets/skyline。
