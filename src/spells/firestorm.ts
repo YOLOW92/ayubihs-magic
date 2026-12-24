@@ -19,7 +19,7 @@ export const firestorm: Make = (ctx, core) => {
   return {
     id: 'firestorm', name: '火龙卷', cooldown: 7,
     press() {
-      const { point, normal } = core.aim(110), G = groundAt(ctx, point, normal, 4.5, 60), P = ctx.player.pos, d = Math.hypot(G[0] - P.x, G[2] - P.z) || 1; if (d < 11) { G[0] = P.x + (G[0] - P.x) / d * 11; G[2] = P.z + (G[2] - P.z) / d * 11; }
+      const { point, normal } = core.aim(110), G = groundAt(ctx, point, normal, 5, 32, 17);
       const s: Storm = { a: null as never, out: Infinity, pos: G, log: [], vx: 0, vz: 0, field: 0, wind: null, fire: null, beat: 0, seed: ctx.rand() };
       s.a = core.play({ id: 'firestorm', dur: Infinity, cues: [
         [0, () => { ctx.player.pose('hold', 0); ctx.bus.emit('spell', { id: 'firestorm', phase: 'charge', pos: s.pos }); s.wind = ctx.fx.spawn('tornado', { pos: s.pos, radius: 2.6, duration: 120 }); ctx.fx.spawn('paper', { pos: [s.pos[0], s.pos[1] + .3, s.pos[2]], radius: 4, intensity: 1.5, vel: [0, 3, 0] }); }],
@@ -30,9 +30,9 @@ export const firestorm: Make = (ctx, core) => {
       tick(t, dt) {
         const R = size(s, t), u = clamp((t - s.out) / FADE), held = cur === s;
         if (held) ctx.player.pose('hold', clamp(t / 1.6));
-        if (t < s.out) { // 跟准星：有惯性，越大越慢；静态的楼挡住就贴着走
-          let wx = 0, wz = 0; if (held) { const { point, normal } = core.aim(110), g = groundAt(ctx, point, normal, R * .7, 70), dx = g[0] - s.pos[0], dz = g[2] - s.pos[2], l = Math.hypot(dx, dz) || 1, v = Math.min(11, l * 1.6); wx = dx / l * v; wz = dz / l * v; } const k = 1 - Math.exp(-dt * 2.2); s.vx += (wx - s.vx) * k; s.vz += (wz - s.vz) * k;
-          for (const w of walls(ctx, s.pos, 2, 6, R * .75 + 1)) if (w.kind === 'static') { const into = s.vx * w.n[0] + s.vz * w.n[2]; if (into < 0) { s.vx -= w.n[0] * into; s.vz -= w.n[2] * into; } }
+        if (t < s.out) { // 跟准星：有惯性，越大越慢；楼挡住就贴着墙走，把墙啃穿了才进得去
+          let wx = 0, wz = 0; if (held) { const { point, normal } = core.aim(110), g = groundAt(ctx, point, normal, R * .9, 62, 12), dx = g[0] - s.pos[0], dz = g[2] - s.pos[2], l = Math.hypot(dx, dz) || 1, v = Math.min(19, l * 2.2); wx = dx / l * v; wz = dz / l * v; } const k = 1 - Math.exp(-dt * 3.2); s.vx += (wx - s.vx) * k; s.vz += (wz - s.vz) * k;
+          for (const w of walls(ctx, s.pos, 2.4, 6, R * .8 + 1, t * 7 % 1)) { const into = s.vx * w.n[0] + s.vz * w.n[2]; if (into < 0) { s.vx -= w.n[0] * into; s.vz -= w.n[2] * into; } }
           s.pos[0] += s.vx * dt; s.pos[2] += s.vz * dt; s.pos[1] = mix(s.pos[1], D().groundHeight(s.pos[0], s.pos[2]) || 0, 1 - Math.exp(-dt * 6));
         } else s.pos[1] += dt * 22 * u * u; // 拔地
         const L = s.log, n = L.length, went = n ? L[n - 1] + Math.hypot(s.pos[0] - L[n - 4], s.pos[2] - L[n - 2]) : 0; if (!n || t - L[n - 5] > 1 / 40) L.push(t, s.pos[0], s.pos[1], s.pos[2], went);

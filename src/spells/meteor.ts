@@ -4,38 +4,42 @@ import type { Act, Make } from './core';
 import { v3 } from './core';
 import type { FxHandle, V3 } from '../core/contracts';
 import { applySky, clamp, groundAt, initSky, mix, sky, ss, walls } from './ult';
+import { relics } from './relics';
 
-const LAND = 3.9, SEEN = 1.25, FAR = 420, R = 3.6;
+const LAND = 3.9, SEEN = 1.2, FAR = 270, R = 5.6;
 export const meteor: Make = (ctx, core) => {
-  initSky(ctx); const o = new THREE.Vector3(), q = new THREE.Vector3(); interface Shot { a: Act; hole: THREE.Vector3 } const shots: Shot[] = [];
-  /** 天上哪个方向看得见：在准星左右、仰角 24 到 46 度里挑一个没被楼挡住的，好让人看着它下来 */
-  function sight(yaw: number) { const c = ctx.render.camera.position; let best = -1e9, B: [number, number] = [yaw, .6]; for (const e of [.42, .56, .70, .86]) for (let k = -4; k <= 4; k++) { const a = yaw + k * .15; o.set(-Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); const clear = !ctx.destruction.raycast(c, o, 170), s = (clear ? 3 : 0) - Math.abs(k) * .12 - Math.abs(e - .45) * 3 + (k ? .25 : 0); if (s > best) { best = s; B = [a, e]; } } return B; }
+  initSky(ctx); const B = relics(ctx), o = new THREE.Vector3(), q = new THREE.Vector3(); interface Shot { a: Act; hole: THREE.Vector3 } const shots: Shot[] = [];
+  /** 从天上哪个方向来：准星两侧、画面上沿往上，沿着它要走的路取三处看有没有被楼挡住，挑从头到尾看得最全的。分三帧算完 */
+  interface Pick { s: number; a: number; e: number }
+  function sight(T: V3, yaw: number, e: number, B: Pick) { const c = ctx.render.camera.position; for (let k = -5; k <= 5; k += 1) { if (!k) continue; const a = yaw + k * .15; heaven(c, a, e); let s = -Math.abs(Math.abs(k) - 2.5) * .10 - (e - .44) * .8; for (const u of [0, .4, .72]) { q.set(mix(o.x, T[0], u), mix(o.y, T[1], u), mix(o.z, T[2], u)).sub(c); const l = q.length(); if (!ctx.destruction.raycast(c, q.divideScalar(l), Math.min(l - 6, 170))) s += u ? 1 : .8; } if (s > B.s) { B.s = s; B.a = a; B.e = e; } } }
+  const heaven = (c: THREE.Vector3, a: number, e: number) => o.set(-Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).multiplyScalar(FAR).add(c);
   function boom(T: V3, dir: THREE.Vector3) {
     const D = ctx.destruction, k = core.tune('陨石威力'), g: V3 = [T[0], T[1], T[2]], from: V3 = [T[0] - dir.x * 26, T[1] - dir.y * 26, T[2] - dir.z * 26];
     ctx.slowmo('meteor', .16, .5); ctx.bus.emit('spell', { id: 'meteor', phase: 'end', pos: g });
     ctx.bus.emit('explosion', { pos: [T[0], T[1] + 1, T[2]], radius: 26, strength: 26 }); ctx.bus.emit('shake', { pos: g, amount: 3.2, duration: 1.7 });
     D.damage({ shape: 'capsule', pos: from, to: g, radius: 6.5, amount: 10 * k, kind: 'blast', impulse: 20, dir: v3(dir), upBias: .1 });
     D.damage({ shape: 'sphere', pos: [T[0], T[1] + 1, T[2]], radius: 15, amount: 9 * k, kind: 'blast', impulse: 24 * k, upBias: .45 });
-    ctx.fx.spawn('dustSurge', { pos: g, radius: 17, intensity: .9 }); ctx.fx.spawn('debrisSpray', { pos: [T[0], T[1] + .5, T[2]], radius: 3, intensity: 3.2 }); ctx.fx.spawn('heatHaze', { pos: [T[0], T[1] + 6, T[2]], radius: 13, duration: 9 });
+    ctx.fx.spawn('groundDust', { pos: g, radius: 26, intensity: 1.5 }); ctx.fx.spawn('debrisSpray', { pos: [T[0], T[1] + .5, T[2]], radius: 3, intensity: 3.2 }); ctx.fx.spawn('heatHaze', { pos: [T[0], T[1] + 6, T[2]], radius: 13, duration: 9 });
   }
   /** 撞上去之后，一件一件错开，不挤在一帧里 */
   function after(T: V3, W: ReturnType<typeof walls>): Act['cues'] {
     const c: Act['cues'] = [], D = ctx.destruction, fx = ctx.fx, at = (t: number, f: () => void) => c.push([LAND + t, f]), ring = (n: number, r: number, a0: number): V3[] => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * 6.283 + Math.sin(i * 7.3 + a0) * .25, d = r * (.8 + .35 * Math.abs(Math.sin(i * 3.1 + a0))), x = T[0] + Math.cos(a) * d, z = T[2] + Math.sin(a) * d; return [x, D.groundHeight(x, z) || 0, z]; });
     // 最近的那栋：沿着它朝向落点的那一面把底柱扫掉
     const near = W.filter(w => w.kind === 'piece').sort((a, b) => a.d - b.d)[0];
-    at(.03, () => D.damage({ shape: 'sphere', pos: [T[0], T[1] + 2, T[2]], radius: 36, amount: 1.15, kind: 'blast', impulse: 9, upBias: .3 }));
+    at(.03, () => D.damage({ shape: 'sphere', pos: [T[0], T[1] + 2, T[2]], radius: 36, amount: 1.25, kind: 'quake', impulse: 9, upBias: .3 }));
     if (near && near.d < 34) at(.06, () => { const [x, , z] = near.p, tx = -near.n[2], tz = near.n[0]; D.damage({ shape: 'capsule', pos: [x - near.n[0] * 1.5 - tx * 6, T[1] + 3, z - near.n[2] * 1.5 - tz * 6], to: [x - near.n[0] * 1.5 + tx * 6, T[1] + 3, z - near.n[2] * 1.5 + tz * 6], radius: 5.5, amount: 9, kind: 'blast', impulse: 15, dir: [-near.n[0], .1, -near.n[2]] }); });
-    at(.12, () => D.damage({ shape: 'sphere', pos: [T[0], T[1] + 6, T[2]], radius: 62, amount: .5, kind: 'wind', impulse: 0 })); at(.24, () => D.damage({ shape: 'sphere', pos: [T[0], T[1] + 8, T[2]], radius: 105, amount: .5, kind: 'wind', impulse: 0 }));
+    at(.12, () => D.damage({ shape: 'sphere', pos: [T[0], T[1] + 6, T[2]], radius: 95, amount: .6, kind: 'wind', impulse: 0 })); // 物理线程自己按波速由近到远推
     at(.05, () => ctx.bus.emit('blackout', { pos: T, radius: 62, duration: 18 }));
-    ring(6, 8.5, .4).forEach((p, i) => { at(.05 + i * .035, () => fx.spawn('fireball', { pos: [p[0], p[1] + .8, p[2]], radius: 4.4 + 1.6 * Math.abs(Math.sin(i * 2.7)), intensity: .8, seed: .13 + i * .117 })); });
+    ring(6, 8.5, .4).forEach((p, i) => { at(.05 + i * .035, () => fx.spawn('fireball', { pos: [p[0], p[1] + .8, p[2]], radius: 4.4 + 1.6 * Math.abs(Math.sin(i * 2.7)), intensity: .75, seed: .13 + i * .117 })); });
     ring(8, 19, .15).forEach((p, i) => at(.02 + i * .017, () => fx.spawn('groundCrack', { pos: [mix(T[0], p[0], .12), T[1], mix(T[2], p[2], .12)], to: p, radius: 2.6, intensity: 1 })));
-    at(.02, () => { ctx.render.decal({ pos: T, normal: [0, 1, 0], radius: 17, kind: 'scorch', birth: ctx.time.now, grow: .5 }); ctx.render.decal({ pos: T, normal: [0, 1, 0], radius: 7, kind: 'crack', birth: ctx.time.now, grow: .1 }); });
+    at(.02, () => { ctx.render.decal({ pos: T, normal: [0, 1, 0], radius: 17, kind: 'scorch', birth: ctx.time.now, grow: .5 }); for (const [x, z] of [[-7, 2], [5, 6], [3, -8], [-4, -7], [9, -1]]) ctx.render.decal({ pos: [T[0] + x, T[1], T[2] + z], normal: [0, 1, 0], radius: 5, kind: 'crack', birth: ctx.time.now, grow: .1 }); });
     at(.10, () => fx.spawn('embers', { pos: [T[0], T[1] + 5, T[2]], radius: 11, intensity: 4, duration: 6 }));
     // 冲击波沿街推过去：到哪儿，哪儿的立面炸玻璃
-    W.forEach((w, i) => at(.04 + w.d / 210, () => { const y = w.p[1]; fx.spawn('glassBurst', { pos: [w.p[0] + w.n[0] * .3, y, w.p[2] + w.n[2] * .3], dir: w.n, radius: 2.4, intensity: 1.3 }); if (w.kind === 'static') { ctx.render.decal({ pos: w.p, normal: w.n, radius: 3 + (i % 3), kind: 'crack', birth: ctx.time.now, grow: .05 }); if (w.d < 26) ctx.render.decal({ pos: w.p, normal: w.n, radius: 6, kind: 'scorch', birth: ctx.time.now, grow: .3 }); } if (i % 4 === 0) ctx.bus.emit('glass', { pos: w.p, normal: w.n, area: 6, vel: [w.n[0] * 3, 0, w.n[2] * 3] }); }));
+    W.forEach((w, i) => at(.04 + w.d / 210, () => { const y = w.p[1]; fx.spawn('glassBurst', { pos: [w.p[0] + w.n[0] * .3, y, w.p[2] + w.n[2] * .3], dir: w.n, radius: 2.4, intensity: 1.3 }); if (i % 4 === 0) ctx.bus.emit('glass', { pos: w.p, normal: w.n, area: 6, vel: [w.n[0] * 3, 0, w.n[2] * 3] }); }));
     // 长烟柱和四处的火
     at(1.0, () => fx.spawn('smokeColumn', { pos: [T[0], T[1] + 2, T[2]], radius: 4.6, duration: 34, intensity: 1 })); at(.5, () => fx.spawn('fire', { pos: [T[0], T[1] + .1, T[2]], radius: 3.4, duration: 26 }));
     ring(5, 12.5, 1.1).forEach((p, i) => at(.55 + i * .16, () => fx.spawn('fire', { pos: p, radius: 1 + .8 * Math.abs(Math.sin(i * 1.9)), duration: 14 + i * 3 })));
+    at(0, () => { const n = ctx.time.now, r = ctx.rand; B.crater(T, 6.6, 1.05, r(), n, n); B.boulder([T[0] + .5, T[1] + .55, T[2] - .3], 1.75, r(), 1.15, n, n); for (let i = 0; i < 9; i++) { const a = i * 2.4 + r(), d = i < 5 ? 1.6 + 2.2 * r() : 7 + 7 * r(), x = T[0] + Math.cos(a) * d, z = T[2] + Math.sin(a) * d, k = i < 5 ? .55 + .65 * r() : .28 + .4 * r(); B.boulder([x, (D.groundHeight(x, z) || 0) + k * .35, z], k, r(), .75 + .4 * r(), n, n); } for (let i = 0; i < 46; i++) { const a = i * 2.4 + r(), d = 4.4 + 7.5 * r() ** 1.5, x = T[0] + Math.cos(a) * d, z = T[2] + Math.sin(a) * d, k = .10 + .42 * r() ** 2.5; B.boulder([x, (D.groundHeight(x, z) || 0) + (d < 9 ? .75 * Math.exp(-(((d - 6.6) / 1.9) ** 2)) : 0) + k * .3, z], k, r(), 0, n, n); } });
     return c.sort((a, b) => a[0] - b[0]);
   }
   /** 崩出去的火块：带烟尾的抛物线，落地起一小片火 */
@@ -43,28 +47,31 @@ export const meteor: Make = (ctx, core) => {
   return {
     id: 'meteor', name: '陨石', cooldown: 12,
     press() {
-      const { point, normal } = core.aim(150), T = groundAt(ctx, point, normal, 1.5, 95), P = ctx.player.pos, d = Math.hypot(T[0] - P.x, T[2] - P.z); if (d < 9) { const y = ctx.player.yaw; T[0] = P.x - Math.sin(y) * 14; T[2] = P.z - Math.cos(y) * 14; T[1] = ctx.destruction.groundHeight(T[0], T[2]) || 0; } // 不往自己脑袋上砸
-      const [a, e] = sight(Math.atan2(-(T[0] - ctx.render.camera.position.x), -(T[2] - ctx.render.camera.position.z))), hole = new THREE.Vector3(-Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)), from = q.copy(ctx.render.camera.position).addScaledVector(hole, FAR), dir = new THREE.Vector3(...T).sub(from).normalize(), S: V3 = v3(from), pos: V3 = [...S], hear: V3 = [...T];
-      const W = [...walls(ctx, T, 5, 14, 70), ...walls(ctx, T, 13, 14, 70, .5), ...walls(ctx, T, 22, 10, 70, .25)], seed = ctx.rand(), rocks = ejecta(T, seed); let h: FxHandle | null = null; const bits: (FxHandle | null)[] = rocks.map(() => null);
+      const { point, normal } = core.aim(150), T = groundAt(ctx, point, normal, 1.5, 62, 28); // 不往自己脑袋上砸
+      const cam = ctx.render.camera.position, yaw = Math.atan2(-(T[0] - cam.x), -(T[2] - cam.z)), best: Pick = { s: -1e9, a: yaw, e: .5 }, hole = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(0, -1, 0), S: V3 = [T[0], FAR, T[2]], pos: V3 = [...S], hear: V3 = [...T], seed = ctx.rand(), rocks = ejecta(T, seed), bits: (FxHandle | null)[] = rocks.map(() => null); let len = FAR, h: FxHandle | null = null, nod = 0, lookUp = 0, ready = false;
       const lum = { pos: [...S] as V3, l: null as null | { intensity: number; stop(): void } }, fall = (t: number) => { const u = clamp((t - SEEN) / (LAND - SEEN)); return u * (.72 + .28 * u); }; // 略微加速
+      /** 路线定下来：只算一次，倒流回来再放还是这一颗 */
+      const plan = () => { if (ready) return; ready = true; heaven(ctx.render.camera.position, best.a, best.e); S[0] = o.x; S[1] = o.y; S[2] = o.z; hole.copy(o).sub(ctx.render.camera.position).normalize(); dir.set(...T).sub(o); len = dir.length(); dir.normalize(); lookUp = clamp(best.e - ctx.player.pitch - .26, 0, .40); act.cues.push(...after(T, [...walls(ctx, T, 5, 12, 60), ...walls(ctx, T, 14, 12, 60, .5)])); act.cues.sort((x, y) => x[0] - y[0]); };
       const act = core.play({ id: 'meteor', dur: LAND + 16, cues: [
+        ...[.44, .62, .80].map((e, i): [number, () => void] => [.02 + i * .02, () => { if (!ready) sight(T, yaw, e, best); }]), [.09, () => plan()],
         [0, () => { ctx.player.pose('raise'); ctx.bus.emit('spell', { id: 'meteor', phase: 'charge', pos: T }); }],
         [.5, () => ctx.bus.emit('shake', { pos: v3(ctx.player.pos), amount: .16, duration: 3.2 })],
-        [SEEN, () => { for (let k = 0; k < 3; k++) pos[k] = S[k]; h = ctx.fx.spawn('meteorTrail', { pos, radius: R, duration: 30, intensity: 1 }); lum.l = ctx.lights.flash({ pos: lum.pos, color: [1, .50, .2], intensity: 1, range: 250, duration: 60, curve: t => { const u = fall(t + SEEN); return t > LAND - SEEN ? 0 : (4000 + 42000 * u) * ss(0, .5, t); } }); }],
+        [SEEN, () => { for (let k = 0; k < 3; k++) pos[k] = S[k]; h = ctx.fx.spawn('meteorTrail', { pos, radius: R, duration: 30, intensity: 1 }); lum.l = ctx.lights.flash({ pos: lum.pos, color: [1, .50, .2], intensity: 1, range: 210, duration: 60, curve: t => { const u = fall(t + SEEN), far = Math.min(80, (1 - u) * len); return t > LAND - SEEN ? 0 : (.35 + 7.5 * u * u) * Math.max(far, 26) ** 2 * ss(0, .6, t); } }); }],
         [2.05, () => ctx.bus.emit('spell', { id: 'meteor', phase: 'release', pos: hear })],
         [2.6, () => ctx.player.pose('idle')],
         [LAND, () => { h?.stop(.25); lum.l?.stop(); boom(T, dir); }],
         [LAND + .06, () => rocks.forEach((r, i) => { bits[i] = ctx.fx.spawn('meteorTrail', { pos: r.at(.06), radius: .42 + .06 * i, duration: r.dur + .4, intensity: .12 }); })],
-        ...after(T, W), ...rocks.map((r, i): [number, () => void] => [LAND + r.dur, () => { bits[i]?.stop(.3); const p = r.at(r.dur), y = ctx.destruction.groundHeight(p[0], p[2]) || 0, at: V3 = [p[0], y, p[2]]; ctx.bus.emit('impact', { pos: at, normal: [0, 1, 0], energy: 60000, mat: 'concrete' }); if (i % 2 === 0) ctx.fx.spawn('fire', { pos: at, radius: .8, duration: 11 }); }]),
+        ...rocks.map((r, i): [number, () => void] => [LAND + r.dur, () => { bits[i]?.stop(.3); const p = r.at(r.dur), y = ctx.destruction.groundHeight(p[0], p[2]) || 0, at: V3 = [p[0], y, p[2]]; ctx.bus.emit('impact', { pos: at, normal: [0, 1, 0], energy: 60000, mat: 'concrete' }); if (i % 2 === 0) ctx.fx.spawn('fire', { pos: at, radius: .8, duration: 11 }); }]),
       ].sort((x, y) => (x[0] as number) - (y[0] as number)) as Act['cues'], tick(t) {
-        if (t >= SEEN && t < LAND) { const u = fall(t); for (let k = 0; k < 3; k++) { pos[k] = mix(S[k], T[k], u); hear[k] = pos[k]; lum.pos[k] = pos[k]; } h?.set({ pos }); }
+        if (t >= SEEN && t < LAND) { const u = fall(t); for (let k = 0; k < 3; k++) { pos[k] = mix(S[k], T[k], u); hear[k] = pos[k]; } h?.set({ pos }); }
+        const lift = (ss(.2, 1.3, t) - ss(LAND - .9, LAND - .1, t)) * lookUp; ctx.player.pitch += lift - nod; nod = lift; // 看天：视线轻轻带起来，落地前放回去，加减相抵，不抢鼠标
         const s = t - LAND; if (s > .06 && s < 5) for (let i = 0; i < rocks.length; i++) if (s < rocks[i].dur) bits[i]?.set({ pos: rocks[i].at(s) });
-      } });
+      }, draw(t) { if (t < SEEN || t > LAND) return; const far = Math.min(80, (1 - fall(t)) * len); lum.pos[0] = T[0] - dir.x * far; lum.pos[1] = T[1] - dir.y * far + 1; lum.pos[2] = T[2] - dir.z * far; } });
       shots.push({ a: act, hole }); if (shots.length > 6) shots.shift();
     },
     // 天空完全由年龄决定，倒流时照样每帧算
     update() {
-      const now = ctx.time.now; let dark = 0, open = 0, heat = 0, s0: Shot | null = null; for (const s of shots) { if (!core.acts.includes(s.a)) continue; const t = now - s.a.birth; if (t < 0 || t > LAND + 16) continue; dark = Math.max(dark, ss(0, 1.1, t) * (1 - ss(LAND + 3, LAND + 12, t))); const k = ss(.35, 1.7, t) * (1 - ss(LAND + 3.5, LAND + 14, t)); if (k > open) { open = k; s0 = s; heat = (ss(.4, 1.5, t) * (1 - ss(LAND - .3, LAND + 6, t) * .85)) * (1 + .12 * Math.sin(t * 7) + .08 * Math.sin(t * 13)); sky.heat.value.y = t; } }
+      const now = ctx.time.now; B.at(now); let dark = 0, open = 0, heat = 0, s0: Shot | null = null; for (const s of shots) { if (!core.acts.includes(s.a)) continue; const t = now - s.a.birth; if (t < 0 || t > LAND + 16) continue; dark = Math.max(dark, ss(0, 1.1, t) * (1 - ss(LAND + 3, LAND + 12, t))); const k = ss(.35, 1.7, t) * (1 - ss(LAND + 3.5, LAND + 14, t)); if (k > open) { open = k; s0 = s; heat = (ss(.4, 1.5, t) * (1 - ss(LAND - .3, LAND + 6, t) * .85)) * (1 + .12 * Math.sin(t * 7) + .08 * Math.sin(t * 13)); sky.heat.value.y = t; } }
       if (s0) sky.hole.value.set(s0.hole.x, s0.hole.y, s0.hole.z, open); else sky.hole.value.w = 0; sky.heat.value.x = heat; sky.dark = dark; applySky(ctx);
     },
   };
