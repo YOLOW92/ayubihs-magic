@@ -14,10 +14,12 @@ import { Skirt } from './skirt';
 const T: Record<string, [new (b: ArrayBuffer, o: number, n: number) => ArrayLike<number>, number]> = { f4: [Float32Array, 4], i2: [Int16Array, 2], u2: [Uint16Array, 2], u1: [Uint8Array, 1], u4: [Uint32Array, 4] };
 /** Player 之外的可选扩展。slam：掌心拍到地面那一刻起的秒数，没拍到是 -1（空中施放要等落地） */
 export interface Gait { speed: number; grounded: boolean; hover: boolean; energy: number; slam: number }
+/** 出生点：斑马线正中，背后和两侧 4 米内没有车（原来的 (0,0,40) 紧贴一辆公交，开场镜头被挤到车窗上） */
+const SPAWN: V3 = [0, 0, 0];
 type P2 = Player & { gait: Gait; warp(p: V3, yaw?: number, pitch?: number): void };
 
 export function create(ctx: Ctx): P2 {
-  const pos = new THREE.Vector3(0, 0, 40), vel = new THREE.Vector3(), group = new THREE.Group(), gest = new Gestures(), cam = new CameraRig(ctx), contact = new Contact(), react = new React(ctx, pos), D = () => ctx.destruction;
+  const pos = new THREE.Vector3(...SPAWN), vel = new THREE.Vector3(), group = new THREE.Group(), gest = new Gestures(), cam = new CameraRig(ctx), contact = new Contact(), react = new React(ctx, pos), D = () => ctx.destruction;
   let rig: Rig, legs: Legs, skirt: Skirt, skel: THREE.Skeleton, mats: F32, ready = false, iHood = 0, iYoke = 0, hoodPv: number[] = [], yokePv: number[] = [];
   const A = newPose(), B = newPose(), C = newPose(), idle0 = newPose(), fall = newPose(), t = new Float32Array(64), tw = new Float32Array(24), v3 = new THREE.Vector3(), dl = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
   // 移动
@@ -62,7 +64,7 @@ export function create(ctx: Ctx): P2 {
     // 走下台阶时贴住地，不当成腾空
     if (was && !grounded && vel.y <= 0) { const h = D().raycast(v3.copy(pos).setY(pos.y + .3), down, .75); if (h && h.normal.y > .5) { pos.y = h.point.y; grounded = true; } }
     if (grounded) { if (!was) { landT = 0; landV = -vy; if (landV > 3) { step1(pos.x, pos.z, Math.min(1.4, landV / 7)); if (landV > 7) splash(landV / 14); cam.punch(-Math.min(.9, landV * .05)); } if (gest.wait) { gest.wait = false; landV = 0; } } vel.y = 0; airT = 0; } else { if (was) jumpPh = lastFoot ? .90 : .40; airT += dt; if (vel.y > 0 && pos.y - y0 < vy * dt * .2) vel.y = 0; }
-    if (dt > 0) { const ax = (pos.x - px) / dt, az = (pos.z - pz) / dt, a = Math.hypot(ax, az), b = Math.hypot(vel.x, vel.z); if (b > .3 && a < b * .6) { vel.x = damp(vel.x, ax, 12, dt); vel.z = damp(vel.z, az, 12, dt); } } if (pos.y < -30) { pos.set(0, 1, 40); place(); }
+    if (dt > 0) { const ax = (pos.x - px) / dt, az = (pos.z - pz) / dt, a = Math.hypot(ax, az), b = Math.hypot(vel.x, vel.z); if (b > .3 && a < b * .6) { vel.x = damp(vel.x, ax, 12, dt); vel.z = damp(vel.z, az, 12, dt); } } if (pos.y < -30) { pos.set(...SPAWN); place(); }
   }
   const step1 = (x: number, z: number, g: number) => { if (!ctx.time.rewinding) ctx.audio?.play('step_wet', { pos: [x, pos.y + .05, z], gain: g, rate: .94 + .12 * Math.abs(noise1(clock * 3, 5)) }); };
   const splash = (k: number) => { if (!ctx.time.rewinding) ctx.fx?.spawn('waterSplash', { pos: [pos.x, pos.y + .03, pos.z], radius: .9 * k + .3, intensity: .5 * k, duration: .8, seed: (clock * 997) % 1000 | 0 }); };
