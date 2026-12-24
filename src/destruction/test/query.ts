@@ -1,0 +1,14 @@
+// 主线程射线和角色移动的耗时，以及和暴力法结果一致
+import * as THREE from 'three';
+import { toDef, normalize, type Loaded } from '../asset';
+import { Query } from '../query';
+import { mulberry } from '../sim/math';
+import { View } from '../view';
+import { real } from './harness';
+import { testBuilding, testCar } from '../testAsset';
+const load = (a: ReturnType<typeof testBuilding>['asset']) => { const geo = new Map<string, THREE.BufferGeometry>(); for (const p of Object.values(a.protos)) { geo.set(p.mesh, normalize(new THREE.BoxGeometry(...(p.half.map(h => 2 * h) as [number, number, number])))); for (const c of p.chunks) geo.set(c.mesh, normalize(new THREE.BoxGeometry(...(c.half.map(h => 2 * h) as [number, number, number])))); } return { json: a, def: toDef(a), geo } as Loaded; };
+const B = load(real() ?? testBuilding().asset), C = load(testCar().asset), v = new View(new THREE.Scene(), new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()), q = new Query(v), r = mulberry(4); let id = 0; for (const [x, z, y] of [[0, 0, 0], [30, 0, 1], [-30, 10, 2.2], [0, 40, 3]]) q.index(v.add(B, id++, [x, 0, z], y, false)); for (let i = 0; i < 120; i++) q.index(v.add(C, id++, [r() * 140 - 70, 0, r() * 140 - 70], r() * 6, false));
+const o = new THREE.Vector3(), d = new THREE.Vector3(); const time = (name: string, n: number, f: () => void) => { for (let i = 0; i < 3000; i++) f(); const t = performance.now(); for (let i = 0; i < n; i++) f(); console.log(name, ((performance.now() - t) / n * 1000).toFixed(1), '微秒'); };
+time('远射线 200 米', 5000, () => { o.set(r() * 80 - 40, 1.7, r() * 80 - 40); d.set(r() - 0.5, (r() - 0.4) * 0.3, r() - 0.5).normalize(); q.cast(o, d, 200); }); time('镜头短射线 4 米', 5000, () => { o.set(r() * 80 - 40, 1.7, r() * 80 - 40); d.set(r() - 0.5, r() * 0.3, r() - 0.5).normalize(); q.cast(o, d, 4); }); const p = new THREE.Vector3(0, 0, 12), m = new THREE.Vector3(); time('角色移动', 5000, () => { m.set((r() - 0.5) * 0.2, -0.03, (r() - 0.5) * 0.2); q.move(p, m, 0.3, 1.7); });
+// 走进楼的墙应该被挡住；走上 0.2 米高的台阶应该上得去
+const w = new THREE.Vector3(3, 0, B.def.size[2] / 2 + 2.5); for (let i = 0; i < 200; i++) q.move(w, m.set(0, -0.05, -0.05), 0.3, 1.7); console.log('撞墙后 z', w.z.toFixed(2), '楼正面', (B.def.size[2] / 2).toFixed(2)); q.addStatic([{ pos: [100, 0.1, 0], half: [2, 0.1, 2] }, { pos: [106, 0.4, 0], half: [2, 0.4, 2] }]); const s = new THREE.Vector3(96, 0, 0); let top = 0; for (let i = 0; i < 120; i++) { q.move(s, m.set(0.05, -0.05, 0), 0.3, 1.7); top = Math.max(top, s.y); } console.log('上台阶', top.toFixed(2), '停在 0.8 米高台前 x', s.x.toFixed(2));

@@ -24,7 +24,7 @@ export function create(ctx: Ctx): Destruction {
     async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass')); q = new Query(view); grit = createGrit(ctx, view, q); await up; },
     async spawn(name, pos, yaw = 0, opts) {
       const L = await loadAsset(name), id = nInst++; let a = nAsset.get(L); if (a === undefined) { nAsset.set(L, a = nAsset.size); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'asset', id: a, def: L.def }] }); }
-      const i = view.add(L, id, pos, yaw, !!opts?.static); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200) { warmed = true; view.warm(i); } return id;
+      const i = view.add(L, id, pos, yaw, !!opts?.static); q.index(i); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200) { warmed = true; view.warm(i); grit.warm(); } return id;
     },
     damage(d: DamageQuery) { if (ctx.time.rewinding) return; view.hit(d, ctx.time.now); cmds.push({ c: 'damage', q: { ...d, pos: [...d.pos], to: d.to && [...d.to], dir: d.dir && [...d.dir] } }); },
     addField(f) { const id = ++nField; fields.set(id, { ...f, pos: [...f.pos] }); cmds.push({ c: 'field', id, f: fields.get(id)! }); return id; },
@@ -49,7 +49,7 @@ export function create(ctx: Ctx): Destruction {
     sync() { det = true; if (err && !queue.length) return Promise.resolve(); const id = ++syncId; return new Promise(r => { syncs.set(id, r); send({ k: 'sync', id }); }); },
     update(c) { const t0 = performance.now(); step(c); const ms = performance.now() - t0; if (ms > mainMax) mainMax = ms; mainSum += ms; mainN++; if (lastStats.last_ms > workMax) workMax = lastStats.last_ms; },
     stats() {
-      const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, shown: view.batch.opaque.shown + view.batch.glass.shown, depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; mainMax = mainSum = mainN = workMax = underrun = 0; return o;
+      const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, shown: view.batch.opaque.shown + view.batch.glass.shown, draws: Math.round((view.batch.opaque.draws + view.batch.glass.draws) / Math.max(1, mainN)), grit: grit.count(), depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; mainMax = mainSum = mainN = workMax = underrun = 0; view.batch.opaque.draws = view.batch.glass.draws = 0; return o;
     },
   };
   function step(c: Ctx) {

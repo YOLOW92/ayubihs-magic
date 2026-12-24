@@ -7,7 +7,7 @@ const F = new THREE.Frustum(), PV = new THREE.Matrix4(), S = new THREE.Sphere();
 
 export class PartBatch extends THREE.BatchedMesh {
   private geo: Int32Array; private vis: Uint8Array; private sph: Float32Array; private free: number[] = []; private hw = 0; private rows: Uint8Array; private rowLen: number; private gs: number[] = [];
-  /** 正在显示的实例数 */ shown = 0; shadowMin = 0.22;
+  /** 正在显示的实例数 */ shown = 0; shadowMin = 0.2; /** 上次 stats 以来提交的绘制条数 */ draws = 0;
   constructor(max: number, verts: number, idx: number, mat: THREE.Material) {
     super(max, verts, idx, mat); this.sortObjects = false; this.perObjectFrustumCulled = true; this.frustumCulled = false; this.matrixAutoUpdate = false;
     this.geo = new Int32Array(max); this.vis = new Uint8Array(max); this.sph = new Float32Array(max * 4); this.inner._initColorsTexture(); const w = this.inner._matricesTexture.image.width; this.rowLen = w / 4; this.rows = new Uint8Array(Math.ceil(max / this.rowLen) + 1);
@@ -39,7 +39,7 @@ export class PartBatch extends THREE.BatchedMesh {
   _updateDrawParameters(camera: THREE.Camera, geometry: THREE.BufferGeometry) {
     const i = this.inner, bytes = geometry.index!.array.BYTES_PER_ELEMENT, st = i._multiDrawStarts, ct = i._multiDrawCounts, ind = i._indirectTexture.image.data as unknown as Uint32Array, info = i._geometryInfo, S4 = this.sph, vis = this.vis, geo = this.geo;
     PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); F.setFromProjectionMatrix(PV, camera.coordinateSystem, (camera as unknown as { reversedDepth?: boolean }).reversedDepth); const P = F.planes, ortho = (camera as THREE.OrthographicCamera).isOrthographicCamera, ce = camera.matrixWorld.elements, cx = ce[12], cy = ce[13], cz = ce[14];
-    const o = camera as THREE.OrthographicCamera, min = ortho ? Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0012) : 0, persp = camera as THREE.PerspectiveCamera, k = ortho ? 0 : 0.0011 * Math.tan((persp.fov ?? 60) * 0.00873) / 0.577; let n = 0;
+    const o = camera as THREE.OrthographicCamera, min = ortho ? Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028) : 0, persp = camera as THREE.PerspectiveCamera, k = ortho ? 0 : 0.0011 * Math.tan((persp.fov ?? 60) * 0.00873) / 0.577; let n = 0;
     const a0 = P[0].normal.x, b0 = P[0].normal.y, c0 = P[0].normal.z, d0 = P[0].constant, a1 = P[1].normal.x, b1 = P[1].normal.y, c1 = P[1].normal.z, d1 = P[1].constant, a2 = P[2].normal.x, b2 = P[2].normal.y, c2 = P[2].normal.z, d2 = P[2].constant, a3 = P[3].normal.x, b3 = P[3].normal.y, c3 = P[3].normal.z, d3 = P[3].constant, a4 = P[4].normal.x, b4 = P[4].normal.y, c4 = P[4].normal.z, d4 = P[4].constant, a5 = P[5].normal.x, b5 = P[5].normal.y, c5 = P[5].normal.z, d5 = P[5].constant;
     for (let s = 0; s < this.hw; s++) {
       if (!vis[s]) continue; const p = s * 4, x = S4[p], y = S4[p + 1], z = S4[p + 2], r = S4[p + 3];
@@ -47,6 +47,6 @@ export class PartBatch extends THREE.BatchedMesh {
       if (ortho) { if (r < min) continue; } else if (r < 0.6) { const dx = x - cx, dy = y - cy, dz = z - cz; if (r * r < (dx * dx + dy * dy + dz * dz) * k * k) continue; }
       const g = info[geo[s]]; st[n] = g.start * bytes; ct[n] = g.count; ind[n] = s; n++;
     }
-    i._multiDrawCount = n; i._indirectTexture.needsUpdate = true;
+    this.draws += n; i._multiDrawCount = n; i._indirectTexture.needsUpdate = true;
   }
 }

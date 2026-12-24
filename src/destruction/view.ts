@@ -52,6 +52,8 @@ export class View {
   warm(i: Inst) {
     const B = MAX_BODIES - 1, j = B * 8; for (let k = 0; k < 7; k++) this.a[j + k] = this.b[j + k] = this.now[j + k] = k < 6 ? 0 : 1; this.a[j + 7] = this.b[j + 7] = this.now[j + 7] = 1; const keep = this.movers;
     for (let n = 0; n < 24; n++) { this.movers = [B]; for (let p = i.base; p < i.base + i.nP; p++) if (p % 3 || n % 2) this.setOwner(p, B); this.refresh(); this.pose(0.5); this.pose(0.7); for (let p = i.base; p < i.base + i.nP; p++) this.setOwner(p, REST); this.refresh(); }
+    // 伤痕也空跑：打上、推一会儿、倒回去
+    for (let n = 0; n < 12; n++) { for (const kind of ['blast', 'frost'] as const) this.marks.hit({ shape: 'sphere', pos: [(i.min[0] + i.max[0]) / 2, 6, i.max[2]], radius: 5, amount: 2, kind, impulse: 1 }, 1e6); for (let t = 0; t < 5; t++) { this.marks.at(1e6 + t * 0.2); this.refresh(); } this.marks.at(0); this.refresh(); this.shake.set(i.id, 1); this.tremble(n); this.shake.clear(); this.tremble(n); }
     this.movers = keep; this.live.delete(B); this.batch.opaque.upload();
   }
   /** 全部回到初始 */
