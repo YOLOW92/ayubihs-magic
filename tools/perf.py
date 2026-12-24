@@ -69,11 +69,21 @@ JS=r"""()=>{ const g=__game, zz=s=>new Promise(r=>setTimeout(r,s*1000)); const P
     at(-14,-8,0); for(let i=0;i<9;i++){ face(...T[i]); await key('Digit'+(i+1)); g.mouse('left',true); await zz(hold[i]); if(i===2) face(-36,8,-30); g.mouse('left',false); await zz(i===0?1.2:3.2); if(i===0){ for(let k=0;k<3;k++){ g.mouse('left',true); await zz(.08); g.mouse('left',false); await zz(.62); } } if(i===4) fell(0); if(i===6) fell(1); } await zz(4); }},
   rewind:{s:9,go:async()=>{ g.key('KeyR',true); await zz(5); g.key('KeyR',false); await zz(2); await key('Backspace'); await zz(1.5); }} };
  // 主线程每帧忙多久：把主循环那一次 requestAnimationFrame 回调包起来量
- const raf=window.requestAnimationFrame.bind(window); let busy=0; window.requestAnimationFrame=f=>raf(t=>{ const a=performance.now(); f(t); busy+=performance.now()-a; });
- window.__bench=async(sec,go)=>{ const d=[],b=[],at=[]; let done=false,p=0; await zz(.3); const mark=window.__sync(), t0=performance.now(); if(go) go().then(()=>{done=true});
-  await new Promise(r=>{ const f=()=>{ const n=performance.now(); if(p){ d.push(n-p); b.push(busy); at.push(n); } busy=0; p=n; if(go?!done:n-t0<sec*1000) raf(f); else r(); }; raf(f); }); return {d,b,at,mark,stats:g.stats()}; };
+ const raf=window.requestAnimationFrame.bind(window); let busy=0; const G=g.ctx.render.renderer.getContext(), Fq=[]; // 画布不上屏时没有东西挡着主线程一直往前跑：自己留两帧的栅栏，显卡没画完就等
+ window.requestAnimationFrame=f=>{ const go=t=>{ if(window.__hide&&Fq.length>1){ const s=G.clientWaitSync(Fq[0],0,0); if(s===G.TIMEOUT_EXPIRED) return void raf(go); G.deleteSync(Fq.shift()); } const a=performance.now(); f(t); if(window.__hide){ Fq.push(G.fenceSync(G.SYNC_GPU_COMMANDS_COMPLETE,0)); G.flush(); } busy+=performance.now()-a; window.__n=(window.__n||0)+1; }; raf(go); };
+ window.__bench=async(sec,go)=>{ const d=[],b=[],at=[]; let done=false,p=0,last=-1; await zz(.3); const mark=window.__sync(), t0=performance.now(); if(go) go().then(()=>{done=true});
+  await new Promise(r=>{ const f=()=>{ const n=performance.now(); if(window.__hide){ if(window.__n===last){ if(go?!done:n-t0<sec*1000) raf(f); else r(); return; } last=window.__n; } if(p){ d.push(n-p); b.push(busy); at.push(n); } busy=0; p=n; if(go?!done:n-t0<sec*1000) raf(f); else r(); }; raf(f); }); return {d,b,at,mark,stats:g.stats()}; };
 }"""
-GLCOUNT="""()=>{const g=__game.ctx.render.renderer.getContext(),C=window.__glc={};if(g.__counted)return;g.__counted=1;for(const k in g){let f;try{f=g[k]}catch{continue}if(typeof f!=='function')continue;const c=C[k]=[0,0],up=/^(tex|buffer|compressed).*(Image|Data)/.test(k);g[k]=function(...a){c[0]++;if(up){const b=a.find(x=>x&&x.byteLength!==undefined);if(b){if(k==='texSubImage2D'&&a.length>8)c[1]+=a[4]*a[5]*(b.byteLength/b.length)*4;else c[1]+=k==='bufferSubData'&&a[4]?a[4]*b.BYTES_PER_ELEMENT:b.byteLength}}return f.apply(g,a)}}}"""
+GLCOUNT="""()=>{const g=__game.ctx.render.renderer.getContext(),old=window.__glc;if(old){for(const k in old)old[k][0]=old[k][1]=0;return}const C=window.__glc={};g.__counted=1;for(const k in g){let f;try{f=g[k]}catch{continue}if(typeof f!=='function')continue;const c=C[k]=[0,0],up=/^(tex|buffer|compressed).*(Image|Data)/.test(k);g[k]=function(...a){c[0]++;if(up){const b=a.find(x=>x&&x.byteLength!==undefined);if(b){if(k==='texSubImage2D'&&a.length>8)c[1]+=a[4]*a[5]*(b.byteLength/b.length)*4;else c[1]+=k==='bufferSubData'&&a[4]?a[4]*b.BYTES_PER_ELEMENT:b.byteLength}}return f.apply(g,a)}}}"""
+def trace(raw,frames):
+    """各线程上各类事件的总时长（含嵌套），另列主线程上最长的垃圾回收和编译"""
+    ev=json.loads(raw)['traceEvents']; T={(e['pid'],e['tid']):e['args']['name'] for e in ev if e.get('ph')=='M' and e['name']=='thread_name'}; P={e['pid']:e['args']['name'] for e in ev if e.get('ph')=='M' and e['name']=='process_name'}
+    a=defaultdict(lambda:[0,0.,0.]); long=[]; t0=min((e['ts'] for e in ev if e.get('ts')),default=0)
+    for e in ev:
+        if e.get('ph')!='X': continue
+        d=e.get('dur',0)/1000; k=(P.get(e['pid'],'?')[:9]+'/'+T.get((e['pid'],e['tid']),'?')[:22],e['name']); x=a[k]; x[0]+=1; x[1]+=d; x[2]=max(x[2],d)
+        if d>4 and ('GC' in e['name'] or 'ompil' in e['name'] or 'ptimiz' in e['name']): long.append((d,(e['ts']-t0)/1e6,k))
+    return '== 每帧毫秒 次数 最长\n'+'\n'.join(f'{x[1]/frames:8.3f} {x[0]:7d} {x[2]:7.1f} {k[0]:34} {k[1]}' for k,x in sorted(a.items(),key=lambda z:-z[1][1])[:90])+'\n-- 超过 4 毫秒的回收和编译\n'+'\n'.join(f'{d:7.1f} ms @{t:.2f}s {k[0]} {k[1]}' for d,t,k in sorted(long,reverse=True)[:40])
 def alloc(prof,frames,sec):
     """谁在造垃圾：按函数合并的分配量"""
     a,b=defaultdict(float),defaultdict(float)
@@ -84,7 +94,9 @@ def alloc(prof,frames,sec):
         for c in n.get('children',[]): walk(c,ch)
     sys.setrecursionlimit(20000); walk(prof['head'],[]); T=sum(a.values())
     return f'== 分配 每帧 {T/frames/1024:.1f} KB，每秒 {T/sec/1e6:.1f} MB\n-- 自身 KB/帧\n'+'\n'.join(f'{v/frames/1024:9.2f} {k}' for k,v in sorted(a.items(),key=lambda z:-z[1])[:50])+'\n-- 累计 KB/帧\n'+'\n'.join(f'{v/frames/1024:9.2f} {k}' for k,v in sorted(b.items(),key=lambda z:-z[1])[:60])
-DRAWS="""async()=>{const R=__game.ctx.render,r=R.renderer,o=r.renderBufferDirect.bind(r),L=[];await __game.stepMode(true);await __game.step(5);r.renderBufferDirect=function(c,s,g,m,ob,gr){const t=r.getRenderTarget(),a=performance.now();o(c,s,g,m,ob,gr);L.push([t?t.width:0,(ob.name||ob.parent?.name||'')+'/'+ob.type+(ob.isInstancedMesh?ob.count:''),m.name||m.type,m.id,(g.index?g.index.count:g.attributes.position.count)/3|0,performance.now()-a])};const out=[];for(let i=0;i<4;i++){L.length=0;await __game.step(1);out.push(L.slice())}return out}"""
+DRAWS="""async()=>{const R=__game.ctx.render,r=R.renderer,o=r.renderBufferDirect.bind(r),L=[];await __game.stepMode(true);await __game.step(5);r.renderBufferDirect=function(c,s,g,m,ob,gr){const t=r.getRenderTarget(),a=performance.now();o(c,s,g,m,ob,gr);L.push([t?t.width:0,(ob.name||ob.parent?.name||'')+'/'+ob.type+(ob.isInstancedMesh?ob.count:''),m.name||m.type,m.id,(g.index?g.index.count:g.attributes.position.count)/3|0,performance.now()-a])};const MP=ctxMat(),K={};function ctxMat(){let m;R.scene.traverse(o=>{if(!m&&o.material&&!Array.isArray(o.material))m=o.material});let p=m;while(p&&!Object.hasOwn(p,'customProgramCacheKey'))p=Object.getPrototypeOf(p);return Object.getPrototypeOf(p)&&Object.hasOwn(p,'customProgramCacheKey')?p:p}
+const wrap=(o)=>{const f=o.customProgramCacheKey;o.customProgramCacheKey=function(){const n=(this.name||this.type)+' #'+this.id;K[n]=(K[n]||0)+1;return f.call(this)}};const done=new Set();for(const s of[R.scene,R.fxScene])s.traverse(o=>{for(const m of[].concat(o.material||[],o.customDepthMaterial||[],o.customDistanceMaterial||[]))if(!done.has(m)){done.add(m);wrap(m)}});
+const out=[];for(let i=0;i<4;i++){L.length=0;await __game.step(1);out.push(L.slice())}out.push(Object.entries(K).map(([k,v])=>[0,'每四帧重算参数 '+k,'',0,v,0]));return out}"""
 q=lambda s,x:round(sorted(s)[min(len(s)-1,int(len(s)*x))],2) if s else 0
 def nums(d,b): return {'frames':len(d),'avg':round(sum(d)/len(d),2),'p50':q(d,.5),'p95':q(d,.95),'p99':q(d,.99),'max':round(max(d),1),'over16':sum(x>16.7 for x in d),'over33':sum(x>33.4 for x in d),'main_avg':round(sum(b)/len(b),2),'main_p50':q(b,.5),'main_p99':q(b,.99),'main_max':round(max(b),1)}
 def gpums(r):
@@ -144,18 +156,22 @@ try:
                 for i,f in enumerate(F): L.append(f'== 第 {i} 帧 {len(f)} 笔 {round(sum(x[5] for x in f),2)} ms'); L+=['%6d %-40s %-28s #%-5d %8d 三角 %.3f ms'%tuple(x) for x in f]
                 open(f'{out}/draws.txt','w').write('\n'.join(L)); continue
             tag=mode; mode,_,more=mode.partition(':'); g=page(b,('&prof' if mode=='prof' else '')+('&'+more if more else '')); cdp=g.context.new_cdp_session(g)
+            if 'nodisp' in more: g.evaluate("()=>{window.__hide=1;const s=document.createElement('style');s.textContent='canvas{display:none!important}';document.head.append(s)}"); g.wait_for_timeout(500)
             for s in (names if not more else names[:1]): # 带附加参数的（如 prof:off=ALL）只跑第一个场景
                 jobs=[(f'view-{k}',2.5,None,v) for k,v in views.items()] if s=='views' else [(s,g.evaluate('n=>__S[n].s',s),s if s!='idle' else None,None)]
                 for label,sec,go,cam in jobs:
                     if cam: g.evaluate('c=>{__game.cam=c}',cam); g.wait_for_timeout(700)
                     else: g.evaluate('()=>{__game.cam=null}')
+                    if more: label+='+'+more.replace('=','').replace('&','_').replace(',','_')
                     for k in range(rounds if mode=='clean' and not go else 1):
                         if mode=='alloc': cdp.send('HeapProfiler.enable'); cdp.send('HeapProfiler.startSampling',{'samplingInterval':16384,'includeObjectsCollectedByMajorGC':True,'includeObjectsCollectedByMinorGC':True})
                         if mode=='gl': g.evaluate(GLCOUNT)
+                        if mode=='trace': b.start_tracing(page=g,categories=['toplevel','v8','disabled-by-default-v8.gc','disabled-by-default-v8.compile','devtools.timeline','blink.user_timing','gpu'])
                         if mode=='flame': cdp.send('Profiler.enable'); cdp.send('Profiler.setSamplingInterval',{'interval':250}); cdp.send('Profiler.start'); t_on=g.evaluate('performance.now()')
-                        r=one(g,sec,go); r['on']=t_on if mode=='flame' else 0; o={'scene':label,'mode':tag,'round':k,'clock':r['clock'],**nums(r['d'],r['b']),'cpu_ms_per_frame':r['cpu'],'steal_other_pct':r['host']}; gm=gpums(r); o['gpu']=gm.get('frame') if mode!='prof' else gm
+                        r=one(g,sec,go); r['on']=t_on if mode=='flame' else 0; o={'scene':label,'mode':mode,'round':k,'clock':r['clock'],**nums(r['d'],r['b']),'cpu_ms_per_frame':r['cpu'],'steal_other_pct':r['host']}; gm=gpums(r); o['gpu']=gm.get('frame') if mode!='prof' else gm
                         if mode=='flame': F=flame(cdp.send('Profiler.stop')['profile'],r,max(1,len(r['d']))); open(f'{out}/flame-{label}.txt','w').write(text(label,F)); o['spikes']=[[x['ms'],x['self'][:4]] for x in F['spikes'][:6]]
                         if mode=='alloc': open(f'{out}/alloc-{label}.txt','w').write(alloc(cdp.send('HeapProfiler.stopSampling')['profile'],max(1,len(r['d'])),sum(r['d'])/1000))
+                        if mode=='trace': open(f'{out}/trace-{label}.txt','w').write(trace(b.stop_tracing(),max(1,len(r['d']))))
                         if mode=='gl': C=g.evaluate('__glc'); n=len(r['d']); open(f'{out}/gl-{label}.txt','w').write(f'== {label} 每帧的 GL 调用次数、上传字节（{n} 帧平均）\n'+'\n'.join(f'{v[0]/n:9.1f} 次 {v[1]/n/1024:9.1f} KB  {k}' for k,v in sorted(C.items(),key=lambda z:-z[1][0]-z[1][1]/2000)))
                         if mode=='clean':
                             S=r['stats']; o['ms']=S['ms']; o['gl']=S['gl']; o['cpu']=S['render'].get('cpu'); o['scale']=S['render'].get('scale'); o['heap']=g.evaluate('Math.round(performance.memory.usedJSHeapSize/1e6)')
@@ -168,5 +184,5 @@ except Exception as e: code=1; res['error']=str(e)[:800]
 stop=True; smi('-rgc'); json.dump(res,open(f'{out}/result.json','w'),ensure_ascii=False,indent=1)
 print(f"锁频 {'成功' if locked else '失败：'+res['lock_msg']}，等显卡 {waited}s，加载 {res.get('ready_s')}s")
 for r in res['runs']:
-    print(f"{r['mode']:5} {r['scene']:16} #{r['round']} 核频{r['clock']} 帧 均{r['avg']} 中{r['p50']} 99%{r['p99']} 最大{r['max']} >16:{r['over16']} >33:{r['over33']}/{r['frames']} | 主 均{r['main_avg']} 99%{r['main_p99']} 最大{r['main_max']} | 显卡 {json.dumps(r['gpu'])} | 占核/帧 {' '.join(f'{k}{v}' for k,v in list(r['cpu_ms_per_frame'].items())[:5])} | 被偷{r['steal_other_pct'][0]}% 别人{r['steal_other_pct'][1]}%"+(f" | 调用{r['gl']['calls']} 三角{r['gl']['tris']//1000}k 堆{r['heap']}M 比例{r['scale']}" if r['mode']=='clean' else ''))
+    print(f"{r['mode']:5} {r['scene']:20} #{r['round']} 核频{r['clock']} 帧 均{r['avg']} 中{r['p50']} 99%{r['p99']} 最大{r['max']} >16:{r['over16']} >33:{r['over33']}/{r['frames']} | 主 均{r['main_avg']} 99%{r['main_p99']} 最大{r['main_max']} | 显卡 {json.dumps(r['gpu'])} | 占核/帧 {' '.join(f'{k}{v}' for k,v in list(r['cpu_ms_per_frame'].items())[:5])} | 被偷{r['steal_other_pct'][0]}% 别人{r['steal_other_pct'][1]}%"+(f" | 调用{r['gl']['calls']} 三角{r['gl']['tris']//1000}k 堆{r['heap']}M 比例{r['scale']}" if r['mode']=='clean' else ''))
 print('\n'.join(res['console'][-14:])); print(res.get('error','')); sys.exit(code)
