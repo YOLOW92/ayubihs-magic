@@ -1,0 +1,64 @@
+// 渲染模块内部共用的 uniform 和 GLSL 片段。所有材质引用同一批 uniform 对象，改一处全城生效。
+import * as THREE from 'three';
+
+const tex = (d: ArrayBufferView, w: number, h: number, f: THREE.PixelFormat, t: THREE.TextureDataType, i?: THREE.PixelFormatGPU) => { const x = new THREE.DataTexture(d as never, w, h, f, t); if (i) x.internalFormat = i; x.magFilter = x.minFilter = THREE.NearestFilter; x.generateMipmaps = false; x.needsUpdate = true; return x; };
+/** 网格：以原点为中心 256x256 米，4 米一格，每格最多 8 盏灯 + 8 个贴花 */
+export const GRID = 64, CELL = 4, MAXL = 192, MAXD = 200;
+export const lightData = new Float32Array(MAXL * 4 * 3), decalData = new Float32Array(MAXD * 4 * 3), gridData = new Uint8Array(GRID * 4 * GRID * 4).fill(255);
+export const lightTex = tex(lightData, MAXL, 3, THREE.RGBAFormat, THREE.FloatType), decalTex = tex(decalData, MAXD, 3, THREE.RGBAFormat, THREE.FloatType), gridTex = tex(gridData, GRID * 4, GRID, THREE.RGBAIntegerFormat, THREE.UnsignedByteType, 'RGBA8UI');
+const blank = tex(new Uint8Array([128, 128, 128, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+const u = <T>(value: T) => ({ value });
+
+/** 可平铺噪声：r 低频云状，g 另一张，b 脊状，a 白噪声 */
+function noiseTex() {
+  const N = 256, d = new Uint8Array(N * N * 4), rnd = (() => { let a = 1234567; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; })();
+  const lay = (seed: number, base: number, oct: number, ridge: boolean) => { const o = new Float32Array(N * N); let amp = 1, tot = 0; for (let k = 0; k < oct; k++) { const n = base << k, g = new Float32Array(n * n); for (let i = 0; i < g.length; i++) g[i] = rnd(); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * n, v = y / N * n, i = u | 0, j = v | 0, a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b), i1 = (i + 1) % n, j1 = (j + 1) % n; let q = (g[j * n + i] * (1 - s) + g[j * n + i1] * s) * (1 - t) + (g[j1 * n + i] * (1 - s) + g[j1 * n + i1] * s) * t; if (ridge) q = 1 - Math.abs(q * 2 - 1); o[y * N + x] += q * amp; } tot += amp; amp *= .55; } let lo = 1e9, hi = -1e9; for (const v of o) { lo = Math.min(lo, v); hi = Math.max(hi, v); } for (let i = 0; i < o.length; i++) o[i] = (o[i] - lo) / (hi - lo); void seed; void tot; return o; };
+  const a = lay(1, 4, 6, false), b = lay(2, 6, 5, false), c = lay(3, 5, 5, true); for (let i = 0; i < N * N; i++) { d[i * 4] = a[i] * 255; d[i * 4 + 1] = b[i] * 255; d[i * 4 + 2] = c[i] * 255; d[i * 4 + 3] = rnd() * 255; }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+
+export const U = {
+  uNow: u(0), uPass: u(0), uFrame: u(0), uWet: u(1), uEmis: u(new THREE.Vector4(6.5, 5, 7, 3.2)),
+  tAlb: u<THREE.Texture | null>(null), tNrm: u<THREE.Texture | null>(null), tHgt: u<THREE.Texture | null>(null), tSign: u<THREE.Texture>(blank), tScreen: u<THREE.Texture>(blank), tRoom: u<THREE.Texture>(blank), tNoise: u<THREE.Texture>(noiseTex()), tDecalA: u<THREE.Texture | null>(null),
+  uLay: u(Array.from({ length: 32 }, () => new THREE.Vector4(1, 0, 1, .5))), tPal: u<THREE.Texture>(blank),
+  tLights: u(lightTex), tDecals: u(decalTex), tGrid: u(gridTex),
+  tRefl: u<THREE.Texture | null>(null), uReflMat: u(new THREE.Matrix4()), uReflCam: u(new THREE.Vector4(0, -2, 0, 0)),
+  uPower: u(Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1))), uPowerN: u(0), uFlash: u(new THREE.Vector4(0, 1, 0, 0)),
+  tSkyVis: u<THREE.Texture>(blank), uSkyVisOn: u(0), tSky: u<THREE.Texture>(blank), uSkyR: u(new THREE.Vector2(-3, 7.6)),
+};
+export type Uniforms = typeof U;
+
+export const HASH = /* glsl */`
+float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
+float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
+float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
+`;
+/** 天空方向 → 颜色。lod 高就是模糊的天色，给雾用 */
+export const SKY = /* glsl */`
+uniform sampler2D tSky; uniform vec2 uSkyR; uniform vec4 uFlash;
+vec3 skyCol(vec3 d, float lod){ vec2 q=vec2(atan(d.z,d.x)*.15915494+.5, 1.-asin(clamp(d.y,.004,1.))*.63661977); return exp2(uSkyR.x+textureLod(tSky,q,lod).rgb*uSkyR.y)*(1.+uFlash.w*vec3(1.6,1.8,2.2)*(.4+.6*max(dot(d,uFlash.xyz),0.))); }
+`;
+/** 天穹可见度：四个高度切片的 (可见度, 偏向 xyz)。P 世界坐标，n 世界法线 */
+export const SKYVIS = /* glsl */`
+uniform sampler2D tSkyVis; uniform float uSkyVisOn;
+float skyVis(vec3 P, vec3 n){ if(uSkyVisOn<.5) return 1.; vec2 q=(P.xz+n.xz*.8)/256.+.5; if(any(greaterThan(abs(q-.5),vec2(.495)))) return 1.; float s=clamp(sqrt(max(P.y+n.y*.6,0.)/48.)*7.,0.,6.999); float i=floor(s);
+ vec4 a=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i)/8.),0.), b=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i+1.)/8.),0.); vec4 v=mix(a,b,s-i); return clamp(v.x+dot(v.yzw*2.-1.,n)*.75,.03,1.); }
+`;
+/** 格子灯。宿主要有 vec3 wP；灯数据：0 pos,range 1 color,束角余弦 2 dir,软化 */
+export const LIGHTS_PARS = /* glsl */`
+uniform sampler2D tLights; uniform highp usampler2D tGrid;
+bool gridCell(vec3 P, out ivec2 c){ c=ivec2(floor((P.xz+${(GRID * CELL / 2).toFixed(1)})/${CELL.toFixed(1)})); return all(greaterThanEqual(c,ivec2(0)))&&all(lessThan(c,ivec2(${GRID}))); }
+bool lightAt(int id, vec3 P, out vec3 L, out vec3 col){ vec4 a=texelFetch(tLights,ivec2(id,0),0); L=a.xyz-P; float d2=dot(L,L), r2=a.w*a.w; if(d2>=r2) return false; vec4 c=texelFetch(tLights,ivec2(id,1),0);
+#ifdef SURFACE_LIGHTS
+ if(c.w<-2.5) return false; // 投影的那盏由 three 的点光画，这里跳过；特效不定义这个宏，照样受光
+#endif
+ float w=d2/r2; w=1.-w*w; float k=w*w/(d2+.12); L*=inversesqrt(d2+1e-6);
+ if(c.w>-1.5){ vec4 s=texelFetch(tLights,ivec2(id,2),0); k*=smoothstep(c.w,s.w,dot(-L,s.xyz)); } col=c.rgb*k; return true; }
+/** 给特效用：一点处的漫射照度（不含方向），烟雾受光直接乘 */
+vec3 lightFlux(vec3 P){ ivec2 c; vec3 s=vec3(0); if(!gridCell(P,c)) return s; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return s; vec3 L,col; if(lightAt(int(q[k]),P,L,col)) s+=col; } } return s; }
+`;
+export const POWER = /* glsl */`
+uniform vec4 uPower[8]; uniform int uPowerN;
+float powerAt(vec3 P){ float p=1.; for(int i=0;i<uPowerN;i++){ vec4 z=uPower[i]; float d=length(P.xz-z.xy); p=min(p,mix(z.w,1.,smoothstep(z.z*.85,z.z,d))); } return p; }
+`;

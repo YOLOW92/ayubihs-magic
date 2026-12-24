@@ -1,0 +1,156 @@
+// 城市统一材质 + 给所有 MeshStandardMaterial 打的公共补丁。
+//
+// 【顶点属性】见 docs/CONTRACTS.md：uv=米；uv1=(层号, 种子)；color=(环境光遮蔽, 脏污, 自发光, 露天)。没有 uv1/color 也能用（按 0 层、无遮蔽处理）。
+// 【每实例伤痕】不用改材质，直接写实例颜色，默认白=完好：
+//     batched.setColorAt(id, new THREE.Vector4(1-焦黑, 1-霜, 1-积灰, 1-余热))   四项都是 0..1；余热会在裂纹里发暗红光
+//     instanced.setColorAt(i, new THREE.Color(1-焦黑, 1-霜, 1-积灰))            InstancedMesh 没有余热
+//   伤痕按噪声阈值长出来，所以数值从 0 平滑推到 1 就是"蔓延"的动画，倒流时推回去即可。
+// 【种子】floor(seed*8) 选 layers.json 里该层 palette 的第几个底色，桶内小数 (fract(seed*8)-0.5) 决定贴图错位；整面墙想让砖缝对齐就都用桶中心 (i+.5)/8。
+// 【自发光】贴图颜色 × 底色 × color.b × 供电。1 = 灯箱；室内墙面烘好的灯光 0.05 到 0.35。
+// 【玻璃】cityMaterial('glass') 也是不透明绘制（便宜、能进反射）：层号 29 = 看进去有假室内，按世界坐标分间；其他层号 = 普通深色玻璃（车窗用）。
+// 【自己的 MeshStandardMaterial】自动带格子灯、天穹遮蔽、贴花以外的全部光照；如果你自己写了 onBeforeCompile，在里面先调一次 patchStandard(shader)。
+import * as THREE from 'three';
+import { U, HASH, SKYVIS, LIGHTS_PARS, POWER, MAXD } from './shared';
+
+const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
+const CLUSTER = /* glsl */`
+{ ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ float r0=material.roughness; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } vec3 L,col; if(lightAt(int(q[k]),wP,L,col)){ material.roughness=min(1.,r0+.16/(1.+length(L))); directLight.direction=normalize((viewMatrix*vec4(L,0.)).xyz); directLight.color=col; directLight.visible=true; RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); } } if(fin) break; } material.roughness=r0; } }
+`;
+const COMMON_PARS = `#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash;\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
+type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string; defines?: Record<string, unknown> };
+/** 普通 PBR 材质的公共补丁：格子灯 + 天穹遮蔽 + 落雷环境光 */
+export function patchStandard(s: Shader) {
+  Object.assign(s.uniforms, U);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_PARS}`)
+    .replace('#include <lights_fragment_begin>', `${WP}\n#include <lights_fragment_begin>\n${CLUSTER}`)
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=sv; }`);
+}
+export function installStandardPatch() { (THREE.MeshStandardMaterial.prototype as unknown as { onBeforeCompile: (s: Shader) => void }).onBeforeCompile = function patchStandardDefault(s) { patchStandard(s); }; }
+
+const VERT_PARS = /* glsl */`
+#include <common>
+attribute vec2 uv1; varying vec2 vM; flat out vec2 vLS; varying vec4 vC; flat out vec4 vScar;
+`;
+const VERT_COL = /* glsl */`
+vM=uv; vLS=vec2(floor(uv1.x+.5),clamp(uv1.y,0.,.9999)); vC=vec4(1.,0.,0.,1.); vScar=vec4(0.);
+#if defined(USE_COLOR_ALPHA)
+ vC=color;
+#elif defined(USE_COLOR)
+ if(dot(color,vec3(1.))>0.) vC.rgb=color;
+#endif
+#ifdef USE_INSTANCING_COLOR
+ vScar.rgb=1.-instanceColor.rgb;
+#endif
+#ifdef USE_BATCHING_COLOR
+ vScar=1.-getBatchingColor(getIndirectIndex(gl_DrawID));
+#endif
+`;
+const FRAG_PARS = /* glsl */`
+#include <common>
+${COMMON_PARS}${POWER}
+precision highp sampler2DArray;
+varying vec2 vM; flat in vec2 vLS; varying vec4 vC; flat in vec4 vScar;
+uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tPal,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam;
+vec3 cN,cE; float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
+mat3 frameOf(vec3 p, vec3 N, vec2 uv){ vec3 a=dFdx(p),b=dFdy(p); vec2 c=dFdx(uv),d=dFdy(uv); vec3 q1=cross(b,N),q0=cross(N,a); vec3 T=q1*c.x+q0*d.x, B=q1*c.y+q0*d.y; float m=max(dot(T,T),dot(B,B)); float s=m==0.?0.:inversesqrt(m); return mat3(T*s,B*s,N); }
+// 平面反射：在微表面上抽几个法线，按反射距离投回镜像图，粗糙处自然被拉长
+vec4 planar(vec3 P, vec3 N, vec3 V, float rough){
+ vec3 R0=reflect(-V,vec3(0.,1.,0.)); vec4 q=uReflMat*vec4(P-R0*(P.y/max(R0.y,.05)),1.); vec2 uv0=q.xy/q.w; float base=q.w; float zr=textureLod(tRefl,clamp(uv0,.002,.998),2.+rough*4.).a; float D=clamp(zr-base,.3,90.);
+ float a=rough*rough; vec3 T=normalize(cross(N,vec3(.0,.0,1.))+vec3(1e-4,0.,0.)),B=cross(N,T); vec4 s=vec4(0.); float ph=ign(gl_FragCoord.xy+uFrame*5.588)*6.2831853, j=fract(ign(gl_FragCoord.yx+uFrame*3.17+17.)); int n=rough<.08?2:5;
+ float lod=clamp(log2(1.+a*D/(base+D)*uReflCam.w*.55),0.,6.);
+ for(int i=0;i<n;i++){ float x=(float(i)+j)/float(n), t=a*sqrt(x/max(1.-x*.92,.05)), f=ph+float(i)*2.3999632; vec3 H=normalize(N+(T*cos(f)+B*sin(f))*t); vec3 R=reflect(-V,H); if(R.y<.015) R.y=.015; vec4 p=uReflMat*vec4(P+R*D,1.); vec2 uv=p.xy/p.w; vec2 e=smoothstep(vec2(0.),vec2(.04),uv)*smoothstep(vec2(0.),vec2(.04),1.-uv); float w=e.x*e.y; vec3 c=textureLod(tRefl,clamp(uv,.002,.998),lod).rgb; s+=vec4(min(c,vec3(60.)),1.)*w; }
+ return s.a>.01?vec4(s.rgb/s.a,min(s.a/float(n),1.)):vec4(0.); }
+`;
+// 贴花：和灯同一张网格。在着色前改反照率、粗糙度、法线，所以焦痕、霜、裂缝都正常受光
+const DECALS = /* glsl */`
+void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3 nw, inout float wet, inout vec3 em){
+ ivec2 c; if(!gridCell(P,c)) return; for(int t=2;t<4;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return; int id=int(q[k]);
+  vec4 a=texelFetch(tDecals,ivec2(id,0),0); vec3 d=P-a.xyz; if(dot(d,d)>a.w*a.w*2.) continue; vec4 b=texelFetch(tDecals,ivec2(id,1),0); float fc=dot(gn,b.xyz); if(fc<.25) continue; vec4 e=texelFetch(tDecals,ivec2(id,2),0);
+  float kd=floor(b.w), h=dot(d,b.xyz); vec3 T=normalize(abs(b.y)>.9?vec3(1.,0.,0.)-b.xyz*b.x:cross(vec3(0.,1.,0.),b.xyz)),B=cross(b.xyz,T); vec2 g=vec2(dot(d,T),dot(d,B))/a.w; float cs=cos(e.z*6.2831853),sn=sin(e.z*6.2831853); vec2 g2=mat2(cs,sn,-sn,cs)*g; float r=length(g); if(r>=1.) continue;
+  float age=e.y>0.?clamp((uNow-e.x)/e.y,0.,1.):1.; age=1.-(1.-age)*(1.-age); vec3 m=textureLod(tDecalA,vec3(g2*.5+.5,kd),max(0.,log2(px*256./a.w))).rgb; float f=smoothstep(.25,.6,fc)*smoothstep(a.w*.5+.4,a.w*.25,abs(h));
+  if(kd<.5){ float s=smoothstep(1.-age,1.12-age,m.r)*f; al=mix(al,vec3(.012,.011,.010)*(1.+m.g*2.),s*.93); al=mix(al,vec3(.16,.15,.14),m.b*f*.5*(1.-s)*age); ro=mix(ro,.92,s*.8); wet*=1.-s*.75; em+=vec3(3.,.55,.08)*smoothstep(.75,1.,m.r)*smoothstep(.62,.8,m.g)*exp(-(uNow-e.x)*.7)*f*3.; }
+  else if(kd<1.5){ float s=smoothstep(1.-age,1.22-age,m.r)*f; float ice=smoothstep(.25,.85,m.g)*s; al=mix(al,vec3(.72,.82,.9),s*.35+ice*.5); ro=mix(ro,mix(.28,.6,m.g),s); nw=normalize(nw+vec3(m.b-.5,0.,m.g-.5)*s*.5); wet*=1.-s; }
+  else if(kd<2.5){ float s=smoothstep(1.-age,1.05-age,m.r)*f; float cr=m.b*s; al*=1.-cr*.93; al=mix(al,al*1.25+.02,(1.-m.b)*s*.25); ro=mix(ro,.95,cr); nw=normalize(nw+vec3(m.g-.5,0.,m.b*.3)*s*.35); wet*=1.-cr; }
+  else if(kd<3.5){ float s=smoothstep(1.-age,1.5-age,m.r)*f; al=mix(al,vec3(.34,.32,.29)*(.85+.3*m.g),s*.85); ro=mix(ro,.95,s); wet*=1.-s*.85; }
+  else { float s=smoothstep(1.-age,1.08-age,m.r)*f; wet=max(wet,s); cPud2=max(cPud2,s*smoothstep(.5,.8,m.r)); } } } }
+`;
+const SURF = /* glsl */`
+vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_FrontFacing?1.:-1.; vec3 gV=normalize(vNormal)
+#ifdef DOUBLE_SIDED
+ *fD
+#endif
+; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.;
+{
+ int li=int(vLS.x); vec4 LP=uLay[li&31]; float bk=floor(vLS.y*8.), fr=vLS.y*8.-bk-.5; vec3 pal=texelFetch(tPal,ivec2(int(bk),li),0).rgb; float pw=powerAt(wP);
+ vec2 uv=vM*LP.x+fr*vec2(7.37,3.61); vec3 al; vec2 nm; float ro,hh; mat3 F=frameOf(-vViewPosition,gV,vM); float px=dist*.0011;
+ vec4 n1=texture(tNoise,vM*vec2(.11,.07)+fr*3.1), n2=texture(tNoise,vM*vec2(.83,.045)+fr*5.3+bk*.17);
+ if(li==27){ vec3 c=texture(tSign,vM).rgb; al=c*.6; nm=vec2(0.); ro=.55; hh=.5; cE=c*vC.b*uEmis.x*pw; cMet=0.; }
+ else if(li==28){ // 大屏：两条节目之间横推；近看有 LED 点阵
+  float per=8.,tt=uNow/per+vLS.y*8., id=floor(tt), f=smoothstep(.90,1.,fract(tt)); vec2 p=clamp(vM,0.,1.); float x=p.x+f; float cid=id+step(1.,x); x=fract(x); float ci=mod(cid*3.+floor(vLS.y*8.),8.); vec2 cell=vec2(mod(ci,2.),floor(ci*.5)); vec2 z=(vec2(x,p.y)-.5)*(1.-.05*fract(tt))+.5; vec2 s=(cell+clamp(z,.004,.996))*vec2(.5,.25);
+  vec3 c=textureGrad(tScreen,s,dFdx(vM)*vec2(.5,.25),dFdy(vM)*vec2(.5,.25)).rgb; vec2 led=vM*vec2(960.,480.); float fw=max(length(dFdx(led)),length(dFdy(led))); vec2 lq=abs(fract(led)-.5); float dot_=mix(smoothstep(.5,.22,max(lq.x,lq.y))*1.7,1.,smoothstep(.25,.7,fw)); al=vec3(.02); nm=vec2(0.); ro=.6; hh=.5; cE=c*c*(3.-2.*c)*uEmis.y*max(vC.b,.0)*pw*dot_+vec3(.01,.011,.013); if(pw<.999&&pw>.01) cE*=step(.5,h21(floor(vec2(vM.y*40.,uNow*20.)))); }
+ else {
+  vec4 a=texture(tAlb,vec3(uv,vLS.x)); nm=texture(tNrm,vec3(uv,vLS.x)).rg*2.-1.; hh=texture(tHgt,vec3(uv,vLS.x)).r;
+  if(li==13||li==1||li==2||li==17||li==30||li==0){ // 打破平铺：旋转错位的第二份按噪声混入
+   float k=smoothstep(.42,.58,n1.g+(hh-.5)*.12); if(li==0) k=0.; if(k>.004){ vec2 u2=mat2(.8,.6,-.6,.8)*uv*.93+vec2(.37,.71); vec4 a2=texture(tAlb,vec3(u2,vLS.x)); vec2 m2=texture(tNrm,vec3(u2,vLS.x)).rg*2.-1.; m2=vec2(m2.x*.8+m2.y*-.6, m2.x*.6+m2.y*.8); float h2=texture(tHgt,vec3(u2,vLS.x)).r; a=mix(a,a2,k); nm=mix(nm,m2,k); hh=mix(hh,h2,k); } }
+  al=a.rgb*pal*(1.+fr*.18); ro=clamp(a.a*LP.z,.04,1.); cMet=LP.y; al*=.82+.36*n1.r; cE=al*vC.b*uEmis.z*pw; }
+ float por=LP.w, ex=vC.a*uWet;
+ // 脏污：流挂 + 角落积灰
+ float dg=vC.g; if(dg>.003){ float m=smoothstep(1.02-dg*.75,1.35-dg*.45,n2.r*.62+n1.b*.45+(1.-vC.r)*.35); al=mix(al,al*vec3(.34,.31,.27),m*.85); ro=mix(ro,.85,m*.5); }
+ vec3 nv=normalize(F[0]*nm.x-F[1]*nm.y+gV*sqrt(max(1.-dot(nm,nm),.04))); vec3 nw=transformNormalByInverseViewMatrix(nv,viewMatrix);
+ // 伤痕
+ float ch=vScar.r,fs=vScar.g,du=vScar.b,ht=vScar.a; vec4 n3=texture(tNoise,vM*.45+fr);
+ if(ch>.003){ float m=smoothstep(1.-ch*1.15,1.25-ch*1.15,n3.r*.6+n1.g*.4); al=mix(al,vec3(.013,.012,.011)*(1.+n3.b*2.),m*.95); ro=mix(ro,.9,m); cMet*=1.-m; cE*=1.-m; ex*=1.-m*.7; }
+ // 雨后：朝上的面全湿，墙面顺着流挂湿，多孔材料变深，平地低处积水
+ float up=gW.y, wet=ex*smoothstep(-.1,.55,up)+ex*(1.-smoothstep(0.,.5,abs(up)))*smoothstep(.5,.78,n2.g+.18*(1.-por))*.8; wet=min(wet,1.);
+ vec3 em=vec3(0.); if(uPass<.5) decals(wP,gW,px,al,ro,nw,wet,em); cE+=em;
+ if(up>.965&&abs(wP.y)<.6&&uPass<.5){ float p=texture(tNoise,wP.xz*.021+.13).r*.62+texture(tNoise,wP.xz*.083).g*.38; cPud=smoothstep(.535,.60,p-(hh-.5)*.10-(1.-vC.r)*-.08)*ex*step(.5,vC.a)*wet; cPud=max(cPud,cPud2); }
+ if(fs>.003){ float m=smoothstep(1.-fs*1.2,1.3-fs*1.2,n3.g*.5+n1.r*.3+max(up,0.)*.2); vec4 n4=texture(tNoise,vM*2.3); al=mix(al,vec3(.70,.80,.88)*(.8+.4*n4.b),m*(.45+.5*n4.r)); ro=mix(ro,.32+.4*n4.g,m); nw=normalize(nw+(n4.rgb-.5)*m*.45); wet*=1.-m; cPud*=1.-m; cMet*=1.-m; cE*=1.-m*.6; }
+ if(du>.003){ float m=smoothstep(1.02-du,1.5-du,.35+max(up,0.)*.55+n3.r*.35); al=mix(al,vec3(.36,.335,.30)*(.8+.4*n3.g),m*.9); ro=mix(ro,.96,m); wet*=1.-m*.8; cPud*=1.-m; cMet*=1.-m; }
+ if(ht>.003){ float c=smoothstep(.62,.93,n3.b); cE+=vec3(6.,1.1,.12)*ht*ht*(c+.08)*(.7+.3*sin(uNow*3.+n1.r*40.)); }
+ al*=mix(1.,.46,wet*por); ro=mix(ro,mix(.17,.44,ro)*(.75+.5*n1.g),wet*.9);
+ if(cPud>.001){ vec2 w1=texture(tNoise,wP.xz*.9+uNow*vec2(.021,.013)).rg-texture(tNoise,wP.xz*.9+vec2(.02,.0)+uNow*vec2(.021,.013)).rg; nw=normalize(mix(nw,vec3(w1.x*.05,1.,w1.y*.05),cPud)); al*=1.-.35*cPud; ro=mix(ro,.028,cPud); }
+ cR=ro; cAO=vC.r*mix(1.,.72+.28*smoothstep(.0,.45,hh),.8); cSpecAO=mix(cAO,1.,cPud*.6); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); diffuseColor.rgb=al;
+}
+`;
+const GLASS = /* glsl */`
+vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normalize(vNormal); if(dot(gV,vViewPosition)<0.) gV=-gV; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
+{
+ int li=int(vLS.x); float pw=powerAt(wP); vec3 T=normalize(vec3(-gW.z,0.,gW.x)+vec3(1e-5,0.,0.)); vec4 n1=texture(tNoise,vM*vec2(.9,.12)+vLS.y*3.), n0=texture(tNoise,vec2(dot(wP,T),wP.y)*.013+vLS.y);
+ vec3 tint=vec3(.012,.016,.017); float F0w=1.; vec3 inside=vec3(0.);
+ if(li==29&&abs(gW.y)<.5){
+  float s=dot(wP,T), y=wP.y-.15; float fl=y<3.8?0.:1.+floor((y-3.8)/3.2), y0=fl<.5?0.:3.8+(fl-1.)*3.2, Hh=fl<.5?3.8:3.2; float side=floor(dot(wP,gW)*.2+.5); float Wd=4.2; float sh=h21(vec2(fl,side))*Wd; float rm=floor((s+sh)/Wd);
+  vec3 rnd=h33(vec3(rm,fl,side+3.)); vec3 rd=vec3(-dot(Vw,T),-Vw.y,dot(Vw,gW)); rd.z=max(rd.z,.06); // 房间坐标：x 沿墙，y 上，z 往里
+  vec2 p=vec2((s+sh)/Wd-rm,(y-y0)/Hh)*2.-1.; vec3 r=vec3(rd.x/(Wd*.5),rd.y/(Hh*.5),rd.z/3.8); // 归一化盒子 x,y∈[-1,1] z∈[0,1]
+  vec3 t3=vec3((sign(r.x)-p.x)/(abs(r.x)<1e-4?1e-4:r.x),(sign(r.y)-p.y)/(abs(r.y)<1e-4?1e-4:r.y),1./r.z); float t=min(t3.x,min(t3.y,t3.z)); vec3 hp=vec3(p,0.)+r*t; float pz=1./(1.+hp.z*1.0); vec2 q=clamp(hp.xy*pz*.5+.5,.004,.996); q.y=1.-q.y; // 透视投回房间正视图（后墙占一半）
+  float id=floor(rnd.x*16.); if(fl<.5) id=mod(id,4.); vec2 cell=vec2(mod(id,4.),floor(id*.25)); vec2 lq=(cell+q)*.25; float lod=log2(max(dist*.0011/Wd*512.,1.)); vec3 room=textureLod(tRoom,lq,lod).rgb;
+  float lit=step(1.-(fl<.5?.85:.52),rnd.y); lit*=pw>.995?1.:step(rnd.z*.9+.05,pw)*step(.35,h21(vec2(floor(uNow*14.),rm))); vec3 warm=mix(vec3(1.,.80,.58),vec3(.86,.95,1.),step(.45,fract(rnd.z*7.3))); inside=room*warm*uEmis.w*lit*(.55+.8*fract(rnd.z*13.7))+room*.045;
+  float bl=fract(rnd.y*31.7); if(bl>.45){ float dn=bl>.8?1.6:bl*.9; float yy=1.-(y-y0)/Hh; float isB=step(yy,dn*fract(rnd.x*9.1+.35)); vec3 cur=mix(vec3(.62,.60,.55),vec3(.5,.55,.58),fract(rnd.x*5.))*(.82+.18*sin((s+rnd.x)*mix(38.,0.,step(.6,rnd.z)))) ; float sl=.75+.25*smoothstep(.2,.5,abs(fract(yy*Hh*22.)-.5)); inside=mix(inside,cur*sl*(warm*uEmis.w*.30*lit+.05),isB*.94); }
+  tint=vec3(.004,.005,.005); cF0=.13;
+ }
+ // 玻璃本身：每块板角度略有差，雨痕稍糊，表面一层薄灰
+ vec3 wob=(h33(vec3(floor(vM*.5),vLS.y*91.))-.5)*.008+(n0.rgb-.5)*.012; float smear=smoothstep(.55,.9,n1.r)*vC.a; cN=normalize((viewMatrix*vec4(normalize(gW+wob+(n1.gbr-.5)*.03*smear),0.)).xyz); cR=mix(.045,.16,smear); float dg=vC.g*.5;
+ float ch=vScar.r,fs=vScar.g,du=vScar.b; vec4 n3=texture(tNoise,vM*.6+vLS.y); float cov=clamp(du*1.2*n3.r+fs*(.4+.8*n3.b)+ch*n3.g*1.3,0.,1.); vec3 cc=(vec3(.36,.33,.30)*du+vec3(.75,.84,.92)*fs+vec3(.015)*ch)/max(du+fs+ch,1e-3);
+ diffuseColor.rgb=mix(tint+dg*.03,cc,cov); cR=mix(cR,.75,cov); cE=inside*(1.-cov)*(1.-.35*pow(1.-max(dot(Vw,gW),0.),4.)); cF0=mix(cF0,.04,cov);
+}
+`;
+const AFTER = /* glsl */`
+{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv*cAO; reflectedLight.indirectSpecular*=mix(sv,1.,cRef)*cSpecAO; }
+`;
+const REFL = /* glsl */`
+float cRef=0.; if(uPass<.5&&uReflCam.w>1.&&gW.y>.93&&abs(wP.y)<.5&&material.roughness<.62){ vec4 pr=planar(wP,normalize(mix(vec3(0.,1.,0.),transformNormalByInverseViewMatrix(normal,viewMatrix),.55)),Vw,material.roughness); cRef=pr.a*(1.-smoothstep(.45,.62,material.roughness)); radiance=mix(radiance,pr.rgb,cRef); }
+`;
+function patchCity(s: Shader, glass: boolean) {
+  Object.assign(s.uniforms, U);
+  s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS + (glass ? '' : DECALS)).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
+    .replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
+    .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
+    .replace('#include <aomap_fragment>', AFTER)
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if(uPass>.5) gl_FragColor.a=length(cameraPosition-wP); else gl_FragColor.a=1.;');
+}
+export function makeCityMaterial(kind: 'opaque' | 'glass') {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: kind === 'glass' ? THREE.DoubleSide : THREE.FrontSide }); m.name = 'city-' + kind; m.envMapIntensity = 1;
+  m.onBeforeCompile = s => patchCity(s as never, kind === 'glass'); m.customProgramCacheKey = () => 'city-' + kind; m.blending = THREE.NoBlending; return m;
+}
+void MAXD;
