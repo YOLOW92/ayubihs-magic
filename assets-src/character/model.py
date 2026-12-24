@@ -122,7 +122,7 @@ aoh = aof(xs * .3 + xh * .7, nh); aoh = Ah @ (Ah @ aoh); ridge = ((xh - Ah @ (Ah
 # 烘焙：高模法线 - 低模切线空间
 def tangents(x, n, uv, t):
     e1, e2 = x[t[:, 1]] - x[t[:, 0]], x[t[:, 2]] - x[t[:, 0]]; d1, d2 = uv[t[:, 1]] - uv[t[:, 0]], uv[t[:, 2]] - uv[t[:, 0]]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; r = 1 / np.where(np.abs(den) < 1e-14, 1e-14, den); T = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * r[:, None]; Bt = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * r[:, None]; ar = np.abs(den)[:, None]
-    a, b = np.zeros_like(x), np.zeros_like(x); [(np.add.at(a, t[:, k], T * ar), np.add.at(b, t[:, k], Bt * ar)) for k in range(3)]; a = nrmz(a - n * (a * n).sum(1, keepdims=True)); return np.hstack([a, np.where((np.cross(n, a) * b).sum(1, keepdims=True) < 0, -1., 1.)])
+    a, b = np.zeros_like(x), np.zeros_like(x); [(np.add.at(a, t[:, k], T * ar), np.add.at(b, t[:, k], Bt * ar)) for k in range(3)]; a = a - n * (a * n).sum(1, keepdims=True); z = np.linalg.norm(a, axis=1) < 1e-9; a[z] = np.cross(n[z], np.where(np.abs(n[z, 1:2]) < .9, [[0, 1., 0]], [[1., 0, 0]])); a = nrmz(a); return np.hstack([a, np.where((np.cross(n, a) * b).sum(1, keepdims=True) < 0, -1., 1.)])
 NM = np.zeros((RES, RES, 3), np.float32); NM[..., 2] = 1; ORM = np.zeros((RES, RES, 3), np.float32); ORM[...] = (1, .5, 0); FULL = np.zeros((RES, RES), bool); HT = np.zeros((RES, RES), np.float32); px = RES / A
 def noise(sig, seed): n = gaussian_filter(np.random.RandomState(seed).randn(RES, RES).astype(np.float32), sig * px / 1000, mode='wrap'); return n / n.std()
 CR = -(np.abs(noise(15, 1)) - .8) * .00062 * (1 + .6 * np.clip(noise(60, 4), -1, 1.5)) - (np.abs(noise(6.5, 2)) - .8) * .00026 * (1 + .7 * np.clip(noise(45, 5), -1, 1.5)) + noise(24, 3) * .0006; Nr = noise(9, 7) * .5 + noise(28, 8) * .5
@@ -271,7 +271,7 @@ for c in range(3): co[..., c][ok] = map_coordinates(src[..., c], [(1 - img[ok][:
 co = dilate(co, ok); Image.fromarray(np.uint8(np.clip(co, 0, 1) * 255)).save(OUT + 'skin.webp', quality=90, method=6)
 key, inv = np.unique(np.stack([tp.ravel(), tq.ravel()], 1), axis=0, return_inverse=True); inv = inv.ravel(); x = bodyv[key[:, 0]]; n = bn[key[:, 0]]; tr = inv.reshape(-1, 3)
 if (np.cross(x[tr[:, 1]] - x[tr[:, 0]], x[tr[:, 2]] - x[tr[:, 0]]) * n[tr[:, 0]]).sum() < 0: tr = tr[:, ::-1]
-sw = np.zeros((len(x), len(ALL))); sw[:, :len(NAMES)] = wb[key[:, 0]]; ao = aof(x + n * .004, n); isf = fw[key[:, 0]] > .5; ao = np.where(isf, ao * (.03 + .62 * sm((1.572 - x[:, 1]) / .065)), ao); hr = sm((x[:, 1] - 1.665) / .02) * (fw[key[:, 0]] > .5); MESH['skin'] = dict(x=x, n=n, w=sw, uv=nuv[key[:, 1]], c=np.stack([ao, hr], 1), tri=tr); print('皮肤', len(x), len(tr))
+sw = np.zeros((len(x), len(ALL))); sw[:, :len(NAMES)] = wb[key[:, 0]]; ao = aof(x + n * .004, n); isf = fw[key[:, 0]] > .5; ao = np.where(isf, ao * (.03 + .85 * sm((1.583 - x[:, 1]) / .060)), ao); hr = sm((x[:, 1] - 1.665) / .02) * (fw[key[:, 0]] > .5); MESH['skin'] = dict(x=x, n=n, w=sw, uv=nuv[key[:, 1]], c=np.stack([ao, hr], 1), tri=tr); print('皮肤', len(x), len(tr))
 
 # ---------- 写文件 ----------
 blob = b''; js = dict(bones=ALL, parents=[int(p) for p in PAR], bindPos=np.round(P0, 5).tolist(), bindRot=[], hoodPivot=[0, 1.50, -.02], yokePivot=[0, 1.47, -.085], skirt=dict(cols=NH, rows=ROWS, nodes=np.round(nodes, 4).tolist()), sole=.026, meshes={})

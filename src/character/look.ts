@@ -39,7 +39,7 @@ export function coatMaterial(nrm: THREE.Texture, orm: THREE.Texture) {
       float roughnessFactor; { float r=cORM.g+.27+(chN(mp*60.)-.5)*.10+(cSlub-.5)*.22; r=mix(r,r*.60,cWet); r=mix(r,.10,cBead*.85); r=mix(r,cORM.g,cMetal); if(cIn>.5) r=.82; vec3 cn=texture2D(normalMap,vNormalMapUv).xyz*2.-1.; float l=clamp(length(cn),.5,1.); roughnessFactor=clamp(sqrt(r*r+min(.16,(1.-l)*1.1)),.08,1.); }`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMetal*(1.-cIn);')
       .replace('#include <normal_fragment_maps>', /* glsl */`
-      { vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.; mapN.xy*=normalScale; mapN.xy+=dG*(1.-cIn); normal=normalize(tbn*mapN); }`)
+      { vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.; mapN.xy*=normalScale; mapN.xy+=dG*(1.-cIn); normal=normalize(tbn*mapN); vec3 vv=normalize(vViewPosition); float nv=dot(normal,vv); if(nv<.04) normal=normalize(normal+vv*(.04-nv)); }`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_SHEEN\n material.sheenColor*=(1.-.75*cWet)*(1.-cMetal);\n#endif');
   };
   return mark(m, 'coat');
