@@ -10,11 +10,12 @@ s = a[:H // 2].copy(); el = (.5 - (np.arange(H // 2) + .5) / H) * np.pi; az = (n
 s /= np.median(s[:H // 4] @ Y); l = (s @ Y)[..., None]
 s *= (np.where(l > 1, 1 + 1.1 * (1 - np.exp(-(np.maximum(l, 1) - 1) / 1.9)), l) / np.maximum(l, 1e-5))  # 太阳已落山：盘面压平成一片余晖
 l = (s @ Y)[..., None]; s = np.maximum(l + (s - l) * .95, 0); s = s.clip(1e-5) ** 1.3  # 云更有层次
-w1 = np.exp(-(E / .13) ** 2) * np.clip(.25 + .8 * ca, 0, 1) ** 1.3; w2 = np.exp(-((E - .1) / .32) ** 2) * np.clip(.15 + .85 * ca, 0, 1) ** 1.5  # 贴地的橙光、上面一层粉
+w1 = np.exp(-(E / .10) ** 2) * np.clip(.2 + .8 * ca, 0, 1) ** 1.6; w2 = np.exp(-((E - .1) / .32) ** 2) * np.clip(.15 + .85 * ca, 0, 1) ** 1.5  # 贴地的橙光、上面一层粉
 l = (s @ Y)[..., None]; blue = np.clip((s[..., 2:] - s[..., :1]) / np.maximum(l, 1e-4), 0, 1.2); s = s * (1 - blue * np.array([-.25, .16, .12], np.float32))  # 青蓝压成暮蓝
 vert = 1.25 - .72 * np.clip(E / 1.1, 0, 1) ** .75; east = .62 + .38 * np.clip(.5 + .5 * ca, 0, 1); k = (vert * east)[..., None]
-s = s * k * np.array([.66, .9, 1.13], np.float32) * (1 + np.array([2.3, .62, -.5], np.float32) * w1[..., None]) * (1 + np.array([.62, .1, -.12], np.float32) * w2[..., None])
+s = s * k * np.array([.66, .9, 1.13], np.float32) * (1 + np.array([1.7, .45, -.45], np.float32) * w1[..., None]) * (1 + np.array([.62, .1, -.12], np.float32) * w2[..., None])
 l = (s @ Y)[..., None]; s = l + (s - l) * .9; s = np.maximum(s, 0).astype(np.float32); s /= np.median(s[:H // 4] @ Y)
+l = (s @ Y)[..., None]; s *= np.where(l > 3, 3 + 5 * (1 - np.exp(-(np.maximum(l, 3) - 3) / 7)), l) / np.maximum(l, 1e-4)  # 地平线的余晖封顶约 8 倍天顶
 wr = 48; g = s[:, :wr]; e = s[:, -wr:]; k = np.linspace(.5, 1, wr)[None, :, None]; s[:, :wr] = g * k + e[:, ::-1] * (1 - k); s[:, -wr:] = (e[:, ::-1] * k + g * (1 - k))[:, ::-1]
 def tone(x): x = np.clip(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0, 1) ** (1 / 2.2); return (x * 255).astype(np.uint8)
 z = cv2.resize(np.roll(s, W // 2, 1), (1800, 450), interpolation=cv2.INTER_AREA); Image.fromarray(np.concatenate([tone(z * .12), tone(z * .28)])).save('/content/mat/sheet/sky_final.jpg', quality=90)

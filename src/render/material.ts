@@ -127,7 +127,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
  if(abs(up)<.4&&wP.y<1.1&&li!=27&&li!=28){ float m=smoothstep(.75,.0,wP.y-.12-n1.b*.35-n2.r*.25)*vC.a; al*=1.-.5*m; wet=max(wet,m*.7); }
  if(li==14){ float m=smoothstep(.50,.80,n1.b*.55+texture(tNoise,vM*.37).g*.6-(hh-.5)*.25); al=mix(al*(.55+.35*n1.g),vec3(.045),m*.85); }
  al*=mix(1.,.36,wet*por); ro=mix(ro,mix(.12,.36,ro)*(.65+.7*n1.g),wet*.92);
- if(por<.2&&ex>.3&&dist<9.&&uPass<.5&&li!=27&&li!=28){ float fa=smoothstep(9.,5.,dist)*ex; vec3 d1=drops(vM*58.,.55),d2=drops(vM*31.+3.7,.35); vec3 d=(d1+d2)*fa; nw=normalize(nw+transformNormalByInverseViewMatrix(normalize(F[0]*d.x+F[1]*d.y+gV*.001),viewMatrix)*length(d.xy)*.45); ro=mix(ro,.05,min(d.z,1.)); }
+ if(por<.2&&ex>.3&&dist<9.&&uPass<.5&&li!=27&&li!=28){ float fa=smoothstep(9.,5.,dist)*ex; vec3 d1=drops(vM*105.,.5),d2=drops(vM*62.+3.7,.3); vec3 d=(d1+d2)*fa; nw=normalize(nw+transformNormalByInverseViewMatrix(normalize(F[0]*d.x+F[1]*d.y+gV*.001),viewMatrix)*length(d.xy)*.45); ro=mix(ro,.05,min(d.z,1.)); }
  if(cPud>.001){ vec2 w1=texture(tNoise,wP.xz*.9+uNow*vec2(.021,.013)).rg-texture(tNoise,wP.xz*.9+vec2(.02,.0)+uNow*vec2(.021,.013)).rg; nw=normalize(mix(nw,vec3(w1.x*.05,1.,w1.y*.05),cPud)); al*=1.-.35*cPud; ro=mix(ro,.028,cPud); }
  cR=ro; cAO=vC.r*mix(1.,.72+.28*smoothstep(.0,.45,hh),.8); cSpecAO=mix(cAO,1.,cPud*.6); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); diffuseColor.rgb=al;
 }
@@ -150,7 +150,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
   tint=vec3(.004,.005,.005); cF0=.13;
  }
  // 玻璃本身：每块板角度略有差，雨痕稍糊，表面一层薄灰
- vec3 wob=(h33(vec3(floor(vM*.5),vLS.y*91.))-.5)*.008+(n0.rgb-.5)*.012; float smear=smoothstep(.55,.9,n1.r)*vC.a; vec3 nw=normalize(gW+wob+(n1.gbr-.5)*.03*smear); cR=mix(.045,.16,smear); if(dist<8.&&vC.a>.3&&uPass<.5){ vec3 d=drops(vM*46.,.5)+drops(vM*23.+1.3,.3); d*=smoothstep(8.,4.,dist); nw=normalize(nw+(T*d.x-vec3(0.,1.,0.)*d.y)*.5); inside*=1.+d.y*.9; } cN=normalize((viewMatrix*vec4(nw,0.)).xyz); float dg=vC.g*.5;
+ vec3 wob=(h33(vec3(floor(vM*.5),vLS.y*91.))-.5)*.008+(n0.rgb-.5)*.012; float smear=smoothstep(.55,.9,n1.r)*vC.a; vec3 nw=normalize(gW+wob+(n1.gbr-.5)*.03*smear); cR=mix(.045,.16,smear); if(dist<8.&&vC.a>.3&&uPass<.5){ vec3 d=drops(vM*88.,.5)+drops(vM*47.+1.3,.28); d*=smoothstep(8.,4.,dist); nw=normalize(nw+(T*d.x-vec3(0.,1.,0.)*d.y)*.5); inside*=1.+d.y*.9; } cN=normalize((viewMatrix*vec4(nw,0.)).xyz); float dg=vC.g*.5;
  float ch=vScar.r,fs=vScar.g,du=vScar.b; vec4 n3=texture(tNoise,vM*.6+vLS.y); float cov=clamp(du*1.2*n3.r+fs*(.4+.8*n3.b)+ch*n3.g*1.3,0.,1.); vec3 cc=(vec3(.36,.33,.30)*du+vec3(.75,.84,.92)*fs+vec3(.015)*ch)/max(du+fs+ch,1e-3);
  diffuseColor.rgb=mix(tint+dg*.03,cc,cov); cR=mix(cR,.75,cov); cE=inside*(1.-cov)*(1.-.35*pow(1.-max(dot(Vw,gW),0.),4.)); cF0=mix(cF0,.04,cov);
 }

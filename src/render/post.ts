@@ -24,6 +24,9 @@ void main(){ vec2 px=1./uSize; vec3 P=vp(vUv); float z=-P.z; if(uOn<.5||z>140.){
   float h0=-acos(clamp(h.y,-1.,1.)),h1=acos(clamp(h.x,-1.,1.)); h0=n+max(h0-n,-1.5707963); h1=n+min(h1-n,1.5707963); vis+=pl*.25*((cn+2.*h0*sin(n)-cos(2.*h0-n))+(cn+2.*h1*sin(n)-cos(2.*h1-n))); }
  vis=clamp(vis*.5,.02,1.); o=vec4(z,mix(pow(vis,1.35),1.,smoothstep(90.,140.,z)),0.,1.); }`;
 
+/** 反射图 alpha 里的距离转成线性深度，给倒影里的软粒子用 */
+export const REFLZ = `uniform sampler2D tRefl; uniform vec4 uProj; void main(){ o=vec4(textureLod(tRefl,vUv,0.).a/length(vec3((vUv*2.-1.)*uProj.xy,1.)),1.,0.,1.); }`;
+
 /** 特效缓冲先灌深度，特效里开 depthTest 也对 */
 export const FXDEPTH = `uniform sampler2D tDepth; void main(){ gl_FragDepth=textureLod(tDepth,vUv,0.).r; o=vec4(0.); }`;
 

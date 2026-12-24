@@ -12,7 +12,7 @@ import { U, GRID, CELL, MAXD, decalData, gridData, decalTex, SKY } from './share
 import { Baker, loadCity, image, type LayerInfo } from './texload';
 import { installStandardPatch, makeCityMaterial } from './material';
 import { buildLights, clearLights, hero, glow } from './lights';
-import { Pass, warm, AO, FXDEPTH, COMP, TAA, DOWN, UP, EXPO, FINAL, VIS } from './post';
+import { Pass, warm, AO, FXDEPTH, REFLZ, COMP, TAA, DOWN, UP, EXPO, FINAL, VIS } from './post';
 import { GpuTimer, AutoQuality } from './quality';
 
 export { U, SKY, LIGHTS_PARS, SKYVIS, HASH } from './shared';
@@ -37,11 +37,12 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const main = rt({ depthBuffer: true, minFilter: THREE.LinearFilter }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); main.depthTexture.format = THREE.DepthFormat;
   const ao = rt({ type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), fx = rt({ depthBuffer: true }), comp = rt(), hist = [rt(), rt()], bl = Array.from({ length: 6 }, () => rt()), expo = [rt({ type: THREE.FloatType }), rt({ type: THREE.FloatType })];
   const refl = rt({ depthBuffer: true, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }), top = rt({ depthBuffer: true, type: THREE.UnsignedByteType }); top.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); top.setSize(512, 512);
-  const vis = rt({ type: THREE.UnsignedByteType }); vis.setSize(256, 2048); for (const e of expo) e.setSize(1, 1);
+  const vis = rt({ type: THREE.UnsignedByteType }), reflZ = rt({ type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); vis.setSize(256, 2048); for (const e of expo) e.setSize(1, 1);
   const V2 = () => new THREE.Vector2(), v = <T>(value: T) => ({ value }), size = V2(), out = V2(), nf = new THREE.Vector2(.1, 1500), proj = new THREE.Vector4(), jit = V2(), invVP = new THREE.Matrix4(), prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4(), invV = new THREE.Matrix4();
   const T = (t: THREE.WebGLRenderTarget) => v<THREE.Texture | null>(t.texture), dep = v<THREE.Texture | null>(main.depthTexture), aoSize = V2(), fxSize = V2();
   const pAO = new Pass('ao', AO, { tDepth: dep, uProj: v(proj), uNF: v(nf), uSize: v(aoSize), uFrame: U.uFrame, uOn: v(1) });
   const pFxD = new Pass('fxdepth', FXDEPTH, { tDepth: dep }, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, colorWrite: false });
+  const pReflZ = new Pass('reflz', REFLZ, { tRefl: T(refl), uProj: v(proj) });
   const da = Array.from({ length: 8 }, () => new THREE.Vector4()), db = Array.from({ length: 8 }, () => new THREE.Vector4());
   const pComp = new Pass('comp', COMP, { tCol: T(main), tDepth: dep, tAO: T(ao), tFx: T(fx), uNF: v(nf), uSize: v(size), uAOSize: v(aoSize), uFxSize: v(fxSize), uProj: v(proj), uInvV: v(invV), uAOOn: v(1), uFxOn: v(1), uTime: U.uNow, uDn: v(0), uDa: v(da), uDb: v(db), tNoise: U.tNoise, tSky: U.tSky, uSkyR: U.uSkyR, uFlash: U.uFlash, uFogP: v(new THREE.Vector3()), uFogP2: v(35), uGlowP: v(glow.map(g => g.p)), uGlowC: v(glow.map(g => g.c)) });
   const pTAA = new Pass('taa', TAA, { tCur: T(comp), tHist: v(null), tDepth: dep, uSize: v(size), uOut: v(out), uJit: v(jit), uNF: v(nf), uInvVP: v(invVP), uPrevVP: v(prevVP), uReset: v(1), uExp: v(.3) });
@@ -68,12 +69,16 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const vcam = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), look = new THREE.Vector3(), up = new THREE.Vector3(); vcam.layers.set(1); vcam.matrixAutoUpdate = false;
   const seen = new WeakSet<THREE.Object3D>(); let childN = -1, scanAt = 0;
   function tagReflect() { scene.traverse(o => { if (seen.has(o)) return; const m = o as THREE.Mesh; if (!m.isMesh) return; seen.add(o); let yes = o.userData.reflect as boolean | undefined; if (yes === undefined) { const mt = m.material as THREE.Material, name = Array.isArray(mt) ? '' : mt.name; if (name.startsWith('city-') || (o as THREE.SkinnedMesh).isSkinnedMesh || (o as THREE.BatchedMesh).isBatchedMesh || (o as THREE.InstancedMesh).isInstancedMesh) yes = true; else { m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere(); yes = m.geometry.boundingSphere!.radius * m.scale.x > 1; } } if (yes) o.layers.enable(1); }); }
+  const fxVisible = () => { for (const c of fxScene.children) if (c.visible) return true; return false; };
   function renderReflection() {
     s1.copy(camera.position); vcam.position.set(s1.x, -s1.y, s1.z); camera.getWorldDirection(look); look.y *= -1; look.add(vcam.position); up.set(0, 1, 0).applyQuaternion(camera.quaternion); up.y *= -1; vcam.up.copy(up); vcam.lookAt(look); vcam.near = camera.near; vcam.far = camera.far; vcam.updateMatrix(); vcam.matrixWorld.copy(vcam.matrix); vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert(); vcam.projectionMatrix.copy(camera.projectionMatrix); vcam.projectionMatrix.elements[8] = vcam.projectionMatrix.elements[9] = 0;
     U.uReflMat.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse); vcam.projectionMatrixInverse.copy(vcam.projectionMatrix).invert();
     // 斜近平面：把路面以下裁掉
     plane.setFromNormalAndCoplanarPoint(up.set(0, 1, 0), look.set(0, .012, 0)).applyMatrix4(vcam.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const p = vcam.projectionMatrix.elements; q.set((Math.sign(clip.x) + p[8]) / p[0], (Math.sign(clip.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); clip.multiplyScalar(2 / clip.dot(q)); p[2] = clip.x; p[6] = clip.y; p[10] = clip.z + 1; p[14] = clip.w;
-    U.tRefl.value = null; U.uPass.value = 1; renderer.setRenderTarget(refl); renderer.clear(); renderer.render(scene, vcam); U.uPass.value = 0; U.tRefl.value = refl.texture; U.uReflCam.value.set(vcam.position.x, vcam.position.y, vcam.position.z, refl.height * .5 * camera.projectionMatrix.elements[5]);
+    U.tRefl.value = null; U.uPass.value = 1; renderer.setRenderTarget(refl); renderer.clear(); renderer.render(scene, vcam);
+    if (fxVisible()) { // 火球、烟也要倒映在湿路面上：深度换成镜像里的，alpha（距离）不许写
+      pReflZ.run(renderer, reflZ); const a = renderer.properties.get(ao.texture) as { __webglTexture: WebGLTexture }, keep = a.__webglTexture; a.__webglTexture = (renderer.properties.get(reflZ.texture) as { __webglTexture: WebGLTexture }).__webglTexture; renderer.setRenderTarget(refl); gl.colorMask(true, true, true, false); vcam.layers.enable(0); renderer.render(fxScene, vcam); vcam.layers.set(1); gl.colorMask(true, true, true, true); a.__webglTexture = keep; }
+    U.uPass.value = 0; U.tRefl.value = refl.texture; U.uReflCam.value.set(vcam.position.x, vcam.position.y, vcam.position.z, refl.height * .5 * camera.projectionMatrix.elements[5]);
   }
 
   // 天穹遮蔽：俯视高度图 → 切片。平时不更新，场面在变时每 1.5 秒重算一轮，分 8 帧画完
@@ -89,7 +94,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   // 尺寸
   let W = 0, H = 0, reset = 2, dirty = true;
   function fit() { W = Math.max(8, innerWidth); H = Math.max(8, innerHeight); renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }
-  function resize() { dirty = false; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); main.setSize(w, h); comp.setSize(w, h); aoSize.set(w >> 1, h >> 1); ao.setSize(w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fx.setSize(fxSize.x, fxSize.y); refl.setSize(w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); reset = 2; }
+  function resize() { dirty = false; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); main.setSize(w, h); comp.setSize(w, h); aoSize.set(w >> 1, h >> 1); ao.setSize(w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fx.setSize(fxSize.x, fxSize.y); refl.setSize(w >> 1, h >> 1); reflZ.setSize(w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); reset = 2; }
   addEventListener('resize', fit); fit(); let key = '';
 
   // 贴花
@@ -128,7 +133,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
     render() {
       renderer.info.reset(); gpu.poll(); const tm = ctx.time, now = tm.now, fresh = fr++; if (Q.auto && auto.tick(gpu.ms.frame ?? 0, tm.realDt)) dirty = true; const k = `${Q.scale}|${Q.fxScale}`; if (k !== key) { key = k; dirty = true; } if (dirty) resize(); if (!prof) gpu.begin('frame');
       for (let i = decals.length - 1; i >= 0 && !tm.rewinding && fresh % 20 === 0; i--) if (decals[i].birth > now + .01) { decals.splice(i, 1); }
-      camera.updateMatrixWorld(); scene.updateMatrixWorld(); fxScene.updateMatrixWorld(); U.uNow.value = now; U.uFrame.value = fresh % 64; buildLights(now, camera.position); buildDecals(now); placeSun();
+      camera.updateMatrixWorld(); scene.updateMatrixWorld(); fxScene.updateMatrixWorld(); U.uNow.value = now; U.uFrame.value = fresh % 64; proj.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5], 0, 0); buildLights(now, camera.position); buildDecals(now); placeSun();
       if (scene.children.length !== childN || fresh > scanAt) { childN = scene.children.length; scanAt = fresh + 40; tagReflect(); }
       if (camera.position.distanceTo(lastPos) > 4 || Math.abs(camera.fov - lastFov) > 6) reset = Math.max(reset, 1); lastPos.copy(camera.position); lastFov = camera.fov;
       // 天穹遮蔽和环境图：加载完整跑一次，之后只在场面变化时慢慢更新
@@ -137,13 +142,14 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       // 阴影隔帧画；反射放在另一帧，两帧耗时接近
       const odd = fresh & 1, first = reset > 0; sun.shadow.needsUpdate ||= first || !odd; const wantRefl = Q.reflections && camera.position.y > .15; if (wantRefl && (odd || first)) { renderer.shadowMap.autoUpdate = false; pass('refl', renderReflection); renderer.shadowMap.autoUpdate = true; } if (!wantRefl) U.uReflCam.value.w = 0;
       // 主场景，带亚像素抖动
-      const pe = camera.projectionMatrix.elements; proj.set(1 / pe[0], 1 / pe[5], 0, 0); nf.set(camera.near, camera.far); const ji = fresh % 16 + 1; jit.set(jv(ji, 2) - .5, jv(ji, 3) - .5); curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); invVP.copy(curVP).invert(); invV.copy(camera.matrixWorld);
+      const pe = camera.projectionMatrix.elements; nf.set(camera.near, camera.far); const ji = fresh % 16 + 1; jit.set(jv(ji, 2) - .5, jv(ji, 3) - .5); curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); invVP.copy(curVP).invert(); invV.copy(camera.matrixWorld);
       pe[8] = -2 * jit.x / size.x; pe[9] = -2 * jit.y / size.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       pass('main', () => { renderer.setRenderTarget(main); renderer.setClearColor(0, 1); renderer.clear(); if (tune.pre) { sky.visible = false; scene.overrideMaterial = topMat; renderer.render(scene, camera); scene.overrideMaterial = null; sky.visible = true; } renderer.render(scene, camera); });
       pAO.u.uOn.value = Q.ao ? 1 : 0; pass('ao', () => pAO.run(renderer, ao));
-      let fxOn = false; for (const c of fxScene.children) if (c.visible) { fxOn = true; break; } pComp.u.uFxOn.value = fxOn ? 1 : 0; if (fxOn) pass('fx', () => { renderer.setRenderTarget(fx); renderer.setClearColor(0, 0); renderer.clear(); pFxD.run(renderer, fx); renderer.render(fxScene, camera); });
+      const fxOn = fxVisible(); pComp.u.uFxOn.value = fxOn ? 1 : 0; if (fxOn) pass('fx', () => { renderer.setRenderTarget(fx); renderer.setClearColor(0, 0); renderer.clear(); pFxD.run(renderer, fx); renderer.render(fxScene, camera); });
       pe[8] = pe[9] = 0; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      pComp.u.uAOOn.value = Q.ao ? 1 : 0; pComp.u.uDn.value = nd; (pComp.u.uFogP.value as THREE.Vector3).set(tune.fog, tune.fogFall, tune.fogSky); pComp.u.uGlowP.value = glow.map(g => g.p); pComp.u.uGlowC.value = glow.map(g => g.s > 0 ? g.c : g.c.set(0, 0, 0)); pass('comp', () => pComp.run(renderer, comp)); nd = 0;
+      pComp.u.uAOOn.value = Q.ao ? 1 : 0; pComp.u.uDn.value = nd; (pComp.u.uFogP.value as THREE.Vector3).set(tune.fog, tune.fogFall, tune.fogSky); pComp.u.uGlowP.value = glow.map(g => g.p); for (const g of glow) { if (g.s <= 0) g.c.set(0, 0, 0); else g.c.multiplyScalar(1 / (1 + Math.max(g.c.x, g.c.y, g.c.z) / 250)); } pComp.u.uGlowC.value = glow.map(g => g.c); // 很亮的爆炸光压一下，免得整条街一片白雾
+      pass('comp', () => pComp.run(renderer, comp)); nd = 0;
       const h0 = hist[hi], h1 = hist[hi ^= 1]; pTAA.u.tHist.value = h0.texture; pTAA.u.uReset.value = first ? 1 : 0; pass('taa', () => pTAA.run(renderer, h1)); prevVP.copy(curVP);
       pass('bloom', () => { let src = h1; bl.forEach((t, i) => { pDown.u.tSrc.value = src.texture; pDown.u.uPx.value.set(1 / src.width, 1 / src.height); pDown.u.uFirst.value = i ? 0 : 1; pDown.run(renderer, t); src = t; }); const e0 = expo[ei], e1 = expo[ei ^= 1]; pExp.u.tPrev.value = e0.texture; pExp.u.uReset.value = first && fresh < 60 || reset > 1 ? 1 : 0; pExp.u.uP.value.set(tune.grey, tune.expLo, tune.expHi, Math.min(.1, Math.abs(tm.realDt)) * (U.uFlash.value.w > .03 ? .12 : 1)); pExp.run(renderer, e1); pFinal.u.tExp.value = e1.texture; for (let i = bl.length - 2; i >= 0; i--) { pUp.u.tSrc.value = bl[i + 1].texture; pUp.u.uPx.value.set(1 / bl[i + 1].width, 1 / bl[i + 1].height); pUp.u.uMix.value = .62; pUp.run(renderer, bl[i]); } });
       pFinal.u.tSrc.value = h1.texture; pFinal.u.uTime.value = fresh * .0173 % 10; pFinal.u.uSharp.value = tune.sharp; pFinal.u.uBloom.value = tune.bloom; pFinal.u.uGrain.value = tune.grain; pass('final', () => pFinal.run(renderer, null)); if (reset > 0) reset--; if (!prof) gpu.end();
