@@ -11,7 +11,7 @@ interface L { pos: V3; intensity: number; color: V3; range: number; birth: numbe
 interface F { birth: number; duration: number; amount: number; dir: V3 }
 const list: L[] = [], flashes: F[] = [], weight = new Float32Array(GRID * GRID * 8);
 export const hero = new THREE.PointLight(0xffffff, 0, 60, 2);
-hero.castShadow = true; hero.shadow.mapSize.set(1024, 1024); hero.shadow.camera.near = .15; hero.shadow.bias = -.004; hero.shadow.normalBias = .05; hero.shadow.radius = 2.5; hero.shadow.autoUpdate = false; hero.name = 'hero';
+hero.castShadow = true; hero.shadow.mapSize.set(1024, 1024); hero.shadow.camera.near = .15; hero.shadow.bias = -.004; hero.shadow.normalBias = .05; hero.shadow.radius = 26; hero.shadow.autoUpdate = false; hero.name = 'hero';
 let heroOn: L | null = null, active = 0;
 /** 投影灯的六个面：valid 是画好了的面，todo 是这一帧要画的面。换灯后先用低精度阴影顶着，每帧补两面，三帧补齐 */
 export const cube = { valid: 0, todo: 0, next: 0, tick: 0, /** 有刚亮起来的灯，低精度阴影要当帧画 */ fresh: false };
@@ -54,7 +54,7 @@ export function buildLights(now: number, cam: THREE.Vector3) {
   gridDirty = dyn.length > 0 || hadDyn; hadDyn = dyn.length > 0; if (sig !== lastSig || sn !== lastN) { lastSig = sig; lastN = sn; gridDirty = true; base.fill(255); baseW.fill(0); for (let i = 0; i < sn; i++) put(stat[i], i, base, baseW, false); }
   if (gridDirty) { gridData.set(base); if (dyn.length) { weight.set(baseW); dyn.sort((a, b) => b.cur - a.cur); let i = sn; for (const l of dyn) { if (i >= MAXL) break; put(l, i++, gridData, weight, l === best && lit); } } lightTex.needsUpdate = lightTex2.needsUpdate = true; gridTex.needsUpdate = true; }
   for (const g of glow) g.s = 0; for (const l of list) if (l.cur > 0) { const k = l.cur, d = Math.hypot(l.pos[0] - cam.x, l.pos[1] - cam.y, l.pos[2] - cam.z), gs = k / (d + 6); let s = 0; while (s < 4 && glow[s].s >= gs) s++; if (s < 4) { const e = glow[3]; for (let t = 3; t > s; t--) glow[t] = glow[t - 1]; glow[s] = e; e.s = gs; e.l = l; e.p.set(l.pos[0], l.pos[1], l.pos[2], l.range); e.c.set(l.color[0] * k, l.color[1] * k, l.color[2] * k); } }
-  if (best) { hero.position.set(...best.pos); hero.color.setRGB(...best.color); hero.intensity = lit ? best.cur : 0; hero.distance = best.range; } else hero.intensity = 0;
+  if (best) { hero.position.set(...best.pos); hero.color.setRGB(...best.color); hero.intensity = lit ? best.cur : 0; hero.distance = best.range; U.uHeroR.value = best.size; } else hero.intensity = 0;
   // 落雷：第一击 40 毫秒全亮，之后很快掉下来，再两次回击，全按年龄求值
   let f = 0; const dir = U.uFlash.value; for (const e of flashes) { const a = now - e.birth, q = a / e.duration; if (a < 0 || q > 1) continue; const b = Math.max(0, a - .042), u = e.duration / .8, v = e.amount * Math.sqrt(1 - q) * Math.max(.78 * Math.exp(-b / .022) + .22 * Math.exp(-b / .12), .55 * Math.exp(-(((a - .19 * u) / .022) ** 2)), .34 * Math.exp(-(((a - .34 * u) / .035) ** 2))); if (v > f) { f = v; dir.set(e.dir[0], e.dir[1], e.dir[2], v); } } if (f < .004) dir.w = 0;
 }

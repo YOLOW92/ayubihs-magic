@@ -25,7 +25,7 @@ export const U = {
   uLay: u(Array.from({ length: 32 }, () => new THREE.Vector4(1, 0, 1, .5))), tPal: u<THREE.Texture>(blank),
   tLights: u(lightTex), tLights2: u(lightTex2), tDecals: u(decalTex), tGrid: u(gridTex), tLightVis: u<THREE.Texture>(blank),
   tRefl: u<THREE.Texture | null>(null), uReflMat: u(new THREE.Matrix4()), uReflCam: u(new THREE.Vector4(0, -2, 0, 0)),
-  /* 平铺数组：three 每次换材质不用再把一串 Vector4 摊平 */ uPower: u(new Float32Array(32)), uPowerN: u(0), uDecN: u(0), uFlash: u(new THREE.Vector4(0, 1, 0, 0)), uDeadN: u(0), uDead: u(new Float32Array(16)),
+  /* 平铺数组：three 每次换材质不用再把一串 Vector4 摊平 */ uPower: u(new Float32Array(32)), uPowerN: u(0), uDecN: u(0), uFlash: u(new THREE.Vector4(0, 1, 0, 0)), uHeroR: u(0), /** 投影灯的光源半径 */ uDeadN: u(0), uDead: u(new Float32Array(16)),
   tSkyVis: u<THREE.Texture>(blank), uSkyVisOn: u(0), tSky: u<THREE.Texture>(blank), uSkyR: u(new THREE.Vector2(-3, 7.6)),
 };
 export type Uniforms = typeof U;

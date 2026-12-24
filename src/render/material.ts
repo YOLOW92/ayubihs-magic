@@ -16,7 +16,9 @@ import { U, HASH, SKYVIS, LIGHTS_PARS, POWER, MAXD } from './shared';
 
 // 背光面不采阴影贴图
 // 投影灯没亮、像素在作用范围外、背光面：整段高光漫射都跳过。倒影里不算余晖（太弱看不出），落雷时才算
-const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'LVIS && receiveShadow').replaceAll('RE_Direct( directLight', 'if(LVIS) RE_Direct( directLight').replace(/([ \t]*)(getPointLightInfo|getSpotLightInfo|getSunLightInfo|getDirectionalLightInfo)\(([^;]*)\);/g, (m, _t, f) => `${m}\n#undef LVIS\n#define LVIS ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0${f === 'getPointLightInfo' || f === 'getSpotLightInfo' ? '' : ' && (uPass<.5||uFlash.w>.02)'} )`);
+const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'LVIS && receiveShadow').replaceAll('RE_Direct( directLight', 'if(LVIS) RE_Direct( directLight').replace(/([ \t]*)(getPointLightInfo|getSpotLightInfo|getSunLightInfo|getDirectionalLightInfo)\(([^;]*)\);/g, (m, _t, f) => `${m}\n#undef LVIS\n#define LVIS ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0${f === 'getPointLightInfo' || f === 'getSpotLightInfo' ? '' : ' && (uPass<.5||uFlash.w>.02)'} )`)
+  // 投影灯是火球，不是点：高光按半径/距离放宽，湿地上才是一大片暖光，也和格子灯那条路接得上
+  .replace(/if\(LVIS\) RE_Direct\( directLight[^;]*;/, m => `float hr=material.roughness; material.roughness=min(1.,sqrt(hr*hr+uHeroR*.5/(length(pointLight.position-geometryPosition)+.3))); ${m} material.roughness=hr;`);
 // 玻璃不采太阳的阴影（几乎没有漫射），但投影灯的要采，不然楼背后的爆炸会在正面玻璃上闪高光
 const GLASS_LIGHTS = LIGHTS_BEGIN.replace(/LVIS && receiveShadow([^;]*?)getPointShadow/g, 'LVIS && HERO$1getPointShadow').replaceAll('LVIS && receiveShadow', 'false && receiveShadow').replaceAll('LVIS && HERO', 'LVIS && receiveShadow');
 const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
@@ -32,14 +34,16 @@ const CLUSTER = /* glsl */`
 `;
 /** 调试：?off=LIGHTS,PLANAR,VISMAP 关掉着色器里的某一段，量它花多少 */
 const OFF = (new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean).map(k => `#define OFF_${k}\n`).join('');
-const COMMON_PARS = `${OFF}#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash; float cLit=1.; /* 0 = 自己就是灯箱，不吃常亮灯 */\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
+const COMMON_PARS = `${OFF}#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash; uniform float uHeroR; float cLit=1.; /* 0 = 自己就是灯箱，不吃常亮灯 */\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string; defines?: Record<string, unknown> };
+/** 阴影采样：噪声逐帧转，交给 TAA 抹平；火光是横着宽的一团，半影以水平方向为主，竖直方向收窄免得地面自己挡自己 */
+const SHADOW_PARS = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', 'interleavedGradientNoise( gl_FragCoord.xy + uFrame * 5.588 )').replace('vec3 tangent = absDir.x > absDir.z ?', 'vec3 tangent = absDir.y < 0.97 ?').replace('bitangent * offset.y )', 'bitangent * offset.y * 0.3 )');
 /** 坏法线、零长切线偶尔会算出 NaN：画面上只是一个点，可倒影图一生成 mip 就糊成一大片白光，所以在出口拦掉 */
 const NANFIX = '\n { uvec3 nb=floatBitsToUint(gl_FragColor.rgb)&uvec3(0x7f800000u); if(nb.r==0x7f800000u||nb.g==0x7f800000u||nb.b==0x7f800000u) gl_FragColor.rgb=vec3(0.); } /* 看位不看比较：驱动会把 !(x<a) 改写成 x>=a */ \n';
 /** 普通 PBR 材质的公共补丁：格子灯 + 天穹遮蔽 + 落雷环境光 */
 export function patchStandard(s: Shader) {
   Object.assign(s.uniforms, U);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_PARS}`)
+  s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <common>', `#include <common>\n${COMMON_PARS}`)
     .replace('#include <lights_fragment_begin>', `${WP}\n${LIGHTS_BEGIN}\n${CLUSTER}`)
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=sv; }`)
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + NANFIX);
@@ -230,7 +234,7 @@ function patchCity(s: Shader, glass: boolean) {
   Object.assign(s.uniforms, U);
   s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL).replace('#include <project_vertex>', VERT_LATE); if (dbg) s.fragmentShader = `#define DBG ${DBG[dbg] ?? 'vec3(1.)'}\n` + s.fragmentShader; if (glass) { s.vertexShader = '#define CITY_GLASS\n' + s.vertexShader; s.fragmentShader = '#define CITY_GLASS\n' + s.fragmentShader; }
   s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS.replace('uniform vec4 uLay[32];', `const vec4 uLay[32]=vec4[32](${U.uLay.value.map(v => `vec4(${v.toArray().map(x => x.toFixed(5)).join(',')})`).join(',')});`) /* 层表写死进着色器：每换一次材质少传 32 个 vec4 */ + DECALS).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
-    .replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
+    .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? GLASS_LIGHTS : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
     .replace('#include <aomap_fragment>', AFTER)
