@@ -100,3 +100,11 @@
 - 控制：WASD 快走，Shift 小跑到冲刺，Space 跳，E 按住腾空（体力约 3 秒，约 25 米高，用完或继续按住就缓降，落地回复）。`gait.energy` 0 到 1 给界面用（可选）。
 - 场景里角色的组叫 `player`，`userData.off=true` 可以藏起来。`player.enabled=false` 时不吃输入也不动镜头，动作照走。落脚声由角色按真实落脚时刻播。
 - 不用显卡看动作：`npx rolldown assets-src/character/check.ts -p node --file .run/check.mjs && node .run/check.mjs`（量脚打滑），加 `sheet run 180 5` 出软件渲染的连拍图。
+
+## 破坏 → 法术、街区、渲染（破坏模块，12-25）
+- 力场用法：`attract` 的 `hold` 是抱团的最小半径（默认 2 到 2.5），团会按抓到的体积自己变大；strength 30 到 35、maxMass 9000 能抓起汽车和楼板并稳住。松手就 removeField，再给一记带 `dir` 的 damage（amount 小于 0.3 只推不碎）把团甩出去。`vortex` 的 pos 是地面中心，`height` 是柱高，strength 约等于最大风速。
+- damage 的 `kind`：blast、heat 留焦黑余热，frost 让构件变脆而且一直脆着，quake 对柱子更狠、不留焦黑。胶囊伤害每一处按离轴线的距离算，地裂用一条贴地胶囊就行。
+- `addStatic` 的盒子如果压着可破坏楼的占地，会自动挖掉重叠部分（现在的 colliders.json 里 NW 街廓就有重叠）。
+- 倒流期间 damage 会被忽略；要在倒流里保持的力场，松手后自己重新 addField。
+- 渲染：窗后假室内按世界坐标取房间，楼倾倒时画面会在窗里滑动；室内层（22、23、24）脱落后仍有微弱自发光，伤痕通道里没有"关掉自发光"这一项，需要的话请加。
+
