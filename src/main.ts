@@ -1,0 +1,61 @@
+import type { Ctx, System, Render, Destruction, Fx, Lights, Player, Audio3, Quality } from './core/contracts';
+import { createBus, mulberry } from './core/bus';
+import { createInput } from './core/input';
+import { create as createRender } from './render';
+import { create as createDestruction } from './destruction';
+import { create as createLights } from './render/lights';
+import { create as createFx } from './fx';
+import { create as createPlayer } from './character';
+import { create as createSpells } from './spells';
+import { create as createCity } from './city';
+import { create as createAudio } from './audio';
+import { create as createUi } from './ui';
+
+const params = new URLSearchParams(location.search), app = document.getElementById('app')!;
+const level = (params.get('q') ?? 'high') as Quality['level'];
+const quality: Quality = { level, auto: !params.has('q') && !params.has('test'), scale: 1, shadows: level === 'low' ? 1024 : 2048, fxScale: level === 'high' ? 0.5 : 0.35, maxBodies: level === 'low' ? 500 : level === 'medium' ? 900 : 1400, reflections: level !== 'low', ao: level !== 'low' };
+const input = createInput(app), slow = new Map<string, { scale: number; until: number }>();
+const ctx = { time: { now: 0, dt: 0, real: 0, realDt: 0, scale: 1, rewinding: false, frame: 0 }, bus: createBus(), quality, tuning: {}, rand: mulberry(+(params.get('seed') ?? 7)), input, params,
+  slowmo(n: string, scale: number, s: number) { slow.set(n, { scale, until: ctx.time.real + s }); } } as unknown as Ctx;
+
+ctx.render = createRender(ctx) as Render; ctx.lights = createLights(ctx) as Lights; ctx.destruction = createDestruction(ctx) as Destruction;
+ctx.fx = createFx(ctx) as Fx; ctx.audio = createAudio(ctx) as Audio3; ctx.player = createPlayer(ctx) as Player;
+// 顺序即 update 顺序；render 最后
+const systems: System[] = [ctx.player, createSpells(ctx), ctx.destruction, createCity(ctx), ctx.fx, ctx.lights, ctx.audio, createUi(ctx), ctx.render];
+const cost: Record<string, number> = {}; let stepMode = false, last = 0, rewindFor = 0;
+
+function frame(realDt: number) {
+  const t = ctx.time; t.realDt = realDt; t.real += realDt; t.frame++;
+  let target = 1; for (const [k, s] of slow) { if (s.until < t.real) slow.delete(k); else target = Math.min(target, s.scale); }
+  t.scale += (target - t.scale) * (1 - Math.exp(-realDt * 14));
+  const want = input.down('KeyR') && ctx.destruction.rewindDepth > 0.02;
+  if (want !== t.rewinding) { t.rewinding = want; rewindFor = 0; ctx.bus.emit('rewind', { active: want }); }
+  if (want) { rewindFor += realDt; t.dt = -Math.min(realDt * Math.min(1 + rewindFor * 1.2, 5), ctx.destruction.rewindDepth); } else t.dt = realDt * t.scale;
+  t.now += t.dt;
+  if (input.pressed('Backspace')) { ctx.destruction.reset(); ctx.bus.emit('reset', {}); }
+  for (const s of systems) { const a = performance.now(); s.update?.(ctx, t.dt); cost[s.name] = (cost[s.name] ?? 0) * 0.9 + (performance.now() - a) * 0.1; }
+  for (const s of systems) { const a = performance.now(); s.late?.(ctx, t.dt); cost[s.name + '.late'] = (cost[s.name + '.late'] ?? 0) * 0.9 + (performance.now() - a) * 0.1; }
+  const a = performance.now(); ctx.render.render(); cost.draw = (cost.draw ?? 0) * 0.9 + (performance.now() - a) * 0.1;
+  input.endFrame();
+}
+function loop(ms: number) { requestAnimationFrame(loop); const dt = Math.min((ms - last) / 1000, 0.1); last = ms; if (!stepMode && dt > 0) frame(dt); }
+
+const game = {
+  ready: false, ctx,
+  /** 测试用：停住实时循环，按固定步长推进，画面可复现 */
+  stepMode(on: boolean) { stepMode = on; }, async step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { frame(dt); await ctx.destruction.sync?.(); } },
+  stats() { const o: Record<string, unknown> = { ms: Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, +v.toFixed(2)])), now: +ctx.time.now.toFixed(2) }; for (const s of systems) if (s.stats) o[s.name] = s.stats(); const i = ctx.render.renderer.info; o.gl = { calls: i.render.calls, tris: i.render.triangles, geo: i.memory.geometries, tex: i.memory.textures }; return o; },
+  key(code: string, down: boolean) { input.inject({ key: code, down }); }, mouse(b: 'left' | 'right', down: boolean) { input.inject({ mouse: b, down }); },
+  /** 固定机位，测试和截图用；传 null 交还给角色 */
+  cam: null as null | { pos: [number, number, number]; look: [number, number, number]; fov?: number },
+};
+(window as unknown as { __game: typeof game }).__game = game;
+
+// 调试场景：src/debug/scenes/<名字>.ts，默认导出 async (ctx, game) => void，在各系统 init 之后执行
+const scenes = import.meta.glob('./debug/scenes/*.ts');
+for (const s of systems) await s.init?.(ctx);
+const name = params.get('scene'), sc = name && scenes[`./debug/scenes/${name}.ts`];
+if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
+if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
+export type Game = typeof game;
+frame(1 / 60); game.ready = true; last = performance.now(); requestAnimationFrame(loop);
