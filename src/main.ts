@@ -71,7 +71,8 @@ addEventListener('resize', () => { redraw = true; });
 ctx.render.renderer.domElement.addEventListener('webglcontextlost', () => { dead = true; if (document.pointerLockElement) document.exitPointerLock(); boot.fail('显卡重置了画面', '多半是显卡驱动重启、电脑刚睡醒，或者显存不够了。重新载入就好，这一局从头来。'); });
 
 try {
-  for (const s of systems) { boot.stage(s.name); await s.init?.(ctx); }
+  // 材质烘焙和特效着色器的后台编译互不相干，叠着做：两核机器上省四五秒
+  let baking: unknown; for (const s of systems) { if (s === ctx.fx) { boot.stage('render'); baking = ctx.render.init?.(ctx); } if (s === ctx.render) continue; boot.stage(s.name); await s.init?.(ctx); } await baking;
   // 调试场景：src/debug/scenes/<名字>.ts，默认导出 async (ctx, game) => void，在各系统 init 之后执行
   if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
   if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
