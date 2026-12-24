@@ -127,6 +127,8 @@ export interface Render extends System {
   /** 供电 0..1，按位置衰减；落雷停电用 */
   setPower(pos: V3, radius: number, level: number): void;
   render(): void;
+  /** 整体在移动的人物（可选）：每帧 late 前登记一次。TAA 重投影时，落在这根竖直圆柱里的像素先减去 delta（上一帧到这一帧的位移，米）再找历史，不然角色和镜头一起动时边缘会起梳齿 */
+  mover?(pos: V3, delta: V3, radius: number, height: number): void;
 }
 
 export interface Player extends System {

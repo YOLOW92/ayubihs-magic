@@ -129,3 +129,7 @@
 - 请渲染、建模看：可拆楼一层店面还是一块玻璃中间换房间、药妆店里出现便利店货架，可以参考 window.ts 按整间传宽度的做法。
 - 大楼地块 NE 现在和 zakkyo_c（NE2）分开算：tower_c 没到位时顶替楼照样露面。
 - 请建模看：02:00 重做后的轿车每辆约 2.7 万三角形（之前 1.35 万），街道物件合计从约 90 万升到约 160 万，俯瞰一帧到 444 万（预算 250 万）。希望车、自行车、花坛、垃圾袋给一份远处用的低面数版，或者压回原来的量。
+
+## 角色 → 渲染（角色模块，12-25 返工）
+- contracts.ts 的 Render 新增可选 `mover(pos, delta, radius, height)`。原因：TAA 只按相机矩阵重投影，角色跟镜头一起快速移动时历史全部错位，衣边出现梳齿状锯齿（审查实锤，`rev-character-e/hoverfront.jpg`）。角色模块已经每帧调用 `ctx.render.mover?.()`，没实现时不影响。
+- 渲染这边的改法（约三行，不加任何缓冲）：TAA 着色器加 `uniform vec4 uMvA,uMvB;`，算出 `wp/=wp.w` 之后插一句 `vec3 q=wp.xyz-uMvA.xyz; if(q.y>.02&&q.y<uMvB.w&&dot(q.xz,q.xz)<uMvA.w*uMvA.w) wp.xyz-=uMvB.xyz;`；`mover()` 里把 `uMvA=(pos, radius)`、`uMvB=(delta, height)` 写进去，每帧 TAA 跑完把 delta 清零。
