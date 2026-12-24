@@ -320,7 +320,7 @@ def seal(p, fs, box=1.):
     """一块碎片收尾：不发光、以质心为原点、碰撞盒按惯量取。压瘪的金属块面太多就减一半"""
     if not fs: return
     n = sum(len(f.A) - 2 for f in fs)
-    if box < 1 and n > 700: a = [f for f in fs if f.lay in (SIGN, SCREEN)]; fs = a + decim([f for f in fs if f.lay not in (SIGN, SCREEN)], int(max(500, n * .55)), 2 * float(np.linalg.norm(p.half)))
+    if box < 1 and n > 700: a = [f for f in fs if f.lay in (SIGN, SCREEN)]; fs = a + decim([f for f in fs if f.lay not in (SIGN, SCREEN)], int(max(500, n * .5)), 2 * float(np.linalg.norm(p.half)))
     body = [f for f in fs if f.lay != REBAR] or fs
     for f in fs: f.A[:, 10] = 0
     Q = np.concatenate([f.A[:, :3] for f in body]); lo, hi = Q.min(0), Q.max(0); v, c, h = moments(body)
@@ -480,38 +480,71 @@ def rough(P, amp):
             top = m + f(m); out += [np.array([q[i], q[(i + 1) % len(q)], top]) for i in range(len(q))]
     return [t for t in out if np.linalg.norm(newell(t)) > 1e-7]
 
+def lodbox(c):
+    """倒角长方体 → 六个矩形，贴图坐标按原面的仿射关系外推，颜色取最近的原顶点"""
+    P = c.pts(); lo, hi = P.min(0), P.max(0); out = []
+    for k, d in DIRS.items():
+        fs = [f for f in c.f if f.tag == k and not f.hide]
+        if not fs: continue
+        ax = int(np.argmax(np.abs(d))); u, v = [i for i in range(3) if i != ax]; A = np.concatenate([f.A for f in fs]); big = max(fs, key=lambda f: np.linalg.norm(newell(f.A[:, :3]))); X = np.c_[big.A[:, u], big.A[:, v], np.ones(len(big.A))]; M, *_ = np.linalg.lstsq(X, big.A[:, 6:8], rcond=None); q = np.zeros((4, 12)); w = hi[ax] if d[ax] > 0 else lo[ax]
+        for i, (a, b) in enumerate(((lo[u], lo[v]), (hi[u], lo[v]), (hi[u], hi[v]), (lo[u], hi[v]))): q[i, ax] = w; q[i, u] = a; q[i, v] = b; q[i, 6:8] = np.array([a, b, 1]) @ M; q[i, 8:12] = A[int(np.argmin((A[:, u] - a) ** 2 + (A[:, v] - b) ** 2)), 8:12]
+        q[:, 9] = np.maximum(q[:, 9], A[:, 9].mean()); q[:, 3:6] = d; q = q if newell(q[:, :3]) @ d > 0 else q[::-1].copy(); out.append(Face(q, big.lay, big.seed))
+    return out
 def lod(p, keep=.16, lo=24):
-    """远处用的低面数版：丢掉小零件，其余做二次误差减面，层号、颜色、法线从原网格最近的面抄回来"""
+    """远处用的低面数版：丢掉小零件，长方体去倒角，曲面做二次误差减面"""
     n0 = sum(len(f.A) - 2 for f in p.faces())
     if n0 < 60: return None
-    big = 2 * float(np.linalg.norm(p.half)); fs = []; pic = []
+    big = 2 * float(np.linalg.norm(p.half)); fs, out = [], []
     for c in p.comps:
-        P = c.pts(); d = float(np.linalg.norm(P.max(0) - P.min(0))); hot = any(f.A[:, 10].max() > .5 and f.lay in LAMPY for f in c.f)
-        if d < min(.10, .06 * big) and not hot: continue
-        for f in c.f:
-            if f.hide or f.lay == REBAR or f.tag == 'gap' and d < .3: continue
-            (pic if f.lay in (SIGN, SCREEN) else fs).append(f)
-    if not fs: return pic or None
-    return pic + decim(fs, max(lo, int(n0 * keep) - len(pic) * 2), big)
-def decim(fs, tgt, big):
-    """面列表减到大约 tgt 个三角形。按层号和颜色分组减，色带、拼色的边界不会串"""
-    G = {}
-    for f in fs: G.setdefault((f.lay, round(f.seed, 3)), []).append(f)
-    n = sum(len(f.A) - 2 for f in fs); k = tgt / max(n, 1); out = []
-    for g in G.values(): m = sum(len(f.A) - 2 for f in g); out += decim1(g, max(6, int(m * k)), big) if m > 8 else g
+        P = c.pts(); d = float(np.linalg.norm(P.max(0) - P.min(0))); hot = any(f.A[:, 10].max() > .5 and f.lay in LAMPY for f in c.f); L_ = [f for f in c.f if not f.hide and f.lay != REBAR and not (f.tag == 'gap' and d < .3)]
+        if not L_ or (d < (.28 * big if p.name.startswith('f_') else min(.12, .07 * big)) and not hot): continue
+        if c.convex and all(f.tag in DIRS or isinstance(f.tag, tuple) for f in c.f if not f.hide): out += lodbox(c)
+        elif sum(len(f.A) - 2 for f in L_) <= 12 or d < .5 * big and sum(len(f.A) - 2 for f in L_) < 24: out += [f.copy() for f in L_]
+        else: out += [f.copy() for f in L_ if f.lay in (SIGN, SCREEN)]; fs += [f for f in L_ if f.lay not in (SIGN, SCREEN)]
+    if fs: n = sum(len(f.A) - 2 for f in fs); out += decim(fs, max(lo, int(n * keep)), big)
     return out
-def decim1(fs, tgt, big):
+def stitch(fs):
+    """别的面的顶点落在边上时也插进这条边，减面才不会裂开"""
+    from scipy.spatial import cKDTree
+    V = np.concatenate([f.A[:, :3] for f in fs]); U = np.unique(np.round(V, 4), axis=0); T = cKDTree(U); E0 = V; E1 = np.concatenate([np.roll(f.A[:, :3], -1, 0) for f in fs]); L = np.linalg.norm(E1 - E0, axis=1); hits = T.query_ball_point((E0 + E1) / 2, L / 2); out = []; k = 0
+    for f in fs:
+        R = []
+        for i in range(len(f.A)):
+            R.append(f.A[i]); h = hits[k]; l = L[k]
+            if l > 1e-3 and len(h) > 0:
+                Q = U[h]; d = (E1[k] - E0[k]) / l; t = (Q - E0[k]) @ d; off = np.linalg.norm(Q - E0[k] - np.outer(t, d), axis=1); m = np.where((off < 2.5e-4) & (t > 5e-4) & (t < l - 5e-4))[0]
+                for j in m[np.argsort(t[m])]: R.append(f.A[i] + (f.A[(i + 1) % len(f.A)] - f.A[i]) * t[j] / l)
+            k += 1
+        out.append(Face(np.array(R), f.lay, f.seed, f.tag))
+    return out
+def decim(fs, tgt, big):
+    """面列表减到大约 tgt 个三角形；层号和颜色从最近的原面抄，跨色的三角形再细分两次"""
     from fast_simplification import simplify; from scipy.spatial import cKDTree
-    T = np.concatenate([np.stack([np.repeat(f.A[None, 0], len(f.A) - 2, 0), f.A[1:-1], f.A[2:]], 1) for f in fs]); fi = np.repeat(np.arange(len(fs)), [len(f.A) - 2 for f in fs]); ar = np.linalg.norm(np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]), axis=1); ok = ar > 1e-10; T, fi = T[ok], fi[ok]
-    K = np.round(T[:, :, :3].reshape(-1, 3), 4); U, inv = np.unique(K, axis=0, return_inverse=True); I = inv.reshape(-1, 3); I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
-    if len(I) > tgt * 1.15:
-        c0 = U.mean(0); V, I = simplify((U - c0).astype(np.float32), I.astype(np.int32), target_count=tgt, agg=5.); V = V.astype(float) + c0
-    else: V = U
-    ct = T[:, :, :3].mean(1); fn = np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]); fn /= np.linalg.norm(fn, axis=1, keepdims=True); sc = .12 * big; tc = cKDTree(np.c_[ct, fn * sc]); VT = T.reshape(-1, 12); tv = cKDTree(np.c_[VT[:, :3], VT[:, 3:6] * sc * .7]); out = []
+    n0 = sum(len(f.A) - 2 for f in fs)
+    if n0 <= tgt * 1.1: return [f.copy() for f in fs]
+    src = fs; fs = stitch(fs); I, U, idx = [], [], {}
+    def vid(p):
+        k = tuple(np.round(p, 4))
+        if k not in idx: idx[k] = len(U); U.append(p)
+        return idx[k]
+    for f in fs:
+        q = [vid(p) for p in f.A[:, :3]]; P = f.A[:, :3]; k = len(q); n = newell(P); best, bi = -1, 0
+        for st in range(k):
+            m = min(np.cross(P[(st + i) % k] - P[st], P[(st + i + 1) % k] - P[st]) @ n for i in range(1, k - 1))
+            if m > best: best, bi = m, st
+        I += [(q[bi], q[(bi + i) % k], q[(bi + i + 1) % k]) for i in range(1, k - 1)]
+    I = np.array([t for t in I if len(set(t)) == 3]); U = np.array(U); c0 = U.mean(0); V, I = simplify((U - c0).astype(np.float32), I.astype(np.int32), target_count=max(4, tgt), agg=5.); V = V.astype(float) + c0
+    T = np.concatenate([np.stack([np.repeat(f.A[None, 0], len(f.A) - 2, 0), f.A[1:-1], f.A[2:]], 1) for f in src]); fi = np.repeat(np.arange(len(src)), [len(f.A) - 2 for f in src]); fn = np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]); l = np.linalg.norm(fn, axis=1); ok = l > 1e-10; T, fi, fn = T[ok], fi[ok], fn[ok] / l[ok, None]; sc = .12 * big
+    S_ = np.concatenate([T[:, :, :3].mean(1)] + [T[:, i, :3] * .7 + T[:, :, :3].mean(1) * .3 for i in range(3)]); tc = cKDTree(np.c_[S_, np.tile(fn, (4, 1)) * sc]); fi4 = np.tile(fi, 4); VT = T.reshape(-1, 12); tv = cKDTree(np.c_[VT[:, :3], VT[:, 3:6] * sc * .7]); out = []; key = lambda f: (f.lay, round(f.seed, 3))
+    def emit(Q, n, dep):
+        f = src[fi4[tc.query(np.r_[Q.mean(0), n * sc])[1]]]
+        if dep and max(np.linalg.norm(Q[i] - Q[i - 1]) for i in range(3)) > .12:
+            w = {key(src[fi4[j]]) for j in tc.query(np.c_[Q * .8 + Q.mean(0) * .2, np.repeat(n[None], 3, 0) * sc])[1]}
+            if len(w | {key(f)}) > 1 and all(k_[0] == CAR for k_ in w): m = [(Q[i] + Q[(i + 1) % 3]) / 2 for i in range(3)]; [emit(np.array(t), n, dep - 1) for t in ((Q[0], m[0], m[2]), (m[0], Q[1], m[1]), (m[2], m[1], Q[2]), (m[0], m[1], m[2]))]; return
+        _, k = tv.query(np.c_[Q, np.repeat(n[None], 3, 0) * sc * .7]); A = VT[k].copy(); A[:, :3] = Q; bad = (A[:, 3:6] @ n) < .35; A[bad, 3:6] = n; uvbox(A, n, np.zeros(3)); out.append(Face(A, f.lay, f.seed))
     for t in I:
         Q = V[t]; n = np.cross(Q[1] - Q[0], Q[2] - Q[0]); l = np.linalg.norm(n)
-        if l < 1e-9: continue
-        n /= l; f = fs[fi[tc.query(np.r_[Q.mean(0), n * sc])[1]]]; _, k = tv.query(np.c_[Q, np.repeat(n[None], 3, 0) * sc * .7]); A = VT[k].copy(); A[:, :3] = Q; bad = (A[:, 3:6] @ n) < .35; A[bad, 3:6] = n; uvbox(A, n, np.zeros(3)); out.append(Face(A, f.lay, f.seed))
+        if l > 4e-6: emit(Q, n / l, 2)
     return out
 
 STR = {('column', 'slab'): (5000, 900, 2500), ('beam', 'column'): (5000, 500, 1600), ('beam', 'slab'): (900, 150, 700), ('slab', 'slab'): (300, 30, 160), ('column', 'column'): (5000, 800, 2500), ('core', 'slab'): (2500, 200, 900), ('beam', 'core'): (3000, 300, 1200), ('core', 'core'): (2500, 300, 1500),
@@ -661,7 +694,7 @@ class Glb:
                 for st in range(k):
                     m = min(np.linalg.norm(np.cross(P[(st + i) % k] - P[st], P[(st + i + 1) % k] - P[st])) for i in range(1, k - 1))
                     if m > best: best, bi = m, st
-            tri = [(bi, (bi + i) % k, (bi + i + 1) % k) for i in range(1, k - 1)]; tri = [t for t in tri if np.linalg.norm(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]])) > 2e-8]
+            tri = [(bi, (bi + i) % k, (bi + i + 1) % k) for i in range(1, k - 1)]; tri = [t for t in tri if np.linalg.norm(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]])) > 1.2e-7]
             if tri: V.append(X); I += [(a + n, b + n, c + n) for a, b, c in tri]; n += k
         V = np.concatenate(V).astype(np.float32); I = np.array(I); K = np.round(V, 5); _, idx, inv = np.unique(K, axis=0, return_index=True, return_inverse=True); V = V[idx]; I = inv.reshape(-1)[I]
         N = V[:, 3:6]; N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
