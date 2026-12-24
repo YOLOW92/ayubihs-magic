@@ -6,7 +6,7 @@ import { type Act, type Make } from './core';
 const RISE = .7, TAIL = 3;
 interface Storm { act: Act; pos: V3; vx: number; vz: number; track: number[]; rel: number; fx: FxHandle | null; field: number; far: number; beat: number }
 export const wind: Make = (ctx, core) => {
-  ctx.tuning['狂风强度'] = { value: 1, min: .4, max: 2, label: '狂风强度' }; ctx.tuning['狂风粗细'] = { value: 3.2, min: 1.5, max: 6, label: '狂风粗细（米）' };
+  ctx.tuning['狂风强度'] = { value: 1, min: .4, max: 2, label: '狂风强度' }; ctx.tuning['狂风粗细'] = { value: 3.8, min: 1.5, max: 6, label: '狂风粗细（米）' };
   const live: Storm[] = []; let cur: Storm | null = null; const D = ctx.destruction;
   ctx.bus.on('reset', () => { live.length = 0; cur = null; });
   ctx.bus.on('rewind', e => { if (!e.active) { const n = ctx.time.now; for (let i = live.length - 1; i >= 0; i--) if (live[i].act.birth > n) live.splice(i, 1); } });
@@ -41,6 +41,7 @@ export const wind: Make = (ctx, core) => {
           if (s.fx?.alive) s.fx.set({ pos: s.pos, radius: R * (.55 + .45 * Math.min(1, Math.max(0, age - RISE) / 2.2)) });
           const b = Math.floor(age / .3); if (b === s.beat) return; s.beat = b; if (age > s.rel + .6) return;
           if (age < RISE + .4) { litter(s, R * (1.6 + ctx.rand()), .55, 2.5); litter(s, R * (.8 + 1.4 * ctx.rand()), .4, 3.5); const q = ring(s, R * (.6 + ctx.rand()), ctx.rand() * 6.283); ctx.fx.spawn('waterSplash', { pos: q, radius: .7, intensity: .7 }); if (b === 0) ctx.fx.spawn('groundDust', { pos: s.pos, radius: R * 1.8, intensity: .55, color: [.24, .245, .25] }); return; }
+          if (b % 2 === 0) { const a = ctx.rand() * 6.283, q = ring(s, R * (.5 + .7 * ctx.rand()), a); if (q[1] - s.pos[1] < 1) ctx.fx.spawn('waterSplash', { pos: q, radius: 1 + .6 * ctx.rand(), intensity: .8 * pw }); }
           if (b % 2) litter(s, R * (1.4 + ctx.rand()), .32, 4);
           if (b % 3 === 0) { // 扯招牌、刮碎窗：只伤挂件和玻璃，墙不动
             D.damage({ shape: 'capsule', pos: [s.pos[0], s.pos[1] + 1, s.pos[2]], to: [s.pos[0], s.pos[1] + R * 5.5, s.pos[2]], radius: R * 2.7, amount: .46 * k * pw, kind: 'wind', impulse: 3 * k * pw, dir: [0, 1, 0] }); ctx.bus.emit('shake', { pos: s.pos, amount: .22 * pw, duration: .9 }); }
@@ -48,7 +49,7 @@ export const wind: Make = (ctx, core) => {
     },
     release() {
       const s = cur; if (!s) return; cur = null; ctx.player.pose('idle'); const rel = Math.max(ctx.time.now - s.act.birth, RISE + .15), k = core.tune('狂风强度'), R = core.tune('狂风粗细'); s.rel = rel; s.act.dur = rel + TAIL;
-      s.act.cues.push([rel + .03, () => { ctx.player.pose('cast'); const p = s.pos; D.damage({ shape: 'sphere', pos: [p[0], p[1] + R * 1.6, p[2]], radius: R * 6, amount: .2, kind: 'wind', impulse: 21 * k, upBias: .22 }); ctx.bus.emit('shake', { pos: p, amount: .7, duration: .6 }); for (let i = 0; i < 4; i++) { const a = i * 1.57 + ctx.rand(), q = ring(s, R * .8, a); ctx.fx.spawn('paper', { pos: [q[0], q[1] + 2 + 4 * ctx.rand(), q[2]], radius: 2, intensity: .4, dir: [Math.cos(a), .4, Math.sin(a)], vel: [Math.cos(a) * 9, 2, Math.sin(a) * 9] }); } }],
+      s.act.cues.push([rel + .03, () => { ctx.player.pose('cast'); const p = s.pos; D.damage({ shape: 'sphere', pos: [p[0], p[1] + R * 1.6, p[2]], radius: R * 6, amount: .2, kind: 'wind', impulse: 38 * k, upBias: .28 }); ctx.bus.emit('shake', { pos: p, amount: .7, duration: .6 }); for (let i = 0; i < 4; i++) { const a = i * 1.57 + ctx.rand(), q = ring(s, R * .8, a); ctx.fx.spawn('paper', { pos: [q[0], q[1] + 2 + 4 * ctx.rand(), q[2]], radius: 2, intensity: .4, dir: [Math.cos(a), .4, Math.sin(a)], vel: [Math.cos(a) * 9, 2, Math.sin(a) * 9] }); } }],
         [rel + .7, () => s.fx?.stop(TAIL - .9)]);
     },
     charge: () => cur ? Math.min(1, (ctx.time.now - cur.act.birth) / 2) : 0,
