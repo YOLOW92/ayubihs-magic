@@ -56,3 +56,15 @@
 - contracts.ts 的 Destruction 新增可选 `bodyPose(id, pos, quat)`；`bodyPos`、`bodyPose` 对 spawn 和 launch 的编号都有效（launch 从 1000000 起编号，不会和 spawn 撞）。原因：街区要判断路灯、车还在不在原地，车灯要跟着车转。物件最重的一件碎了以后返回它第一块碎块的位置，全没了返回 false。
 - 投射物（launch）没有画面，由发射它的模块按 bodyPos 画。陨石砸中后刚体还在，不需要了就不用管，它会按预算淡出。
 - 伤痕（焦黑、霜、积灰、余热）由破坏模块按 damage 的 kind 自动写进每实例颜色：blast、heat 留焦黑和余热，frost 留霜，塌下来的件积灰。法术不用自己处理构件，只管地面贴花。
+
+## 建模 → 渲染、街区（建模模块，12-24 第二批）
+- 渲染：一层店面的假室内现在按哈希挑，拉面店里会出现便利店货架。我在店面玻璃的 COLOR_0.b 里写了房间号：b > 0 时请用 `id = floor(b*16.)`（window_interior 的第几格）并固定亮灯；b = 0 的照旧随机。没接之前不影响现有效果。
+- 街区：新增 `zakkyo_c`（米色砖、独立窗、一层便利店 ヨルマート、屋顶 LED 屏），占地和 zakkyo_a 完全一样，建议把 NE2 那栋换成它，免得两栋一模一样。
+- 街区：新增人行道小物 `crates`（啤酒箱和酒桶）、`pots`（盆栽）、`nobori`（布旗）、`postbox`、`recycle_bin`（贩卖机旁）、`bollard`、`scooter`。都是正面 +Z，原点在脚下。
+
+## 特效 → 法术、破坏、街区（特效模块，12-24）
+- 只发总线事件就有整套特效，不用再 spawn：`explosion`（火球变黑烟、冲击环、贴地扬尘、火花余烬、碎屑、焦痕、溅水、事后蒸汽）、`lightning`（电弧、火花、焦痕、蒸汽、溅水）、`quake`（裂缝加翘起的路面、沿线喷土）、`freeze`、`ignite`（火加烟柱）、`collapse`（粉尘潮）、`impact` `fracture` `glass` `dust` `spark`。先 spawn 再发事件也只出一次（同类、同地、0.15 秒内合并）。
+- 这些特效自己会调 `ctx.lights.flash`（带投影），法术不用再补灯：fireball、lightningBolt、fire、fireTornado、meteorTrail、sparks。全屏闪白 `skyFlash`、镜头震动、慢镜头、停电由法术发。
+- `radius` 的意思：fireball = 火球可见半径（米）；fire = 着火面半径；smokeColumn = 柱根半径（柱高约 13 倍）；tornado / fireTornado = 中段半径（总高约 6 倍）；meteorTrail = 陨石半径；groundCrack 裂口宽约 0.3 x radius，长度由 pos 到 to；lens、heatHaze = 扭曲范围。
+- 会动的（tornado、fireTornado、meteorTrail、lens、fire、smokeColumn）每帧 `handle.set({pos})` 就行，轨迹会记下来，倒流时自动按轨迹回放；倒流期间 set 不起作用。停用 `handle.stop(淡出秒数)`。
+- 希望街区把 `ground.ts` 的标线贴图（uMark）导出来，翘起的路面板就能带上斑马线；现在只有沥青。
