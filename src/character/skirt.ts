@@ -5,7 +5,7 @@ import { putMat, type ModelJson, type Rig } from './rig';
 
 export interface Gust { x: number; y: number; z: number }
 export class Skirt {
-  readonly C: number; readonly R: number; readonly n: number; readonly p: F32; private v: F32; private q: F32; private rest: F32; private rf: F32; private out: F32; private e: Uint16Array; private el: F32; private ek: F32; private goal: F32; private g = new Float32Array(3); private t = new Float32Array(24); private warm = false; private weld: number[] = []; private vent: number[] = []; private lim: F32; private dev = new Float32Array(6); private mid: Uint16Array; private rd = new Float32Array(18); private time = 0;
+  readonly C: number; readonly R: number; readonly n: number; readonly p: F32; private v: F32; private q: F32; private rest: F32; private rf: F32; private out: F32; private e: Uint16Array; private el: F32; private ek: F32; private goal: F32; private g = new Float32Array(3); private t = new Float32Array(24); private warm = false; private weld: number[] = []; private vent: number[] = []; private lim: F32; private dev = new Float32Array(6); private mid: Uint16Array; private rd = new Float32Array(18); private time = 0; private loose = 0;
   /** 跟大腿走的程度 */
   private fol = [.30, .58, .88, .92, .75, .5];
   /** 行刚度：越往下越自由 */
@@ -54,8 +54,9 @@ export class Skirt {
     const sub = Math.max(2, Math.min(5, Math.ceil(dt * 125))), h = dt / sub, ih = 1 / h; this.time += dt; const T = this.time, { e, el, ek, wa, wb, weld, vent, wn, out, hold } = this, E = el.length, n3 = n * 3, NV = this.nv;
     const cap = this.capsules(px, py, pz); // 腿偏离站姿越多，碰撞半径越放开
     for (let c = 0; c < 6; c++) { const o = c * 8, l = 1 / Math.hypot(cap[o + 4] - cap[o], cap[o + 5] - cap[o + 1], cap[o + 6] - cap[o + 2]), x = this.rd[c * 3], y = this.rd[c * 3 + 1], z = this.rd[c * 3 + 2]; this.dev[c] = .006 + .16 * Math.hypot((cap[o + 4] - cap[o]) * l - (x * cy + z * sy), (cap[o + 5] - cap[o + 1]) * l - y, (cap[o + 6] - cap[o + 2]) * l - (z * cy - x * sy)); }
-    for (let i = 0; i < n; i++) if (i % R) { const o = i * 3, tb = 1 + noise1(T * 1.7 + p[o] * 1.3, i >> 2) * .5 + noise1(T * 4.1 + p[o + 2] * 2, 9 + i % R) * .3; gust(p[o], p[o + 1], p[o + 2], a); wn[o] = wind.x * tb + a[0]; wn[o + 1] = wind.y + a[1]; wn[o + 2] = wind.z * tb + a[2]; } // 气流每帧取一次
-    for (let j = 0; j < R; j++) this.gk[j] = 1 - Math.pow(1 - hold[j], h * 60);
+    let gx0 = 0; for (let i = 0; i < n; i++) if (i % R) { const o = i * 3, tb = 1 + noise1(T * 1.7 + p[o] * 1.3, i >> 2) * .5 + noise1(T * 4.1 + p[o + 2] * 2, 9 + i % R) * .3; gust(p[o], p[o + 1], p[o + 2], a); const gm = Math.abs(a[0]) + Math.abs(a[1]) + Math.abs(a[2]); if (gm > gx0) gx0 = gm; const fl = gm > .5 ? 1 + (noise1(T * 5.3 + p[o] * 3.1 + p[o + 2] * 2.3, 31) + .6 * noise1(T * 9.7 - p[o + 1] * 4, 7 + (i / R | 0) % 5)) * .55 : 1; wn[o] = wind.x * tb + a[0] * fl; wn[o + 1] = wind.y + a[1] * (2 - fl) + gm * .18 * (1 - fl); wn[o + 2] = wind.z * tb + a[2] * fl; } // 气流每帧取一次
+    // 大风和气浪里布松开，自由甩一阵再慢慢收回来
+    this.loose = Math.max(this.loose * Math.exp(-1.5 * dt), clamp(gx0 / 11, 0, 1)); const lo = this.loose, vk = .10 * (1 - lo * .95), aero = .80 * (1 + 1.6 * lo), drag = .36 * (1 + 1.5 * lo); for (let j = 0; j < R; j++) this.gk[j] = 1 - Math.pow(1 - hold[j] * (j > 1 ? 1 - .92 * lo : 1 - .3 * lo), h * 60);
     const gk = this.gk, up = clamp(.42 + (vy0 < 0 ? vy0 * .12 : 0), -.35, .42); // 下落时允许掀起来
     for (let s = 0; s < sub; s++) {
       const f = 1 / (sub - s);
@@ -63,14 +64,14 @@ export class Skirt {
         const o = i * 3; let x = p[o], y = p[o + 1], z = p[o + 2]; q[o] = x; q[o + 1] = y; q[o + 2] = z;
         if (j < 1) { p[o] = x + (goal[o] - x) * f; p[o + 1] = y + (goal[o + 1] - y) * f; p[o + 2] = z + (goal[o + 2] - z) * f; continue; }
         // 法向受力大，切向小
-        const nx0 = out[o], nz0 = out[o + 2], nx = nx0 * cy + nz0 * sy, nz = -nx0 * sy + nz0 * cy; let vx = v[o], vy = v[o + 1], vz = v[o + 2]; const wx = wn[o] - vx, wy = wn[o + 1] - vy, wz = wn[o + 2] - vz, wl = Math.sqrt(wx * wx + wy * wy + wz * wz), w = (wx * nx + wz * nz) * .80 * (.35 + .11 * wl);
-        vx += (w * nx + wx * .36) * h; vy += (wy * .54 - 9.81) * h; vz += (w * nz + wz * .36) * h; const m = vx * vx + vy * vy + vz * vz; if (m > 484) { const c = 22 / Math.sqrt(m); vx *= c; vy *= c; vz *= c; }
+        const nx0 = out[o], nz0 = out[o + 2], nx = nx0 * cy + nz0 * sy, nz = -nx0 * sy + nz0 * cy; let vx = v[o], vy = v[o + 1], vz = v[o + 2]; const wx = wn[o] - vx, wy = wn[o + 1] - vy, wz = wn[o + 2] - vz, wl = Math.sqrt(wx * wx + wy * wy + wz * wz), w = (wx * nx + wz * nz) * aero * (.35 + .11 * wl);
+        vx += (w * nx + wx * drag) * h; vy += (wy * .54 - 9.81) * h; vz += (w * nz + wz * drag) * h; const m = vx * vx + vy * vy + vz * vz; if (m > 484) { const c = 22 / Math.sqrt(m); vx *= c; vy *= c; vz *= c; }
         x += vx * h; y += vy * h; z += vz * h; const g = gk[j]; p[o] = x + (goal[o] - x) * g; p[o + 1] = y + (goal[o + 1] - y) * g; p[o + 2] = z + (goal[o + 2] - z) * g;
       }
       for (let it = 0; it < 3; it++) {
         for (let c = 0; c < E; c++) { const i = e[c * 2] * 3, k = e[c * 2 + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6, r = el[c], u = (l - r) / l * ek[c] * (l < r ? (c < NV && l < r * .82 ? .7 : .10) : 1), ua = u * wa[c], ub = u * wb[c]; p[i] -= dx * ua; p[i + 1] -= dy * ua; p[i + 2] -= dz * ua; p[k] += dx * ub; p[k + 1] += dy * ub; p[k + 2] += dz * ub; }
         for (let c = 0; c < weld.length; c += 2) { const i = weld[c] * 3, k = weld[c + 1] * 3; for (let z = 0; z < 3; z++) { const m = (p[i + z] + p[k + z]) / 2, d = (rest[i + z] - rest[k + z]) / 2; p[i + z] = m + d; p[k + z] = m - d; } }
-        for (let c = 0; c < vent.length; c += 2) { const i = vent[c] * 3, k = vent[c + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6; if (l > .05) { const u = (l - .05) / l * .10; p[i] -= dx * u; p[i + 1] -= dy * u; p[i + 2] -= dz * u; p[k] += dx * u; p[k + 1] += dy * u; p[k + 2] += dz * u; } } // 开衩两片有叠门，会互相带着
+        for (let c = 0; c < vent.length; c += 2) { const i = vent[c] * 3, k = vent[c + 1] * 3, dx = p[i] - p[k], dy = p[i + 1] - p[k + 1], dz = p[i + 2] - p[k + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6; if (l > .05) { const u = (l - .05) / l * vk; p[i] -= dx * u; p[i + 1] -= dy * u; p[i + 2] -= dz * u; p[k] += dx * u; p[k + 1] += dy * u; p[k + 2] += dz * u; } } // 开衩两片有叠门，会互相带着
         for (let i = 0, j = 0; i < n; i++, j = j + 1 === R ? 0 : j + 1) if (j > 0) { const o = i * 3 + 1, mx = p[o - 3] - up * this.vl[i]; if (p[o] > mx) p[o] += (mx - p[o]) * .5; } // 布不会自己翻到腰上去
         if (it === 1) this.collide(cap, cy, sy);
       }
