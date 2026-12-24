@@ -357,7 +357,7 @@
 "id": 27,
 "name": "h_plates",
 "kind": "horizontal",
-"use": "车牌 4x2",
+"use": "车牌 4x2；8 到 11 号在 h_vend 右半",
 "city": false,
 "uv": [
 0.750488,
@@ -409,7 +409,7 @@
 "id": 31,
 "name": "h_vend",
 "kind": "horizontal",
-"use": "贩卖机冷热条、价签",
+"use": "左半贩卖机冷热条和价签，右半 8 到 11 号车牌",
 "city": false,
 "uv": [
 0.750488,
@@ -682,7 +682,7 @@
 "id": 52,
 "name": "p_vend_a",
 "kind": "poster",
-"use": "贩卖机陈列窗",
+"use": "饮料标签 3x5",
 "city": false,
 "uv": [
 0.000488,
@@ -695,7 +695,7 @@
 "id": 53,
 "name": "p_vend_b",
 "kind": "poster",
-"use": "贩卖机陈列窗",
+"use": "药妆盒面 2x7",
 "city": false,
 "uv": [
 0.062988,
@@ -838,7 +838,7 @@
 "id": 64,
 "name": "p_timetable",
 "kind": "poster",
-"use": "公交时刻表",
+"use": "上面公交时刻表，最下 15% 是邮筒收信时间",
 "city": false,
 "uv": [
 0.750488,

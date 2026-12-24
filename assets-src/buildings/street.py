@@ -1,15 +1,194 @@
 """街道物件：路灯、红绿灯、护栏、电线杆、贩卖机、垃圾袋、自行车、路锥、花坛、招牌、电话亭、配电箱、站牌、标志。
 原点在脚下地面，正面 +Z（路灯、电线杆的 +Z 朝车道）。带 anchored 底座的立着，没有的整件可掀。"""
-from bld import *
+from big import *
+BREAK.update(steel=2, plastic=3, wood=3, fabric=2, car=1)  # 没写 chunks 的件默认断成几块
 GP = sd(1); GY = sd(7); DG = sd(5); WH_ = sd(0); BE = sd(6)
 def foot(A, x, z, r=.22, name='foot', d=.35):
     if name not in A.protos: A.proto(name, 'prop', 'concrete', [cyl((0, -d, 0), (0, .015, 0), r, 10, CON)], 4.)
     return A.put(name, (x, 0, z), anchored=True)
 def bolts(r, n=4, y=.02): return [cyl((r * math.cos(a), y, r * math.sin(a)), (r * math.cos(a), y + .03, r * math.sin(a)), .014, 6, GALV) for a in np.arange(n) * 2 * math.pi / n + .78]
 
+# ---------- 曲面小工具 ----------
+def spl(pts, n=6):
+    """过点的光滑曲线（Catmull-Rom），每段 n 份"""
+    P = np.array(pts, float); P = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]]); o = []
+    for i in range(1, len(P) - 2):
+        a, b, c, d = P[i - 1:i + 3]
+        for t in np.arange(n) / n: o.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    return np.array(o + [P[-2]])
+def sloft(st, n=12, lay=PAINT, seed=.5, e=.75, ang=50, axis='z'):
+    """沿 Z 放样的曲面壳。st = [(x, y, z, 半宽, 半高)]，截面是超椭圆，两端收口"""
+    pw = lambda c: math.copysign(abs(c) ** e, c); th = np.arange(n) * 2 * math.pi / n + math.pi / n; R_ = [np.array([(x + hw * pw(math.cos(t)), y + hh * pw(math.sin(t)), z) for t in th]) for x, y, z, hw, hh in st]; fs = []
+    for a, b in zip(R_[:-1], R_[1:]):
+        for j in range(n): k = (j + 1) % n; fs.append(np.array([a[j], a[k], b[k], b[j]]))
+    for r, s_ in ((R_[0], 1), (R_[-1], -1)): m = r.mean(0); fs += [np.array([r[j], r[(j + 1) % n], m]) for j in range(n)]
+    C_ = np.array([(x, y, z) for x, y, z, _, _ in st]); o = np.argsort(C_[:, 2]); f = lambda c: np.array([np.interp(c[2], C_[o, 2], C_[o, 0]), np.interp(c[2], C_[o, 2], C_[o, 1]), np.clip(c[2], C_[:, 2].min() + 1e-3, C_[:, 2].max() - 1e-3)]); c = soup(smooth(orient(fs, f), ang), lay, seed)
+    for q in c.f: q.A[:, 6:8] *= .2
+    return c
+def leaf(p, d, up, L_, w, lay, seed):
+    """一片叶子：沿中脉折一下、叶尖下垂，两面都有。每片 4 个三角"""
+    d = unit(d); s_ = unit(np.cross(d, up)); n = np.cross(s_, d); t = p + d * L_ - n * L_ * .18; l, r = p + d * L_ * .45 + s_ * w + n * w * .5, p + d * L_ * .45 - s_ * w + n * w * .5; fs = []; u = unit(n + np.array([0, .4, 0]))
+    for T in ([p, t, l], [p, r, t]):
+        A = mk(np.array(T)); nn = A[0, 3:6]; nn = nn if nn @ n > 0 else -nn; A = A if newell(A[:, :3]) @ n > 0 else A[::-1].copy(); A[:, 3:6] = unit(nn * .6 + u * .4); A[:, 6:8] = [[0, 0], [.03, 0], [.03, .03]]; B = A[::-1].copy(); B[:, 3:6] *= -1; fs += [Face(A, lay, seed, 'dry'), Face(B, lay, seed, 'dry')]
+    return fs
+GREEN = [(FABRIC, sd(1, .3)), (FABRIC, sd(1, .8)), (PLASTIC, sd(6, .2)), (PLASTIC, sd(6, .9)), (FABRIC, sd(1, .5))]
+def shrub(r, base, H, spread, n1=5, n2=4, leaves=7, L_=.06, r0=.012, trunk=.35, wid=.36):
+    """灌木：主干 → 分枝 → 细枝，叶子只长在细枝上、互生，朝外朝上"""
+    base = np.array(base, float); wood, lf = [], []; top = base + (r.uniform(-.03, .03), H, r.uniform(-.03, .03)); mid = base + (top - base) * .5 + r.normal(size=3) * .02; wood.append(tube(spl([base, mid, top], 3), np.linspace(r0, r0 * .3, 7), 5, WOOD, sd(4)))
+    P0 = spl([base, mid, top], 8)
+    for i in range(n1):
+        t = trunk + (1 - trunk) * (i + r.uniform(.1, .7)) / n1; p = P0[int(t * (len(P0) - 1))]; a = i * 2.4 + r.uniform(-.5, .5); out = np.array([math.cos(a), 0, math.sin(a)]); ln = spread * (1.15 - .55 * t) * r.uniform(.75, 1.15); up_ = r.uniform(.5, 1.1); q1 = p + out * ln * .55 + (0, ln * .45 * up_, 0); q2 = p + out * ln * .9 + (0, ln * 1.0 * up_, 0); B = spl([p, q1, q2], 2); wood.append(tube(B, np.linspace(r0 * .5, r0 * .18, len(B)), 3, WOOD, sd(4), ends=False))
+        for j in range(n2):
+            u = .22 + .78 * (j + r.uniform(0, .6)) / n2; s0 = B[min(len(B) - 1, int(u * (len(B) - 1)))]; da = unit(out * r.uniform(.5, 1) + np.array([-out[2], 0, out[0]]) * r.uniform(.3, .9) * (1 if j % 2 else -1) + (0, r.uniform(-.1, .9), 0)); tl = spread * r.uniform(.35, .6); s1 = s0 + da * tl + (0, -.05 * tl, 0); wood.append(tube([s0, s1], [r0 * .22, r0 * .10], 3, WOOD, sd(4), ends=False))
+            for k in range(leaves):
+                q = s0 + (s1 - s0) * (k + .8) / leaves; side = np.cross(da, (0, 1, 0)); dr = unit(da * .55 + unit(side) * (1 if k % 2 else -1) * r.uniform(.5, 1.) + (0, r.uniform(-.15, .45), 0)) if k < leaves - 1 else da; ly, se = GREEN[int(r.integers(len(GREEN)))] if r.random() > .05 else (FABRIC, sd(6, r.random())); lf += leaf(q, dr, unit(np.array([r.normal() * .35, 1, r.normal() * .35])), L_ * r.uniform(.7, 1.2), L_ * wid * r.uniform(.8, 1.1), ly, se)
+    return wood + [Comp(lf, False, False)]
+
+def drink(x, y, z, bottle, r, em=.5, n=12, k=None, seed=None):
+    """样品饮料：铝罐或塑料瓶，标签绕瓶身半圈一张"""
+    k = pack(int(r.integers(15)) if k is None else k, em).rect; R_, h = (.0325, .205) if bottle else (.033, r.choice([.122, .168])); cap = sd(int(r.choice([0, 3, 4, 6]))); liq = sd(int(r.choice([0, 5, 7, 2, 6])))
+    P = [(0, 0), (R_, .003), (R_, h * .30), (R_, h * .74), (.0135, h * .90), (.0155, h * .93), (.0155, h), (0, h)] if bottle else [(0, 0), (.029, 0), (R_, .010), (R_, h - .012), (.027, h), (.025, h - .003), (0, h - .003)]
+    lab = 2 if bottle else 2; out = []
+    for q in range(len(P) - 1):
+        c = lathe([P[q], P[q + 1]], (x, y, z), n=n, lay=PLASTIC if bottle else CAR, seed=(cap if q >= 5 else liq) if bottle else sd(2), em=em * .8)
+        if q == lab:
+            for i, f in enumerate(c.f):
+                if len(f.A) < 4: continue
+                f.lay = SIGN; u0 = (i * 2 / n + .5) % 1; f.A[:, 6] = [k[0] + (k[2] - k[0]) * u for u in (u0, u0 + 2 / n, u0 + 2 / n, u0)]; f.A[:, 7] = [k[3], k[3], k[1], k[1]]; f.A[:, 10] = em
+        out.append(c)
+    return out
+def front_only(cs): return [Comp([f for c in cs for f in c.f if f.A[:, 5].mean() > -.35], False, False)]
+def pane(x0, x1, y0, y1, z, t=.004, edge=.010, ax='z'):
+    """看得穿的平板玻璃：只画四边磨边，盒子按整块算"""
+    h = box(x0, x1, y0, y1, z - t, z + t, BLANK, 0)
+    for f in h.f: f.hide = True
+    P = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]; q = [(x0 + edge, y0 + edge), (x1 - edge, y0 + edge), (x1 - edge, y1 - edge), (x0 + edge, y1 - edge)]; c = [card([(*P[i], z), (*P[(i + 1) % 4], z), (*q[(i + 1) % 4], z), (*q[i], z)], BLANK, both=True) for i in range(4)]; o = [h] + c
+    return o if ax == 'z' else [k.xf(rot('y', 90)) for k in o]
+def vending(name='vending', c=sd(3), rs=5, hot0=6):
+    """三层真样品，里面藏着罐子，砸开会滚出来"""
+    A = Asset(name); w, h, d = .5, 1.83, .36; g = dict(seed=c); r = np.random.default_rng(rs)
+    lo = [box(-w, w, .08, .92, -d, .20, PAINT, .02, flat='+y', **g).split('y', [.4]), box(-.47, .47, .0, .08, -.3, .28, PAINT, 0, seed=DG)] + [box(s_ * (w - .02), s_ * (w + .002), .5 + i * .05, .515 + i * .05, -.2, .02, PLASTIC, 0, seed=sd(2)) for s_ in (-1, 1) for i in range(5)] + [box(-.42, .42, .14, .62, .16, .205, RUBBER, 0)]
+    up = [box(-w, w, .92, h, -d, .20, PAINT, .02, flat='-y', **g).split('y', [1.4])] + [box(x - .02, x + .02, .95, 1.5, -d - .01, -d, RUBBER, 0) for x in (-.3, -.1, .1, .3)] + [box(-.42, .42, 1.55, 1.75, -d - .004, -d, PLASTIC, 0, {'-z': sub('p_recycle', 0, .55, 1, .95, 0)}, seed=WH_)]
+    A.proto('body', 'prop', 'steel', lo + up, .8, 'box', 2, mass=205, groups=[lo, up])
+    fz = .36; y0, y1 = .76, 1.73; fr = [box(-w, w, .69, y0, .20, fz, PAINT, .008, **g), box(-w, w, y1, h, .20, fz, PAINT, .015, **g), card([(-w + .06, y1 + .022, fz + .002), (w - .06, y1 + .022, fz + .002), (w - .06, h - .022, fz + .002), (-w + .06, h - .022, fz + .002)], sub('h_vend', 0, 0, .5, .48, .5)), box(-w, -w + .05, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(w - .05, w, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(-w + .05, w - .05, y0, y1, .20, .215, BLANK, 0, em=.7)]; mid = []
+    for k in range(3):  # 三层样品：搁板、价签条、按钮
+        yy = y0 + .055 + k * .315; mid.append(box(-w + .05, w - .05, yy - .055, yy, .215, .325, PLASTIC, .003, seed=sd(1), em=.12)); n = 9; q = 0
+        for i in range(n):
+            if q == 0: q = int(r.integers(1, 3)); bt = r.random() < (.75 if k else .35); pk = int(r.integers(15)); st = r.bit_generator.state
+            r2 = np.random.default_rng(); r2.bit_generator.state = st; x = -.40 + i * .1; mid += front_only(drink(x, yy + .001, .27, bt, r2, k=pk)); q -= 1; hot = k == 0 and i >= hot0; pr = int(r.choice([0, 1, 2])) if not hot else 3; mid += [box(x - .017, x + .017, yy - .049, yy - .033, .325, .331, PLASTIC, .002, seed=sd(3 if hot else 4), em=.7), card([(x - .022, yy - .027, .3258), (x + .022, yy - .027, .3258), (x + .022, yy - .006, .3258), (x - .022, yy - .006, .3258)], sub('h_vend', .008 + pr * .0825, .58, .084 + pr * .0825, .94, .5))]
+    mid.append(box(-.44, .44, y1 - .012, y1, .215, .24, BLANK, 0, em=1.)); fz2 = fz - .02
+    low = [box(-w, w, .12, .69, .20, fz2, PAINT, .012, **g), box(-.36, .2, .19, .44, fz2, fz2 + .012, PLASTIC, .008, seed=sd(2)), box(-.32, .16, .21, .42, fz2 + .012, fz2 + .017, PLASTIC, .006, seed=sd(1)), box(-.31, .15, .385, .398, fz2 + .017, fz2 + .032, PLASTIC, .004, seed=sd(2)), box(.26, .44, .34, .665, fz2, fz2 + .014, PAINT, .008, seed=GY), box(.285, .415, .565, .645, fz2 + .014, fz2 + .018, PLASTIC, .002, seed=sd(2)), card([(.295, .580, fz2 + .0185), (.405, .580, fz2 + .0185), (.405, .635, fz2 + .0185), (.295, .635, fz2 + .0185)], sub('h_vend', .012, .58, .078, .94, .35)), box(.295, .355, .500, .515, fz2 + .014, fz2 + .020, RUBBER, 0), cyl((.39, .505, fz2 + .014), (.39, .505, fz2 + .032), .014, 10, CAR, seed=sd(2)), box(.285, .345, .37, .47, fz2 + .014, fz2 + .022, PLASTIC, .003, {'+z': pack(5, .2)}, seed=sd(2)), box(.36, .42, .40, .46, fz2 + .014, fz2 + .026, PLASTIC, .004, seed=sd(4)),
+           lathe([(.055, 0), (.058, .006), (.045, .008), (.040, -.012), (0, -.014)], (.35, .24, fz2), 'z', 12, CAR, sd(2)).detail(), box(-.42, -.12, .52, .62, fz2, fz2 + .002, PLASTIC, 0, {'+z': sub('h_street', .01, .53, .49, .97, .0)}, seed=WH_), box(.02, .14, .50, .62, fz2, fz2 + .002, PLASTIC, 0, {'+z': sub('s_roadsigns', .012, .012, .488, .488, .0)}, seed=WH_), cyl((.46, 1.0, fz), (.46, 1.0, fz + .012), .016, 10, CAR, seed=sd(2)), box(.44, .47, .85, .95, fz, fz + .012, PLASTIC, .004, seed=sd(2))]
+    A.proto('door', 'prop', 'steel', fr + mid + low, .5, 'box', 3, mass=62, groups=[fr, mid, low]); A.put('body'); A.put('door'); ib = 0
+    A.proto('g_front', 'glass', 'glass', pane(-w + .05, w - .05, y0, y1, fz - .008), .1, 'none'); A.put('g_front')
+    A.proto('can', 'prop', 'steel', [k.detail() if i else k for i, k in enumerate(drink(0, -.06, 0, False, np.random.default_rng(3), 0., 10, 6))], .05, 'hull', 0, mass=.38, brk='keep'); A.protos['can'].comps[0].body = True
+    for i, (x, y, z) in enumerate(((-.3, .5, -.1), (-.12, .55, 0), (.05, .45, -.12), (.2, .6, .02), (.32, .5, -.15), (-.2, .3, .0), (.1, .28, -.05))): j = A.put('can', (x, y, z), R=rot('z', 90) @ rot('x', i * 50)); A.link(0, j, 1.5)
+    A.lights = [dict(pos=[0, 1.3, .9], color=[.92, .97, 1], intensity=10, range=4)]; return A
+
+def bag(r, sx, sy, sz, seed, sdc):
+    """垃圾袋：袋口放射的竖褶、装的东西顶出来的鼓包、底下坠出来压平，扎口上面散开的一圈皱边"""
+    q = np.random.default_rng(seed); nu, nv = 26, 14; k1 = int(q.integers(9, 13)); ph = q.uniform(0, 6.28, 6); D = q.normal(size=(9, 3)); D[:, 1] = -abs(D[:, 1]) * .5 - .1 + q.uniform(-.2, .5, 9); D /= np.linalg.norm(D, axis=1, keepdims=True); am = q.uniform(.05, .13, 9); W_ = q.normal(size=(7, 3)) * 7; P = np.zeros((nv + 1, nu, 3)); DR = np.zeros((nv + 1, nu)); lean = q.uniform(-.10, .10, 2)
+    for i in range(nv + 1):
+        t = math.pi * (i / nv) ** .92
+        for j in range(nu):
+            a = 2 * math.pi * j / nu; v = np.array([math.sin(t) * math.cos(a), -math.cos(t), math.sin(t) * math.sin(a)]); up = max(0., (t / math.pi - .38) / .62); lump = sum(m * max(0, (v @ d - .72) / .28) ** 1.5 for m, d in zip(am, D)); pl = up ** 1.3 * (.075 * abs(math.sin(k1 * a / 2 + ph[0] + .7 * math.sin(3 * t))) + .035 * abs(math.sin((k1 + 5) * a / 2 + ph[1]))) * math.sin(t) ** .4 * -1; cr = sum(.013 * abs(math.sin(v @ w + p)) for w, p in zip(W_, ph.tolist() + [1.])) - .045
+            v = v * (1 + lump + pl + cr); neck = max(0, (t / math.pi - .86) / .14); v[1] = v[1] * (1 - .10 * up) + .16 * neck ** 1.5; v[0] *= 1 - .45 * neck; v[2] *= 1 - .45 * neck; P[i, j] = v * (sx, sy, sz); DR[i, j] = np.clip(-(pl + cr) * 4 + lump * .8, 0, .5)
+    P[:, :, 1] = np.where(P[:, :, 1] < -sy * .5, -sy * .5 + (P[:, :, 1] + sy * .5) * .10, P[:, :, 1]); low = np.clip((-P[:, :, 1] + .1) / .6, 0, 1); P[:, :, 0] *= 1 + .10 * low; P[:, :, 2] *= 1 + .10 * low; P[:, :, 1] -= P[:, :, 1].min(); hh = P[:, :, 1] / P[:, :, 1].max(); P[:, :, 0] += lean[0] * hh; P[:, :, 2] += lean[1] * hh; P *= r; fs = []
+    for i in range(nv):
+        for j in range(nu):
+            k = (j + 1) % nu; Q = [P[i, j], P[i + 1, j], P[i + 1, k], P[i, k]]
+            fs.append(np.array([P[0].mean(0), Q[1], Q[2]] if i == 0 else Q))
+    tp = P[-1].mean(0); R0 = P[-1]; kn = []; m = 16; tw = tp + (0, .010, 0)
+    for lv, (rr, yy, rag) in enumerate(((.022, .012, 0), (.034, .045, .3), (.060, .082, .5), (.078, .098, .7))): kn.append(np.array([tw + (rr * (1 + rag * q.uniform(-.5, .6)) * math.cos(a), yy + rag * q.uniform(-.018, .018), rr * (1 + rag * q.uniform(-.5, .6)) * math.sin(a)) for a in np.arange(m) * 2 * math.pi / m]))
+    c = soup(smooth([np.array(f) for f in fs], 50), PLASTIC, sdc); dk = {tuple(np.round(P[i, j], 4)): DR[i, j] for i in range(nv + 1) for j in range(nu)}
+    for f in c.f:
+        for v in f.A: v[9] = dk.get(tuple(np.round(v[:3], 4)), 0)
+    for f in c.f: f.A[:, 6:8] *= .12
+    c.body = True; ruf = [np.array([a[j], a[(j + 1) % m], b[(j + 1) % m], b[j]]) for a, b in zip(kn[:-1], kn[1:]) for j in range(m)]; ro = smooth(ruf, 40); k2 = [soup(ro, PLASTIC, sdc), soup(flip(ro), PLASTIC, sdc), lathe([(R0[:, 0].std() * 1.5 + .012, -.012), (.022, .0), (.018, .012), (.024, .022)], tw, n=10, lay=PLASTIC, seed=sdc)]; return [c] + [x.detail() for x in k2]
+def trash():
+    A = Asset('trash'); sp = [('bag_a', .27, 1.12, .95, 1., 3, sd(0)), ('bag_b', .25, 1.18, .82, 1.05, 8, sd(7)), ('bag_c', .25, 1.02, 1.0, .98, 13, sd(2))]
+    for n, r, a, b, c, s_, k in sp: A.proto(n, 'prop', 'plastic', bag(r, a, b, c, s_, k), .15, 'hull', 0, mass=4.5, brk='keep')
+    r = np.random.default_rng(3); cb = []; y = 0; CB = lambda: FABRIC
+    for i in range(8):  # 压扁的纸箱：两层面纸夹瓦楞，摞得不齐
+        h = r.uniform(.010, .022); t, u, a = r.uniform(-.03, .03), r.uniform(-.03, .03), r.uniform(-5, 5); w, dd = r.uniform(.28, .36), r.uniform(.22, .27); s_ = sd(4 if r.random() < .55 else 6, r.uniform(.1, .9)); cb += [k.xf(rot('y', a), (t, y, u)) for k in (box(-w, w, 0, h, -dd, dd, FABRIC, 0, {'+x': SHUTTER, '-x': SHUTTER}, seed=s_), box(-w, w, h, h + .0015, -.004, .004, PLASTIC, 0, seed=sd(2)))]; y += h + .003
+    cb += [card([(-.12, y + .0005, .16), (.12, y + .0005, .16), (.12, y + .0005, .04), (-.12, y + .0005, .04)], pack(18, 0.)), tube([(-.37, y * .4, 0), (-.365, y + .004, .0), (.365, y + .004, .0), (.37, y * .4, 0)], .004, 4, PLASTIC, WH_), tube([(0, y * .4, -.28), (0, y + .004, -.272), (0, y + .004, .272), (0, y * .4, .28)], .004, 4, PLASTIC, WH_)]
+    A.proto('cardboard', 'prop', 'wood', cb, .15, 'box', 3, mass=6, cap=FABRIC); A.protos['cardboard'].cells = 1
+    for n, x, z, yw in (('bag_a', -.42, 0, 10), ('bag_b', .12, .1, 80), ('bag_c', -.12, -.42, 200), ('bag_a', .55, -.28, 140), ('bag_b', -.6, -.45, 30), ('bag_c', .62, .3, 300)): A.put(n, (x, 0, z), yw)
+    A.put('bag_a', (-.12, .33, -.12), 250); A.put('cardboard', (.05, 0, .62), 12); return A
+
+def bicycle():
+    A = Asset('bicycle'); fr = sd(4); R_ = .33; wb = .55; AL = lambda pts, r, n=6: tube(pts, r, n, CAR, sd(2))
+    def whl():
+        t = [lathe([(R_ - .034, -.016), (R_ - .012, -.021), (R_, -.006), (R_, .006), (R_ - .012, .021), (R_ - .034, .016)], (0, R_, 0), 'x', 28, RUBBER), lathe([(R_ - .034, .016), (R_ - .050, .009), (R_ - .050, -.009), (R_ - .034, -.016)], (0, R_, 0), 'x', 28, CAR, sd(2)), cyl((-.045, R_, 0), (.045, R_, 0), .018, 8, CAR, seed=sd(2))]
+        for i in range(16): a = i * 2 * math.pi / 16; s_ = (-1) ** i; t.append(tube([(.03 * s_, R_ + .02 * math.sin(a + .9), .02 * math.cos(a + .9)), (0, R_ + (R_ - .045) * math.sin(a), (R_ - .045) * math.cos(a))], .0016, 3, CAR, sd(2), ends=False))
+        t.append(box(-.008, .008, R_ + .20, R_ + .26, -.012, .012, PLASTIC, .003, seed=sd(5)))
+        for q in t: q.body = True
+        return t
+    T = lambda pts, r, lay=PAINT, s_=fr, n=8: tube(pts, r, n, lay, s_); fender = lambda a0, a1, zc: [Comp([f for f in lathe([(R_ + .018, -.030), (R_ + .031, -.012), (R_ + .031, .012), (R_ + .018, .030)], (0, R_, zc), 'x', 32, CAR, sd(2)).f if a0 < math.degrees(math.atan2(f.A[:, 1].mean() - R_, f.A[:, 2].mean() - zc)) % 360 < a1], False, False)]
+    A.proto('wheel', 'prop', 'steel', whl(), .4, 'box', 1, mass=1.6, bend=35)
+    hd = np.array([0, .82, .40]); bb = np.array([0, .29, -.08]); st = np.array([0, .72, -.22]); ra = np.array([0, R_, -wb]); fa = np.array([0, R_, wb]); hb = lambda s_: spl([hd + (0, .2, -.05), hd + (s_ * .10, .205, -.03), hd + (s_ * .20, .235, -.07), hd + (s_ * .255, .22, -.16), hd + (s_ * .272, .20, -.27)], 4)
+    f = [T(spl([hd, (0, .55, .22), (0, .34, .03), bb], 4), .021), T([bb, st + (0, .04, -.02)], .016), T([hd + (0, .07, -.02), hd - (0, .1, -.03)], .021)] + [T([bb + (s_ * .03, 0, 0), ra + (s_ * .06, 0, 0)], .009, n=5) for s_ in (-1, 1)] + [T([st, ra + (s_ * .06, 0, 0)], .008, n=5) for s_ in (-1, 1)]
+    f += [AL([hd - (0, .1, -.03), fa + (0, .37, -.06), fa + (s_ * .05, .2, -.02), fa + (s_ * .05, 0, 0)], .012) for s_ in (-1, 1)] + [AL([hd, hd + (0, .2, -.06)], .012)] + [AL(hb(s_), .011, 7) for s_ in (-1, 1)] + [T([hb(s_)[-5], hb(s_)[-1] - (0, .004, .03)], .017, RUBBER, .5) for s_ in (-1, 1)] + [AL(spl([hb(s_)[-6] + (-s_ * .01, -.01, .02), hb(s_)[-4] + (-s_ * .03, -.02, .04), hb(s_)[-2] + (-s_ * .035, -.035, .03)], 3), .005, 4) for s_ in (-1, 1)]
+    f += [T(spl([hb(s_)[-6] + (0, -.01, .03), hd + (s_ * .08, .10, .12), hd + (0, -.08, .06)], 4), .003, RUBBER, .5, 4) for s_ in (-1, 1)] + [lathe([(.022, 0), (.026, .010), (.018, .022), (0, .026)], hb(1)[-8] + (0, .012, 0), n=8, lay=CAR, seed=sd(2))]
+    f += [AL([st, st + (0, .16, -.03)], .013), sloft([(0, .895, -.40, .085, .024), (0, .905, -.37, .105, .036), (0, .900, -.31, .095, .036), (0, .900, -.24, .045, .026), (0, .895, -.16, .022, .018), (0, .888, -.13, .012, .010)], 10, RUBBER, .5, .8, 60)] + [lathe([(.022, 0), (.022, .05)], (s_ * .05, .84, -.37), n=6, lay=CAR, seed=sd(2)) for s_ in (-1, 1)]
+    f += fender(35, 190, wb) + fender(-10 % 360, 361, -wb) + fender(0, 196, -wb) + [sloft([(.062, .36, -.62, .010, .014), (.062, .36, -.58, .012, .045), (.062, .33, -.30, .012, .075), (.062, .30, -.02, .012, .105), (.062, .29, .02, .010, .06)], 8, PAINT, fr, .9, 60), cyl((.05, .29, -.08), (.058, .29, -.08), .085, 18, CAR, seed=sd(2))] + [AL([(s_ * .06, .29, -.08), (s_ * .1, .29 + s_ * .02, -.08), (s_ * .1, .29 - s_ * .16, -.08 + s_ * .02)], .008, 5) for s_ in (-1, 1)] + [box(s_ * .1 + s_ * .005, s_ * .1 + s_ * .085, .28 - s_ * .16, .3 - s_ * .16, -.1 + s_ * .02, -.04 + s_ * .02, RUBBER, .004) for s_ in (-1, 1)]
+    bz, by = .62, .74; f += [box(-.17, .17, by - .005, by, bz - .13, bz + .13, CAR, 0, seed=sd(2))] + [AL([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1), (x0, y, z0)], .005, 4) for y, x0, x1, z0, z1 in ((by, -.15, .15, bz - .11, bz + .11), (by + .12, -.17, .17, bz - .13, bz + .13), (by + .24, -.19, .19, bz - .15, bz + .16))]
+    f += [tube([(x, by, z0), (x * 1.2, by + .24, z1)], .0025, 3, CAR, sd(2), ends=False) for x in np.linspace(-.15, .15, 9) for z0, z1 in ((bz - .11, bz - .15), (bz + .11, bz + .16))] + [tube([(s_ * .15, by, z), (s_ * .19, by + .24, z * 1.04 - .02)], .0025, 3, CAR, sd(2), ends=False) for s_ in (-1, 1) for z in np.linspace(bz - .08, bz + .08, 5)] + [AL([(s_ * .08, by, bz - .06), fa + (s_ * .055, .02, .0)], .006, 5) for s_ in (-1, 1)]
+    zr = -wb - (R_ + .031) * math.cos(math.radians(14)); yr = R_ + (R_ + .031) * math.sin(math.radians(14)); f += [AL([ra + (s_ * .06, 0, 0), ra + (s_ * .07, .40, -.05)], .006, 5) for s_ in (-1, 1)] + [AL([(s_ * .07, R_ + .40, -wb - .24), (s_ * .07, R_ + .40, -wb + .20), (0, .74, -.24)], .006, 5) for s_ in (-1, 1)] + [AL([(-.07, R_ + .40, z), (.07, R_ + .40, z)], .005, 4) for z in (-wb - .24, -wb - .1, -wb + .05, -wb + .18)] + [AL([ra + (-.07, 0, 0), (-.13, .015, -wb - .16)], .009, 5), box(-.022, .022, yr - .02, yr + .035, zr - .026, zr - .004, PLASTIC, .005, seed=sd(3)), box(-.010, .010, yr - .03, yr + .01, zr - .006, zr + .010, CAR, 0, seed=sd(2)), lathe([(0, -.02), (.018, -.02), (.030, .02), (.033, .035), (.028, .037), (.020, .020), (0, .016)], (0, .62, wb + .07), 'z', 12, CAR, sd(2)), AL([(0, .62, wb + .05), (0, .66, wb - .04)], .006, 5), box(-.05, .05, .52, .60, -.262, -.254, PLASTIC, .003, {'-z': pack(25, 0.)}, seed=WH_)]
+    for q in f: q.body = True
+    A.proto('frame', 'prop', 'steel', f, .6, 'box', 2, mass=15, bend=22); A.put('frame'); A.put('wheel', (0, 0, wb)); A.put('wheel', (0, 0, -wb)); return A
+
+def planter():
+    A = Asset('planter'); w, d, h = .8, .28, .5; t = .07; k = dict(lay=CON, bev=.018)
+    P = [box(-w, w, 0, h, d - t, d, **k).split('x', [-.3, .3]).split('y', [.18]), box(-w, w, 0, h, -d, -d + t, **k).split('x', [-.3, .3]).split('y', [.18]), box(-w, -w + t, 0, h, -d + t, d - t, **k), box(w - t, w, 0, h, -d + t, d - t, **k), box(-w + t, w - t, .02, .08, -d + t, d - t, CON, 0), box(-w - .012, w + .012, h - .09, h - .02, d, d + .012, CON, .005).detail(), box(-w - .012, w + .012, h - .09, h - .02, -d - .012, -d, CON, .005).detail()]
+    A.proto('pot', 'prop', 'concrete', P, .9, 'box', 7, amp=.02); r = np.random.default_rng(6); so = box(-w + t, w - t, .08, h - .05, -d + t, d - t, SOIL, .0).split('x', [0]); pl = []
+    for i, x in enumerate(np.linspace(-.60, .60, 6)): pl += shrub(r, (x, h - .06, r.uniform(-.05, .05)), r.uniform(.22, .36), r.uniform(.17, .22), 7, 4, 5, .062, .008, .06, .40)
+    A.proto('plant', 'prop', 'soil', [so] + pl, .2, 'box', 4, mass=95, cap=SOIL); A.put('pot'); A.put('plant'); return A
+def pots():
+    """店门口一排盆栽：两株高的、一株大的、两盆矮的"""
+    A = Asset('pots'); r = np.random.default_rng(8)
+    def pot(R_, H_, c, pl): return [lathe([(0, .0), (R_ * .72, 0), (R_ * .97, H_ * .82), (R_ * 1.06, H_ * .84), (R_ * 1.08, H_ + .012), (R_ * 1.02, H_ + .02), (R_ * .92, H_ + .012), (R_ * .88, H_ - .03), (0, H_ - .025)], n=18, lay=PLASTIC, seed=c), lathe([(R_ * .88, H_ - .028), (0, H_ - .018)], n=10, lay=SOIL).detail()] + [q.detail() for q in pl]
+    A.proto('pot_a', 'prop', 'plastic', pot(.15, .26, sd(7), shrub(r, (0, .23, 0), .66, .22, 11, 4, 5, .072, .012, .20, .30)), .15, 'hull', 0, mass=9, brk='keep')
+    lo_ = [q for i in range(5) for q in shrub(r, (.05 * math.cos(i * 1.26), .14, .05 * math.sin(i * 1.26)), r.uniform(.10, .16), .09, 3, 2, 4, .042, .005, .1, .42)]; fl = []
+    for i in range(16): a, q = r.uniform(0, 6.28), r.uniform(.03, .13); p = np.array([q * math.cos(a), .14 + r.uniform(.10, .19), q * math.sin(a)]); fl += [f for k in range(5) for f in leaf(p, np.array([math.cos(k * 1.257), .35, math.sin(k * 1.257)]), np.array([0, 1., 0]), .020, .008, PLASTIC, sd(3 if i % 3 else 5))][:]
+    A.proto('pot_b', 'prop', 'plastic', pot(.13, .16, sd(2), lo_ + [Comp(fl, False, False)]), .15, 'hull', 0, mass=4, brk='keep'); A.proto('pot_c', 'prop', 'plastic', pot(.19, .34, sd(3), shrub(r, (0, .31, 0), .78, .30, 12, 4, 6, .084, .015, .18, .32)), .15, 'hull', 0, mass=14, brk='keep')
+    for n, x, z, yw in (('pot_c', -.62, 0, 0), ('pot_b', -.24, .06, 40), ('pot_a', .1, -.02, 100), ('pot_b', .42, .05, 200), ('pot_a', .76, .0, 250)): A.put(n, (x, 0, z), yw)
+    return A
+
+def scooter():
+    """配送小摩托：曲面护腿板、挡泥板、侧盖，灯碗加罩，后货架上绑着箱子"""
+    A = Asset('scooter'); c, dk = sd(5), sd(2); R_ = .215; wb = .62; wr = -.56; AL = lambda pts, r, n=7: tube(pts, r, n, CAR, sd(2)); K = lambda pts, r, n=7: tube(pts, r, n, PAINT, sd(5)); P = lambda *a, **k: sloft(*a, **{**dict(lay=CAR, seed=c), **k})
+    def whl():
+        t = [lathe([(R_ - .072, -.032), (R_ - .022, -.046), (R_ - .004, -.026), (R_, -.010), (R_, .010), (R_ - .004, .026), (R_ - .022, .046), (R_ - .072, .032)], (0, R_, 0), 'x', 22, RUBBER), lathe([(R_ - .072, .032), (R_ - .082, .030), (R_ - .088, .010), (.07, .014), (.055, .034), (0, .036)], (0, R_, 0), 'x', 20, CAR, sd(2)), lathe([(0, -.036), (.055, -.034), (.07, -.014), (R_ - .088, -.010), (R_ - .082, -.030), (R_ - .072, -.032)], (0, R_, 0), 'x', 20, CAR, sd(2))] + [box(-.012, .016, R_ - .020, R_ + .020, .055, R_ - .085, CAR, .006, seed=sd(2)).xf(None, (0, -R_, 0)).xf(rot('x', a), (0, R_, 0)) for a in range(0, 360, 72)]
+        for q in t: q.body = True
+        return t
+    A.proto('wheel', 'prop', 'plastic', whl(), .5, 'box', 0, mass=5, brk='keep')
+    # 护腿板：弯的薄壳；中间前面板；脚踏板
+    sh = []; ys_ = np.linspace(.27, .98, 7)
+    def pt(y, u, d): t = (y - .27) / .71; w = .155 + .055 * math.sin(math.pi * min(1, t * 1.05)) - .05 * t ** 3; return np.array([u * w, y, .40 - .10 * t - .05 * u * u + d + .02 * math.sin(math.pi * t)])
+    us = np.linspace(-1, 1, 7)
+    for d, fl_ in ((.0, False), (-.022, True)):
+        for y0, y1 in zip(ys_[:-1], ys_[1:]):
+            for a, b in zip(us[:-1], us[1:]): q = np.array([pt(y0, a, d), pt(y0, b, d), pt(y1, b, d), pt(y1, a, d)]); sh.append(q[::-1] if fl_ else q)
+    ed = [(pt(ys_[0], u, 0), pt(ys_[0], u, -.022)) for u in us] + [(pt(y, 1, 0), pt(y, 1, -.022)) for y in ys_[1:]] + [(pt(ys_[-1], u, 0), pt(ys_[-1], u, -.022)) for u in us[::-1][1:]] + [(pt(y, -1, 0), pt(y, -1, -.022)) for y in ys_[::-1][1:]]; sh += [np.array([a[0], a[1], b[1], b[0]]) for a, b in zip(ed[:-1], ed[1:])]
+    f = [soup(smooth(sh, 40), CAR, c), P([(0, .34, .475, .02, .03), (0, .40, .47, .055, .07), (0, .62, .44, .075, .20), (0, .74, .40, .070, .24), (0, .78, .345, .05, .20)], 12), sloft([(0, .275, .37, .10, .025), (0, .27, .30, .165, .032), (0, .265, 0, .16, .032), (0, .27, -.20, .13, .035)], 12, PLASTIC, dk, .5)] + [box(-.12, .12, .300, .306, z, z + .012, RUBBER, 0) for z in np.linspace(-.14, .27, 9)]
+    # 前挡泥板、后车身、座垫
+    f += [Comp([q for q in lathe([(R_ + .025, -.066), (R_ + .045, -.040), (R_ + .052, 0), (R_ + .045, .040), (R_ + .025, .066)], (0, R_, wb), 'x', 28, CAR, c).f if 22 < math.degrees(math.atan2(q.A[:, 1].mean() - R_, q.A[:, 2].mean() - wb)) % 360 < 172], False)]; f.append(Comp([Face((lambda B: (B.__setitem__((slice(None), slice(3, 6)), -B[:, 3:6]), B)[1])(q.A[::-1].copy()), PLASTIC, dk) for q in f[-1].f], False))
+    f += [P([(0, .44, -.14, .10, .10), (0, .52, -.20, .125, .17), (0, .56, -.38, .145, .18), (0, .60, -.58, .150, .15), (0, .64, -.74, .125, .10), (0, .66, -.84, .07, .05)], 12, e=.62), sloft([(0, .735, -.10, .08, .025), (0, .755, -.16, .125, .045), (0, .765, -.34, .145, .050), (0, .785, -.44, .145, .052), (0, .800, -.60, .130, .050), (0, .795, -.68, .09, .035)], 10, FABRIC, sd(5), .6, 60), tube([(-.135, .742, -.18), (-.148, .755, -.40), (-.132, .782, -.62)], .004, 4, PLASTIC, sd(7)), tube([(.135, .742, -.18), (.148, .755, -.40), (.132, .782, -.62)], .004, 4, PLASTIC, sd(7))] + [sloft([(s_ * .146, .55, -.30, .004, .02), (s_ * .150, .56, -.38, .008, .07), (s_ * .153, .59, -.56, .008, .06), (s_ * .145, .62, -.70, .004, .02)], 8, PLASTIC, dk) for s_ in (-1, 1)]
+    # 车把、整流罩、灯碗
+    f += [P([(0, 1.02, .425, .075, .070), (0, 1.02, .40, .098, .088), (0, 1.03, .33, .11, .085), (0, 1.045, .25, .075, .05)], 14, e=.7), lathe([(.078, -.004), (.082, .012), (.074, .018), (.066, .010), (.036, -.012), (0, -.014)], (0, 1.02, .425), 'z', 18, CAR, sd(2)).detail(), lathe([(.030, -.012), (.028, .004), (0, .012)], (0, 1.02, .425), 'z', 10, BLANK, .5, .0).detail(), sloft([(0, 1.09, .27, .05, .012), (0, 1.105, .31, .065, .018), (0, 1.10, .35, .05, .012)], 10, PLASTIC, dk)] + [AL(spl([(s_ * .06, 1.045, .30), (s_ * .20, 1.055, .29), (s_ * .33, 1.045, .22)], 4), .011) for s_ in (-1, 1)] + [tube([(s_ * .24, 1.053, .27), (s_ * .345, 1.043, .212)], .017, 8, RUBBER) for s_ in (-1, 1)] + [AL(spl([(s_ * .20, 1.045, .30), (s_ * .27, 1.04, .30), (s_ * .34, 1.03, .265)], 3), .005, 4) for s_ in (-1, 1)] + [pillow(s_ * .135, .985, .40, .030, .024, .030, PLASTIC, sd(5), .8, 10, 6) for s_ in (-1, 1)]
+    f += [tube(spl([(s_ * .17, 1.05, .29), (s_ * .22, 1.15, .28), (s_ * .245, 1.235, .265)], 3), .006, 5, PLASTIC, dk) for s_ in (-1, 1)] + [pillow(s_ * .255, 1.285, .265, .068, .048, .018, PLASTIC, dk, .75, 14, 6) for s_ in (-1, 1)] + [pillow(s_ * .255, 1.285, .255, .060, .041, .012, CAR, sd(2), .75, 12, 4) for s_ in (-1, 1)]
+    # 前叉、发动机、排气、货架
+    f += [K([(0, .98, .33), (0, .66, .43), (0, .50, .47)], .022)] + [K([(s_ * .066, .52, .47), (s_ * .070, R_, wb)], .018) for s_ in (-1, 1)] + [K([(-.066, .52, .47), (.066, .52, .47)], .020), sloft([(-.03, .30, -.24, .05, .06), (-.03, .30, -.30, .10, .10), (-.03, .28, -.44, .11, .10), (-.06, .24, -.60, .07, .055), (-.07, .22, -.66, .04, .035)], 12, PAINT, sd(7), .7), tube(spl([(.05, .28, -.28), (.13, .18, -.34), (.145, .20, -.52)], 4), .016, 7, CAR, sd(2)), sloft([(.150, .20, -.50, .026, .026), (.150, .205, -.54, .046, .046), (.150, .24, -.82, .050, .050), (.150, .25, -.86, .030, .030)], 12, CAR, sd(3), 1.), K([(-.10, .22, -.30), (-.18, .012, -.36)], .011)]
+    f += [K([(s_ * .10, .60, -.66), (s_ * .13, .795, -.72), (s_ * .13, .800, -1.02)], .010) for s_ in (-1, 1)] + [K([(-.13, .798, z), (.13, .798, z)], .008) for z in (-.72, -.86, -1.0)] + [K([(s_ * .12, .56, -.72), (s_ * .13, .795, -.98)], .008) for s_ in (-1, 1)]
+    f += [box(-.085, .085, .56, .625, -.885, -.850, PLASTIC, .010, seed=sd(3), em=.05), pillow(-.115, .60, -.83, .028, .022, .028, PLASTIC, sd(5), .8, 10, 6), pillow(.115, .60, -.83, .028, .022, .028, PLASTIC, sd(5), .8, 10, 6), sloft([(0, .53, -.80, .07, .012), (0, .50, -.90, .075, .010), (0, .40, -1.0, .075, .008)], 8, PLASTIC, dk), box(-.090, .090, .40, .515, -.985, -.980, PLASTIC, .002, {'-z': sub('h_plates', .256, .02, .494, .48, .05)}, seed=WH_).xf(rot('x', 0), (0, .0, -.012))]
+    for q in f: q.body = True
+    A.proto('frame', 'prop', 'steel', f, .7, 'hull', 2, mass=74, bend=18); bx = [box(-.21, .21, .815, 1.2, -1.03, -.61, PLASTIC, .035, seed=WH_), box(-.216, .216, 1.2, 1.245, -1.036, -.604, PLASTIC, .016, seed=sd(3)), box(-.06, .06, 1.17, 1.215, -1.050, -1.034, PLASTIC, .006, seed=dk).detail(), box(-.21, .21, .812, .83, -1.036, -.604, PLASTIC, .006, seed=dk).detail()] + [box(s_ * .2101, s_ * .2115, .90, 1.10, -.98, -.66, PLASTIC, 0, {'+x': sub('h_noren', .35, 0, 1, 1, 0), '-x': sub('h_noren', .35, 0, 1, 1, 0)}, seed=WH_) for s_ in (-1, 1)] + [box(-.15, .15, .92, 1.08, -1.0318, -1.0305, PLASTIC, 0, {'-z': sub('h_noren', .35, 0, 1, 1, 0)}, seed=WH_)]
+    A.proto('box', 'prop', 'plastic', bx, .3, 'box', 3, mass=6); A.put('frame'); A.put('box'); A.put('wheel', (0, 0, wb)); A.put('wheel', (0, 0, wr)); return A
+
 def lamp():
     A = Asset('lamp'); foot(A, 0, 0, .24)
-    A.proto('pole', 'column', 'steel', [cyl((0, .015, 0), (0, .035, 0), .19, 12, PAINT, seed=GP), lathe([(.0, .03), (.13, .03), (.13, .75), (.115, .8), (.082, .84), (.078, 4.0), (.055, 8.1), (0, 8.1)], n=12, lay=PAINT, seed=GP), box(-.05, .05, .25, .6, .122, .136, PAINT, .004, seed=GP)] + bolts(.16), 2.6, 'hull', mass=165)
+    A.proto('pole', 'column', 'steel', [cyl((0, .015, 0), (0, .035, 0), .19, 12, PAINT, seed=GP), lathe([(.0, .03), (.13, .03), (.13, .75), (.115, .8), (.082, .84), (.078, 4.0), (.055, 8.1), (0, 8.1)], n=12, lay=PAINT, seed=GP), box(-.05, .05, .25, .6, .122, .136, PAINT, .004, seed=GP)] + bolts(.16), 2.6, 'hull', 3, mass=165, bend=20)
     ph = np.linspace(0, math.pi / 2, 5); arm = [(0, 7.75 + .45 * math.sin(t), .45 * (1 - math.cos(t))) for t in ph] + [(0, 8.24, 1.5)]
     A.link(1, 2, 25.); A.proto('head', 'prop', 'steel', [tube([(0, 7.6, 0)] + arm, .036, 7, PAINT, GP), box(-.14, .14, 8.19, 8.27, 1.35, 2.05, PAINT, .025, {'-y': PAINT}, seed=GP), box(-.11, .11, 8.182, 8.19, 1.45, 2.0, BLANK, 0, {'-y': S(None, 1., BLANK, [0, 0, .2, .5])}, seed=.1), box(-.05, .05, 8.27, 8.3, 1.4, 1.6, PAINT, .01, seed=GP)], .8, 'box', mass=16)
     A.proto('banner', 'prop', 'fabric', [tube([(0, 5.6, -.07), (0, 5.6, -.62)], .012, 5, PAINT, GP), tube([(0, 4.55, -.07), (0, 4.55, -.62)], .012, 5, PAINT, GP), box(-.004, .004, 4.57, 5.58, -.6, -.1, FABRIC, 0, {'+x': sub('p_travel', 0, 0, 1, 1, .0), '-x': sub('p_travel', 0, 0, 1, 1, .0)}, seed=WH_)], .1, mass=2)
@@ -17,14 +196,14 @@ def lamp():
 
 def signal(name, sx):
     A = Asset(name); foot(A, 0, 0, .26)
-    A.proto('pole', 'column', 'steel', [cyl((0, .015, 0), (0, .04, 0), .22, 12, PAINT, seed=BE), lathe([(.095, .04), (.092, 3.), (.075, 6.3), (.05, 6.34), (0, 6.35)], n=12, lay=PAINT, seed=BE), box(-.13, .13, 1.35, 1.95, .08, .3, PAINT, .015, seed=BE), box(-.07, .07, .95, 1.2, .08, .17, PLASTIC, .012, {'+z': sub('s_signal', .53, .54, .97, .72, 0)}, seed=sd(5)), cyl((0, 1.0, .17), (0, 1.0, .185), .022, 8, PLASTIC, seed=sd(3))] + bolts(.18), 2.6, 'hull', mass=190)
+    A.proto('pole', 'column', 'steel', [cyl((0, .015, 0), (0, .04, 0), .22, 12, PAINT, seed=BE), lathe([(.095, .04), (.092, 3.), (.075, 6.3), (.05, 6.34), (0, 6.35)], n=12, lay=PAINT, seed=BE), box(-.13, .13, 1.35, 1.95, .08, .3, PAINT, .015, seed=BE), box(-.07, .07, .95, 1.2, .08, .17, PLASTIC, .012, {'+z': sub('s_signal', .53, .54, .97, .72, 0)}, seed=sd(5)), cyl((0, 1.0, .17), (0, 1.0, .185), .022, 8, PLASTIC, seed=sd(3))] + bolts(.18), 2.6, 'hull', 3, mass=190, bend=20)
     X = lambda v: v * sx; cx = 3.3; L_ = [cx - .43, cx, cx + .43] if sx > 0 else [-cx - .43, -cx, -cx + .43]; yh = 5.35
     vis = lambda x, y, z, r, d: [Comp([f for f in tube([(x, y, z), (x, y, z + d)], r, 12, PAINT, DG, ends=False).f if f.A[:, 1].mean() > y - r * .35], False, False)]
     arm = [tube([(0, 5.95, 0), (X(1.2), 5.93, 0), (X(4.0), 5.78, 0)], [.045, .042, .034], 7, PAINT, BE), tube([(X(.05), 5.3, 0), (X(1.3), 5.9, 0)], .024, 6, PAINT, BE), box(-.12, .12, 5.8, 6.05, -.1, .1, PAINT, .01, seed=BE)] + [box(x - .02, x + .02, yh + .2, 5.84, -.02, .02, PAINT, 0, seed=BE) for x in (X(cx - .35), X(cx + .35))]
     a = sorted((X(cx - .68), X(cx + .68))); arm += [box(a[0], a[1], yh - .23, yh + .23, -.06, .06, PAINT, .03, seed=DG)]
     for j, x in enumerate(L_): arm.append(lathe([(.165, .06), (.165, .075), (.15, .08)], (x, yh, 0), 'z', 14, PAINT, DG)); arm.append(disc(x, yh, .078, .15, sub('s_signal', .01 + .25 * j, .26, .25 + .25 * j, .5, 0))); arm += vis(x, yh, .07, .162, .16)
     c = X(1.75); arm += [box(c - .8, c + .8, 5.3, 5.66, -.02, .02, PAINT, .006, {'+z': sub('h_street', 0, 0, .5, .5, .12)}, seed=sd(7))] + [box(x - .012, x + .012, 5.66, 5.92, -.012, .012, GALV, 0) for x in (c - .5, c + .5)]
-    A.proto('arm', 'prop', 'steel', arm, 1.1, 'box', mass=48)
+    A.proto('arm', 'prop', 'steel', arm, 1.1, 'box', 3, mass=48, bend=30)
     p = [box(-.19, .19, 2.42, 3.18, .13, .31, PAINT, .02, seed=DG), box(-.03, .03, 2.5, 2.56, .05, .14, PAINT, 0, seed=BE), box(-.03, .03, 3.04, 3.1, .05, .14, PAINT, 0, seed=BE)]
     for y, u in ((2.62, .01), (2.98, .26)): p += [box(-.13, .13, y - .13, y + .13, .31, .316, PLASTIC, 0, {'+z': sub('s_signal', u + .01, .76, u + .23, .98, 0)}, seed=sd(2)), box(-.16, .16, y + .14, y + .15, .31, .43, PAINT, 0, seed=DG), box(-.165, -.155, y - .13, y + .15, .31, .4, PAINT, 0, seed=DG), box(.155, .165, y - .13, y + .15, .31, .4, PAINT, 0, seed=DG)]
     A.proto('ped', 'prop', 'steel', p, .7, 'box', mass=11); A.put('pole'); A.put('arm'); A.put('ped')
@@ -62,94 +241,8 @@ def utility_pole():
     A.proto('box', 'prop', 'plastic', [box(-.6, .6, 6.6, 6.82, -.32, -.18, RUBBER, .03), tube([(-1.4, 6.7, -.25), (1.4, 6.72, -.25)], .03, 6, RUBBER), tube([(-.4, 6.78, -.25), (0, 7.1, -.2), (.5, 6.75, -.25)], .012, 4, RUBBER), box(-.04, .04, 6.66, 6.74, -.19, -.1, GALV, 0)], .3, mass=12); A.put('box')
     A.extra['wires'] = [[.13, 11.92, z] for z in (-.855, -.095, .7125)] + [[.13, 10.82, z] for z in (-.72, -.08, .6)] + [[0, 6.71, -.25]]; return A
 
-def drink(x, y, z, bottle, r, em=.5, n=9):
-    """样品饮料：铝罐或塑料瓶，标签从图集裁一块绕一圈"""
-    k = label(r, em).rect; R_, h = (.0325, .205) if bottle else (.033, r.choice([.122, .168])); cap = sd(int(r.choice([0, 3, 4, 6]))); liq = sd(int(r.choice([0, 5, 7, 2, 6])))
-    P = [(0, 0), (.028, 0), (R_, .006), (R_, h * .30), (R_, h * .72), (.0135, h * .90), (.0135, h * .93), (.0155, h * .93), (.0155, h), (0, h)] if bottle else [(0, 0), (.028, 0), (R_, .008), (R_, h - .012), (.027, h), (.027, h + .003), (.025, h - .003), (0, h - .003)]
-    lab = 3 if bottle else 2; out = []
-    for q in range(len(P) - 1):
-        c = lathe([P[q], P[q + 1]], (x, y, z), n=n, lay=PLASTIC if bottle else CAR, seed=(cap if q >= 6 else liq) if bottle else sd(2), em=em * .8)
-        if q == lab:
-            for i, f in enumerate(c.f): f.lay = SIGN; u0, u1 = k[0] + (k[2] - k[0]) * ((i * 2 / n) % 1), k[0] + (k[2] - k[0]) * min(1, ((i * 2 / n) % 1) + 2 / n); f.A[:, 6] = [u0, u1, u1, u0]; f.A[:, 7] = [k[3], k[3], k[1], k[1]]; f.A[:, 10] = em
-        out.append(c)
-    return [Comp([f for c in out for f in c.f if f.A[:, 5].mean() > -.35], False, False)]
-def vending(name='vending', c=sd(3), face='p_vend_a', rs=5):
-    A = Asset(name); w, h, d = .5, 1.83, .36; g = dict(seed=c); r = np.random.default_rng(rs)
-    A.proto('body', 'prop', 'steel', [box(-w, w, .08, h, -d, .20, PAINT, .02, **g).split('y', [.4, 1.4]), box(-.47, .47, .0, .08, -.3, .28, PAINT, 0, seed=DG)] + [box(x - .02, x + .02, .3, 1.5, -d - .01, -d, RUBBER, 0) for x in (-.3, -.1, .1, .3)] + [box(s_ * (w - .02), s_ * (w + .002), .5 + i * .05, .515 + i * .05, -.2, .02, RUBBER, 0) for s_ in (-1, 1) for i in range(5)], .8, 'box', mass=230)
-    fz = .36; y0, y1 = .76, 1.73; Dm = [box(-w, w, .69, y0, .20, fz, PAINT, .008, **g), box(-w, w, y1, h, .20, fz, PAINT, .015, {'+z': sub('h_vend', 0, 0, 1, .5, .55)}, **g), box(-w, -w + .05, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(w - .05, w, y0, y1, .20, fz, PAINT, .008, flat='+y -y', **g), box(-w + .05, w - .05, y0, y1, .20, .215, BLANK, 0, em=.8)]
-    for k in range(3):  # 三层样品：搁板、价签条、按钮
-        yy = y0 + .055 + k * .315; Dm += [box(-w + .05, w - .05, yy - .055, yy, .215, .325, PLASTIC, .003, {'+z': PLASTIC}, seed=sd(1), em=.12), card([(-w + .06, yy - .024, .3255), (w - .06, yy - .024, .3255), (w - .06, yy - .003, .3255), (-w + .06, yy - .003, .3255)], sub(face, .02, .035 + .24 * k + .196, .98, .035 + .24 * k + .216, .55))]
-        n = 9; pairs = 0; bt = None
-        for i in range(n):
-            if pairs == 0: pairs = int(r.integers(1, 3)); bt = r.random() < (.75 if k else .35); st = r.bit_generator.state
-            r2 = np.random.default_rng(); r2.bit_generator.state = st; x = -.40 + i * .1; Dm += drink(x, yy + .001, .27, bt, r2); pairs -= 1; hot = k == 0 and i > 5; Dm.append(box(x - .017, x + .017, yy - .047, yy - .030, .325, .331, PLASTIC, 0, seed=sd(3 if hot else 4), em=.75))
-    Dm += [box(-.44, .44, y1 - .012, y1, .215, .24, BLANK, 0, em=1.), box(-w, w, .12, .69, .20, fz - .02, PAINT, .012, **g), box(-.36, .2, .19, .44, fz - .02, fz - .005, RUBBER, .01), box(-.32, .16, .21, .42, fz - .005, fz + .002, PLASTIC, .006, seed=sd(2)), box(-.30, .14, .395, .402, fz + .002, fz + .012, PLASTIC, .002, seed=sd(1)), box(.26, .44, .34, .665, fz - .02, fz, PAINT, .006, seed=GY), box(.285, .415, .55, .645, fz, fz + .004, PLASTIC, .002, seed=sd(2)), card([(.295, .585, fz + .0045), (.405, .585, fz + .0045), (.405, .637, fz + .0045), (.295, .637, fz + .0045)], sub('h_led', .30, .05, .52, .45, .9)), box(.30, .36, .49, .505, fz, fz + .006, RUBBER, 0), box(.37, .41, .47, .52, fz, fz + .012, GALV, .004), box(.285, .345, .37, .45, fz, fz + .003, PLASTIC, 0, {'+z': label(r, .08)}, seed=WH_), box(.28, .42, .19, .29, fz - .02, fz - .004, GALV, .006), box(-.42, -.12, .52, .62, fz - .021, fz - .017, PLASTIC, 0, {'+z': sub('h_street', .01, .53, .49, .97, .0)}, seed=WH_), box(.02, .16, .50, .64, fz - .021, fz - .017, PLASTIC, 0, {'+z': sub('s_busstop', .12, .14, .88, .88, .0)}, seed=WH_), cyl((.46, 1.0, fz), (.46, 1.0, fz + .012), .016, 10, GALV)]
-    A.proto('door', 'prop', 'steel', Dm, .5, 'box', mass=65); A.put('body'); A.put('door'); A.lights = [dict(pos=[0, 1.3, .9], color=[.92, .97, 1], intensity=10, range=4)]; return A
-
-def bag(r, sx, sy, sz, seed, lay=PLASTIC):
-    """垃圾袋：揉皱的球，底部压平，顶上扎口"""
-    q = np.random.default_rng(seed); nu, nv = 18, 11; D = q.normal(size=(16, 3)); D /= np.linalg.norm(D, axis=1, keepdims=True); am = q.uniform(.015, .05, 16); P = np.zeros((nv + 1, nu, 3))
-    for i in range(nv + 1):
-        for j in range(nu):
-            t = math.pi * i / nv; p_ = 2 * math.pi * j / nu + .2 * i; v = np.array([math.sin(t) * math.cos(p_), -math.cos(t), math.sin(t) * math.sin(p_)]); k = 1 + sum(a * math.sin(9 * (v @ d) + n_) for n_, (a, d) in enumerate(zip(am, D))); pl = 1 + .035 * math.sin(p_ * 11 + i * .7) * math.sin(t) ** .5 * (.4 + max(0, -math.cos(t)) * 0 + max(0, math.cos(math.pi - t))); v = v * k * pl; P[i, j] = v * (sx, sy, sz)
-    P[:, :, 1] = np.where(P[:, :, 1] < -sy * .55, -sy * .55 + (P[:, :, 1] + sy * .55) * .15, P[:, :, 1]); P[:, :, 1] -= P[:, :, 1].min(); P *= r; top = P[-1].mean(0)
-    fs = [];
-    for i in range(nv):
-        for j in range(nu):
-            k = (j + 1) % nu; Q = [P[i, j], P[i + 1, j], P[i + 1, k], P[i, k]]
-            if i == 0: Q = [P[0].mean(0), Q[1], Q[2]]
-            elif i == nv - 1: Q = [Q[0], top, Q[3]]
-            fs.append(Q)
-    fs = [np.array(f) for f in fs]; N = {}; key = lambda p: tuple(np.round(p, 4))
-    for f in fs:
-        n = newell(f)
-        for p in f: N[key(p)] = N.get(key(p), 0) + n
-    out = []
-    for f in fs: A = mk(f, np.array([unit(N[key(p)]) * .75 + unit(newell(f)) * .25 for p in f])); A[:, 3:6] /= np.linalg.norm(A[:, 3:6], axis=1, keepdims=True); uvbox(A, unit(newell(f)), np.zeros(3)); out.append(Face(A, lay, .5))
-    c = Comp(out, False); kn = lathe([(.045, -.01), (.02, .025), (.016, .04), (.034, .075), (.05, .1), (0, .104)], top - (0, .012, 0), n=9, lay=lay); return [c, Comp(kn.f, False)]
-def trash():
-    A = Asset('trash'); sp = [('bag_a', .27, 1.15, 1., 1., 3, sd(0)), ('bag_b', .25, 1.2, .85, 1.05, 8, sd(1)), ('bag_c', .24, 1., 1.05, 1., 13, sd(2))]
-    for n, r, a, b, c, s_, k in sp: A.proto(n, 'prop', 'plastic', [q.seed(k) for q in bag(r, a, b, c, s_)], .15, 'hull', mass=4.5)
-    r = np.random.default_rng(3); cb = []; y = 0
-    for i in range(7): h = r.uniform(.015, .035); t = r.uniform(-.02, .02); cb.append(box(-.36 + t, .36 + t, y, y + h, -.26, .26, WOOD, .003, seed=sd(int(r.choice([0, 3]))))); y += h + .002
-    cb += [box(-.365, .365, y, y + .003, -.01, .01, PLASTIC, 0, seed=WH_), box(-.01, .01, y, y + .003, -.265, .265, PLASTIC, 0, seed=WH_)]
-    A.proto('cardboard', 'prop', 'wood', cb, .15, 'box', mass=6)
-    for n, x, z, yw in (('bag_a', -.42, 0, 10), ('bag_b', .12, .1, 80), ('bag_c', -.12, -.42, 200), ('bag_a', .55, -.28, 140), ('bag_b', -.6, -.45, 30), ('bag_c', .62, .3, 300)): A.put(n, (x, 0, z), yw)
-    A.put('bag_a', (-.12, .34, -.12), 250); A.put('cardboard', (.05, 0, .62), 12); return A
-
-def bicycle():
-    A = Asset('bicycle'); fr = sd(4); R_ = .33; wb = .55
-    def wheel():
-        t = [lathe([(R_ - .034, -.016), (R_ - .012, -.021), (R_, -.008), (R_, .008), (R_ - .012, .021), (R_ - .034, .016)], (0, R_, 0), 'x', 24, RUBBER), lathe([(R_ - .034, .016), (R_ - .05, .009), (R_ - .05, -.009), (R_ - .034, -.016)], (0, R_, 0), 'x', 24, GALV), cyl((-.045, R_, 0), (.045, R_, 0), .02, 8, GALV)]
-        for i in range(14): a = i * 2 * math.pi / 14; s_ = (-1) ** i; t.append(tube([(.03 * s_, R_ + .02 * math.sin(a + .9), .02 * math.cos(a + .9)), (0, R_ + (R_ - .045) * math.sin(a), (R_ - .045) * math.cos(a))], .0018, 3, GALV, ends=False))
-        for q in t: q.body = True
-        return t
-    T = lambda pts, r, lay=PAINT, s_=fr, n=6: tube(pts, r, n, lay, s_); fender = lambda a0, a1, zc: [Comp([f for f in lathe([(R_ + .018, -.028), (R_ + .03, 0), (R_ + .018, .028)], (0, R_, zc), 'x', 28, GALV).f if a0 < math.degrees(math.atan2(f.A[:, 1].mean() - R_, f.A[:, 2].mean() - zc)) % 360 < a1], False, False)]
-    A.proto('wheel', 'prop', 'steel', wheel(), .4, 'box', mass=1.6)
-    hd = np.array([0, .82, .40]); bb = np.array([0, .29, -.08]); st = np.array([0, .72, -.22]); ra = np.array([0, R_, -wb]); fa = np.array([0, R_, wb])
-    f = [T([hd, (0, .55, .22), (0, .33, .02), bb], .021), T([bb, st + (0, .04, -.02)], .016), T([hd + (0, .07, -.02), hd - (0, .1, -.03)], .021)] + [T([bb + (s_ * .03, 0, 0), ra + (s_ * .06, 0, 0)], .009) for s_ in (-1, 1)] + [T([st, ra + (s_ * .06, 0, 0)], .008) for s_ in (-1, 1)]
-    f += [T([hd - (0, .1, -.03), fa + (0, .37, -.06), fa + (s_ * .05, .2, -.02), fa + (s_ * .05, 0, 0)], .012, GALV, .5) for s_ in (-1, 1)] + [T([hd, hd + (0, .2, -.06)], .012, GALV, .5), T([hd + (-.27, .2, -.28), hd + (-.24, .24, -.12), hd + (0, .2, -.05), hd + (.24, .24, -.12), hd + (.27, .2, -.28)], .011, GALV, .5)] + [T([hd + (s_ * .27, .2, -.28), hd + (s_ * .272, .197, -.17)], .017, RUBBER, .5) for s_ in (-1, 1)]
-    f += [T([st, st + (0, .16, -.03)], .013, GALV, .5), lathe([(.0, 0), (.09, .01), (.1, .05), (.06, .08), (0, .085)], st + (0, .16, -.07), n=10, lay=RUBBER).xf(sc=np.array([1, 1, 1.]), t=(0, 0, 0)), T([st + (0, .2, -.02), st + (0, .2, .13)], [.05, .02], RUBBER, .5)]
-    f += fender(35, 190, wb) + fender(-10 % 360, 361, -wb) + fender(0, 170, -wb) + [box(.045, .06, .2, .36, -.6, .0, PAINT, .006, seed=fr), cyl((.05, .29, -.08), (.075, .29, -.08), .085, 14, GALV)] + [T([(s_ * .06, .29, -.08), (s_ * .1, .29 + s_ * .02, -.08), (s_ * .1, .29 - s_ * .16, -.08 + s_ * .02)], .008, GALV, .5, 5) for s_ in (-1, 1)] + [box(s_ * .1 - .04, s_ * .1 + .04, .28 - s_ * .16, .3 - s_ * .16, -.1 + s_ * .02, -.04 + s_ * .02, RUBBER, 0) for s_ in (-1, 1)]
-    bz, by = .62, .74; f += [box(-.17, .17, by - .005, by, bz - .13, bz + .13, GALV, 0)] + [T([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1), (x0, y, z0)], .005, GALV, .5, 4) for y, x0, x1, z0, z1 in ((by, -.15, .15, bz - .11, bz + .11), (by + .12, -.17, .17, bz - .13, bz + .13), (by + .24, -.19, .19, bz - .15, bz + .16))]
-    f += [tube([(x, by, z0), (x * 1.2, by + .24, z1)], .0025, 3, GALV, ends=False) for x in np.linspace(-.15, .15, 9) for z0, z1 in ((bz - .11, bz - .15), (bz + .11, bz + .16))] + [tube([(s_ * .15, by, z), (s_ * .19, by + .24, z * 1.04 - .02)], .0025, 3, GALV, ends=False) for s_ in (-1, 1) for z in np.linspace(bz - .08, bz + .08, 5)]
-    f += [T([ra + (0, .36, 0), ra + (0, .4, -.18), ra + (0, .4, .2)], .007, GALV, .5, 4), box(-.07, .07, R_ + .39, R_ + .4, -wb - .2, -wb + .18, GALV, 0), T([ra + (.07, 0, 0), (.12, .02, -wb - .14)], .009, GALV, .5, 5), box(-.02, .02, .52, .57, -wb - .37, -wb - .35, PLASTIC, .004, seed=sd(3)), lathe([(0, 0), (.03, .01), (.035, .06), (0, .065)], (0, .62, wb + .09), 'z', 8, GALV)]
-    for q in f: q.body = True
-    A.proto('frame', 'prop', 'steel', f, .6, 'box', mass=15); A.put('frame'); A.put('wheel', (0, 0, wb)); A.put('wheel', (0, 0, -wb)); return A
-
 def cone():
     A = Asset('cone'); rd = sd(3); A.proto('cone', 'prop', 'plastic', [box(-.19, .19, 0, .035, -.19, .19, PLASTIC, .012, seed=rd), lathe([(.145, .035), (.14, .06), (.108, .25), (.1, .3, PLASTIC, 0, WH_), (.083, .4), (.066, .5, PLASTIC, 0, WH_), (.055, .565), (.032, .69), (.02, .7), (0, .7)], n=18, lay=PLASTIC, seed=rd)], .3, 'hull', mass=1.6); A.put('cone'); return A
-
-def planter():
-    A = Asset('planter'); w, d, h = .8, .28, .5; t = .07; k = dict(lay=KERB, bev=.012); T = lambda c: c
-    P = [box(-w, w, 0, h, d - t, d, **k), box(-w, w, 0, h, -d, -d + t, **k), box(-w, -w + t, 0, h, -d + t, d - t, hide='', **k), box(w - t, w, 0, h, -d + t, d - t, **k), box(-w + t, w - t, .02, .08, -d + t, d - t, KERB, 0)]
-    A.proto('pot', 'prop', 'concrete', P, .9, 'box', 7, amp=.02); r = np.random.default_rng(6); lv = []
-    for i in range(620):
-        u, v = r.uniform(-1, 1), r.uniform(-1, 1); th_ = r.uniform(0, 2 * math.pi); cx = np.round(r.uniform(-2, 2)) * .32; hh = r.random() ** .6; rad = .2 * math.sqrt(max(0, 1 - (hh * 1.1 - .35) ** 2)); p = np.array([cx + rad * math.cos(th_) * r.uniform(.6, 1), h - .06 + hh * .42, rad * math.sin(th_) * r.uniform(.6, 1.05)]); n = unit([math.cos(th_), .5 + hh, math.sin(th_)]); a, b, _ = frame_of(unit(n + r.normal(size=3) * .55)); s_ = r.uniform(.025, .05); a, b = a * math.cos(th_) + b * math.sin(th_), b * math.cos(th_) - a * math.sin(th_)
-        c = card([p - a * s_, p - b * s_ * .5, p + a * s_, p + b * s_ * .5], FABRIC, [[0, 0], [.05, 0], [.05, .05], [0, .05]], seed=sd(1, r.random()), both=True)
-        for f in c.f: f.A[:, 3:6] = n; f.tag = 'dry'
-        lv.append(c)
-    A.proto('plant', 'prop', 'soil', [box(-w + t, w - t, .08, h - .05, -d + t, d - t, SOIL, .0).split('x', [0])] + lv + [tube([(x, h - .06, 0), (x + .02, h + .2, .01)], .012, 4, WOOD, sd(4)) for x in np.arange(-2, 3) * .32], .2, 'box', 4, mass=95); A.put('pot'); A.put('plant'); return A
 
 def stand_sign():
     A = Asset('stand_sign'); b = signbox(.5, 1.0, .2, 'p_stand', 1., PAINT, DG); A.proto('box', 'sign', 'plastic', [q.xf(t=(0, .72, 0)) for q in b], .25, 'box', mass=13)
@@ -157,12 +250,14 @@ def stand_sign():
 
 def phone_booth():
     A = Asset('phone_booth'); w = .46; h = 2.25; g = sd(7); A.proto('base', 'prop', 'concrete', [box(-w - .05, w + .05, -.2, .08, -w - .05, w + .05, CON, .015)], 3., 'box', 4); A.put('base', anchored=True)
-    p = [box(x, x + .05, .08, h, z, z + .05, GALV, .006) for x in (-w, w - .05) for z in (-w, w - .05)] + [box(-w + .05, w - .05, y, y + .05, z, z + .04, GALV, 0) for y in (.08, .95, h - .05) for z in (-w,)] + [box(x, x + .04, y, y + .05, -w + .05, w - .05, GALV, 0) for y in (.08, .95, h - .05) for x in (-w, w - .04)]
+    p = [box(x, x + .05, .08, h, z, z + .05, CAR, .006, seed=sd(2)) for x in (-w, w - .05) for z in (-w, w - .05)] + [box(-w + .05, w - .05, y, y + .05, z, z + .04, CAR, 0, seed=sd(2)) for y in (.08, .95, h - .05) for z in (-w,)] + [box(x, x + .04, y, y + .05, -w + .05, w - .05, CAR, 0, seed=sd(2)) for y in (.08, .95, h - .05) for x in (-w, w - .04)]
     A.proto('frame', 'prop', 'steel', p, .8, 'box', mass=85); A.proto('roof', 'sign', 'steel', [box(-w - .06, w + .06, h, h + .22, -w - .06, w + .06, PAINT, .03, {'+z': sub('s_utility', 0, .02, 1, .3, .85), '-z': sub('s_utility', 0, .02, 1, .3, .85), '+x': sub('s_utility', 0, .02, 1, .3, .85), '-x': sub('s_utility', 0, .02, 1, .3, .85)}, seed=GP), box(-.3, .3, h - .012, h, -.12, .12, PLASTIC, 0, {'-y': S(None, 1., BLANK, [0, 0, .6, .2])}, seed=WH_)], .6, 'box', mass=32)
-    A.proto('door', 'prop', 'steel', [box(-w + .055, -w + .095, .1, h - .06, w - .035, w, GALV, .004), box(w - .095, w - .055, .1, h - .06, w - .035, w, GALV, .004)] + [box(-w + .095, w - .095, y, y + .05, w - .035, w, GALV, 0) for y in (.1, .95, h - .11)] + [tube([(w - .12, .98, w), (w - .12, .98, w + .05), (w - .12, 1.3, w + .05), (w - .12, 1.3, w)], .01, 5, GALV)], .4, 'box', mass=18)
-    ph = [box(-.17, .17, 1.0, 1.46, -w + .08, -w + .3, PLASTIC, .025, seed=sd(6)), box(-.05, .14, 1.12, 1.3, -w + .3, -w + .305, GALV, .0), box(-.12, .12, 1.36, 1.42, -w + .3, -w + .304, BLANK, 0, em=.5), box(-.15, -.09, 1.06, 1.4, -w + .3, -w + .36, PLASTIC, .02, seed=sd(6)), tube([(-.12, 1.08, -w + .33), (-.2, .9, -w + .32), (0, .95, -w + .3), (.05, 1.02, -w + .28)], .008, 5, GALV), box(-.35, .35, .93, .97, -w + .06, -w + .4, GALV, .008), box(.2, .33, .97, 1.16, -w + .1, -w + .2, WOOD, .004, seed=sd(3))]
+    A.proto('door', 'prop', 'steel', [box(-w + .055, -w + .095, .1, h - .06, w - .035, w, CAR, .004, seed=sd(2)), box(w - .095, w - .055, .1, h - .06, w - .035, w, CAR, .004, seed=sd(2))] + [box(-w + .095, w - .095, y, y + .05, w - .035, w, CAR, 0, seed=sd(2)) for y in (.1, .95, h - .11)] + [tube([(w - .12, .98, w), (w - .12, .98, w + .05), (w - .12, 1.3, w + .05), (w - .12, 1.3, w)], .01, 5, CAR, sd(2))], .4, 'box', mass=18)
+    ph = [box(-.17, .17, 1.0, 1.46, -w + .08, -w + .3, PLASTIC, .025, seed=sd(6)), box(-.05, .14, 1.12, 1.3, -w + .3, -w + .305, CAR, .0, seed=sd(2)), box(-.12, .12, 1.36, 1.42, -w + .3, -w + .304, BLANK, 0, em=.5), box(-.15, -.09, 1.06, 1.4, -w + .3, -w + .36, PLASTIC, .02, seed=sd(6)), tube([(-.12, 1.08, -w + .33), (-.2, .9, -w + .32), (0, .95, -w + .3), (.05, 1.02, -w + .28)], .008, 5, CAR, sd(2)), box(-.35, .35, .93, .97, -w + .06, -w + .4, CAR, .008, seed=sd(2)), box(.2, .33, .97, 1.16, -w + .1, -w + .2, WOOD, .004, seed=sd(3))]
     A.proto('phone', 'prop', 'plastic', ph, .4, 'box', mass=17)
     for n in ('frame', 'roof', 'door', 'phone'): A.put(n)
+    for n, x, z, ax in (('g_back', 0, -w + .02, 'z'), ('g_left', -w + .02, 0, 'x'), ('g_right', w - .02, 0, 'x'), ('g_door', 0, w - .018, 'z')): A.proto(n, 'glass', 'glass', [c.xf(None, (x, 0, z)) for c in pane(-w + .05, w - .05, .13, h - .05, 0, ax=ax)], .1, 'none'); A.put(n)
+    A.proto('sticker', 'prop', 'plastic', [box(-.16, .16, 1.42, 1.58, w - .017, w - .016, PLASTIC, 0, {'+z': sub('s_utility', 0, .02, 1, .3, .1), '-z': sub('s_utility', 0, .02, 1, .3, .1)}, seed=WH_)], .05, 'none', 0, mass=.03, brk='keep'); A.link(A.put('sticker'), len(A.pieces) - 2, .5)
     A.lights = [dict(pos=[0, 2.1, 0], color=[.9, 1, .95], intensity=10, range=3.5)]; return A
 
 def dist_box():
@@ -199,26 +294,8 @@ def crates():
         return k
     A.proto('crate_y', 'prop', 'plastic', crate(Y, 4), .3, 'box', mass=11); A.proto('crate_r', 'prop', 'plastic', crate(R_, 2), .3, 'box', mass=6)
     for n, x, y, z, yw in (('crate_y', -.25, 0, 0, 4), ('crate_y', -.24, .302, .01, -3), ('crate_r', -.26, .604, 0, 6), ('crate_r', .26, 0, .02, 92), ('crate_y', .25, .302, .01, 88)): A.put(n, (x, y, z), yw)
-    keg = lathe([(0, .02), (.17, .02), (.175, .05), (.19, .07), (.19, .12), (.175, .14), (.175, .34), (.19, .36), (.19, .41), (.175, .43), (.17, .5), (.14, .5), (.13, .46), (.03, .47), (.03, .5), (0, .5)], n=16, lay=GALV); A.proto('keg', 'prop', 'steel', [keg], .8, 'hull', mass=14); A.put('keg', (.72, 0, -.02)); A.put('keg', (.70, .485, .0), 30)
+    keg = lathe([(0, .02), (.17, .02), (.175, .05), (.19, .07), (.19, .12), (.175, .14), (.175, .34), (.19, .36), (.19, .41), (.175, .43), (.17, .5), (.14, .5), (.13, .46), (.03, .47), (.03, .5), (0, .5)], n=20, lay=CAR, seed=sd(2)); A.proto('keg', 'prop', 'steel', [keg], .8, 'hull', mass=14); A.put('keg', (.72, 0, -.02)); A.put('keg', (.70, .485, .0), 30)
     A.proto('bucket', 'prop', 'plastic', [lathe([(0, .01), (.10, .0), (.14, .26), (.15, .265), (.15, .28), (.135, .28), (.098, .02), (0, .02)], n=16, lay=PLASTIC, seed=B), tube([(-.145, .27, 0), (-.1, .14, .1), (.1, .14, .1), (.145, .27, 0)], .003, 3, GALV), tube([(.05, .02, 0), (-.12, 1.15, -.06)], .011, 6, WOOD, sd(1))], .2, 'hull', mass=1.6); A.put('bucket', (-.72, 0, .12), 20); return A
-
-def pots():
-    """店门口一排小盆栽"""
-    A = Asset('pots'); r = np.random.default_rng(8)
-    def pot(R_, H_, c, leaf, kind):
-        k = [lathe([(0, .0), (R_ * .72, 0), (R_, H_), (R_ * 1.06, H_), (R_ * 1.06, H_ + .02), (R_ * .9, H_ + .02), (R_ * .86, H_ - .02), (0, H_ - .02)], n=14, lay=PLASTIC, seed=c)]; k.append(lathe([(R_ * .86, H_ - .015), (0, H_ - .008)], n=10, lay=SOIL)); L_ = []
-        for i in range(300 if kind else 150):
-            a = r.uniform(0, 2 * math.pi); 
-            if kind == 1: h = H_ + r.uniform(.05, .75); q = R_ * (.4 + 1.3 * math.sin(min(1, (h - H_) / .75) * math.pi * .85)) * r.uniform(.4, 1); sz = .05 * r.uniform(.7, 1.15)
-            else: h = H_ + r.uniform(0, .22); q = R_ * 1.25 * r.uniform(.1, 1); sz = .032
-            p = np.array([q * math.cos(a), h, q * math.sin(a)]); n = unit([math.cos(a), .7, math.sin(a)]); u, v, _ = frame_of(unit(n + r.normal(size=3) * .5)); w = card([p - u * sz, p - v * sz * .33, p + u * sz, p + v * sz * .33], FABRIC, [[0, 0], [.05, 0], [.05, .05], [0, .05]], seed=sd(leaf if kind or i % 5 else 2, r.random()), both=True)
-            for f in w.f: f.A[:, 3:6] = n; f.tag = 'dry'
-            L_.append(w)
-        if kind == 1: L_ += [tube([(0, H_, 0), (.02, H_ + .3, .01), (-.02, H_ + .62, 0)], .012, 5, WOOD, sd(4))]
-        return k + L_
-    A.proto('pot_a', 'prop', 'plastic', pot(.15, .26, sd(7), 1, 1), .15, 'hull', mass=9); A.proto('pot_b', 'prop', 'plastic', pot(.13, .16, sd(2), 1, 0), .15, 'hull', mass=4); A.proto('pot_c', 'prop', 'plastic', pot(.19, .34, sd(3), 1, 1), .15, 'hull', mass=14)
-    for n, x, z, yw in (('pot_c', -.62, 0, 0), ('pot_b', -.24, .06, 40), ('pot_a', .1, -.02, 100), ('pot_b', .42, .05, 200), ('pot_a', .76, .0, 250)): A.put(n, (x, 0, z), yw)
-    return A
 
 def nobori():
     """布旗：注水底座加旗杆"""
@@ -237,7 +314,7 @@ def nobori():
 def postbox():
     """虚构邮筒：红色立式双投口"""
     A = Asset('postbox'); rd = sd(3); A.proto('foot', 'prop', 'concrete', [box(-.24, .24, -.25, .06, -.2, .2, CON, .012)], 3., 'box', 3); A.put('foot', anchored=True)
-    b = [box(-.1, .1, .06, .62, -.09, .09, PAINT, .012, seed=rd), box(-.3, .3, .62, 1.32, -.23, .23, PAINT, .03, seed=rd), box(-.32, .32, 1.32, 1.37, -.25, .25, PAINT, .012, seed=rd), box(-.24, -.02, 1.14, 1.19, .228, .24, RUBBER, 0), box(.02, .24, 1.14, 1.19, .228, .24, RUBBER, 0), box(-.25, -.01, 1.19, 1.215, .23, .27, PAINT, .004, seed=rd), box(.01, .25, 1.19, 1.215, .23, .27, PAINT, .004, seed=rd), box(-.22, .22, .72, 1.02, .23, .238, PAINT, .004, seed=rd), box(-.16, .16, .80, .96, .238, .241, PLASTIC, 0, {'+z': sub('p_timetable', .02, .13, .98, .42, 0)}, seed=WH_), cyl((.18, .87, .238), (.18, .87, .25), .016, 8, GALV)]
+    b = [box(-.1, .1, .06, .62, -.09, .09, PAINT, .012, seed=rd), box(-.3, .3, .62, 1.32, -.23, .23, PAINT, .03, seed=rd), box(-.32, .32, 1.32, 1.37, -.25, .25, PAINT, .012, seed=rd), box(-.24, -.02, 1.14, 1.19, .228, .24, RUBBER, 0), box(.02, .24, 1.14, 1.19, .228, .24, RUBBER, 0), box(-.25, -.01, 1.19, 1.215, .23, .27, PAINT, .004, seed=rd), box(.01, .25, 1.19, 1.215, .23, .27, PAINT, .004, seed=rd), box(-.22, .22, .72, 1.02, .23, .238, PAINT, .004, seed=rd), box(-.17, .17, .80, .905, .238, .241, PLASTIC, 0, {'+z': sub('p_timetable', .0, .845, 1, 1, 0)}, seed=WH_), cyl((.18, .87, .238), (.18, .87, .25), .016, 8, GALV)]
     A.proto('body', 'prop', 'steel', b, 1., 'box', mass=58); A.put('body'); return A
 
 def recycle_bin():
@@ -250,23 +327,6 @@ def recycle_bin():
 def bollard():
     A = Asset('bollard'); foot(A, 0, 0, .1, d=.35); P = lathe([(.0, .015), (.057, .015), (.057, .60), (.0575, .60, PLASTIC, 0, WH_), (.0575, .68, PLASTIC, 0, WH_), (.057, .68), (.057, .80), (.045, .84), (0, .85)], n=14, lay=PAINT, seed=GP); P.body = True; A.proto('post', 'prop', 'steel', [P], 1.6, 'box', mass=11); A.put('post'); return A
 
-def scooter():
-    """配送小摩托，后座带箱"""
-    A = Asset('scooter'); c, dk = sd(3), sd(2); R_ = .215; wb = .62
-    def whl(): 
-        t = [lathe([(R_ - .07, -.035), (R_ - .02, -.045), (R_, -.02), (R_, .02), (R_ - .02, .045), (R_ - .07, .035)], (0, R_, 0), 'x', 18, RUBBER), lathe([(0, .03), (.05, .03), (.06, .012), (R_ - .085, .016), (R_ - .07, .035)][::-1], (0, R_, 0), 'x', 14, GALV), lathe([(R_ - .07, -.035), (R_ - .085, -.016), (.06, -.012), (.05, -.03), (0, -.03)], (0, R_, 0), 'x', 14, GALV)]
-        for q in t: q.body = True
-        return t
-    A.proto('wheel', 'prop', 'plastic', whl(), .5, 'box', mass=5)
-    T = lambda pts, r, lay=PAINT, s_=sd(5), n=7: tube(pts, r, n, lay, s_)
-    f = [box(-.15, .15, .24, .30, -.18, .28, PLASTIC, .015, seed=dk), prism([(.26, .27), (.36, .30), (.44, .80), (.40, .98), (.34, .98)], 'x', -.17, .17, PAINT, seed=c, bev=.02), prism([(-.70, .42), (-.18, .30), (-.10, .66), (-.62, .74), (-.78, .62)], 'x', -.15, .15, PAINT, seed=c, bev=.025), box(-.14, .14, .70, .80, -.62, -.08, FABRIC, .035, seed=sd(5)),
-         prism([(.40, .42), (.62, .46), (.80, .40), (.74, .50), (.60, .54), (.42, .50)], 'x', -.07, .07, PAINT, seed=c, bev=.012)]
-    f += [T([(s_ * .075, R_, wb), (s_ * .075, .55, wb - .14), (0, .72, wb - .2)], .017, GALV, .5) for s_ in (-1, 1)] + [T([(0, .70, wb - .2), (0, 1.02, wb - .30)], .02), T([(-.32, 1.04, .22), (-.18, 1.06, .30), (.18, 1.06, .30), (.32, 1.04, .22)], .012, GALV, .5)] + [T([(s_ * .32, 1.04, .22), (s_ * .24, 1.05, .265)], .018, RUBBER, .5) for s_ in (-1, 1)]
-    f += [box(-.12, .12, .92, 1.08, .32, .42, PAINT, .03, seed=c), lathe([(.07, 0), (.06, .02), (0, .03)], (0, 1.0, .42), 'z', 14, BLANK, .5, .0), box(-.05, .05, .60, .68, -.80, -.77, PLASTIC, .01, seed=sd(3)), box(-.085, .085, .36, .48, -.83, -.82, PLASTIC, 0, {'-z': sub('h_plates', .256, .02, .494, .48, .05)}, seed=WH_)] + [T([(s_ * .2, 1.06, .29), (s_ * .24, 1.24, .27)], .006, RUBBER, .5, 4) for s_ in (-1, 1)] + [box(s_ * .24 - .06, s_ * .24 + .06, 1.22, 1.31, .26, .28, PLASTIC, .012, {'-z': GALV}, seed=dk) for s_ in (-1, 1)]
-    f += [box(-.12, .10, .16, .34, -.72, -.28, PAINT, .03, seed=sd(5)), T([(.13, .20, -.45), (.14, .22, -.75), (.14, .28, -.95)], [.028, .04, .036], GALV, .5), T([(-.1, .22, -.30), (-.18, .01, -.36)], .011)]
-    for q in f: q.body = True
-    A.proto('frame', 'prop', 'steel', f, .7, 'hull', mass=74); A.proto('box', 'prop', 'plastic', [box(-.21, .21, .80, 1.2, -1.02, -.60, PLASTIC, .03, {'-z': PLASTIC}, seed=WH_), box(-.215, .215, 1.2, 1.235, -1.03, -.59, PLASTIC, .012, seed=sd(3))] + [box(s_ * .2101, s_ * .2115, .88, 1.10, -.98, -.64, PLASTIC, 0, {'+x': sub('h_noren', .35, 0, 1, 1, 0), '-x': sub('h_noren', .35, 0, 1, 1, 0)}, seed=WH_) for s_ in (-1, 1)], .3, 'box', mass=6)
-    A.put('frame'); A.put('box'); A.put('wheel', (0, 0, wb)); A.put('wheel', (0, 0, -.56)); return A
-
 if __name__ == '__main__':
-    for A in (lamp(), signal('signal', 1), signal('signal_l', -1), guardrail(), utility_pole(), vending(), vending('vending_b', sd(0), 'p_vend_b', 9), trash(), bicycle(), cone(), planter(), stand_sign(), phone_booth(), dist_box(), bus_stop(), road_sign(), crates(), pots(), nobori(), postbox(), recycle_bin(), bollard(), scooter()): A.finish(3)
+    F_ = dict(lamp=lamp, signal=lambda: signal('signal', 1), signal_l=lambda: signal('signal_l', -1), guardrail=guardrail, utility_pole=utility_pole, vending=vending, vending_b=lambda: vending('vending_b', sd(0), 9, 9), trash=trash, bicycle=bicycle, cone=cone, planter=planter, stand_sign=stand_sign, phone_booth=phone_booth, dist_box=dist_box, bus_stop=bus_stop, road_sign=road_sign, crates=crates, pots=pots, nobori=nobori, postbox=postbox, recycle_bin=recycle_bin, bollard=bollard, scooter=scooter)
+    for n in sys.argv[1:] or F_: F_[n]().finish(3)

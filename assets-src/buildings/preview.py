@@ -48,7 +48,7 @@ def load(name):
     return {m['name']: {**{k: acc(i) for k, i in m['primitives'][0]['attributes'].items()}, 'I': acc(m['primitives'][0]['indices']).reshape(-1, 3)} for m in J['meshes']}
 def mesh(name, d, glass):
     me = bpy.data.meshes.new(name); P = d['POSITION'] @ C2.T; F = d['I']; me.vertices.add(len(P)); me.vertices.foreach_set('co', P.astype(np.float32).ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.astype(np.int32).ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(len(F), dtype=np.int32) * 3)
-    ly = np.round(d['TEXCOORD_1'][F[:, 0], 0]).astype(int); u = sorted(set(ly.tolist())); [me.materials.append(material(l, glass)) for l in u]; me.polygons.foreach_set('material_index', np.array([u.index(x) for x in ly], np.int32)); me.update()
+    ly = np.round(d['TEXCOORD_1'][F[:, 0], 0]).astype(int); u = sorted(set(ly.tolist())); [me.materials.append(material(l, glass)) for l in u]; me.polygons.foreach_set('material_index', np.array([u.index(x) for x in ly], np.int32)); me.update(calc_edges=True)
     for n, ar, t in (('uv0', d['TEXCOORD_0'], 'FLOAT_VECTOR'), ('uv1', d['TEXCOORD_1'], 'FLOAT_VECTOR')): at = me.attributes.new(n, t, 'POINT'); at.data.foreach_set('vector', np.c_[ar, np.zeros(len(ar))].astype(np.float32).ravel())
     at = me.attributes.new('col', 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('color', (d['COLOR_0'] / 255).astype(np.float32).ravel()); me.normals_split_custom_set_from_vertices((d['NORMAL'] @ C2.T).astype(np.float32)); return me
 CM = Matrix([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])

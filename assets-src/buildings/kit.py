@@ -10,7 +10,7 @@ LN = ('concrete_wall concrete_rough concrete_broken tile_white tile_beige tile_b
 L = {n: i for i, n in enumerate(LN)}
 CON, ROUGH, BROKEN, TILE_W, TILE_BE, TILE_BR, BRICK, PLASTER, PANEL, GALV, PAINT, RUST, REBAR, ASPHALT = range(14)
 KERB, ROOF, WOOD, PLASTIC, RUBBER, CAR, IWALL, IFLOOR, ICEIL, SHUTTER, FABRIC, SIGN, SCREEN, ROOM, SOIL, BLANK = range(16, 32)
-INDOOR = {IWALL, IFLOOR, ICEIL}
+INDOOR = {IWALL, IFLOOR, ICEIL}; LAMPY = {SIGN, SCREEN, BLANK, ROOM}; LITK = {IWALL: 1., IFLOOR: 1., ICEIL: 1., CON: .65, ROUGH: .5, RUBBER: 1.}  # LITK：各层吃多少室内灯光
 DIRS = {'+x': (1, 0, 0), '-x': (-1, 0, 0), '+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1)}
 DIRS = {k: np.array(v, float) for k, v in DIRS.items()}
 rng = np.random.default_rng(7)
@@ -216,7 +216,7 @@ def cyl(p0, p1, r, n=10, lay=GALV, r1=None, seed=.5, cap=None, em=0., bev=0.):
 
 def tube(path, r, n=6, lay=GALV, seed=.5, em=0., ends=True, sag=0.):
     """沿折线的圆管（不参与切割）"""
-    P = np.asarray(path, float); m = len(P); T = np.zeros_like(P); T[1:-1] = P[2:] - P[:-2]; T[0] = P[1] - P[0]; T[-1] = P[-1] - P[-2]
+    P = np.asarray(path, float); P = P[np.r_[True, np.linalg.norm(np.diff(P, axis=0), axis=1) > 1e-6]] if np.ndim(r) == 0 else P; m = len(P); T = np.zeros_like(P); T[1:-1] = P[2:] - P[:-2]; T[0] = P[1] - P[0]; T[-1] = P[-1] - P[-2]
     T /= np.linalg.norm(T, axis=1, keepdims=True); a, b, _ = frame_of(T[0]); rings = []; r = np.broadcast_to(r, m)
     for i in range(m):
         a = unit(a - T[i] * (a @ T[i])); b = np.cross(T[i], a); th = np.arange(n) * 2 * math.pi / n; rings.append(np.cos(th)[:, None] * a + np.sin(th)[:, None] * b)
@@ -280,12 +280,15 @@ def volume(faces, soft=False):
 
 DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, asphalt=2300, plastic=950, car=7850, fabric=300, soil=1700)
 
+BREAK = {}  # 没写 chunks 的原型按材料默认断成几块，由各脚本填
 class Proto:
-    def __init__(s, name, kind, mat, comps, tough=1., collider='box', chunks=0, bars=(), stubs=(), mass=None, bar_r=.011, flat_seed=None, amp=.035, cells=3, uv_world=False):
+    def __init__(s, name, kind, mat, comps, tough=1., collider='box', chunks=0, bars=(), stubs=(), mass=None, bar_r=.011, flat_seed=None, amp=.035, cells=3, uv_world=False, brk=None, bend=26., cap=None, groups=None):
         s.name, s.kind, s.mat, s.tough, s.collider, s.nchunk, s.bars, s.mass, s.bar_r, s.amp, s.cells = name, kind, mat, tough, collider, chunks, list(bars), mass, bar_r, amp, cells
+        s.brk = brk or ('vor' if mat in ('concrete', 'tile', 'brick', 'soil', 'wood', 'plastic') else 'bend'); s.bend = bend; s.cap = cap if cap is not None else {'wood': WOOD, 'plastic': PLASTIC, 'steel': PAINT, 'car': PAINT, 'fabric': FABRIC, 'soil': SOIL}.get(mat, BROKEN); s.groups = groups  # groups：每块由哪些零件组成（桌子一块、椅子一块），不切
+        if brk is None and mat not in ('concrete', 'tile', 'brick', 'soil') and chunks == 0 and mat in BREAK: s.nchunk = BREAK[mat]
         s.comps = []
         def flat(c):
-            if isinstance(c, Comp): s.comps.append(c)
+            if isinstance(c, Comp): c.f and s.comps.append(c)
             elif c is not None:
                 for q in c: flat(q)
         flat(comps)
@@ -304,8 +307,88 @@ def noise(p, s=1.):
     x, y, z = p * s; f = lambda a, b, c: math.sin(a * 1.7 + b * 2.3 + c * 1.1 + 1.3) * math.sin(b * 1.9 - a * 1.3 + c * 2.7) + math.sin(c * 2.1 + a * .7 - b * 1.5 + .4)
     return .5 + .25 * f(x, y, z)
 
+def moments(faces):
+    """闭合网格的体积、质心、等惯量盒的半尺寸（楔形、三角形的块不会再用大一圈的外接盒去撞）"""
+    V = 0.; M = np.zeros(3); I = np.zeros(3)
+    for f in faces:
+        P = f.A[:, :3]
+        for i in range(1, len(P) - 1):
+            a, b, c = P[0], P[i], P[i + 1]; v = a @ np.cross(b, c) / 6; V += v; M += v * (a + b + c) / 4; I += v / 10 * (a * a + b * b + c * c + a * b + b * c + c * a)
+    if V < 1e-9: return V, None, None
+    c = M / V; return V, c, np.sqrt(np.maximum(3 * (I / V - c * c), 1e-8))
+def seal(p, fs, box=1.):
+    """一块碎片收尾：不发光、以质心为原点、碰撞盒按惯量取"""
+    if not fs: return
+    body = [f for f in fs if f.lay != REBAR] or fs
+    for f in fs: f.A[:, 10] = 0
+    Q = np.concatenate([f.A[:, :3] for f in body]); lo, hi = Q.min(0), Q.max(0); v, c, h = moments(body)
+    if box < 1 or c is None or (c < lo).any() or (c > hi).any() or 8 * np.prod((hi - lo) / 2) > 12 * v: c = (lo + hi) / 2; h = (hi - lo) / 2 * (box if box < 1 else .86)
+    h = np.maximum(np.minimum(h, (hi - lo) / 2), .008)
+    for f in fs: f.A[:, :3] -= c
+    p.chunks.append(dict(faces=fs, pos=c, half=h, vol=max(v, 1e-7) if box == 1 else sum(np.linalg.norm(newell(f.A[:, :3])) for f in body)))
+def renorm(f, flat):
+    n = newell(f.A[:, :3]); l = np.linalg.norm(n)
+    if flat and l > 1e-10: f.A[:, 3:6] = n / l
+def field(p, r, amp, wl=.5):
+    """连续的揉皱位移场：同一位置位移相同，拼缝不开"""
+    k = r.normal(size=(4, 3)) * 2.2 / wl; ph = r.uniform(0, 6.28, (4, 3)); d = r.normal(size=(4, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True); d = d * amp * .6
+    return lambda P: sum(np.sin(P @ k[i] + ph[i, 0])[:, None] * d[i] for i in range(4))
+def deform(fs, fn):
+    """按位置函数变形；平的面重算法线，光滑面按形变旋转法线"""
+    for f in fs:
+        P, N = f.A[:, :3].copy(), f.A[:, 3:6].copy(); flat = np.abs(N - N[0]).max() < 1e-3; Q = fn(P)
+        if not flat:
+            e = 1e-3; a = np.where(np.abs(N[:, 1:2]) < .9, [[0, 1., 0]], [[1., 0, 0]]); t = np.cross(a, N); t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9; b = np.cross(N, t); n = np.cross(fn(P + t * e) - Q, fn(P + b * e) - Q); f.A[:, 3:6] = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-12)
+        f.A[:, :3] = Q; renorm(f, flat)
+    return fs
+def splitf(fs, n, cs):
+    for c in cs:
+        o = []
+        for f in fs:
+            a, ch = clip(f.A, n, c); b, _ = clip(f.A, -n, -c)
+            if a is None or b is None or not ch: o.append(f)
+            else: o += [Face(a, f.lay, f.seed, f.tag, f.hide), Face(b, f.lay, f.seed, f.tag, f.hide)]
+        fs = o
+    return fs
+def bendbreak(p, r):
+    """金属件：沿长轴断成几段，每段弯一个弧度、表面揉皱，断口带角度"""
+    P = np.concatenate([c.pts() for c in p.comps]); lo, hi = P.min(0), P.max(0); sz = hi - lo; ax = int(np.argmax(sz)); L_ = sz[ax]; n = p.nchunk; e = np.eye(3)[ax]; o1, o2 = [np.eye(3)[k] for k in range(3) if k != ax]
+    if sz[(ax + 1) % 3] < sz[(ax + 2) % 3]: o1, o2 = o2, o1
+    thin = o2 if sz @ np.abs(o2) < sz @ np.abs(o1) else o1; wide = o1 if thin is o2 else o2
+    cuts = []
+    for i in range(1, n): nn = unit(e + wide * r.uniform(-.45, .45) + thin * r.uniform(-.1, .1)); cuts.append((nn, nn @ (lo + hi) / 2 + (-.5 + (i + r.uniform(-.18, .18)) / n) * L_))
+    for i in range(n):
+        fs = []
+        for c in p.comps:
+            k = Comp([Face(f.A.copy(), f.lay, f.seed, f.tag, f.hide) for f in c.f], c.convex, c.body); q = [(cuts[i][0], cuts[i][1])] if i < n - 1 else []; q += [(-cuts[i - 1][0], -cuts[i - 1][1])] if i else []
+            for nn, oo in q:
+                if k.convex:
+                    if k.f: k.cut(nn, oo, p.cap if k.f[0].lay in (SIGN, BLANK, SCREEN) else k.f[0].lay, k.f[0].seed if k.f else .5, 'cut')
+                else: k.f = [Face(A, f.lay, f.seed, f.tag, f.hide) for f in k.f for A in (clip(f.A, nn, oo)[0],) if A is not None]
+            fs += [f for f in k.f if not f.hide and np.linalg.norm(newell(f.A[:, :3])) > 1e-9]
+        if not fs: continue
+        Q = np.concatenate([f.A[:, :3] for f in fs]); a, b = Q @ e, Q; s0, s1 = a.min(), a.max(); ln = s1 - s0; fs = splitf(fs, e, [s0 + ln * t for t in (.25, .5, .75)] if ln > .3 else [(s0 + s1) / 2]); m = (Q.min(0) + Q.max(0)) / 2
+        an = math.radians(p.bend) * r.uniform(.5, 1.25) * r.choice([-1, 1]); an2 = math.radians(p.bend) * .35 * r.uniform(-1, 1); dent = field(p, r, min(.035, .16 * ln, .5 * sorted(sz)[1]), max(.35, ln * .5))
+        def fn(P, e=e, m=m, ln=ln, an=an, an2=an2, dent=dent):
+            P = P + dent(P); s = (P - m) @ e
+            for d, ang in ((thin, an), (wide, an2)):
+                if abs(ang) < 1e-3: continue
+                R_ = ln / ang; q = (P - m) @ d; t = s / R_; o = P - np.outer(s, e) - np.outer(q, d); P = o + np.outer((R_ - q) * np.sin(t), e) + np.outer(R_ - (R_ - q) * np.cos(t), d); s = (P - m) @ e
+            return P
+        seal(p, deform(fs, fn), .8)
+def groupbreak(p, r):
+    """按零件分块：桌子一块、椅子各一块"""
+    for g in p.groups:
+        L_ = []
+        def flat(c): L_.append(c) if isinstance(c, Comp) else [flat(q) for q in c]
+        flat(g); seal(p, [Face(f.A.copy(), f.lay, f.seed, f.tag) for c in L_ for f in c.f if not f.hide], 1.)
+
 def fracture(p, r):
     """Voronoi 小格合并成 n 块，断口参差、贴断面层，钢筋伸出"""
+    if callable(p.brk): return p.brk(p, r)
+    if p.groups: return groupbreak(p, r)
+    if p.brk == 'bend': return bendbreak(p, r)
+    cap = p.cap; hard = cap == BROKEN
     P = np.concatenate([c.pts() for c in p.comps if c.body]); lo, hi = P.min(0), P.max(0); sz = hi - lo; n = p.nchunk; m = n * p.cells
     w = 1 / np.maximum(sz, .25 * sz.max())  # 薄板当平面撒点
     pick = [lo + sz * r.random(3)]
@@ -337,7 +420,7 @@ def fracture(p, r):
                 nrm = sites[j] - sites[i]; ln = np.linalg.norm(nrm); nrm = nrm / ln; o = nrm @ (sites[i] + sites[j]) / 2; d = nrm @ ctr - o
                 if d < -rad: continue
                 if d > rad: dead = True; break
-                k.cut(nrm, o, BROKEN, .5, ('v', i, int(j)))
+                k.cut(nrm, o, cap, .5, ('v', i, int(j)))
                 if not k.f: dead = True; break
             if dead: continue
             vol = volume(k.f)[0]
@@ -348,9 +431,9 @@ def fracture(p, r):
                     j = f.tag[2]
                     if grp[j] == grp[i]: continue
                     a_, b_ = min(i, j), max(i, j); key = (ci, a_, b_)
-                    if key not in caps: caps[key] = rough(f.A[:, :3] if i == a_ else f.A[::-1, :3], p.amp)
+                    if key not in caps: caps[key] = rough(f.A[:, :3] if i == a_ else f.A[::-1, :3], p.amp if hard else p.amp * .25)
                     for T in caps[key]:
-                        T = T if i == a_ else T[::-1]; A = mk(T); A[:, 8] = .92; uvbox(A, A[0, 3:6], np.zeros(3)); out[grp[i]].append(Face(A, BROKEN, .5))
+                        T = T if i == a_ else T[::-1]; A = mk(T); A[:, 8] = .92; uvbox(A, A[0, 3:6], np.zeros(3)); out[grp[i]].append(Face(A, cap, .5))
                 else: out[grp[i]].append(f.copy())
     # 钢筋
     for a, b in p.bars:
@@ -363,15 +446,7 @@ def fracture(p, r):
                 h = r.random(); out_l = (.06 + .3 * h ** 1.5) if (h > .45) else .05; e1, e2, _ = frame_of(d); bend = (e1 * (r.random() - .5) + e2 * (r.random() - .5)) * out_l * 1.1
                 pth = [q - d * s_ * .04, q + d * s_ * out_l * .45 + bend * .2, q + d * s_ * out_l + bend]
                 out[gg] += tube(pth, p.bar_r, 5, REBAR).f
-    vols = []
-    for i, fs in enumerate(out):
-        if not fs: continue
-        body = [f for f in fs if f.lay != REBAR]; v = volume(body)[0]
-        for f in fs:
-            if f.lay in INDOOR: f.A[:, 10] = 0
-        Q = np.concatenate([f.A[:, :3] for f in body]); c = (Q.min(0) + Q.max(0)) / 2; h = (Q.max(0) - Q.min(0)) / 2
-        for f in fs: f.A[:, :3] -= c
-        vols.append(v); p.chunks.append(dict(faces=fs, pos=c, half=h, vol=v))
+    for fs in out: seal(p, fs)
 
 def rough(P, amp):
     """断口多边形 → 参差的三角片。边界不动，两侧共用同一结果，仍能拼回"""
@@ -400,7 +475,7 @@ STR = {('column', 'slab'): (5000, 900, 2500), ('beam', 'column'): (5000, 500, 16
        ('slab', 'wall'): (260, 40, 150), ('beam', 'wall'): (160, 30, 120), ('column', 'wall'): (120, 20, 90), ('wall', 'wall'): (70, 6, 40), ('core', 'wall'): (120, 20, 90), ('beam', 'beam'): (3000, 100, 600), ('slab', 'stair'): (300, 40, 160), ('stair', 'stair'): (400, 50, 200), ('stair', 'wall'): (150, 12, 60), ('beam', 'stair'): (300, 40, 160), ('column', 'stair'): (300, 40, 160)}
 
 class Asset:
-    def __init__(s, name, size=None): s.name, s.size, s.protos, s.pieces, s.links, s.lights, s.lamps, s.nolink, s.occ, s.force, s.extra, s.dirt, s.light, s.cap = name, size, {}, [], [], [], [], set(), [], {}, {}, 1., 1., .45
+    def __init__(s, name, size=None): s.name, s.size, s.protos, s.pieces, s.links, s.lights, s.lamps, s.nolink, s.occ, s.force, s.extra, s.dirt, s.light, s.cap = name, size, {}, [], [], [], [], set(), [], {}, {}, 1., 1., .40
     def proto(s, *a, **k): p = Proto(*a, **k); p.center(); assert p.name not in s.protos, p.name; s.protos[p.name] = p; return p
     def put(s, name, t=(0, 0, 0), yaw=0, floor=0, anchored=False, R=None):
         """t 是建模原点的位置（不是盒中心）"""
@@ -441,7 +516,7 @@ class Asset:
         for p in s.protos.values():
             v = p.solid_volume(); p.vol = v; p.m = p.mass if p.mass is not None else max(.05, v * DENS[p.mat])
     def bake(s, rays=72, inst=3, dmax=4., ground=0., light=1.):
-        """把遮蔽、露天、脏污、室内灯光烘进顶点色。同一原型取几个实例平均"""
+        """把遮蔽、露天、脏污、室内灯光烘进顶点色。同一原型取几个实例平均；每个面只在它露在外面的实例里取（转角的板端就不会黑）"""
         from embreex import rtcore_scene as rs, mesh_construction as mc
         T = []
         for q in s.pieces:
@@ -453,40 +528,50 @@ class Asset:
         g = 60.; T += [[[-g, ground, g], [g, ground, g], [g, ground, -g]], [[-g, ground, g], [g, ground, -g], [-g, ground, -g]]] + s.occ
         T = np.array(T, np.float32); N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); sc = rs.EmbreeScene(); mc.TriangleMesh(sc, T)
         def cast(o, d): h = sc.run(o.astype(np.float32), d.astype(np.float32), output=1); return h['tfar'], h['primID']
-        r = np.random.default_rng(1); i = np.arange(rays) + .5; ph = i * 2.399963; z = np.sqrt(1 - i / rays); rr = np.sqrt(i / rays); H = np.stack([rr * np.cos(ph), rr * np.sin(ph), z], 1)
+        r = np.random.default_rng(1); hemi = lambda m: (lambda i: (lambda z, rr, ph: np.stack([rr * np.cos(ph), rr * np.sin(ph), z], 1))(np.sqrt(1 - i / m), np.sqrt(i / m), i * 2.399963))(np.arange(m) + .5); H = hemi(rays); Hs = hemi(20)
         up = np.array([[.35 * math.sqrt(k / 9) * math.cos(k * 2.4), 1, .35 * math.sqrt(k / 9) * math.sin(k * 2.4)] for k in range(9)]); up /= np.linalg.norm(up, axis=1, keepdims=True)
         lamps = s.lamps; Lp = np.array([l[0] for l in lamps]).reshape(-1, 3); Li = np.array([l[1] for l in lamps]); r0 = np.random.default_rng(3)
+        def rays_(o, n, H, dm):
+            K, m = len(o), len(H); a = np.where(np.abs(n[:, 1:2]) < .9, [[0, 1., 0]], [[1., 0, 0]]); t = np.cross(a, n); t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9; b = np.cross(n, t)
+            D = (H[None, :, 0:1] * t[:, None] + H[None, :, 1:2] * b[:, None] + H[None, :, 2:3] * n[:, None]).reshape(-1, 3); tf, pid = cast(np.repeat(o, m, 0), D); hit = pid >= 0
+            back = np.zeros(len(D), bool); back[hit] = (N[pid[hit]] * D[hit]).sum(1) > 0; occ = np.where(hit, np.clip(1 - tf / dm, 0, 1), 0).reshape(K, m); return occ.mean(1), back.reshape(K, m).mean(1)
         for p in s.protos.values():
             qs = [q for q in s.pieces if q['p'] == p.name]
             if not qs: print('没用到的原型', s.name, p.name); continue
-            if len(qs) > inst: qs = [qs[k] for k in r0.choice(len(qs), inst, replace=False)]
-            fs = p.faces(); off = np.cumsum([0] + [len(f.A) for f in fs]); V = np.concatenate([f.A for f in fs]); ctr = np.concatenate([np.repeat(f.A[:, :3].mean(0)[None], len(f.A), 0) for f in fs]); lay = np.concatenate([[f.lay] * len(f.A) for f in fs])
-            pt = V[:, :3] + V[:, 3:6] * .012; dc = ctr - V[:, :3]; ld = np.linalg.norm(dc, axis=1, keepdims=True); pt = pt + dc / np.maximum(ld, 1e-9) * np.minimum(.04, ld * .4); K = len(V)
-            acc = np.zeros((K, 4)); wt = np.zeros(K)
-            for q in qs:
-                o = pt @ q['R'].T + q['t']; n = V[:, 3:6] @ q['R'].T; a = np.where(np.abs(n[:, 1:2]) < .9, [[0, 1., 0]], [[1., 0, 0]]); t = np.cross(a, n); t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9; b = np.cross(n, t)
-                D = (H[None, :, 0:1] * t[:, None] + H[None, :, 1:2] * b[:, None] + H[None, :, 2:3] * n[:, None]).reshape(-1, 3); O = np.repeat(o, rays, 0); tf, pid = cast(O, D); hit = pid >= 0
-                back = np.zeros(len(D), bool); back[hit] = (N[pid[hit]] * D[hit]).sum(1) > 0; occ = np.where(hit, np.clip(1 - tf / dmax, 0, 1), 0).reshape(K, rays); inside = back.reshape(K, rays).mean(1) > .5
-                ao = 1 - occ.mean(1); U = (up[None] + n[:, None] * .25).reshape(-1, 3); U /= np.linalg.norm(U, axis=1, keepdims=True); tf, pid = cast(np.repeat(o + n * .03, 9, 0), U); sky = (pid < 0).reshape(K, 9).mean(1) * (n[:, 1] > -.4)
+            fs = p.faces()
+            if not fs: continue
+            cnt = np.array([len(f.A) for f in fs]); off = np.cumsum([0] + list(cnt)); V = np.concatenate([f.A for f in fs]); ctr = np.concatenate([np.repeat(f.A[:, :3].mean(0)[None], len(f.A), 0) for f in fs]); lay = np.repeat([f.lay for f in fs], cnt)
+            qs = [qs[k] for k in r0.permutation(len(qs))[:48]]; sel = np.ones((len(fs), len(qs)), bool)
+            if len(qs) > 1:
+                fc = np.array([f.A[:, :3].mean(0) for f in fs]); fn = np.array([unit(newell(f.A[:, :3])) for f in fs]); op = np.zeros((len(fs), len(qs)))
+                for k, q in enumerate(qs): oc, bk = rays_((fc + fn * .012) @ q['R'].T + q['t'], fn @ q['R'].T, Hs, 1.); op[:, k] = np.where(bk > .5, 0, 1 - oc)
+                sel = op >= .6 * op.max(1, keepdims=True); sel &= np.cumsum(sel, 1) <= inst
+            pt = V[:, :3] + V[:, 3:6] * .012; dc = ctr - V[:, :3]; ld = np.linalg.norm(dc, axis=1, keepdims=True); pt = pt + dc / np.maximum(ld, 1e-9) * np.minimum(.04, ld * .4); K0 = len(V)
+            acc = np.zeros((K0, 4)); wt = np.zeros(K0)
+            for k, q in enumerate(qs):
+                vi = np.where(np.repeat(sel[:, k], cnt))[0]; K = len(vi)
+                if not K: continue
+                o = pt[vi] @ q['R'].T + q['t']; n = V[vi, 3:6] @ q['R'].T; oc, bk = rays_(o, n, H, dmax); inside = bk > .5; ao = 1 - oc
+                U = (up[None] + n[:, None] * .25).reshape(-1, 3); U /= np.linalg.norm(U, axis=1, keepdims=True); tf, pid = cast(np.repeat(o + n * .03, 9, 0), U); sky = (pid < 0).reshape(K, 9).mean(1) * (n[:, 1] > -.4)
                 li = np.zeros(K)
-                if len(Lp):
-                    for c, I in zip(Lp, Li):
-                        d = c - o; ds = np.linalg.norm(d, axis=1); m = ds < 7
-                        if not m.any(): continue
-                        dn = d / ds[:, None]; cs = np.clip((dn * n).sum(1) * .7 + .3, 0, 1); tf, pid = cast(o[m], dn[m]); vis = (pid < 0) | (tf > ds[m] - .12); li[m] += I * cs[m] * vis / (1.2 + ds[m] ** 2)
+                for c, I in zip(Lp, Li):
+                    d = c - o; ds = np.linalg.norm(d, axis=1); m = ds < 7
+                    if not m.any(): continue
+                    dn = d / ds[:, None]; cs = np.clip((dn * n).sum(1) * .7 + .3, 0, 1); tf, pid = cast(o[m], dn[m]); vis = (pid < 0) | (tf > ds[m] - .12); li[m] += I * cs[m] * vis / (1.2 + ds[m] ** 2)
                 ny, h = n[:, 1], o[:, 1]; ns = np.array([noise(x, 1.3) for x in o]); wall = np.abs(ny) < .5; out = np.clip(sky * 1.5, 0, 1)
-                ind = np.array([l in INDOOR for l in lay]); gr = np.where(ind, .16, 1.) * (np.where(wall, .1 + .28 * ns, .22 + .35 * ns) * (.3 + .7 * out) + np.where(wall, .26 * np.exp(-np.maximum(h - ground, 0) / .3), 0) * (ao < 1) + .25 * np.clip(1 - ao, 0, 1))
-                w = np.where(inside, 1e-4, 1.); acc += np.stack([ao, gr, li, sky], 1) * w[:, None]; wt += w
-            acc /= wt[:, None]; bad = wt < .5
+                ind = np.isin(lay[vi], list(INDOOR)); gr = np.where(ind, .16, 1.) * (np.where(wall, .1 + .28 * ns, .22 + .35 * ns) * (.3 + .7 * out) + np.where(wall, .26 * np.exp(-np.maximum(h - ground, 0) / .3), 0) * (ao < 1) + .25 * np.clip(1 - ao, 0, 1))
+                w = np.where(inside, 1e-4, 1.); acc[vi] += np.stack([ao, gr, li, sky], 1) * w[:, None]; wt[vi] += w
+            acc /= np.maximum(wt, 1e-9)[:, None]; bad = wt < .5
             for k, f in enumerate(fs):
                 v = acc[off[k]:off[k + 1]]; b_ = bad[off[k]:off[k + 1]]
                 if b_.any() and not b_.all(): v[b_] = v[~b_].mean(0)
                 elif b_.all():  # 整面都埋在别的件里：借同朝向的面
                     m = ~bad & (V[:, 3:6] @ f.A[0, 3:6] > .9)
                     if m.any(): v[:] = acc[m].mean(0)
-                f.A[:, 8] = np.clip(v[:, 0], .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1]) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1) * (.15 if f.tag == 'dry' else 1)
+                lit = len(Lp) and f.lay not in LAMPY and f.tag != 'gap' and v[:, 3].mean() < .05 and v[:, 2].mean() > .015  # 灯照得到、淋不着雨的面，不分层，按各层反光写进自发光
+                f.A[:, 8] = np.clip(v[:, 0], .22 if lit else .04, 1) ** 1.15; f.A[:, 9] = np.clip((f.A[:, 9] + v[:, 1] * (.35 if lit else 1)) * s.dirt, 0, 1); f.A[:, 11] = np.clip(v[:, 3], 0, 1) * (.15 if f.tag == 'dry' else 1)
                 if f.tag == 'gap': f.A[:, 8] = .04; f.A[:, 9] = .6; f.A[:, 11] = 0  # 缝里：黑、不湿、不反光
-                if f.lay in INDOOR or f.tag == 'in' or (s.cap > .5 and p.kind == 'core' and f.lay in (FABRIC, GALV, PLASTIC) and v[:, 3].mean() < .02 and v[:, 2].mean() > .02): f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light), 0, s.cap)
+                if f.lay in INDOOR or f.tag == 'in' or lit: f.A[:, 10] = np.clip(np.maximum(f.A[:, 10], v[:, 2] * light * LITK.get(f.lay, .8)), 0, s.cap)
     def finish(s, seed=5, out=None):
         s.masses(); s.autolink(); s.bake(light=s.light); r = np.random.default_rng(seed)
         for p in s.protos.values():

@@ -138,9 +138,10 @@ def ceiling(w, d, lights=((-1.1, 0), (1.1, 0)), seed=.5):
     cx = .32; c = [box(-w / 2, w / 2, 0, .035, -d / 2 + cx, d / 2 - cx, ICEIL, 0, {'+y': GALV}, seed=seed).split('x', [0])] + [box(-w / 2 + cx, w / 2 - cx, 0, .035, s_ * (d / 2 - cx), s_ * d / 2, ICEIL, 0, {'+y': GALV}, seed=seed) for s_ in (-1, 1)]
     for x, z in lights: c.append(box(x - .15, x + .15, -.02, 0, z - .62, z + .62, PAINT, 0, {'-y': S(None, 1., BLANK, [0, 0, .3, 1.2])}, seed=sd(0)))
     return c
-def label(r, em=0.):
-    """从招牌图集里随机裁一小块当商品包装"""
-    k = sorted(q for q in ATLAS if q[0] in 'sh' and q not in ('h_led', 's_signal', 's_roadsigns', 's_bill_l', 's_bill_r', 'h_plates', 's_directory')); n = k[int(r.integers(len(k)))]; w = r.uniform(.35, .6); h = r.uniform(.5, .9); x, y = r.uniform(0, 1 - w), r.uniform(0, 1 - h); return sub(n, x, y, x + w, y + h, em)
+def pack(i, em=0.):
+    """第 i 种商品包装：0..14 饮料标签，15..28 药妆盒面"""
+    c, r, n, k = (3, 5, 'p_vend_a', i) if i < 15 else (2, 7, 'p_vend_b', i - 15); x, y = (k % c) / c, (k // c) / r; return sub(n, x + .008, y + .004, x + 1 / c - .008, y + 1 / r - .004, em)
+def label(r, em=0., drink=False): return pack(int(r.integers(15) if drink else 15 + r.integers(14)), em)
 def furniture(A, use):
     pr = lambda n, *a, **k: A.proto(n, *a, **k) if n in use else None
     W, M, P = sd(4), sd(2), sd(0)
