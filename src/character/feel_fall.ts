@@ -41,7 +41,7 @@ export class Fall {
     }
     if (this.on === 3) { // 滚：速度跟片段的行进走，方向可以用方向键带
       const at = c.at.up, w = this.w; if (key) { const e = wrap(Math.atan2(s.wx, s.wz) + (this.clip === 2 ? Math.PI : 0) - this.hd); this.hd = wrap(this.hd + clamp(e, -4.5 * dt, 4.5 * dt)); }
-      wayAt(c, this.t, w, 0); this.t = Math.min(this.t + dt * this.rate, c.dur); wayAt(c, this.t, w, 3); const h = this.hd, x = this.mir ? w[0] - w[3] : w[3] - w[0], z = w[5 - 1] - w[1], dx = x * Math.cos(h) + z * Math.sin(h), dz = -x * Math.sin(h) + z * Math.cos(h); if (dt > 0) { b.vel.x = dx / dt; b.vel.z = dz / dt; } this.slide(b, dx, -3 * dt, dz, dt); this.rate = damp(this.rate, act ? 2.1 : 1.05, 12, dt);
+      wayAt(c, this.t, w, 0); this.t = Math.min(this.t + dt * this.rate, c.dur); wayAt(c, this.t, w, 3); const h = this.hd, x = this.mir ? w[0] - w[3] : w[3] - w[0], z = w[5 - 1] - w[1], dx = x * Math.cos(h) + z * Math.sin(h), dz = -x * Math.sin(h) + z * Math.cos(h); if (dt > 0) { b.vel.x = dx / dt; b.vel.z = dz / dt; } this.slide(b, dx, -3 * dt, dz, dt); this.rate = damp(this.rate, act ? 2.6 : 1.05, 14, dt);
       if (this.t >= at) { b.grounded = true; if (act || s.busy > .3) { if (key) { const u = this.clip === 2 ? 1.6 : 3.2; b.vel.x = s.wx * u; b.vel.z = s.wz * u; } this.turnOut(b); this.release(b, .10, true); return false; } if (this.t >= c.dur - .02) { this.turnOut(b); this.release(b, .16, true); return false; } } return true;
     }
     // 起身：先躺着缓一口气（还在滑就接着滑），没人催就慢慢来，按着键就快

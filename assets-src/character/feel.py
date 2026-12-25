@@ -49,9 +49,10 @@ def calm(L, i, k):
     q = pack.smooth(q, k); L[:, i] = R.from_quat(q / np.linalg.norm(q, axis=1, keepdims=True)).as_matrix()
 def flat(L, r, t0, h=.16):
     """脚腕的数据是坏的（后滚翻那段）：脚一落到地面附近就摆平踩实，返回踩实的时段"""
+    L[:, [CI['footL'], CI['footR']]] = R.from_euler('x', 14, degrees=True).as_matrix(); L[:, [CI['toeL'], CI['toeR']]] = np.eye(3)      # 整段的脚腕数据都不能用：先固定在自然角度
     G, P = A.fk(r, L); n = len(L); o = []; t = np.arange(n) / FPS
     for s in 'LR':
-        i, y = CI['foot' + s], P[:, CI['foot' + s], 1]; k = max(int(t0 * FPS), int(np.argmax((y < h) & (t > t0)))); w = sm(k / FPS - .13, k / FPS + .03, t); f = G[:, i] @ np.array([0, 0, 1.]); up = G[:, i] @ np.array([0, 1., 0]); a = np.arctan2(*(P[:, CI['toe' + s]] - P[:, i])[:, [0, 2]].T); b = np.arctan2(*(G[:, 0] @ np.array([0, 0, 1.]))[:, [0, 2]].T)
+        i, y = CI['foot' + s], P[:, CI['foot' + s], 1]; k = max(int(t0 * FPS), int(np.argmax((y < h) & (t > t0)))); w = sm(k / FPS - .24, k / FPS + .02, t); f = G[:, i] @ np.array([0, 0, 1.]); up = G[:, i] @ np.array([0, 1., 0]); a = np.arctan2(*(P[:, CI['toe' + s]] - P[:, i])[:, [0, 2]].T); b = np.arctan2(*(G[:, 0] @ np.array([0, 0, 1.]))[:, [0, 2]].T)
         yaw = np.full(n, b[-1]) + (.12 if s == 'L' else -.12); F = R.from_euler('y', yaw[:, None]).as_matrix(); x = P[k, i].copy(); tgt = P[:, i].copy(); tgt[:, 1] = np.maximum(tgt[:, 1], A.ANK); lock = sm(k / FPS - .1, k / FPS, t)[:, None]; tgt = tgt * (1 - lock) + np.array([x[0], A.ANK, x[2]]) * lock
         for q in range(n):
             if w[q] > 0: d = (R.from_matrix(F[q]) * R.from_matrix(G[q, i]).inv()).as_rotvec(); G[q, i] = R.from_rotvec(d * w[q]).as_matrix() @ G[q, i]
