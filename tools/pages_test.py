@@ -103,8 +103,12 @@ def play(p):
             try: k = w.url.split('/')[-1].split('-')[0]; th[k] = th.get(k, 0) + 1
             except Exception: pass
         if not ready: ok(f'{name}：载入完', False, [t.st(), g.inner_text('#boot'), con[-8:], th]); g.screenshot(path=f'{out}/stuck.jpg', type='jpeg'); b.close(); s.close(); continue
-        a = t.st(); hc = g.evaluate('navigator.hardwareConcurrency'); ok(f'{name}：载入完能点开始', ready and a['iso'] == (name == '多核') and x['phys'] and (('x1' not in x['phys']) == (name == '多核')), [a, x, '核', hc, '还开着的线程', th, '开页面', t.docs]); g.mouse.click(480, 270); g.wait_for_timeout(2500); g.keyboard.press('2'); g.mouse.down(); g.wait_for_timeout(200); g.mouse.up(); g.wait_for_timeout(4000); g.screenshot(path=f'{out}/play-{name}.jpg', type='jpeg', quality=85); y = g.evaluate("(()=>{const s=__game.stats(),d=s.destruction;return{ui:s.ui['状态'],now:s.now,active:d.active,phys:d.phys,step:d.step_avg??d.step??d.ms,err:d.error}})()"); ok(f'{name}：能打', not y['err'] and y['now'] > 1 and (y['ui'] == '玩' or not GPU), y)
-        E = [m for m in con if m.startswith(('[error', '[warning')) or '物理' in m]; print('   控制台', len(con), E[:12], '缺的文件', sorted({h['path'] for h in s.hits() if h['code'] >= 400})[:10], flush=True); b.close(); s.close()
+        a = t.st(); hc = g.evaluate('navigator.hardwareConcurrency'); ok(f'{name}：载入完能点开始', ready and a['iso'] == (name == '多核') and x['phys'] and (('x1' not in x['phys']) == (name == '多核')), [a, x, '核', hc, '还开着的线程', th, '开页面', t.docs]); 
+        if GPU: g.mouse.click(480, 270); g.wait_for_timeout(2500); g.keyboard.press('1'); g.mouse.down(); g.wait_for_timeout(200); g.mouse.up(); g.wait_for_timeout(1500)
+        else: g.evaluate("(async()=>{const G=__game;G.stepMode(true);G.key('Digit1',true);await G.step(2,1/30);G.key('Digit1',false);G.mouse('left',true);await G.step(4,1/30);G.mouse('left',false);await G.step(26,1/30)})()")
+        if GPU: g.screenshot(path=f'{out}/play-{name}.jpg', type='jpeg', quality=85)
+        y = g.evaluate("(()=>{const s=__game.stats(),d=s.destruction;return{ui:s.ui['状态'],now:s.now,d,phys:d.phys,err:d.error}})()"); d = y.pop('d'); ok(f'{name}：放一炮，碎块真在动', not y['err'] and d['active'] > 0 and (y['ui'] == '玩' or not GPU), [y, {k: d[k] for k in d if k in ('active', 'settled', 'underrun', 'guessed') or 'ms' in k or 'step' in k}])
+        E = [m for m in con if m.startswith(('[error', '[warning')) or '物理' in m]; print('   下载', round(sum(h['bytes'] for h in s.hits()) / 1e6, 1), '兆，控制台', len(con), E[:12], '缺的文件', sorted({h['path'] for h in s.hits() if h['code'] >= 400})[:10], flush=True); b.close(); s.close()
 def other(p):
     for name in ('firefox', 'webkit'):
         try: b = getattr(p, name).launch(headless=True)
