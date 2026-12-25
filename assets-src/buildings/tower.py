@@ -190,7 +190,7 @@ def screen(side, u0, y0, w, h, nx, ny, d, f0, seed):
     c = np.array(SIDE[side][1](u0 + w / 2, y0 + h / 2, d + 3.)); return [round(float(v), 2) for v in c]
 
 # ================= 一层 =================
-HS = 2.95; SEE = .88  # 店面玻璃的透过率，其余是反光
+HS = 2.95; SEE = .965  # 店面玻璃的透过率，其余是反光
 def shopfront(name, w, door=.5, seed=sd(5), wood=False, kick=.12, post_=()):
     """落地店面：两侧框、门头横挺、一对自动门、两边固定扇"""
     z = -.10; lay = WOOD if wood else PAINT; q = q_(lay, seed, .005); dw = 1.0; c0 = w * door; fr = [box(0, .06, 0, HS, z - .07, z, **q), box(w - .06, w, 0, HS, z - .07, z, **q), box(.06, w - .06, HS - .08, HS, z - .07, z, **q), box(.06, w - .06, 2.25, 2.34, z - .08, z + .02, **q)]; g = pane(.06, w - .06, 2.34, HS - .08, z - .035, see=SEE)
