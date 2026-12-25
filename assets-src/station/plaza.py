@@ -43,11 +43,18 @@ def st_subway():
     """正面 +Z 是下去的口。洞：x ±1.25，z -3.0 到 3.4（和 plan.json 的 clear.ground 对应）。15 级，踢面 0.155、踏面 0.33"""
     A = Asset('st_subway'); X0, ZN, UP, RUN, N = 1.10, 3.25, .155, .33, 15; YB = -UP * N; ZB = ZN - RUN * (N - 1); w = sd(0)
     L_ = 6.4 / 3; g = {'+x': ROUGH, '-x': TILE_W, '+z': ROUGH, '-z': ROUGH, '-y': ROUGH}  # 右侧井壁，左侧转 180 度用同一件
-    A.proto('well', 'wall', 'concrete', [box(X0, 1.25, YB - .16, -.02, -L_ / 2, L_ / 2, TILE_W, 0, g, seed=w, hide='+x').split('y', [YB + .3, -1.2]).split('z', [0]), box(X0 - .006, X0, YB, YB + .12, -L_ / 2, L_ / 2, TILE_BR, 0, hide='+x', seed=sd(7))], 4., 'box', 4)
+    sl = unit([0, RUN, -UP]); so = float(sl @ (0, 0, ZN)) + .004  # 踏步鼻线的斜面：井壁沿它切开，线以下埋着的部分发黑，不许渗到线以上
+    def well(k, s_):
+        z0, z1 = .2 + (k - 1.5) * L_, .2 + (k - .5) * L_; c = [box(X0, 1.25, YB - .16, -.02, z0 + .001, z1 - .001, TILE_W, 0, g, seed=w, hide='+x').split('y', [YB + .3, -1.2]).split('z', [(z0 + z1) / 2])]
+        for q in c: q.f = splitf(splitf(q.f, sl, [so, so + .10]), np.array([0, 1., 0]), [YB + .002])
+        if k == 0: c.append(box(X0 - .006, X0, YB, YB + .12, max(z0, -2.88), min(z1, ZB), TILE_BR, 0, hide='+x', seed=sd(7)))
+        return c if s_ > 0 else [q.xf(sc=np.array([-1., 1, 1])) for q in c]
+    for k in range(3):
+        for n_, s_ in (('r', 1), ('l', -1)): A.proto(f'well{k}{n_}', 'wall', 'concrete', well(k, s_), 4., 'box', 4); A.put(f'well{k}{n_}', anchored=True)
     A.proto('kerb', 'prop', 'concrete', [box(1.05, 1.44, -.02, .17, -L_ / 2 + .003, L_ / 2 - .003, KERB, .014, hide='-y').split('z', [0])], 3., 'box', 3)
     for i in range(3):
         z = .2 + (i - 1) * L_
-        for yw in (0, 180): A.put('well', (0, 0, z), yw, 0, True); A.put('kerb', (0, 0, z), yw, 0, True)
+        for yw in (0, 180): A.put('kerb', (0, 0, z), yw, 0, True)
     e = panel(2 * X0, -YB + .15, .12, (.34, 1.86, 0, 2.02), CON, TILE_W, sd(0), 0); A.proto('endw', 'wall', 'concrete', [c.xf(rot('y', 180), (X0, YB, -3.0)) for c in e], 4., 'box', 5); A.put('endw', anchored=True)
     A.proto('kerb_e', 'prop', 'concrete', [box(-1.44, 1.44, -.02, .17, -3.28, -2.86, KERB, .014, hide='-y').split('x', [0])], 3., 'box', 3); A.put('kerb_e', anchored=True)
     sh = [box(-.77, .77, YB + .01, YB + 1.98, -2.965, -2.945, SHUTTER, 0, seed=sd(2)), box(-.77, .77, YB + .01, YB + .09, -2.945, -2.925, GALV, .004), box(-.80, -.76, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(.76, .80, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(-.30, .30, YB + 1.05, YB + 1.32, -2.945, -2.938, PLASTIC, 0, seed=WHT), text('立入禁止', .105, 0, YB + 1.185, -2.937, PLASTIC, sd(3))]
@@ -58,7 +65,7 @@ def st_subway():
         c = []; th = .16
         for i in range(a, b):
             zf, y = ZN - RUN * i, -UP * (i + 1); c.append(prism([(zf, y), (zf - RUN, y), (zf, y + UP)][::1] if False else [(zf, y + UP - .001), (zf, y), (zf - RUN, y)], 'x', -X0 + .004, X0 - .004, KERB, sd(i % 3)))  # 踢面加踏面
-            c += [box(-X0 + .02, X0 - .02, y - .001 + UP - .002 + .004, y + UP + .004, zf, zf + .045, RUBBER if i % 1 else PLASTIC, 0, seed=YEL if i in (0,) else sd(1), hide='-y').detail()]
+            c += [box(-X0 + .02, X0 - .02, y - .001 + UP - .002 + .004, y + UP + .004, zf, zf + .045, PLASTIC, 0, seed=YEL if i in (0, N - 2) else sd(2), hide='-y').detail()]
         z0, z1 = ZN - RUN * a, ZN - RUN * b; y0, y1 = -UP * a, -UP * b; c.append(prism([(z0, y0), (z1, y1), (z1, y1 - th), (z0, y0 - th)], 'x', -X0 + .004, X0 - .004, CON)); A.proto(f'flight{k}', 'stair', 'concrete', [q.xf(R.T) for q in c], 4., 'box', 5); A.put(f'flight{k}', anchored=True, R=R)
     A.proto('sill', 'slab', 'concrete', [box(-X0, X0, -.16, -.001, ZN, 3.40, KERB, 0, seed=sd(6))], 4., 'box', 3); A.put('sill', anchored=True)
     for s in (1, -1): A.proto(f'rail{"lr"[s > 0]}', 'prop', 'steel', handrail((s * 1.0, 0, ZN), (s * 1.0, YB, ZB), wall=(s * .10, 0), ext=.35), .5, 'box', mass=22); A.put(f'rail{"lr"[s > 0]}')
