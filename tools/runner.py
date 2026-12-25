@@ -19,14 +19,14 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,director
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 bench=any('bench' in s for s in spec['steps'])
 slots=[open(f'/tmp/gpu{i}.lock','a') for i in (0,1)]; t=time.time()
-def grab(f,nb=False):
-    try: fcntl.flock(f,fcntl.LOCK_EX|(fcntl.LOCK_NB if nb else 0)); return True
+def grab(f,nb=False,share=False):
+    try: fcntl.flock(f,(fcntl.LOCK_SH if share else fcntl.LOCK_EX)|(fcntl.LOCK_NB if nb else 0)); return True
     except BlockingIOError: return False
-# 先在 gpuq 上排队（内核按先来后到给），轮到了再等随便哪个槽空出来；测帧的两个都要
+# 先在 gpuq 上排队（内核按先来后到给）。测帧的独占两把锁；截图的共享这两把锁，核多的机器同时四个，两核的两个
+n=4 if os.cpu_count()>=8 else 2; seats=[open(f'/tmp/gpus{i}.lock','a') for i in range(n)]
 q=open('/tmp/gpuq.lock','a'); grab(q)
-if bench: grab(slots[0]); grab(slots[1])
-else:
-    while not (grab(slots[0],True) or grab(slots[1],True)): time.sleep(.1)
+for f in slots: grab(f,share=not bench)
+while not bench and not any(grab(f,True) for f in seats): time.sleep(.1)
 fcntl.flock(q,fcntl.LOCK_UN)
 res={'waited_s':round(time.time()-t,1),'console':[],'bench':{},'eval':[],'shots':[]}
 W,Hh=spec.get('size',[1920,1080]); t0=time.time()
