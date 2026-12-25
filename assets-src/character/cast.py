@@ -61,6 +61,7 @@ def swivel(p, x, a, b, D, gh, w, s, S0, M, fps):
     k = np.zeros(n, int); k[-1] = J.argmin()
     for i in range(n - 1, 0, -1): k[i - 1] = B_[i, k[i]]
     h = pack.smooth(H[k], 7 if fps > 40 else 5)[:, None]; pp = p * np.cos(h) + q * np.sin(h); V = unit(x * (D - a)[:, None] - pp * b[:, None]); U = unit(x * a[:, None] + pp * b[:, None]); Y = unit(np.cross(U, V)) * -s; tw = twist(V, Y, s, gh); lim = np.radians(105); m_ = np.abs(tw); t2 = np.where(m_ < lim, tw, np.sign(tw) * lim * (np.pi - m_) / (np.pi - lim))   # 过了一百零五度就往回收，正反两半圈接得上，循环段首尾也接得上
+    if fps < 40: t2 = pack.smooth(t2, 9)   # 循环段慢，翻掌多花几帧
     return pp, R.from_rotvec(V * (t2 - tw)[:, None]).as_matrix() @ gh
 TW = []   # 手要小臂拧过一百度的地方：这种姿势真人做不出来，得改肘或改掌心
 def arm(L, r, side, keys, fps=F, pole=None, clav=.40):
