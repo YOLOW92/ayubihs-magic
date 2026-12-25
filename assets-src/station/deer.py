@@ -1,0 +1,89 @@
+"""约定点铜像「電車を聴く鹿」的鹿：自己写的有向距离场（骨架加肌肉块），等值面取网格再减面。脚底 y=0，身体朝 +Z，头转向 -X 一侧。
+原创造型，不参照任何现有雕像。parts() 返回 {'hind','fore','head','antl','antr'}，每个是一组 kit.Face。"""
+import math
+import numpy as np
+from kit import Face, mk, newell, unit, PANEL, PAINT, GALV, sd, tube, rot
+SC = .93; YAW, PITCH = -44, 9
+R_ = rot('y', YAW) @ rot('x', PITCH) @ rot('z', 6); H0 = np.array([-.035, 1.385, .60])
+hd = lambda *p: H0 + R_ @ np.array(p, float)
+def lerp(a, b, t): return a + (b - a) * t
+def smin(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b * (1 - h) + a * h - k * h * (1 - h)
+def smax(a, b, k): return -smin(-a, -b, k)
+def cone(P, a, b, r0, r1):
+    a, b = np.array(a, np.float32), np.array(b, np.float32); d = b - a; t = np.clip(((P - a) @ d) / (d @ d), 0, 1); return np.linalg.norm(P - a - t[..., None] * d, axis=-1) - (r0 + (r1 - r0) * t)
+def ell(P, c, r, R=None):
+    q = P - np.array(c, np.float32); q = q @ np.asarray(R, np.float32) if R is not None else q; r = np.array(r, np.float32); k0 = np.linalg.norm(q / r, axis=-1); k1 = np.linalg.norm(q / (r * r), axis=-1); return k0 * (k0 - 1) / np.maximum(k1, 1e-6)
+def frame(a, f): a = unit(a); f = unit(np.asarray(f, float) - a * (a @ f)); return np.stack([np.cross(a, f), a, f], 1)  # 列：宽、长、朝向
+def legs(P):
+    """四条腿：前直后弯，站得有松有紧"""
+    D = None
+    for s, dz, lean in ((1, .055, .0), (-1, -.035, .0)):
+        x = s * .098; L = [((x, .84, .37), (s * .108, .64, .25 + dz * .3), .088, .060), ((s * .108, .64, .25 + dz * .3), (x, .375, .335 + dz), .052, .033), ((x, .375, .335 + dz), (x, .125, .330 + dz * 1.15), .0265, .0205), ((x, .125, .330 + dz * 1.15), (x, .052, .372 + dz * 1.2), .0235, .024)]
+        d = cone(P, *L[0]); d = smin(d, cone(P, *L[1]), .04); d = smin(d, ell(P, (x, .372, .338 + dz), (.033, .046, .037)), .02); d = smin(d, cone(P, *L[2]), .02); d = smin(d, ell(P, (x, .125, .322 + dz * 1.15), (.026, .031, .030)), .015); d = smin(d, cone(P, *L[3]), .015); d = smin(d, hoof(P, x, .385 + dz * 1.2), .012); d = smin(d, ell(P, (s * .125, .72, .27), (.045, .11, .085)), .04); D = d if D is None else np.minimum(D, d)
+    for s, dz in ((1, -.10), (-1, .05)):
+        x = s * .098; h = (x, .45, -.605 + dz * .9); f = (x, .125, -.545 + dz)
+        d = cone(P, (s * .085, .86, -.44), (s * .118, .645, -.34 + dz * .3), .135, .080); d = smin(d, cone(P, (s * .118, .645, -.34 + dz * .3), h, .068, .032), .05); d = smin(d, cone(P, (s * .10, .74, -.56), (x, .50, -.625 + dz * .9), .05, .016), .04); d = smin(d, ell(P, (h[0], .455, h[2] - .008), (.030, .052, .040)), .018); d = smin(d, cone(P, h, f, .029, .0215), .018); d = smin(d, ell(P, (x, .125, f[2] - .004), (.027, .032, .031)), .015); d = smin(d, cone(P, f, (x, .052, f[2] + .042), .0245, .025), .015); d = smin(d, hoof(P, x, f[2] + .056), .012); D = np.minimum(D, d)
+    return D
+def hoof(P, x, z):
+    """两瓣蹄，前尖后圆，平底"""
+    a = np.minimum(ell(P, (x - .017, .026, z), (.0175, .040, .050)), ell(P, (x + .017, .026, z), (.0175, .040, .050))); return np.maximum(a, -P[..., 1])
+def torso(P):
+    d = ell(P, (0, .845, .32), (.150, .235, .25)); d = smin(d, ell(P, (0, .835, .02), (.158, .195, .36)), .09); d = smin(d, ell(P, (0, .885, -.30), (.128, .150, .27)), .09); d = smin(d, ell(P, (0, .905, -.47), (.138, .155, .185)), .08)
+    d = smin(d, cone(P, (0, 1.025, .30), (0, .99, -.42), .052, .055), .07)  # 脊背，鬐甲略高
+    for s in (1, -1): d = smin(d, ell(P, (s * .112, .90, .30), (.052, .17, .115), rot('x', 14)), .04); d = smin(d, ell(P, (s * .105, .885, -.42), (.075, .16, .155)), .05)
+    d = smin(d, ell(P, (0, .77, .50), (.072, .125, .075)), .06)            # 胸口
+    n = cone(P, (0, .93, .40), tuple(lerp(np.array([0, .93, .40]), H0, .55)), .150, .098); n = smin(n, cone(P, tuple(lerp(np.array([0, .93, .40]), H0, .55)), tuple(H0 + (0, -.03, -.01)), .098, .066), .05); n = smin(n, cone(P, (0, .82, .50), tuple(H0 + np.array([-.01, -.10, .035])), .085, .040), .05)  # 颈，喉下一把长毛
+    n = smin(n, cone(P, (0, 1.05, .30), tuple(H0 + np.array([.01, .0, -.05])), .045, .032), .06); d = smin(d, n, .06)
+    d = smin(d, cone(P, (0, .975, -.625), (0, .86, -.715), .036, .020), .025); d = smin(d, cone(P, (0, .86, -.715), (.01, .80, -.705), .024, .008), .02); return d
+def head(P, fine=True):
+    q = (P - np.float32(H0)) @ np.float32(R_); d = ell(q, (0, .008, .0), (.060, .064, .085)); d = smin(d, ell(q, (0, .018, .066), (.0625, .040, .052)), .03); d = smin(d, cone(q, (0, -.012, .07), (0, -.043, .225), .049, .0315), .03); d = smin(d, cone(q, (0, .020, .09), (0, -.014, .245), .024, .019), .02); d = smin(d, cone(q, (0, -.060, .02), (0, -.079, .215), .034, .018), .025)
+    d = smin(d, ell(q, (0, -.049, .245), (.0345, .033, .043)), .02); d = smin(d, ell(q, (0, -.036, .281), (.0225, .0175, .013)), .008)
+    for s in (1, -1): d = smin(d, ell(q, (s * .030, -.040, .035), (.030, .046, .056)), .02); d = smin(d, cone(q, (s * .034, .062, -.006), (s * .040, .098, -.016), .020, .0185), .012)
+    if fine:
+        for s in (1, -1):
+            d = smax(d, -ell(q, (s * .068, .004, .082), (.017, .015, .024)), .012); d = np.minimum(d, ell(q, (s * .0535, .008, .081), (.0135, .0145, .0165))); d = smin(d, cone(q, (s * .058, .026, .060), (s * .050, .024, .106), .0075, .005), .008)  # 眼窝、眼球、眉弓
+            d = smax(d, -ell(q, (s * .0135, -.034, .291), (.0062, .0078, .010)), .004); d = smax(d, -cone(q, (s * .017, -.0605, .285), (s * .034, -.058, .185), .0035, .0022), .004)  # 鼻孔、嘴缝
+        d = smax(d, -cone(q, (0, -.046, .297), (0, -.060, .290), .0028, .0028), .003)
+    for b, a, f in (((.050, .046, -.030), (.62, .74, .10), (.45, -.2, .9)), ((-.050, .046, -.030), (-.86, .42, -.30), (-.35, .15, -.55))):  # 左耳竖着朝前，右耳转向后面
+        F = frame(np.array(a, float), f); e = ell(q, np.array(b) + F[:, 1] * .088, (.036, .094, .017), F); e = smax(e, -ell(q, np.array(b) + F[:, 1] * .096 + F[:, 2] * .017, (.026, .078, .016), F), .008); e = smin(e, cone(q, b, tuple(np.array(b) + F[:, 1] * .04), .020, .021), .012); d = smin(d, e, .014)
+    return d
+NK = unit(lerp(np.array([0, .93, .40]), H0, 1) - np.array([0, .93, .40])); NO = float(NK @ (np.array([0, .93, .40]) + .60 * (H0 - np.array([0, .93, .40]))))
+def field(P):
+    P = P.astype(np.float32); d = smin(torso(P), legs(P), .045); return smin(d, head(P), .035)
+CUT = dict(hind=lambda P: P[..., 2] + .10, fore=lambda P: np.maximum(-.10 - P[..., 2], P @ np.float32(NK) - NO), head=lambda P: NO - P @ np.float32(NK))
+BOX = dict(hind=((-.26, -.01, -.80), (.26, 1.12, -.08), .0085), fore=((-.24, -.01, -.12), (.24, 1.30, .62), .0085), head=((-.36, 1.02, .34), (.24, 1.64, .92), .0050))
+def field2(P):
+    """大块铜面上手工塑泥的起伏：几道浅刮痕，只有一两毫米"""
+    d = field(P); w = np.sin(P[..., 0] * 31 + 4 * np.sin(P[..., 2] * 9)) * np.sin(P[..., 1] * 37 + 3 * np.sin(P[..., 2] * 13 + 1)) * np.sin(P[..., 2] * 29 + 2 * np.sin(P[..., 1] * 11)); return d + .0022 * w
+def surface(name, tris):
+    from skimage.measure import marching_cubes; from fast_simplification import simplify
+    lo, hi, h = BOX[name]; ax = [np.arange(a, b, h, np.float32) for a, b in zip(lo, hi)]; shape = [len(a) for a in ax]; D = np.empty(shape, np.float32); Y, Z = np.meshgrid(ax[1], ax[2], indexing='ij')
+    for i, x in enumerate(ax[0]): P = np.stack([np.full_like(Y, x), Y, Z], -1); D[i] = np.maximum(field2(P), CUT[name](P))
+    D = np.pad(D, 1, constant_values=1.); V, I, _, _ = marching_cubes(D, 0.); V = (V - 1) * h + np.array(lo); I = I[:, ::-1]; V, I = simplify(V.astype(np.float32), I.astype(np.int32), target_count=tris, agg=4.); V = V.astype(float)
+    def grad(Q, e=.004): return np.stack([field2(Q + np.eye(3)[k] * e) - field2(Q - np.eye(3)[k] * e) for k in range(3)], -1) / (2 * e)
+    on = np.abs(CUT[name](V.astype(np.float32))) < h * .7; G = grad(V); G /= np.linalg.norm(G, axis=1, keepdims=True) + 1e-9; V = np.where(on[:, None], V, V - G * field2(V)[:, None]); V[:, 1] = np.maximum(V[:, 1], 0); T = V[I]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); l = np.linalg.norm(n, axis=1); out = []
+    if np.einsum('ij,ij->', n, G[I].mean(1)) < 0: I = I[:, ::-1]; T = V[I]; n = -n
+    for t, tri, nn, ln in zip(I, T, n, l):
+        if ln < 1e-9: continue
+        nn = nn / ln; N = np.array([G[v] for v in t]); flat = on[t].all() or (tri[:, 1] < 1e-4).all(); N = np.where((N @ nn)[:, None] < .25, nn, N) if not flat else np.repeat(nn[None], 3, 0); out.append((tri, N))
+    return out
+def paint(tri, N):
+    """深褐的铜；鼻尖和一侧犄角被摸亮，背上和凹处发暗"""
+    c = tri.mean(0); q = R_.T @ (c - H0); lay, seed = PANEL, sd(5)
+    if q[2] > .262 and q[1] < -.012 and c[1] > 1.1: lay, seed = PAINT, sd(2)
+    A = mk(tri * SC, N); a = np.abs(N.mean(0)); u = tri[:, 2] if a[0] > a[2] else tri[:, 0]; A[:, 6] = .62 + u * .5; A[:, 7] = 1.0 - tri[:, 1] * .5
+    s = np.sin(tri[:, 2] * 23 + np.sin(tri[:, 0] * 17) * 2) * np.sin(tri[:, 0] * 31 + 1) * .5 + .5; A[:, 9] = np.clip(.10 + .34 * s * (N[:, 1] > -.2) + .25 * np.clip(-N[:, 1], 0, 1), 0, .6) if lay == PANEL else .18; return Face(A, lay, seed)
+def antlers():
+    out = {}
+    for nm, s in (('antl', 1), ('antr', -1)):
+        P = lambda *L: [hd(s * x, y, z) for x, y, z in L]; from street import spl
+        seg = [(P((.040, .090, -.014), (.068, .165, -.055), (.118, .270, -.100), (.150, .385, -.095), (.142, .500, -.045)), (.0185, .0165, .0145, .0115, .004), 8), (P((.050, .118, -.028), (.058, .150, .045), (.054, .215, .090)), (.0125, .0095, .0032), 6), (P((.128, .300, -.102), (.150, .345, -.040), (.140, .420, .005)), (.0120, .0090, .0032), 6), (P((.150, .390, -.094), (.182, .450, -.135), (.186, .520, -.150)), (.0100, .0078, .0030), 6)]; fs = []
+        for pts, rr, n in seg:
+            Q = spl(pts, 3); t = np.linspace(0, 1, len(Q)); c = tube(Q * SC, np.interp(t, np.linspace(0, 1, len(rr)), rr) * SC, n, PANEL, sd(5)); tip = s < 0
+            for f in c.f: f.A[:, 6] = .4 + f.A[:, 6] * .5; f.A[:, 7] = .4 + f.A[:, 7] * .5; f.A[:, 9] = .12; (tip and f.A[:, 1].mean() < H0[1] * SC + .30 and (f.A[:, 1].mean() > H0[1] * SC + .10)) and (setattr(f, 'lay', PAINT), setattr(f, 'seed', sd(2)), f.A.__setitem__((slice(None), 9), .25))
+            fs += c.f
+        ring = tube([hd(s * .040, .094, -.015) * SC, hd(s * .0425, .101, -.018) * SC], .023 * SC, 8, PANEL, sd(5)); fs += ring.f; out[nm] = fs
+    return out
+def parts(tris=dict(hind=980, fore=940, head=1500)):
+    S = [surface(*t) for t in tris.items()]
+    return {**{k: [paint(*t) for t in s] for k, s in zip(tris, S)}, **antlers()}
