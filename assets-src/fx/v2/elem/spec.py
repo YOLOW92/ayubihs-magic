@@ -57,6 +57,13 @@ def look():  # 软件渲染用的短版：每样两三张
     cam([1.8, 1.6, 8], [0, 3, 0], 62); fire("for(let k=0;k<3;k++)c.bus.emit('glass',{pos:[k*2.2-2.2,6,-1],normal:[0,0,1],area:4,vel:[0,0,1.5]})"); frames('gls', [.75, 1.15]); nocam(); reset()
 def wind2():  # 近一点看漏斗脚下
     warp([0, 0, 14], 0, -.09); key('Digit5'); ev("__game.mouse('left',true);0"); adv(120, 1); ev("(()=>{let p=null;__game.ctx.render.fxScene.traverse(o=>{if(o.name=='spell.funnel'&&o.visible)p=o.material.uniforms.uBase.value});__game.cam={pos:[p.x+2,1.8,p.z+17],look:[p.x,5,p.z],fov:62};return [p.x,p.y,p.z]})()"); adv(4, 4); shot('w2_a'); adv(6, 3); shot('w2_b'); adv(6, 3); shot('w2_c'); ev("__game.mouse('left',false);0"); nocam(); reset()
+def close():  # 近看：纸、烧着的纸、墙上和路缘的霜、断管、屋顶上（干地）的风
+    cam([1.4, 1.3, 3.2], [0, .9, 0], 50); fire("c.fx.spawn('paper',{pos:[-.9,1.6,0],radius:1.6,intensity:.9,vel:[-.8,0,0]});c.fx.spawn('paper',{pos:[-.6,2.2,.6],radius:1.2,intensity:.6,burn:true,vel:[-.8,0,0]})"); frames('pc', [.5, 1.2, 2.2, 3.4]); nocam(); reset()
+    fire("const r=c.destruction.raycast(c.player.pos.clone().set(-26,5,-22),c.player.pos.clone().set(-.72,0,-.69).normalize(),60);window.__w=r&&{p:[r.point.x,r.point.y,r.point.z],n:[r.normal.x,r.normal.y,r.normal.z]};const w=__w;c.fx.spawn('frostSpread',{pos:w.p,dir:w.n,radius:6,duration:8,intensity:.5,vel:[15,0,0]});__game.cam={pos:[w.p[0]+w.n[0]*3+1,w.p[1],w.p[2]+w.n[2]*3],look:[w.p[0],w.p[1],w.p[2]],fov:55}"); frames('wc', [.15, .3, .6, 1.5]); nocam(); reset()
+    cam([20, .9, 15.5], [20, .1, 12.5], 50); fire("c.bus.emit('freeze',{pos:[20,0,13],radius:6})"); frames('kc', [2]); nocam(); reset()
+    cam([-2, 1.8, 11], [0, 3, 0], 66); [(fire(f"c.fx.spawn('waterSplash',{{pos:[{.2*(i%2)},0,0],radius:{1.35-.1*i},intensity:{1.2-.1*i}}})"), adv(16, 1)) for i in range(9)]; frames('pipe', [4], 2.4); nocam(); reset()
+def pipe2():
+    cam([-2, 1.8, 11], [0, 3, 0], 66); [(fire(f"c.fx.spawn('waterSplash',{{pos:[{.2*(i%2)},0,0],radius:{1.35-.1*i},intensity:{1.2-.1*i}}})"), adv(16, 1)) for i in range(9)]; frames('pipe', [4, 9], 2.4); nocam(); reset()
 def frostcar():
     cam([9.5, 1.6, 2.2], [6.6, .8, -2.4], 55); fire("c.bus.emit('freeze',{pos:[6.6,0,-2.4],radius:6})"); frames('frc', [.2, .5, .8, 1.2, 2, 4]); nocam(); reset()
 def rew():
