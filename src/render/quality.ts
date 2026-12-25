@@ -1,10 +1,11 @@
 // 自动画质。两本账分开算：显卡超时降内部分辨率（TAA 补回来，看不出）；主线程超时降"重画频率"（倒影、阴影隔更多帧画一次，见 Quality.lite），降分辨率帮不上主线程。
-// 降得快、升得慢；刚升完又掉就记住，隔更久再试。倒影最后一档才关，关之前先淡出。
+// 降得快、升得慢；刚升完又掉就记住，隔更久再试。倒影一直留着：摊到每帧只有一毫秒，关掉却一眼看得出。
 import type { Quality } from '../core/contracts';
 /** 渲染比例, 特效比例, 倒影 */
-const L: [number, number, boolean][] = [[.9, .5, true], [.82, .5, true], [.75, .45, true], [.68, .42, true], [.61, .38, true], [.55, .34, false]]; // 最高档从 0.9 上采样到满分辨率：TAA 累积后和 1.0 看不出差别，省约半毫秒；?scale=1 可强制原生
+export const STEPS: [number, number, boolean][] = [[.9, .5, true], [.82, .5, true], [.75, .45, true], [.68, .42, true], [.61, .38, true], [.54, .34, true]]; // 最高档从 0.9 上采样到满分辨率：TAA 累积后和 1.0 看不出差别，省约半毫秒；?scale=1 可强制原生
+const L = STEPS;
 /** 某档相对最高档大约花多少显卡：阴影、后期不随分辨率变 */
-const cost = (i: number) => .3 + .7 * (L[i][0] / .9) ** 2 - (L[i][2] ? 0 : .06);
+const cost = (i: number) => .3 + .7 * (L[i][0] / .9) ** 2;
 const OVER = 13, AIM = 11.8, UNDER = 10.4; // 毫秒，按 60 帧一帧 16.7 留余量
 export class GpuTimer {
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; private q: { q: WebGLQuery; n: string }[] = []; private pool: WebGLQuery[] = []; ms: Record<string, number> = {}; ring: Record<string, number[]> = {}; private open = false;

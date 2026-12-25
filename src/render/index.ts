@@ -13,8 +13,9 @@ import { Baker, loadCity, image, type LayerInfo } from './texload';
 import { installStandardPatch, makeCityMaterial } from './material';
 import { buildLights, clearLights, gridDirty, hero, glow, cube, slotPos, rowDirty, rowDone } from './lights';
 import { shareUniforms, touch } from './shareu';
+import { dropTargets, fitTarget } from './pool';
 import { Pass, Raw, AO, FXDEPTH, REFLZ, COMP, TAA, DOWN, UP, EXPO, FINAL, VIS, LVIS } from './post';
-import { GpuTimer, AutoQuality } from './quality';
+import { GpuTimer, AutoQuality, STEPS } from './quality';
 
 export { U, SKY, LIGHTS_PARS, SKYVIS, HASH } from './shared';
 export { patchStandard } from './material';
@@ -125,6 +126,8 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       renderer.setRenderTarget(fx); renderer.setClearColor(0, 0); renderer.clear(); pFxD.run(renderer, fx); renderer.render(fxScene, camera); warmFx = true; if (Q.reflections) renderReflection(); warmFx = false; renderTop(vcam as unknown as THREE.OrthographicCamera, refl); renderTop();
       gl.finish();
     } catch (e) { console.warn('预热没跑完：' + e); }
+    // 自动画质用得到的每一档缓冲先开好、清一遍，运行中换档只是换个指针
+    if (Q.auto || ctx.params.has('test') || Q.level === 'high') { const [a, b] = [Q.scale, Q.fxScale]; for (const [x, y] of STEPS) { Q.scale = x; Q.fxScale = y; resize(); for (const t of [main, comp, ao, fx, refl, reflZ]) { renderer.setRenderTarget(t); renderer.clear(); } } Q.scale = a; Q.fxScale = b; resize(); }
     scene.visible = true; cube.todo = cube.valid = 0; for (const o of off) o.visible = false; for (const o of cull) o.frustumCulled = true; for (const [o, n] of one) o.count = n; camera.layers.mask = m; warmN = -1;
   }
   let warmFx = false;
@@ -136,7 +139,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   // 尺寸
   let W = 0, H = 0, reset = 2, dirty = true;
   function fit() { W = Math.max(8, innerWidth); H = Math.max(8, innerHeight); renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }
-  function resize() { dirty = false; const same = hist[0].width === W && hist[0].height === H; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); main.setSize(w, h); comp.setSize(w, h); aoSize.set(w >> 1, h >> 1); ao.setSize(w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fx.setSize(fxSize.x, fxSize.y); refl.setSize(w >> 1, h >> 1); reflZ.setSize(w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); if (!same) reset = 2; } // 只换渲染比例时历史还能用，不会闪
+  function resize() { dirty = false; const same = hist[0].width === W && hist[0].height === H; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); fitTarget(renderer, main, w, h); fitTarget(renderer, comp, w, h); aoSize.set(w >> 1, h >> 1); fitTarget(renderer, ao, w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fitTarget(renderer, fx, fxSize.x, fxSize.y); fitTarget(renderer, refl, w >> 1, h >> 1); fitTarget(renderer, reflZ, w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); if (!same) { reset = 2; dropTargets(renderer); } } // 只换渲染比例时历史还能用，不会闪
   addEventListener('resize', fit); fit(); let key = '';
 
   // 贴花
