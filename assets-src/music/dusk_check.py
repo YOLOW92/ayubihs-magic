@@ -22,7 +22,7 @@ say('— 首尾接缝：接缝处的样本跳变和高频瞬态，跟全曲别�
 for k in ('calm', 'battle', 'battle_full'):
     x = F[k]; d = np.abs(np.diff(np.concatenate([x, x[:, :1]], 1))).max(0); y = np.abs(np.diff(np.concatenate([x[:, -4800:], x[:, :4800]], 1), 3)).max(0)[4790:4800].max(); ref = np.abs(np.diff(x, 3)).max(0)[:N // 10 * 10 - 10].reshape(-1, 10).max(1)
     R[k + '_seam'] = s = dict(step=float(d[-1]), pct=float((d < d[-1]).mean() * 100), hf_pct=float((ref < y).mean() * 100)); say(k, {a: round(b, 5) for a, b in s.items()}, '样本数对', x.shape[1] == N)
-r = F['stems/bed'] + F['stems/ease'] - F['calm']; r2 = F['stems/bed'] * D.db(-3) + F['battle'] - F['battle_full']; say('— 分轨相加还原误差 dBFS', round(20 * np.log10(np.abs(r).max()), 1), round(20 * np.log10(np.abs(r2).max()), 1))
+r = F['stems/bed'] + F['stems/ease'] - F['calm']; r2 = F['stems/bed'] * D.db(json.load(open(OUT + '/meta.json'))['battleBedGainDb']) + F['battle'] - F['battle_full']; say('— 分轨相加还原误差 dBFS', round(20 * np.log10(np.abs(r).max()), 1), round(20 * np.log10(np.abs(r2).max()), 1))
 say('— 单声道折叠损失 dB / 左右相关')
 for k in ('calm', 'battle_full'): x = F[k]; say(k, round(D.kw(D.st(x.mean(0))) - D.kw(x), 2), round(float(np.corrcoef(x)[0, 1]), 2), '左右差 dB', round(D.kw(D.st(x[0])) - D.kw(D.st(x[1])), 2))
 # 和声：每段的音级能量落在写好的和弦与音阶里多少；贝斯实测音高
@@ -71,6 +71,6 @@ ax[0].axvspan(40, 80, color='k', alpha=.1); ax[0].legend(); ax[0].set_xlabel('Hz
 def st_l(x): n = int(.1 * FS); y = D.cf(np.pad(x, ((0, 0), (0, (-x.shape[1]) % n))), np.array([[1, -2, 1, 1, -1.99004745483398, .99007225036621]])); e = (y ** 2).reshape(2, -1, n).mean(2).sum(0); e = np.convolve(e, np.ones(4) / 4, 'same'); return np.arange(len(e)) * .1, -.691 + 10 * np.log10(e + 1e-9)
 ax[1].plot(*st_l(demo), lw=.9); ax[1].set_ylim(-50, -8); ax[1].grid(alpha=.3); ax[1].set_xlabel('demo, s'); ax[1].set_ylabel('momentary loudness'); fig.savefig(OUT + '/balance.png', dpi=80)
 fig, ax = plt.subplots(2, 1, figsize=(16, 7), constrained_layout=True)
-for a, k, ps in ((ax[0], 'calm', ('ep_comp', 'ep_mel', 'horn', 'bell', 'pad', 'bass', 'brush', 'softkit')), (ax[1], 'battle', ('b_kit', 'b_bass', 'b_clav', 'b_brass'))):
+for a, k, ps in ((ax[0], 'calm', ('ep_comp', 'ep_mel', 'horn', 'bell', 'pad', 'bass', 'brush', 'softkit')), (ax[1], 'battle', ('b_kit', 'b_bass', 'b_clav', 'b_brass', 'b_lead'))):
     M = [[max(-60, D.kw(P[q][:, b * BAR:(b + 1) * BAR].astype(float))) for b in range(32)] for q in ps]; im = a.imshow(M, aspect='auto', cmap='viridis', vmin=-50, vmax=-18); a.set_yticks(range(len(ps)), ps); a.set_xticks(range(0, 32, 4)); a.set_title(k + ': loudness per bar'); fig.colorbar(im, ax=a)
 fig.savefig(OUT + '/arrangement.png', dpi=80)
