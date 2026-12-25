@@ -4702,5 +4702,257 @@
 23.09,
 23.46
 ]
+},
+"l4|base0|collapse|8": {
+"batch": "l4",
+"variant": "base0",
+"scene": "collapse",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:54:19.152Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.14
+],
+"others": 0.01,
+"active": 234,
+"peak": 697,
+"mean": [
+4.42,
+4.44
+],
+"p95": [
+10.26,
+10.57
+],
+"p99": [
+12.29,
+12.51
+],
+"max": [
+22.25,
+23.17
+],
+"over8": [
+11.48,
+12.47
+],
+"over16": [
+0.37,
+0.49
+]
+},
+"l4|base0|nocut-meteor|8": {
+"batch": "l4",
+"variant": "base0",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:50:59.974Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+2.26,
+1.76
+],
+"others": 0.03,
+"active": 715,
+"peak": 3960,
+"mean": [
+12.1,
+12.18
+],
+"p95": [
+39.55,
+40.04
+],
+"p99": [
+43.82,
+44.21
+],
+"max": [
+53.54,
+54.92
+],
+"over8": [
+39.51,
+39.75
+],
+"over16": [
+28.77,
+28.89
+]
+},
+"l4|base0|nocut-rubble|8": {
+"batch": "l4",
+"variant": "base0",
+"scene": "nocut-rubble",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:53:52.075Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.17,
+1.1
+],
+"others": 0,
+"active": 965,
+"peak": 3186,
+"mean": [
+20.72,
+20.87
+],
+"p95": [
+51.86,
+52.23
+],
+"p99": [
+59.49,
+60.29
+],
+"max": [
+64.21,
+68.43
+],
+"over8": [
+64,
+65
+],
+"over16": [
+47.17,
+47.33
+]
+},
+"l4|mix0|collapse|8": {
+"batch": "l4",
+"variant": "mix0",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:54:03.796Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.1,
+1.08
+],
+"others": 0,
+"active": 279,
+"peak": 705,
+"mean": [
+3.24,
+3.38
+],
+"p95": [
+6.87,
+7.15
+],
+"p99": [
+8.19,
+8.5
+],
+"max": [
+18.27,
+18.98
+],
+"over8": [
+0.74,
+1.23
+],
+"over16": [
+0.25,
+0.25
+]
+},
+"l4|mix0|nocut-meteor|8": {
+"batch": "l4",
+"variant": "mix0",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:50:18.609Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+3.08,
+2.49
+],
+"others": 0.02,
+"active": 730,
+"peak": 3939,
+"mean": [
+7.6,
+7.69
+],
+"p95": [
+28.2,
+29
+],
+"p99": [
+32.12,
+34.88
+],
+"max": [
+39.04,
+41.57
+],
+"over8": [
+31.36,
+32.1
+],
+"over16": [
+23.58,
+23.83
+]
+},
+"l4|mix0|nocut-rubble|8": {
+"batch": "l4",
+"variant": "mix0",
+"scene": "nocut-rubble",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:52:02.991Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.59,
+1.26
+],
+"others": 0,
+"active": 868,
+"peak": 2722,
+"mean": [
+11.13,
+11.37
+],
+"p95": [
+31.21,
+31.45
+],
+"p99": [
+36.53,
+38.11
+],
+"max": [
+42.91,
+44.64
+],
+"over8": [
+43.67,
+44.5
+],
+"over16": [
+35.17,
+36.17
+]
 }
 }
