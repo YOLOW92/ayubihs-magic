@@ -15,7 +15,7 @@ interface View {
   loc: Float64Array; rest: Float64Array; owner: Int32Array; dirtyBodies: Set<number>;
 }
 interface Leaf { p: number; x: number; z: number; sg: number }
-interface Car { id: number; z: number; leaves: Leaf[]; hide: [number, number]; /** 现在门开了几成（画上去的） */ u: number; /** 哪一刻离了轨 */ off: number; pos: THREE.Vector3; quat: THREE.Quaternion; lz: number; seen: boolean }
+interface Car { id: number; z: number; leaves: Leaf[]; hide: [number, number]; /** 现在门开了几成（画上去的） */ u: number; /** 哪一刻离了轨 */ off: number; pos: THREE.Vector3; quat: THREE.Quaternion; lz: number; seen: boolean; /** 物理线程已经回话：这一节按表走着 */ armed: boolean }
 export interface Train {
   init(): Promise<void>; update(): void;
   /** 给灯、声音、发车标看的 */
@@ -28,11 +28,11 @@ export interface Train {
 export function create(ctx: Ctx, plan: Plan): Train {
   const D = ctx.destruction as Drive, T = plan.timetable, R = plan.rail, dir: V3 = [0, 0, R.dir], cars: Car[] = [], ids: number[] = [], M: Motion = { s: 0, v: 0 }, log: Table[] = [timetable(plan)], P = new THREE.Vector3(), Q = new THREE.Quaternion();
   const st: Train['state'] = { s: 0, v: 0, door: 1, arr: 0, chime: 0, dep: 0, shut: 0, why: 'plan', live: false, wreck: false, dark: false };
-  let view: View | null = null, tick = 0, darkAt = Infinity, was = false; /** 1 番线的轨道件，从北到南：[块号, 中心 z] */ let rails = new Float64Array(0);
+  let view: View | null = null, tick = 0, /** 上次发时刻表是第几帧 */ sent = 0, darkAt = Infinity, was = false; /** 1 番线的轨道件，从北到南：[块号, 中心 z] */ let rails = new Float64Array(0);
   const top = () => log[log.length - 1];
   /** 从某一刻起换成新表，交给还在轨上的车 */
   function swap(q: Table) { log.push(q); issue(); }
-  function issue() { if (!st.live) return; const q = top(); for (const c of cars) if (c.off === Infinity) D.drive!(c.id, { dir, rows: q.rows, period: 0, hide: c.hide }); }
+  function issue() { if (!st.live) return; const q = top(); sent = tick; for (const c of cars) c.armed = false; for (const c of cars) if (c.off === Infinity) D.drive!(c.id, { dir, rows: q.rows, period: 0, hide: c.hide }); }
   function release(c: Car, now: number) { if (c.off !== Infinity) return; c.off = now; if (st.live) D.drive!(c.id, null); }
   /** 门扇滑到 u：先往夹层里让 3 厘米，再沿车身滑。物理里门仍在关着的位置 */
   function slide(c: Car, u: number) {
@@ -43,7 +43,7 @@ export function create(ctx: Ctx, plan: Plan): Train {
   function watch(now: number) {
     const q = top(), moving = Math.abs(st.v) > 0.05, head = R.stop - st.s;
     if (!st.wreck) for (const c of cars) if (c.off === Infinity) {
-      if (st.live) { if (D.driven && !D.driven(c.id)) { c.off = now; continue; } } else if (!D.bodyPose!(c.id, P, Q) || Math.abs(P.z - c.z) + Math.abs(P.x - R.x) > 0.25 || Math.abs(P.y - R.y) > 0.12 || Math.abs(Q.dot(c.quat)) < 0.9995) c.off = now;
+      if (st.live) { if (D.driven) { /* 重置、倒流、换表以后，线程要过几帧才回话，这几帧里没在走不算脱轨 */ if (D.driven(c.id)) c.armed = true; else if (c.armed || tick - sent > 90) c.off = now; } } else if (!D.bodyPose!(c.id, P, Q) || Math.abs(P.z - c.z) + Math.abs(P.x - R.x) > 0.25 || Math.abs(P.y - R.y) > 0.12 || Math.abs(Q.dot(c.quat)) < 0.9995) c.off = now;
     }
     const hurt = cars.some(c => c.off !== Infinity); if (hurt && !st.wreck) { st.wreck = true; if (q.why !== 'halt') swap(halt(plan, q, now, 1.3)); return; }
     if (!st.live) return;
@@ -68,7 +68,7 @@ export function create(ctx: Ctx, plan: Plan): Train {
   return {
     state: st, ids,
     async init() {
-      for (const q of plan.place) if (q.g === 'train') { const id = await ctx.destruction.spawn('../station/' + q.a, q.p as V3, q.yaw); ids.push(id); cars.push({ id, z: q.p[2], leaves: [], hide: hide(plan, q.car ?? 0), u: 0, off: Infinity, pos: new THREE.Vector3(...q.p as V3), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), q.yaw), lz: q.p[2], seen: false }); }
+      for (const q of plan.place) if (q.g === 'train') { const id = await ctx.destruction.spawn('../station/' + q.a, q.p as V3, q.yaw); ids.push(id); cars.push({ id, z: q.p[2], leaves: [], hide: hide(plan, q.car ?? 0), u: 0, off: Infinity, pos: new THREE.Vector3(...q.p as V3), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), q.yaw), lz: q.p[2], seen: false, armed: false }); }
       view = (window as unknown as { __destr?: { view: View } }).__destr?.view ?? null; if (!view) return; const V = view, L: number[] = [];
       for (const c of cars) { const n = V.insts[c.id]; n.L.json.pieces.forEach((q, i) => { if (q.floor < 10 || q.floor > 27) return; const p = n.base + i; c.leaves.push({ p, x: V.loc[p * 7], z: V.loc[p * 7 + 2], sg: q.floor % 2 ? 1 : -1 }); }); }
       for (const n of V.insts) if (n && /^(rail_segment|st_via|st_end)/.test(n.name)) n.L.json.pieces.forEach((q, i) => { const p = n.base + i; if (q.p === 'track' && Math.abs(V.rest[p * 7] - R.x) < 0.6) L.push(p, V.rest[p * 7 + 2]); });
