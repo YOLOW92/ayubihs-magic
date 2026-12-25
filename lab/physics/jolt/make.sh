@@ -2,7 +2,7 @@
 # 在 sim 上跑的那一半，由 build.sh 叫。K 是要编哪几份
 set -e; J=/content/jolt; cd $J; T=jolt57
 [ -d emsdk ] || { git clone -q https://github.com/emscripten-core/emsdk; (cd emsdk; ./emsdk install 7.0.5; ./emsdk activate 7.0.5) > emsdk.log 2>&1; }
-[ -d $T ] || { git clone -q --depth 1 -b v5.7.0 -c advice.detachedHead=false https://github.com/jrouwe/JoltPhysics $T.new; bash wrap/patch.sh $T.new; mv $T.new $T; }
+cmp -s wrap/patch.sh $T/.patch && cmp -s wrap/boxbox.h $T/Jolt/Physics/boxbox.h || { rm -rf $T.new; [ -d orig ] || git clone -q --depth 1 -b v5.7.0 -c advice.detachedHead=false https://github.com/jrouwe/JoltPhysics orig; cp -r orig $T.new; bash wrap/patch.sh $T.new; cp wrap/patch.sh $T.new/.patch; mkdir -p $T; rsync -rc --delete $T.new/ $T/; rm -rf $T.new; touch $T/Jolt/Physics/PhysicsSystem.cpp; } # 用内容比，没变的文件不重编
 source emsdk/emsdk_env.sh > /dev/null 2>&1; mkdir -p dist
 for k in $K; do
   F="-O3 -std=c++17 -flto -fno-exceptions -fno-rtti -DNDEBUG -DJPH_OBJECT_LAYER_BITS=32 -msimd128 -msse4.2 -ffp-contract=off -I$J/$T"; L="-sSTACK_SIZE=1048576 -sMALLOC=emmalloc"

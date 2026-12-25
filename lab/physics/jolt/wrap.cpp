@@ -32,7 +32,7 @@
 #define API extern "C"
 #endif
 using namespace JPH;
-namespace JPH { extern std::atomic<int> gSpinWhile; }
+namespace JPH { extern std::atomic<int> gSpinWhile; extern bool gBoxReject; extern int gPairBatch; }
 
 static constexpr int NB = 16384, NS = 65536; // 和 facade 一样，体最多 16384
 static constexpr uint32 STAT = 0x8000; // 组的第 16 位借来记“不动的”，宽相位分两棵树用。所以别人只能用前 15 个组（游戏用到第 7 个）
@@ -47,9 +47,12 @@ struct Clock { double t; static double now() { return std::chrono::duration<doub
 // ---- 各阶段的线程时间：按任务名累计 ----
 static bool gGyro = true; static bool gTimers = false; static constexpr int NJ = 32; static std::atomic<const char *> gJobName[NJ]; static std::atomic<uint32> gJobUs[NJ];
 static void addJob(const char *n, double ms) { for (int i = 0; i < NJ; i++) { const char *c = gJobName[i].load(std::memory_order_acquire); if (!c) { const char *e = nullptr; if (gJobName[i].compare_exchange_strong(e, n)) c = n; else c = e; } if (c == n) { gJobUs[i].fetch_add((uint32)(ms * 1e3 + 0.5), std::memory_order_relaxed); return; } } }
+// ---- 时间线：timers 开到 2 时记每个任务在哪条线程、几时开始几时结束，trace.ts 用 ----
+struct Ev { const char *n; int th; float a, b; }; static int gTimerMode = 0; static Ev gEv[8192]; static std::atomic<int> gNEv, gNTh; static double gT0; static thread_local int tTh = -1;
+static void ran(const char *n, double a) { double b = Clock::now(); if (gTimerMode == 2) { if (tTh < 0) tTh = gNTh.fetch_add(1); int i = gNEv.fetch_add(1); if (i < 8192) gEv[i] = {n, tTh, float(a - gT0), float(b - gT0)}; } addJob(n, b - a); }
 template <class Base> struct Timed final : Base { using Base::Base; using JH = JobSystem::JobHandle; using JF = JobSystem::JobFunction;
-  JH CreateJob(const char *n, ColorArg c, const JF &f, uint32 d = 0) override { if (!gTimers) return Base::CreateJob(n, c, f, d); return Base::CreateJob(n, c, [n, f] { double a = Clock::now(); f(); addJob(n, Clock::now() - a); }, d); }
-  void CreateJobs(const char *n, ColorArg c, const JF &f, JH *o, uint32 k, uint32 d = 0) override { if (!gTimers) return Base::CreateJobs(n, c, f, o, k, d); Base::CreateJobs(n, c, [n, f] { double a = Clock::now(); f(); addJob(n, Clock::now() - a); }, o, k, d); } };
+  JH CreateJob(const char *n, ColorArg c, const JF &f, uint32 d = 0) override { if (!gTimers) return Base::CreateJob(n, c, f, d); return Base::CreateJob(n, c, [n, f] { double a = Clock::now(); f(); ran(n, a); }, d); }
+  void CreateJobs(const char *n, ColorArg c, const JF &f, JH *o, uint32 k, uint32 d = 0) override { if (!gTimers) return Base::CreateJobs(n, c, f, o, k, d); Base::CreateJobs(n, c, [n, f] { double a = Clock::now(); f(); ran(n, a); }, o, k, d); } };
 
 static JobSystem *gJobs = nullptr; static int gThreads = 1; static bool gSpin = false; static TempAllocatorImpl *gTemp = nullptr;
 static float gFr[NS], gRe[NS], gTh[NS]; // 摩擦、弹性、门槛，按形状号
@@ -58,8 +61,9 @@ static Hit gHit[NS]; static std::atomic<int> gNHit; static float gInvH = 60;
 static std::vector<int> gLeaf; /* 只有一个形状的体，按 Jolt 体号直接查，不走虚函数 */
 static inline int leafOf(const Body &b, const SubShapeID &s) { int q = gLeaf[b.GetID().GetIndex()]; return q >= 0 ? q : (int)b.GetShape()->GetSubShapeUserData(s); }
 static const BodyLockInterface *gLock = nullptr;
+static constexpr int HB = 32; static uint32 gStep = 0; struct Block { uint32 step; int at, end; }; static thread_local Block tHit = {0, 0, 0}; // 每条线程一次领 32 格，不然每条接触都在抢同一个计数器
 static void hook(const SubShapeIDPair &k, Vec3Arg n, float l, uint32 pts) {
-  const Body *a = gLock->TryGetBody(k.GetBody1ID()), *b = gLock->TryGetBody(k.GetBody2ID()); if (!a || !b) return; int i = gNHit.fetch_add(1, std::memory_order_relaxed); if (i >= NS) return;
+  const Body *a = gLock->TryGetBody(k.GetBody1ID()), *b = gLock->TryGetBody(k.GetBody2ID()); if (!a || !b) return; if (tHit.step != gStep || tHit.at == tHit.end) { int q = gNHit.fetch_add(HB, std::memory_order_relaxed); if (q + HB > NS) return; tHit = {gStep, q, q + HB}; for (int j = q; j < q + HB; j++) gHit[j].pts = -1; } int i = tHit.at++;
   Hit &h = gHit[i]; h.a = leafOf(*a, k.GetSubShapeID1()); h.b = leafOf(*b, k.GetSubShapeID2()); h.mag = l; h.pts = (int)pts; h.n[0] = n.GetX() * l; h.n[1] = n.GetY() * l; h.n[2] = n.GetZ() * l; if (h.a > h.b) { std::swap(h.a, h.b); for (float &v : h.n) v = -v; } }
 static float mean(const float *t, const Body &a, const SubShapeID &x, const Body &b, const SubShapeID &y) { return 0.5f * (t[leafOf(a, x)] + t[leafOf(b, y)]); } // 和 Rapier 一样取平均
 
@@ -67,7 +71,7 @@ struct World {
   BPL bpl; OVB ovb; ObjectLayerPairFilterMask opf; PhysicsSystem ps; std::vector<Bod> B; std::vector<Shp> S; std::vector<int> fb, fs, dirty, statNew; std::vector<BodyID> kill; float cr = 0.02f, dens = 1; bool sleep = false; int sub = 1; bool first = true; int nHit = 0; bool adj = false; std::vector<int> head, next; std::vector<Hit> rep; float tm[6] = {}; EPhysicsUpdateError err = EPhysicsUpdateError::None; std::vector<int> pairs;
   World(const float *o) { // 0 速度迭代 1 位置迭代 2 子步 3 圆角 4 允许睡 5 陷入余量 6 预判距离 7 baumgarte 8 不许合并接触面
     B.resize(NB); S.resize(NS); gLeaf.assign(NB + NS / 2, -1); head.assign(NS, -1); for (int i = NB; i-- > 0;) fb.push_back(i); for (int i = NS; i-- > 0;) fs.push_back(i);
-    ps.Init(NB + NS / 2, 0, 65536, 40960, bpl, ovb, opf); PhysicsSettings q = ps.GetPhysicsSettings(); q.mNumVelocitySteps = (uint)o[0]; q.mNumPositionSteps = (uint)o[1]; sub = (int)o[2]; cr = o[3]; sleep = o[4] != 0; q.mAllowSleeping = sleep; q.mPenetrationSlop = o[5]; q.mSpeculativeContactDistance = o[6]; q.mBaumgarte = o[7]; q.mUseManifoldReduction = o[8] == 0; gGyro = o[11] != 0; if (o[9] > 0) { q.mBodyPairCacheMaxDeltaPositionSq = o[9] * o[9]; q.mBodyPairCacheCosMaxDeltaRotationDiv2 = std::cos(o[10] * 0.5f); }
+    ps.Init(NB + NS / 2, 0, 65536, 40960, bpl, ovb, opf); PhysicsSettings q = ps.GetPhysicsSettings(); q.mNumVelocitySteps = (uint)o[0]; q.mNumPositionSteps = (uint)o[1]; sub = (int)o[2]; cr = o[3]; sleep = o[4] != 0; q.mAllowSleeping = sleep; q.mPenetrationSlop = o[5]; q.mSpeculativeContactDistance = o[6]; q.mBaumgarte = o[7]; q.mUseManifoldReduction = o[8] == 0; gGyro = o[11] != 0; gBoxReject = o[12] != 0; gPairBatch = std::max(1, std::min(16, (int)o[13])); if (o[9] > 0) { q.mBodyPairCacheMaxDeltaPositionSq = o[9] * o[9]; q.mBodyPairCacheCosMaxDeltaRotationDiv2 = std::cos(o[10] * 0.5f); }
     ps.SetPhysicsSettings(q); ps.SetGravity(Vec3(0, -9.81f, 0)); ps.SetCombineFriction([](const Body &a, const SubShapeID &x, const Body &b, const SubShapeID &y) { return mean(gFr, a, x, b, y); }); ps.SetCombineRestitution([](const Body &a, const SubShapeID &x, const Body &b, const SubShapeID &y) { return mean(gRe, a, x, b, y); }); }
   BodyInterface &bi() { return ps.GetBodyInterfaceNoLock(); }
   void touch(int b) { Bod &q = B[b]; if (!q.listed) { q.listed = true; dirty.push_back(b); } }
@@ -111,19 +115,19 @@ struct World {
     if (!addS.empty()) { auto h = I.AddBodiesPrepare(addS.data(), (int)addS.size()); I.AddBodiesFinalize(addS.data(), (int)addS.size(), h, EActivation::DontActivate); } if (!addD.empty()) { auto h = I.AddBodiesPrepare(addD.data(), (int)addD.size()); I.AddBodiesFinalize(addD.data(), (int)addD.size(), h, EActivation::Activate); }
     if (first) { first = false; ps.OptimizeBroadPhase(); } }
   void step(float h) {
-    double a = Clock::now(); flush(); double b = Clock::now(); gNHit.store(0); gInvH = sub / h; gLock = &ps.GetBodyLockInterfaceNoLock(); gContactImpulseHook = hook; if (gSpin) gSpinWhile.store(1); int e = (int)ps.Update(h, sub, gTemp, gJobs); if (gSpin) gSpinWhile.store(0); if (e) err = EPhysicsUpdateError(int(err) | e); double c = Clock::now();
+    double a = Clock::now(); gNEv.store(0); gT0 = a; flush(); double b = Clock::now(); gNHit.store(0); gStep++; gInvH = sub / h; gLock = &ps.GetBodyLockInterfaceNoLock(); gContactImpulseHook = hook; if (gSpin) gSpinWhile.store(1); int e = (int)ps.Update(h, sub, gTemp, gJobs); if (gSpin) gSpinWhile.store(0); if (e) err = EPhysicsUpdateError(int(err) | e); double c = Clock::now();
     nHit = min(gNHit.load(), NS); // 线程交上来的次序不定。要报的才排序，结果就每次一样；同一对形状可能分成几个面（地面是许多盒子），过四分之一门槛的先留下，合起来再比
-    rep.clear(); for (int i = 0; i < nHit; i++) { const Hit &k = gHit[i]; float th = min(gTh[k.a], gTh[k.b]); if (k.mag * gInvH > 0.25f * th) rep.push_back(k); }
+    rep.clear(); for (int i = 0; i < nHit; i++) { const Hit &k = gHit[i]; if (k.pts < 0) continue; float th = min(gTh[k.a], gTh[k.b]); if (k.mag * gInvH > 0.25f * th) rep.push_back(k); }
     std::sort(rep.begin(), rep.end(), [](const Hit &x, const Hit &y) { return x.a != y.a ? x.a < y.a : x.b != y.b ? x.b < y.b : x.n[0] != y.n[0] ? x.n[0] < y.n[0] : x.n[1] != y.n[1] ? x.n[1] < y.n[1] : x.n[2] < y.n[2]; });
     { size_t o = 0, N = rep.size(); for (size_t i = 0; i < N;) { Hit k = rep[i]; size_t j = i + 1; for (; j < N && rep[j].a == k.a && rep[j].b == k.b; j++) { k.mag += rep[j].mag; for (int c = 0; c < 3; c++) k.n[c] += rep[j].n[c]; } i = j; k.mag *= gInvH / sub; for (float &v : k.n) v *= gInvH / sub; if (k.mag > min(gTh[k.a], gTh[k.b])) rep[o++] = k; } rep.resize(o); }
     adj = false; double d = Clock::now(); tm[0] = float(b - a); tm[1] = float(c - b); tm[2] = float(d - c); }
   void read(int n) { double a = Clock::now(); const BodyLockInterface &L = ps.GetBodyLockInterfaceNoLock(); for (int k = 0; k < n; k++) { int i = gList[k]; Bod &b = B[i]; if (!b.made) continue; const Body *o = L.TryGetBody(b.id); RVec3 p = o->GetPosition(); Quat q = o->GetRotation(); Vec3 v = o->GetLinearVelocity(), w = o->GetAngularVelocity(); double *P = gPose + i * 7; float *V = gVel + i * 6; P[0] = p.GetX(); P[1] = p.GetY(); P[2] = p.GetZ(); P[3] = q.GetX(); P[4] = q.GetY(); P[5] = q.GetZ(); P[6] = q.GetW(); V[0] = v.GetX(); V[1] = v.GetY(); V[2] = v.GetZ(); V[3] = w.GetX(); V[4] = w.GetY(); V[5] = w.GetZ(); } tm[3] = float(Clock::now() - a); }
-  int touching(int s, int32_t *out, int cap) { if (!adj) { adj = true; std::fill(head.begin(), head.end(), -1); next.resize(nHit * 2 + 2); for (int i = 0; i < nHit; i++) { next[i * 2] = head[gHit[i].a]; head[gHit[i].a] = i * 2; next[i * 2 + 1] = head[gHit[i].b]; head[gHit[i].b] = i * 2 + 1; } } int n = 0; for (int e = head[s]; e >= 0 && n < cap; e = next[e]) { const Hit &h = gHit[e >> 1]; if (h.pts <= 0) continue; out[n++] = (e & 1) ? h.a : h.b; } return n; }
+  int touching(int s, int32_t *out, int cap) { if (!adj) { adj = true; std::fill(head.begin(), head.end(), -1); next.resize(nHit * 2 + 2); for (int i = 0; i < nHit; i++) { if (gHit[i].pts < 0) continue; next[i * 2] = head[gHit[i].a]; head[gHit[i].a] = i * 2; next[i * 2 + 1] = head[gHit[i].b]; head[gHit[i].b] = i * 2 + 1; } } int n = 0; for (int e = head[s]; e >= 0 && n < cap; e = next[e]) { const Hit &h = gHit[e >> 1]; if (h.pts <= 0) continue; out[n++] = (e & 1) ? h.a : h.b; } return n; }
 };
 
 API float *j_arg() { return gArg; } API double *j_pose() { return gPose; } API float *j_vel() { return gVel; } API int32_t *j_list() { return gList; } API float *j_buf(int n) { if ((int)gBuf.size() < n) gBuf.resize(n); return gBuf.data(); }
 API void j_init(int threads, int spin, int timers) {
-  static bool up = false; gTimers = timers != 0; gSpin = spin != 0; if (!up) { up = true; RegisterDefaultAllocator(); Factory::sInstance = new Factory(); RegisterTypes(); gTemp = new TempAllocatorImpl(96 * 1024 * 1024); }
+  static bool up = false; gTimers = timers != 0; gTimerMode = timers; gSpin = spin != 0; if (!up) { up = true; RegisterDefaultAllocator(); Factory::sInstance = new Factory(); RegisterTypes(); gTemp = new TempAllocatorImpl(96 * 1024 * 1024); }
   if (gJobs && threads == gThreads) return; delete gJobs; gThreads = threads;
 #ifdef __EMSCRIPTEN_PTHREADS__
   gJobs = threads > 1 ? (JobSystem *)new Timed<JobSystemThreadPool>(2048, 8, threads - 1) : (JobSystem *)new Timed<JobSystemThreadPool>(2048, 8, 0);
@@ -144,5 +148,6 @@ API void w_step(World *w, float h) { w->step(h); } API void w_read(World *w, int
 API int w_reports(World *w) { int n = (int)w->rep.size(); float *o = j_buf(n * 6 + 6); for (int i = 0; i < n; i++) { const Hit &h = w->rep[i]; o[i * 6] = (float)h.a; o[i * 6 + 1] = (float)h.b; o[i * 6 + 2] = h.mag; o[i * 6 + 3] = h.n[0]; o[i * 6 + 4] = h.n[1]; o[i * 6 + 5] = h.n[2]; } return n; }
 API int w_touching(World *w, int s) { return w->touching(s, (int32_t *)j_buf(4096), 4096); }
 /** 数写在 arg：0-3 同步、解算、收撞击、读回的毫秒；4 接触面 5 接触点 6 体 7 出过的错 */
-API void w_stats(World *w) { for (int i = 0; i < 4; i++) gArg[i] = w->tm[i]; int p = 0; for (int i = 0; i < w->nHit; i++) p += gHit[i].pts; gArg[4] = (float)w->nHit; gArg[5] = (float)p; gArg[6] = (float)w->ps.GetNumBodies(); gArg[7] = (float)(int)w->err; }
+API void w_stats(World *w) { for (int i = 0; i < 4; i++) gArg[i] = w->tm[i]; int p = 0, u = 0; for (int i = 0; i < w->nHit; i++) if (gHit[i].pts >= 0) { p += gHit[i].pts; u++; } gArg[4] = (float)u; gArg[5] = (float)p; gArg[6] = (float)w->ps.GetNumBodies(); gArg[7] = (float)(int)w->err; }
 API const char *j_jobName(int i) { return i < NJ ? gJobName[i].load() : nullptr; } API float j_jobMs(int i) { return i < NJ ? gJobUs[i].exchange(0) * 1e-3f : 0; }
+/** 时间线：第 i 条写进 arg（线程、开始、结束毫秒），返回名字；没有了返回 0 */ API const char *j_event(int i) { if (i >= min(gNEv.load(), 8192)) return nullptr; gArg[0] = (float)gEv[i].th; gArg[1] = gEv[i].a; gArg[2] = gEv[i].b; return gEv[i].n; }
