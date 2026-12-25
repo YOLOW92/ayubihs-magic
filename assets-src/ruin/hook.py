@@ -15,7 +15,7 @@ edit('asset.ts', './ruin/load', ("import { testBuilding, testCar } from './testA
 edit('view.ts', './ruin/load',
      ("import { drivePos, type Drive } from './drive';", "import { drivePos, type Drive } from './drive';\nimport { low, on as ruinOn } from './ruin/load';"),
      # 新断口顶点多，缓冲一次开够，免得加载到一半整块搬家
-     ("full ? 5800000 : 700000, full ? 9200000 : 1200000", "(full ? 5800000 : 700000) + (ruinOn ? 700000 : 0), (full ? 9200000 : 1200000) + (ruinOn ? 1700000 : 0)"),
+     ("full ? 5800000 : 700000, full ? 9200000 : 1200000", "(full ? 5800000 : 700000) + (ruinOn ? 700000 : 0), (full ? 9200000 : 1200000) + (ruinOn ? 2600000 : 0)"),
      ("json.protos[n].chunks.map(c => id(c.mesh, isGlass[k]))", "json.protos[n].chunks.map(c => id(c.mesh, isGlass[k], low(geo, c.mesh)))"),
      # 每件的磨损：画裂纹、掉皮、露筋。没有坑的件把第四个纹素的 w 写成负的磨损；碎块跟着原来那件
      ("  private dents = new Map<number, Float32Array>();", "  /** 每件的磨损 0..1（fx2 才有值，见 ruin/glsl.ts） */ wear = new Float32Array(0); /** 每帧摆好位置之后、上传之前再加点东西（ruin/） */ extra: (() => void) | null = null;\n  setWear(p: number, v: number) { const was = this.hurt(p); this.wear[p] = v; const c = this.cell[p]; if (c >= 0 && was !== this.hurt(p)) this.dirtyCells.add(c); this.stamp(p); }\n  /** 换一种形状画，-1 是换回原来的 */ private geo0 = new Map<number, number>(); regeo(p: number, g: number) { const o = this.geo0.get(p); if (g < 0) { if (o === undefined) return; g = o; this.geo0.delete(p); } else if (o === undefined) this.geo0.set(p, this.geo[p]); if (this.geo[p] === g) return; this.geo[p] = g; if (this.slot[p] >= 0) { this.showPart(p, false); this.showPart(p, true); const w = this.owner[p]; if (w >= 0) this.dirtyBodies.add(w & ~SINGLE); } }\n  private dents = new Map<number, Float32Array>();"),

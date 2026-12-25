@@ -15,8 +15,8 @@ void grains(vec2 q, float dens, float px, float k, inout vec3 al, inout vec3 nw)
 /** 新露出来的混凝土：灰水泥里嵌着一到两厘米的石子，有的鼓出来，有的崩掉留个坑 */
 void aggregate(vec2 p, float px, float k, vec3 T, vec3 B, inout vec3 al, inout vec3 nw, inout float ro){
  al=mix(al,vec3(dot(al,vec3(.36)))*vec3(1.30,1.27,1.20),.8*k);
- for(int o=0;o<2;o++){ float s=o==0?34.:71., q=px*s, on=k*smoothstep(.55,.2,q); if(on<.01) continue; vec4 c=cell2(p*s+float(o)*13.7,3.+float(o)); float h=c.w, r=.16+.12*fract(h*17.), d=length(c.xy), m=smoothstep(r+.14,r-.02,d)*step(o==0?.38:.30,h)*smoothstep(0.,.06,c.z), hole=step(fract(h*53.),.22);
-  vec3 st=mix(mix(vec3(.23,.225,.215),vec3(.37,.355,.33),fract(h*29.)),vec3(.30,.23,.17),step(.82,fract(h*7.))); al=mix(al,mix(st,al*.42,hole),m*on*.85); vec2 g=c.xy/max(r,.05)*mix(.75,-.9,hole); nw=normalize(nw+(T*g.x+B*g.y)*m*on*.75); }
+ for(int o=0;o<2;o++){ float s=o==0?34.:71., q=px*s, on=k*smoothstep(.55,.2,q); if(on<.01) continue; vec4 c=cell2(p*s+float(o)*13.7,3.+float(o)); float h=c.w, r=.16+.12*fract(h*17.), d=length(c.xy), m=smoothstep(r+.14,r-.02,d)*step(o==0?.38:.30,h)*smoothstep(0.,.06,c.z), hole=step(fract(h*53.),.13);
+  vec3 st=mix(mix(vec3(.23,.225,.215),vec3(.37,.355,.33),fract(h*29.)),vec3(.30,.23,.17),step(.82,fract(h*7.))); al=mix(al,mix(st,al*.50,hole),m*on*(.35+.45*fract(h*11.))); vec2 g=c.xy/max(r,.05)*mix(.75,-.9,hole); nw=normalize(nw+(T*g.x+B*g.y)*m*on*.5); }
  ro=mix(ro,.95,k); }
 /** 离这一件挨过的几下爆炸有多近，0..1 */
 float hitNear(){ if(vHit.x<0.) return 0.; float r=0.; for(int k=0;k<4;k++){ int id=int(vHit[k]); if(id<0) break; vec4 a=texelFetch(tHits,ivec2(id,0),0), b=texelFetch(tHits,ivec2(id,1),0), c=texelFetch(tHits,ivec2(id,2),0); if(uNow<c.x||c.y>.5) continue; vec3 u=b.xyz-a.xyz; float t=clamp(dot(vRest-a.xyz,u)/max(dot(u,u),1e-6),0.,1.); r=max(r,1.-length(vRest-a.xyz-u*t)/a.w); } return clamp(r,0.,1.); }

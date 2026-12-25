@@ -95,7 +95,12 @@ class Src:
     """外表面按 (平面, 层, 种子, 贴图映射) 分组"""
     def __init__(s, m, keep):
         P, N, U, C, L, S = (m[k][keep] for k in ('P', 'N', 'U', 'C', 'lay', 'seed')); fn = unit(tnorm(P)); s.g = {}
-        for i in range(len(P)): n = fn[i]; s.g.setdefault((*np.round(n, 2) + 0., round(float(P[i, 0] @ n), 3), L[i], round(S[i], 3)), []).append(i)
+        for i in range(len(P)):
+            n = fn[i]; key = (*np.round(n, 2) + 0., round(float(P[i, 0] @ n), 3), L[i], round(S[i], 3))
+            # 同一平面上贴图起点不同的分开（吊顶一块一个原点），不然插值会把格子线扭弯：比的是贴图坐标外推到平面上固定一点的值
+            e1, e2 = P[i, 1] - P[i, 0], P[i, 2] - P[i, 0]; A2 = np.linalg.norm(np.cross(e1, e2))
+            if A2 > 4e-3: o = n * (P[i, 0] @ n); M_ = np.linalg.pinv(np.stack([e1, e2]), rcond=1e-4) @ np.stack([U[i, 1] - U[i, 0], U[i, 2] - U[i, 0]]); uo = U[i, 0] + (o - P[i, 0]) @ M_; key += (*np.round(uo * 25).astype(int), *np.round(M_ * 4).astype(int).ravel())
+            s.g.setdefault(key, []).append(i)
         s.P, s.N, s.U, s.C, s.L, s.S, s.fn = P, N, U, C, L, S, fn
 
 def raster(poly_pts, fn, step):
@@ -134,7 +139,7 @@ def redo(m, kind, mat, half, pos, seed, tris=1000, extra=None, bars=None, stick=
     core = surf(np.maximum(g1 + SK, cut), tgt); M = Mesh(); S = Src(m, outer); skins = []
     # 皮
     for key, ids in S.g.items():
-        ids = np.array(ids); L, sd = key[4], S.S[ids[0]]; nn = unit(S.fn[ids].mean(0)); A = np.linalg.norm(tnorm(S.P[ids]), axis=1).sum() / 2; a = unit(np.cross(nn, [0, 0, 1.] if abs(nn[2]) < .8 else [1., 0, 0])); b = np.cross(nn, a); o_ = S.P[ids[0], 0]
+        ids = np.array(ids); L, sd = int(key[4]), S.S[ids[0]]; nn = unit(S.fn[ids].mean(0)); A = np.linalg.norm(tnorm(S.P[ids]), axis=1).sum() / 2; a = unit(np.cross(nn, [0, 0, 1.] if abs(nn[2]) < .8 else [1., 0, 0])); b = np.cross(nn, a); o_ = S.P[ids[0], 0]
         val = lambda p3: near(p3 - nn * .002, TC)[0] - eat(p3, np.zeros(len(p3)), cover * min(1, k * 1.2)) - .003
         pl = lambda p: (p - o_) @ np.c_[a, b]; back = lambda q: o_ + q @ np.stack([a, b])
         if A < 2.5e-3:  # 倒角一类的小条：按中心留或不留

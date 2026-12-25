@@ -28,5 +28,5 @@ if __name__ == '__main__':
     # 碎石子：不进物理，几千颗，每颗六十来个三角形；按最长半边 1 归一，材质用灰的混凝土层
     for i, flat in enumerate((.5, .42, .6, .5, .34, .62, .26)):
         L = .3; half = np.array([L * rng.uniform(.8, 1), L * flat * 1.15, L * rng.uniform(.62, .85)]) / 2; r = chunk.redo(rock(rng, half, {}, 6), 'wall', 'concrete', half * 3, [0, 0, 0], 700 + i * 13, 200, None, 1, 0.); g = r[1]; T = g['P'][g['I']]; T = (T - (g['P'].max(0) + g['P'].min(0)) / 2) / np.abs(g['P'] - (g['P'].max(0) + g['P'].min(0)) / 2).max(); N = chunk.soften(T, 30); k = np.abs(chunk.unit(chunk.tnorm(T))).argmax(1); U = np.stack([np.where(k[:, None] == 0, T[:, :, 2], T[:, :, 0]), np.where(k[:, None] == 1, T[:, :, 2], T[:, :, 1])], -1) * .16 + i * .37
-        O = chunk.Mesh(); O.add(T, N, U, 1, (i % 8 + .4) / 8, np.stack([np.clip(.62 + .3 * N[:, :, 1], .3, .95), np.full(N.shape[:2], .22), np.zeros(N.shape[:2]), np.full(N.shape[:2], .25)], -1)); o = O.out(); M.append((f'grit{i}', o)); print(f'grit{i}', len(o['I']), len(o['P']))
+        O = chunk.Mesh(); O.add(T, N, U, 16, (i % 8 + .4) / 8, np.stack([np.clip(.62 + .3 * N[:, :, 1], .3, .95), np.full(N.shape[:2], .08), np.zeros(N.shape[:2]), np.full(N.shape[:2], .25)], -1)); o = O.out(); M.append((f'grit{i}', o)); print(f'grit{i}', len(o['I']), len(o['P']))
     print('包', pack(sys.argv[1] + '/bits.bin', M))
