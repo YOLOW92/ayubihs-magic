@@ -4,7 +4,7 @@ import json, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import signal
-from storm import BAR, CH, N, NB, S16, SECTION, SR, blocks, lufs, true_peak, motif, bass_bar
+from storm import BAR, CH, N, NB, S16, SECTION, SR, blocks, lufs, true_peak, THEME, UNISON, bass_bar
 
 D = sys.argv[1]
 BANDS = [(20, 40), (40, 80), (80, 160), (160, 320), (320, 640), (640, 1280), (1280, 2560), (2560, 5120), (5120, 10240), (10240, 20000)]
@@ -130,7 +130,7 @@ R["节拍(拍速,相关)和每小节16格起音"] = {"平时": tempo(calm), "战
 har = []
 for c, ch in enumerate(CH):
     s = slice(c * 2 * BAR + BAR // 4, (c * 2 + 2) * BAR - BAR // 4)
-    pad = {m % 12 for m in ch[7]} | {ch[1] % 12}; mel = {(ch[2] + q) % 12 for _, _, q, _ in motif(c) + motif(c, "inv")} | {n[2] % 12 for b in (c * 2, c * 2 + 1) for n in bass_bar(b)}
+    pad = {m % 12 for m in ch[7]} | {ch[1] % 12}; mel = {n[2] % 12 for b in (c * 2, c * 2 + 1) for n in THEME.get(b, UNISON if b % 16 == 15 else [])} | {n[2] % 12 for b in (c * 2, c * 2 + 1) for n in bass_bar(b)}
     row = [ch[0]]
     for k, ok in (("cold", pad), ("pulse", pad), ("lead", mel | pad), ("bass", mel | pad)):
         v = chroma(P[k][s]); row.append(f"{k} {' '.join(NAMES[i] for i in np.argsort(-v)[:4])} 谱内{100 * sum(v[i] for i in ok):.0f}%")
