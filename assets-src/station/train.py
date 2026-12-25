@@ -14,13 +14,34 @@ def crush(*a):
             n = sum(len(q.A) - 2 for q in c['faces'])
             if n > 260: k = [q for q in c['faces'] if q.lay == SIGN]; c['faces'] = k + decim([q for q in c['faces'] if q.lay != SIGN], int(max(220, n * .36)), 2 * float(np.linalg.norm(p.half)))
     return fn
+class Car(Asset):
+    def bake(s, *a, **k):
+        """车厢里灯光本来就匀：地板、墙板、顶板给定值，不留一格一格的明暗，也不盖脏污噪点（那一层是给街上的墙用的）"""
+        super().bake(*a, **k)
+        for p in s.protos.values():
+            if p.kind == 'glass' or not p.name.startswith(('floor', 'roof', 'w', 'end_')): continue
+            for f in p.faces():
+                P = f.A[:, :3] + p.c; m = P.mean(0)
+                if abs(m[0]) > 1.352 or not FL - .02 < m[1] < 3.56 or abs(m[2]) > 9.8 or f.lay in LAMPY or f.tag == 'gap': continue
+                base = {CAR: .25, PLASTIC: .20, FABRIC: .10}.get(f.lay, .14); n = f.A[0, 4]; flat = f.lay in (CAR, PLASTIC) and np.ptp(f.A[:, 1]) + np.ptp(f.A[:, 2]) > .5 or m[1] < FL + .02
+                f.A[:, 9] = .03 if m[1] > FL + .3 else .10; f.A[:, 11] = 0
+                if flat: f.A[:, 8] = .86; f.A[:, 10] = base + (.05 if n > .5 else 0) - .05 * np.clip((1.9 - P[:, 1]) / .8, 0, 1) * (abs(n) < .5)
+                else: f.A[:, 8] = np.maximum(f.A[:, 8], .6); f.A[:, 10] = np.clip(f.A[:, 10], base * .7, .3)
 def train_st():
-    R = rail.train_car(); A = Asset('train_st'); A.dirt, A.light, A.cap, A.lamps, A.lights, A.size = R.dirt, R.light, R.cap, R.lamps, R.lights, R.size
+    R = rail.train_car(); A = Car('train_st'); A.dirt, A.light, A.cap, A.lamps, A.lights, A.size = R.dirt, R.light, R.cap, R.lamps, R.lights, R.size
     A.weld = True   # 同一处的顶点取一样的明暗，地板、墙板不再一格亮一格暗
     for p in R.protos.values():   # 车厢里的白墙板、隔板原来用塑料层，有颗粒，看着像石灰墙：换成光滑的烤漆层
         for c in p.comps:
             for f in c.f:
                 if f.lay == PLASTIC and abs(f.seed - sd(0)) < 1e-6: f.lay = CAR
+    # 车头方向幕：原来小格是公交线路"環07"，大格是"急行 月見台"；这趟是各停，小格换"各停"、大格只留"月見台"
+    U = lambda x, y: (ATLAS['h_led'][0] + (ATLAS['h_led'][2] - ATLAS['h_led'][0]) * x, ATLAS['h_led'][1] + (ATLAS['h_led'][3] - ATLAS['h_led'][1]) * y); (u0, v0), (um, vm), (u1, v1) = U(0, 0), U(.5, .5), U(1, 1)
+    for n in ('seg_a', 'seg_b'):
+        for c in R.protos[n].comps:
+            for f in c.f:
+                if f.lay != SIGN or abs(f.A[:, 5]).min() < .9 or not (f.A[:, 6].min() > u0 - 1e-4 and f.A[:, 6].max() < u1 + 1e-4 and f.A[:, 7].min() > v0 - 1e-4 and f.A[:, 7].max() < v1 + 1e-4): continue
+                if f.A[:, 7].max() < vm + 1e-4: f.A[:, 6] = u0 + (f.A[:, 6] - u0) / .165 * .19; f.A[:, 7] += vm - v0
+                elif f.A[:, 6].min() > u0 - 1e-4: a, b = f.A[:, 6].min(), f.A[:, 6].max(); f.A[:, 6] = U(.62, 0)[0] + (f.A[:, 6] - a) / (b - a) * (u1 - U(.62, 0)[0])
     raw = lambda n: [c.xf(t=R.protos[n].c) for c in R.protos[n].comps]; G = {}
     def key(k, c):
         if c[1] > TOPY: return f'roof{k}'
