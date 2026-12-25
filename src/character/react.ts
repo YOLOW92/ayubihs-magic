@@ -4,9 +4,10 @@ import { clamp, smooth, wrap, type F32 } from './qmath';
 interface Blast { x: number; y: number; z: number; birth: number; s: number; done: boolean }
 interface Wind { id: string; pos: V3; birth: number; end: number; strong: number }
 /** 近处爆炸要身体做出的反应。k 0..1 强度，near=护头踉跄，否则只侧身眯眼 */
-export interface Reaction { k: number; near: boolean; x: number; z: number }
+export interface Reaction { k: number; near: boolean; x: number; z: number; /** 爆炸强度、到胸口的距离（米） */ s: number; d: number }
 export class React {
-  private blasts: Blast[] = []; private winds: Wind[] = []; private queue: Reaction = { k: 0, near: false, x: 0, z: 0 };
+  private blasts: Blast[] = []; private winds: Wind[] = []; private queue: Reaction = { k: 0, near: false, x: 0, z: 0, s: 0, d: 0 };
+  /** 受力层接管了气浪反应：poll 不再给 index.ts，由受力层自己调 take */ mine = false;
   /** 当前位置的持续风强（米/秒量级），雨衣和上身用 */
   windy = 0;
   constructor(private ctx: Ctx, private at: { x: number; y: number; z: number }) {
@@ -22,12 +23,13 @@ export class React {
     for (const b of this.blasts) { const a = now - b.birth; if (a < 0 || a > 1.4) continue; const dx = x - b.x, dy = y - b.y, dz = z - b.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + .5, m = b.s * 46 / (1 + (d / 9) ** 2) * (Math.exp(-a * 5.5) - .30 * Math.exp(-((a - .52) ** 2) * 22)) / d; o[0] += dx * m; o[1] += (dy * .6 + d * .25) * m; o[2] += dz * m; } // 先推，再往回吸一口
     for (const w of this.winds) { if (now < w.birth || now > w.end + .8) continue; const s = (now >= w.strong ? 1 : .4) * smooth(-.05, .5, now - w.birth) * (now > w.end ? 1 - (now - w.end) / .8 : 1), dx = x - w.pos[0], dz = z - w.pos[2], d = Math.hypot(dx, dz) + .5, m = s * 11 * smooth(35, 6.6, d) / d; o[0] += (-dz - dx * .35) * m; o[1] += 2.2 * m * d / 11; o[2] += (dx - dz * .35) * m; }
   };
+  poll(): Reaction | null { return this.mine ? null : this.take(); }
   /** 每步调一次。返回这一步新到达的气浪反应（没有就 null），对象复用 */
-  poll(): Reaction | null {
+  take(): Reaction | null {
     const now = this.ctx.time.now, { at, queue: q } = this; let hit = false;
     { let m = 0; for (const w of this.winds) if (now >= w.birth && now <= w.end) m = Math.max(m, (now >= w.strong ? 11 : 4.4) * smooth(35, 6.6, Math.hypot(at.x - w.pos[0], at.z - w.pos[2]))); this.windy += (m - this.windy) * .08; }
     if (this.ctx.time.rewinding) return null;
-    for (const b of this.blasts) { if (b.done || now < b.birth + .05) continue; b.done = true; const dx = at.x - b.x, dz = at.z - b.z, d = Math.hypot(dx, at.y + 1 - b.y, dz), r = 8 * Math.cbrt(Math.max(b.s, .05)); if (d > r * 2.5) continue; const near = d < r, k = near ? clamp(1.15 - d / r * .7, .45, 1) : (1 - (d - r) / (r * 1.5)) * .6, l = Math.hypot(dx, dz) || 1; if (hit && k < q.k) continue; q.k = k; q.near = near; q.x = dx / l; q.z = dz / l; hit = true; }
+    for (const b of this.blasts) { if (b.done || now < b.birth + (this.mine ? .02 : .05)) continue; b.done = true; const dx = at.x - b.x, dz = at.z - b.z, d = Math.hypot(dx, at.y + 1 - b.y, dz), r = 8 * Math.cbrt(Math.max(b.s, .05)); if (d > r * 2.5) continue; const near = d < r, k = near ? clamp(1.15 - d / r * .7, .45, 1) : (1 - (d - r) / (r * 1.5)) * .6, l = Math.hypot(dx, dz) || 1; if (hit && k < q.k) continue; q.k = k; q.near = near; q.x = dx / l; q.z = dz / l; q.s = b.s; q.d = d; hit = true; }
     while (this.blasts.length && now - this.blasts[0].birth > 70) this.blasts.shift(); return hit ? q : null;
   }
 }
