@@ -156,4 +156,4 @@
 ## 收尾清理
 
 ## 公开发布
-游戏名 12-25 已改成 **ayubihs magic**（全小写），标题、说明、压缩包都用它，压缩包叫 `ayubihs-magic-windows.zip`。最终包验过后（个人号凭据用 `GH_CONFIG_DIR=~/.config/gh-personal`），统筹把干净的一份（不带开发历史、内部文档、机器地址）公开传到作者的 GitHub 账号 YOLOW92（不是公司账号），仓库名 ayubihs-magic（shibuya 倒过来），网址 https://yolow92.github.io/ayubihs-magic/，再开 GitHub Pages 让人点链接就能玩。代码 Apache-2.0，附 NOTICE；自己做的素材（模型、贴图、特效、动作改编、音效、配乐）CC BY 4.0；第三方素材按 CREDITS.md 各自的协议。游戏必须能在子目录路径下跑；Pages 发不了 COOP/COEP 头，用自己写的小 service worker 补头，网页版也要能用多核，补不上时才退回单线程。
+游戏名 12-25 已改成 **Ayubihs Magic**（首字母大写），处处署名 YOLOW92（标题、载入、暂停、说明、许可、压缩包里的说明都要有），标题、说明、压缩包都用它，压缩包叫 `ayubihs-magic-windows.zip`。最终包验过后（个人号凭据用 `GH_CONFIG_DIR=~/.config/gh-personal`），统筹把干净的一份（不带开发历史、内部文档、机器地址）公开传到作者的 GitHub 账号 YOLOW92（不是公司账号），仓库名 ayubihs-magic（shibuya 倒过来），网址 https://yolow92.github.io/ayubihs-magic/，再开 GitHub Pages 让人点链接就能玩。代码 Apache-2.0，附 NOTICE；自己做的素材（模型、贴图、特效、动作改编、音效、配乐）CC BY 4.0；第三方素材按 CREDITS.md 各自的协议。游戏必须能在子目录路径下跑；Pages 发不了 COOP/COEP 头，用自己写的小 service worker 补头，网页版也要能用多核，补不上时才退回单线程。
