@@ -28,7 +28,7 @@ export class Bolts {
 uniform mat4 viewMatrix, projectionMatrix; uniform vec3 cameraPosition; uniform float uNow, uPx; out vec3 vQ; flat out vec2 vI; out float vW;
 void main() { float t = uNow - c0.w; gl_Position = vec4(2., 2., 2., 1.); if (t < 0. || t > .9) return;
   float lead = clamp(t / .022, 0., 1.), sd = c4.z, k = 0.; if (c4.x > lead) return;
-  for (int i = 0; i < 4; i++) { float s = float(i) * (.062 + .05 * fract(sd * float(i + 3) * 7.13)), a = i == 0 ? 1. : .3 + .7 * fract(sd * float(i + 1) * 3.7); if (c3.w > .5 && i > 0) a *= .12; if (t >= s) k += a * exp(-(t - s) / (.022 + .014 * float(i))); }
+  for (int i = 0; i < 3; i++) { float s = float(i) * .102, a = i == 0 ? 1. : (i == 1 ? .5 : .28) * (.7 + .6 * fract(sd * float(i + 1) * 3.7)); if (c3.w > .5 && i > 0) a *= .12; if (t >= s) k += a * exp(-(t - s) / (.016 + .012 * float(i))); }
   k += .03 * exp(-t * 14.) * (c3.w > .5 ? .2 : 1.);
   bool e = position.y > .5; vec3 p = e ? c2.xyz : c1.xyz, d = normalize(e ? c3.xyz - c1.xyz : c2.xyz - c0.xyz); vec4 q = viewMatrix * vec4(p, 1.); float z = max(-q.z, .1), w = max(c1.w * 14., uPx * z * 9.);
   vec3 r = normalize(cross(d, normalize(cameraPosition - p))); gl_Position = projectionMatrix * viewMatrix * vec4(p + r * position.x * w, 1.); vQ = vec3(position.xy, z); vI = vec2(k * c2.w * c4.w, max(c1.w, uPx * z * .7) / w); vW = min(1., c1.w / (uPx * z * .7)); }`,

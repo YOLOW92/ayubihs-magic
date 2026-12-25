@@ -39,7 +39,7 @@ float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)
 /** 天空方向 → 颜色。lod 高就是模糊的天色，给雾用 */
 export const SKY = /* glsl */`
 uniform sampler2D tSky; uniform vec2 uSkyR; uniform vec4 uFlash;
-vec3 skyCol(vec3 d, float lod){ vec2 q=vec2(atan(d.z,d.x)*.15915494+.5, 1.-asin(clamp(d.y,.004,1.))*.63661977); return exp2(uSkyR.x+textureLod(tSky,q,lod).rgb*uSkyR.y)*(1.+uFlash.w*vec3(1.6,1.8,2.2)*(.4+.6*max(dot(d,uFlash.xyz),0.))); }
+vec3 skyCol(vec3 d, float lod){ vec2 q=vec2(atan(d.z,d.x)*.15915494+.5, 1.-asin(clamp(d.y,.004,1.))*.63661977); return exp2(uSkyR.x+textureLod(tSky,q,lod).rgb*uSkyR.y)*(1.+uFlash.w*vec3(1.6,1.8,2.2)*(.25+1.1*pow(max(dot(d,uFlash.xyz),0.),4.))); }
 `;
 /** 天穹可见度：四个高度切片的 (可见度, 偏向 xyz)。P 世界坐标，n 世界法线 */
 export const SKYVIS = /* glsl */`

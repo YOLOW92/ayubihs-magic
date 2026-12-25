@@ -86,7 +86,7 @@ void main(){ vec2 uv=vUv; float react=0.; float z0=lz(textureLod(tDepth,uv,0.).r
  o=vec4(max(c,vec3(0.)),react); }`;
 
 /** 时间抗锯齿 + 上采样到输出分辨率。没有逐物体速度：用深度重投影 + 方差裁剪 + 深度不符就丢历史 */
-export const TAA = `uniform sampler2D tCur,tHist,tDepth; uniform vec2 uSize,uOut,uJit,uNF; uniform mat4 uInvVP,uPrevVP; uniform float uReset,uExp; uniform vec4 uMvA,uMvB; /* 人物圆柱：脚底位置、半径；位移、高度 */
+export const TAA = `uniform sampler2D tCur,tHist,tDepth; uniform vec2 uSize,uOut,uJit,uNF; uniform mat4 uInvVP,uPrevVP; uniform float uReset,uExp,uGain; uniform vec4 uMvA,uMvB; /* 人物圆柱：脚底位置、半径；位移、高度 */
 float lz(float d){ return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }
 vec3 enc(vec3 c){ c*=uExp; c/=1.+max(c.r,max(c.g,c.b)); return vec3(dot(c,vec3(.25,.5,.25)),c.r*.5-c.b*.5,dot(c,vec3(-.25,.5,-.25))); }
 vec3 dec(vec3 y){ vec3 c=max(vec3(y.x+y.y-y.z,y.x+y.z,y.x-y.y-y.z),0.); c/=max(1.-max(c.r,max(c.g,c.b)),.0025); return c/uExp; }
@@ -98,7 +98,7 @@ void main(){ vec2 x=vUv*uSize; ivec2 i0=ivec2(floor(x+uJit)), mx=ivec2(uSize)-1;
  { vec3 m=wp.xyz-uMvA.xyz; if(uMvA.w>0.&&m.y>.07&&m.y<uMvB.w&&dot(m.xz,m.xz)<uMvA.w*uMvA.w){ vec4 pm=uPrevVP*vec4(wp.xyz-uMvB.xyz,1.); vec2 hm=vUv+(pm.xy/pm.w*.5+.5)-duv; vec4 a=textureLod(tHist,huv,0.),b=textureLod(tHist,hm,0.); if(length(enc(max(b.rgb,0.))-cur)+3.*abs(b.a-pm.w)/pm.w+.012<length(enc(max(a.rgb,0.))-cur)+3.*abs(a.a-pp.w)/pp.w){ huv=hm; pp=pm; } } }
 
  if(uReset>.5||any(lessThan(huv,vec2(0.)))||any(greaterThan(huv,vec2(1.)))){ o=vec4(dec(cur),z); return; }
- vec4 h=cr(tHist,huv); float zp=textureLod(tHist,huv,0.).a; vec3 hy=enc(max(h.rgb,vec3(0.))); m1/=9.; m2/=9.; vec3 sg=sqrt(max(m2-m1*m1,0.)); float mv=length((huv-vUv)*uOut); float g=mix(1.5,1.,clamp(mv*.05,0.,1.)); g=mix(g,.75,react); vec3 a=max(lo,m1-sg*g),b=min(hi,m1+sg*g); a=min(a,cur); b=max(b,cur);
+ vec4 h=cr(tHist,huv); float zp=textureLod(tHist,huv,0.).a; if(uGain>.5){ /* 落雷那几帧亮度一跳几十倍：历史不丢，按附近的亮度比例换算过来再用，边缘不会一下全是锯齿 */ vec2 e=2./uOut; vec3 hm=max((textureLod(tHist,huv+vec2(e.x,0.),0.).rgb+textureLod(tHist,huv-vec2(e.x,0.),0.).rgb+textureLod(tHist,huv+vec2(0.,e.y),0.).rgb+textureLod(tHist,huv-vec2(0.,e.y),0.).rgb)*.25,1e-4), cm=max(dec(m1/9.),1e-4); float rt=clamp(dot(cm,vec3(.25,.5,.25))/dot(hm,vec3(.25,.5,.25)),.004,300.); h.rgb*=mix(1.,rt,smoothstep(.35,.8,abs(log2(rt)))); /* 差得不多就不换算：每帧都按邻域比例修会越修越锐，出网点 */ } vec3 hy=enc(max(h.rgb,vec3(0.))); m1/=9.; m2/=9.; vec3 sg=sqrt(max(m2-m1*m1,0.)); float mv=length((huv-vUv)*uOut); float g=mix(1.5,1.,clamp(mv*.05,0.,1.)); g=mix(g,.75,react); vec3 a=max(lo,m1-sg*g),b=min(hi,m1+sg*g); a=min(a,cur); b=max(b,cur);
  vec3 ct=(a+b)*.5,ex=(b-a)*.5+1e-4; vec3 dv=hy-ct; vec3 q=abs(dv/ex); float mxq=max(q.x,max(q.y,q.z)); vec3 cl=mxq>1.?ct+dv/mxq:hy;
  float al=mix(.055,.12,clamp(mv*.08,0.,1.))*mix(1.,clamp(wm*1.4,.35,1.),step(1.02,uOut.x/uSize.x)); al=max(al,react*.45); float rej=smoothstep(.06,.25,abs(zp-pp.w)/max(pp.w,.1)); al=mix(al,.45,rej*step(z,400.)); al=mix(al,min(al*2.5,.5),smoothstep(1.,4.,mxq)*.5);
  vec3 y=mix(cl,cur,al); o=vec4(dec(y),z); }`;

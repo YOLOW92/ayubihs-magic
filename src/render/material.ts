@@ -45,7 +45,7 @@ export function patchStandard(s: Shader) {
   Object.assign(s.uniforms, U);
   s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <common>', `#include <common>\n${COMMON_PARS}`)
     .replace('#include <lights_fragment_begin>', `${WP}\n${LIGHTS_BEGIN}\n${CLUSTER}`)
-    .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=sv; }`)
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*1.1); reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=sv; }`)
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + NANFIX);
 }
 export function installStandardPatch() { (THREE.MeshStandardMaterial.prototype as unknown as { onBeforeCompile: (s: Shader) => void }).onBeforeCompile = function patchStandardDefault(s) { patchStandard(s); }; }
@@ -120,15 +120,23 @@ vec4 planar(vec3 P, vec3 N, vec3 V, float rough){
 `;
 // 贴花：和灯同一张网格。在着色前改反照率、粗糙度、法线，所以焦痕、霜、裂缝都正常受光
 const DECALS = /* glsl */`
+float decE=1., decGl=0.; vec2 decPc=vec2(0.); /* decE：盖在自发光面上的霜压暗招牌；decGl、decPc：玻璃，在这块玻璃里的位置（0 中间，1 边上） */
+/** 窗上的冰花：每格一朵，六根主枝，枝上斜着排满小刺。m 是米 */
+float fern(vec2 m, float px){ float s=0.; m+=(textureLod(tNoise,m*.45,3.6).rg-.5)*.42; /* 揉弯：枝是弧的，不是贴纸雪花 */ for(int n=0;n<2;n++){ vec2 p=n==0?m*2.6:mat2(.8,.6,-.6,.8)*m*3.7+17.3, c0=floor(p-.5); float w0=px*(n==0?2.6:3.7); for(int j=0;j<2;j++) for(int i=0;i<2;i++){ vec2 c=c0+vec2(i,j); vec3 h=fract(sin(vec3(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3)),dot(c,vec2(419.2,371.9))))*43758.5453); vec2 q=p-c-.15-.7*h.xy; float a=atan(q.y,q.x)*.95492966+h.z*6., l=length(q), k=abs(fract(a)-.5)*1.0471976, u=l*cos(k), v=l*sin(k); /* u 沿枝，v 离枝 */
+  float L=mix(.26,.65,fract(sin(floor(a)*4.7+h.z*91.)*437.5)), stem=smoothstep(.016+w0,.004,v)*smoothstep(L,L-.05,u), bp=abs(fract((u-v*.75)*21.)-.5)/21., barb=smoothstep(.017+w0,.002,bp)*smoothstep((L-u)*.50+.01,(L-u)*.36,v)*step(u,L); s=max(s,max(stem*.9,barb*.62*(1.-.5*v/L))); } } return s; }
 void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3 nw, inout float wet, inout vec3 em){
  ivec2 c; if(!gridCell(P,c)) return; for(int t=2;t<4;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return; int id=int(q[k]);
   vec4 a=texelFetch(tDecals,ivec2(id,0),0); vec3 d=P-a.xyz; if(dot(d,d)>a.w*a.w*2.) continue; vec4 b=texelFetch(tDecals,ivec2(id,1),0); float fc=dot(gn,b.xyz); if(fc<.25) continue; vec4 e=texelFetch(tDecals,ivec2(id,2),0);
   float kd=floor(b.w), h=dot(d,b.xyz); vec3 T=normalize(abs(b.y)>.9?vec3(1.,0.,0.)-b.xyz*b.x:cross(vec3(0.,1.,0.),b.xyz)),B=cross(b.xyz,T); vec2 g=vec2(dot(d,T),dot(d,B))/a.w; float cs=cos(e.z*6.2831853),sn=sin(e.z*6.2831853); vec2 g2=mat2(cs,sn,-sn,cs)*g; float r=length(g); if(r>=1.) continue;
   float age=e.y>0.?clamp((uNow-e.x)/e.y,0.,1.):1.; age=1.-(1.-age)*(1.-age); vec3 m=textureLod(tDecalA,vec3(g2*.5+.5,kd),max(0.,log2(px*256./a.w))).rgb; float f=smoothstep(.25,.6,fc)*smoothstep(a.w*.5+.4,a.w*.25,abs(h));
   if(kd<.5){ float s=smoothstep(1.-age,1.62-age,m.r+(m.g-.5)*.35)*f; /* 烟熏的边是渐淡的，不是剪纸 */ al=mix(al,vec3(.012,.011,.010)*(1.+m.g*2.),s*.93); al=mix(al,vec3(.16,.15,.14),m.b*f*.5*(1.-s)*age); ro=mix(ro,.92,s*.8); wet*=1.-s*.75; em+=vec3(3.,.55,.08)*smoothstep(.75,1.,m.r)*smoothstep(.62,.8,m.g)*exp(-(uNow-e.x)*.7)*f*3.; }
-  else if(kd<1.5){ float s=smoothstep(1.-age,1.22-age,m.r)*f; float ice=smoothstep(.25,.85,m.g)*s; float gr=.7+.6*m.b; al=mix(al,vec3(.66,.76,.85)*gr,s*(.60+.18*ice+.15*m.b)); ro=mix(ro,mix(.34,.62,m.b),s); nw=normalize(nw+vec3(m.b-.5,0.,m.g-.5)*s*.5); wet*=1.-s; }
+  else if(kd<1.5){ vec2 M=g*a.w+b.xy*7.; vec3 z0=textureLod(tNoise,M*.23,max(0.,log2(px*59.))).rgb, z1=mix((textureLod(tNoise,M*.61,max(0.,log2(px*156.))).rgb+textureLod(tNoise,mat2(.8,.6,-.6,.8)*M*.43+.4,max(0.,log2(px*110.))).rgb-1.)*.95+.5,textureLod(tNoise,M*2.3,max(0.,log2(px*590.))).rgb,.45*smoothstep(.016,.004,px)), z2=textureLod(tNoise,mat2(.6,.8,-.8,.6)*M*.071,max(0.,log2(px*18.))).rgb; /* 两层转开叠，看不出重复 */ f*=smoothstep(1.,.80,r+(z0.r-.5)*.30+(z1.r-.5)*.10); /* 按米取样：贴花多大，霜的颗粒都一样细 */
+   if(decGl>.5){ /* 玻璃：冰花从四角往中间长 */ float e=dot(decPc,decPc)*.5, k=fern(M,px*3.1), s=smoothstep(1.02-age*1.02,1.30-age*1.02,m.r*.75+e*.55+(k-.4)*.30+(z0.r-.5)*.25)*f; float th=clamp(.50+.38*k+.30*smoothstep(.2,.9,e)+(z0.b-.5)*.35,0.,1.)*s; al=mix(al,vec3(.76,.84,.92)*(.60+.62*k+.2*z1.b),min(1.,th*1.35)); ro=mix(ro,.55,s); nw=normalize(nw+(T*(z1.r-.5)+B*(z1.g-.5)+(k-.5)*.25*T)*s*.7); wet*=1.-th; }
+   else { float fl=gn.y>.6?1.:0., s=smoothstep(1.-age,1.13-age,m.r+(z0.b-.5)*.22+(z1.r-.5)*.10)*f, rim=smoothstep(.0,.05,s)*smoothstep(1.,.25,s); /* 前沿那一圈最白、长着细晶须 */ float th=clamp(mix(.50,.34,fl)+.85*(z0.r-.42)+1.1*(z2.r-.45)+.45*(z1.b-.5)+.62*m.r+rim*.45,.0,1.); float cv=s*mix(mix(.64,.97,th),mix(.26,.94,th),fl); vec3 wc=mix(vec3(.56,.65,.74),vec3(.86,.90,.94),th)*(.86+.28*z1.g); al=mix(al,wc,cv); ro=mix(ro,mix(.72,mix(.30,.70,th),fl),cv); nw=normalize(nw+(T*(z1.r-.5)+B*(z1.g-.5))*s*1.1+(T*(z0.r-.5)+B*(z0.g-.5))*s*.35); wet*=1.-s; decE*=1.-.80*cv; float gl=fract(dot(floor(M*62.),vec2(.7548777,.5698403))+z1.b); em+=vec3(.7,.85,1.)*step(.985,gl)*s*th*smoothstep(.02,.004,px)*.10; } }
   else if(kd<2.5){ float s=smoothstep(1.-age,1.05-age,m.r)*f; float cr=smoothstep(.15,.6,m.b)*s, pl=s*(1.-cr); al=mix(al,vec3(.15,.145,.135)*(.75+.5*m.g),pl*m.r*.55); al=mix(al,vec3(.006),cr*.96); ro=mix(ro,.9,max(cr,pl*.7)); nw=normalize(nw+vec3(m.g-.5,0.,fract(m.g*7.3)-.5)*pl*.45); wet*=1.-max(cr,pl*m.r*.9); }
   else if(kd<3.5){ float s=smoothstep(1.-age,1.5-age,m.r)*f; s*=.45+.55*smoothstep(.30,.62,m.g*.6+m.r*.5); /* 边缘和中间都有薄厚 */ vec3 dc=mix(vec3(.33,.31,.28),vec3(.15,.143,.13),clamp(wet,0.,1.)*.8); /* 落在湿地上的灰吸了水，发暗，不是一片雪 */ al=mix(al,dc*(.8+.4*m.g),s*.85); ro=mix(ro,.92,s); wet*=1.-s*.7; }
+  else if(kd>4.5){ /* 树枝状焦痕：几层放射的枝，越往外分得越细，坐标先揉皱 */ vec2 q=g2+(textureLod(tNoise,g2*.42+e.z,max(0.,log2(px*108./a.w))).rg-.5)*.30*smoothstep(0.,.35,r)+(textureLod(tNoise,g2*1.9+e.z*3.,max(0.,log2(px*486./a.w))).rg-.5)*.075; float qr=length(q), an=atan(q.y,q.x)*.15915494+.5, s=smoothstep(.10,.02,qr+(m.g-.5)*.06), hot=s; for(int l=0;l<3;l++){ float n=floor(5.*exp2(float(l))+.5), x=an*n+float(l)*.37, id=floor(x), h=fract(sin(id*12.9898+float(l)*7.1+e.z*61.)*43758.5453), r0=l==0?0.:l==1?.16:.34, r1=mix(.40,.98,h)*(l==0?.9:l==1?.95:1.), d=abs(fract(x)-.5)/n*6.2831853*qr*a.w, w=(l==0?.060:l==1?.036:.022)*(1.-.65*smoothstep(r0,r1,qr))+px*.5; float c=smoothstep(w,w*.35,d)*step(r0,qr)*smoothstep(r1,r1-.04,qr)*step(.18,h+float(2-l)*.3); s=max(s,c); hot=max(hot,c*smoothstep(w*.7,0.,d)); s=max(s,.35*smoothstep(w*4.,w,d)*step(r0,qr)*smoothstep(r1,r1-.1,qr)); }
+   float gw=smoothstep(age*1.05,age*1.05-.08,qr); s*=gw*f; float t=uNow-e.x; al=mix(al,vec3(.014,.012,.011),s*.92); ro=mix(ro,.93,s*.8); wet*=1.-s*.7; em+=vec3(6.,1.25,.18)*hot*gw*f*exp(-t*1.55)*(1.-smoothstep(1.8,3.,t)); }
   else { float s=smoothstep(1.-age,1.08-age,m.r)*f; wet=max(wet,s); cPud2=max(cPud2,s*smoothstep(.5,.8,m.r)); } } } }
 `;
 const SURF = /* glsl */`
@@ -173,7 +181,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
  float up=gW.y, wet=ex*smoothstep(-.1,.55,up)+ex*(1.-smoothstep(0.,.5,abs(up)))*smoothstep(.5,.78,n2.g+.18*(1.-por))*.8; wet=min(wet,1.);
  vec3 em=vec3(0.); 
 #ifndef OFF_DECAL
- if(uDecN>0&&uPass<.5) decals(wP,gW,px,al,ro,nw,wet,em); cE+=em;
+ if(uDecN>0&&uPass<.5) decals(wP,gW,px,al,ro,nw,wet,em); cE=cE*decE+em;
 #endif
 
  if(up>.965&&abs(wP.y)<.6&&uPass<.5){ float p=texture(tNoise,wP.xz*.021+.13).r*.62+texture(tNoise,wP.xz*.083).g*.38; cPud=smoothstep(.535,.60,p-(hh-.5)*.10-(1.-vC.r)*-.08)*ex*step(.5,vC.a)*wet; cPud=max(cPud,cPud2); }
@@ -222,10 +230,14 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
 `;
 // 玻璃上的贴花：焦黑、霜、灰把玻璃盖住，屋里的光跟着挡掉。放在表面着色之后，街区自己的窗材质也一起生效
 const GLASSDEC = /* glsl */`
-if(uDecN>0&&uPass<.5){ float w=1.,ro=cR; vec3 em=vec3(0.), al=diffuseColor.rgb, nw=transformNormalByInverseViewMatrix(cN,viewMatrix); decals(wP,gW,length(vViewPosition)*.0011,al,ro,nw,w,em); float cv=min(1.,(1.-w)*1.3); if(cv>.004){ diffuseColor.rgb=al; cR=ro; cE=cE*(1.-cv*.97)+em; cF0=mix(cF0,.04,cv); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); } }
+if(uDecN>0&&uPass<.5){ float w=1.,ro=cR; vec3 em=vec3(0.), al=diffuseColor.rgb, nw=transformNormalByInverseViewMatrix(cN,viewMatrix); decGl=1.;
+#ifdef CITY_GLASS
+ if(vPiece.w>.5){ vec3 q=wP-vPiece.xyz; decPc=vec2(clamp(length(q-gW*dot(q,gW)-vec3(0.,q.y,0.))/.95,0.,1.),clamp(abs(q.y)/.66,0.,1.)); }
+#endif
+ decals(wP,gW,length(vViewPosition)*.0011,al,ro,nw,w,em); float cv=min(1.,(1.-w)*1.3); if(cv>.004){ diffuseColor.rgb=al; cR=ro; cE=cE*(1.-cv*.97)+em; cF0=mix(cF0,.04,cv); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); } }
 `;
 const AFTER = /* glsl */`
-{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*3.); reflectedLight.indirectDiffuse*=sv*cAO; reflectedLight.indirectSpecular*=mix(sv,1.,cRef)*cSpecAO; }
+{ float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*1.1); reflectedLight.indirectDiffuse*=sv*cAO; reflectedLight.indirectSpecular*=mix(sv,1.,cRef)*cSpecAO; }
 `;
 const REFL = /* glsl */`
 float cRef=0.;

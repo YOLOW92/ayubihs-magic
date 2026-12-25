@@ -8,7 +8,9 @@ import type { Ctx, Lights, V3 } from '../core/contracts';
 import { U, GRID, CELL, MAXL, OCOLS, OROWS, lightData, lightHalf, gridData, lightTex, lightTex2, gridTex } from './shared';
 
 interface L { pos: V3; intensity: number; color: V3; range: number; birth: number; duration: number; end: number; curve: ((a: number) => number) | null; shadow: boolean; dir: V3 | null; cos: number; cur: number; key: number; /** 光源半径（米），高光按它放宽 */ size: number; sl: number; /** 在数据贴图里的号，和上次排格子时的位置 */ gi: number; gx: number; gz: number; gk: number; ready: boolean; /** 光晕看不看得见（隔着楼就淡掉） */ gv: number; gt: number; stop(): void }
-interface F { birth: number; duration: number; amount: number; dir: V3 }
+interface F { birth: number; duration: number; amount: number; dir: V3; /** 雷柱钻进云里的地方，云从那儿亮起来 */ top: V3 | null }
+/** 闪完眼睛那一黑（0..1，最后一步压曝光用），和这一刻最亮那道雷的云顶 */
+export const blink = { /** 正在闪（含中间那几下黑）：太阳的投影这段时间只转过去、转回来各重画一次，不跟着每一下闪来回换 */ live: false, dark: 0, seen: null as V3 | null };
 const list: L[] = [], flashes: F[] = [], weight = new Float32Array(GRID * GRID * 8);
 export const hero = new THREE.PointLight(0xffffff, 0, 60, 2);
 hero.castShadow = true; hero.shadow.mapSize.set(1024, 1024); hero.shadow.camera.near = .15; hero.shadow.bias = -.004; hero.shadow.normalBias = .05; hero.shadow.radius = 26; hero.shadow.autoUpdate = false; hero.name = 'hero';
@@ -62,8 +64,8 @@ export function buildLights(now: number, cam: THREE.Vector3) {
   if (redo || order.length) lightTex.needsUpdate = lightTex2.needsUpdate = true;
   for (const g of glow) g.s = 0; for (const l of list) if (l.cur > 0) { const k = l.cur, d = Math.hypot(l.pos[0] - cam.x, l.pos[1] - cam.y, l.pos[2] - cam.z), gs = k / (d + 6); let s = 0; while (s < 4 && glow[s].s >= gs) s++; if (s < 4) { const e = glow[3]; for (let t = 3; t > s; t--) glow[t] = glow[t - 1]; glow[s] = e; e.s = gs; e.l = l; e.p.set(l.pos[0], l.pos[1], l.pos[2], l.range); e.c.set(l.color[0] * k, l.color[1] * k, l.color[2] * k); } }
   if (best) { hero.position.set(...best.pos); hero.color.setRGB(...best.color); hero.intensity = lit ? best.cur : 0; hero.distance = best.range; U.uHeroR.value = best.size; } else hero.intensity = 0;
-  // 落雷：第一击 40 毫秒全亮，之后很快掉下来，再两次回击，全按年龄求值
-  let f = 0; const dir = U.uFlash.value; for (const e of flashes) { const a = now - e.birth, q = a / e.duration; if (a < 0 || q > 1) continue; const b = Math.max(0, a - .042), u = e.duration / .8, v = e.amount * Math.sqrt(1 - q) * Math.max(.78 * Math.exp(-b / .022) + .22 * Math.exp(-b / .12), .55 * Math.exp(-(((a - .19 * u) / .022) ** 2)), .34 * Math.exp(-(((a - .34 * u) / .035) ** 2))); if (v > f) { f = v; dir.set(e.dir[0], e.dir[1], e.dir[2], v); } } if (f < .004) dir.w = 0;
+  // 落雷：亮一两帧，黑六十毫秒，再弱弱地闪两下，四分之一秒内结束。时刻和特效的 boltCurve、电弧是同一套（0、.102、.204 秒），全按年龄求值
+  let f = 0; const dir = U.uFlash.value; blink.dark = 0; blink.live = false; for (const e of flashes) { const a = now - e.birth, q = a / e.duration; if (a < 0 || q > 1) continue; blink.live = true; const v = e.amount * (1 - q) ** .3 * Math.max(Math.exp(-Math.max(0, a - .02) / .009), .06 * Math.exp(-a / .12), .52 * Math.exp(-(((a - .112) / .017) ** 2)), .27 * Math.exp(-(((a - .215) / .022) ** 2))); blink.dark = Math.max(blink.dark, Math.min(1, e.amount) * (a < .04 ? 0 : a < .1 ? 1 : .55 * Math.exp(-(a - .1) / .16))); if (v > f) blink.seen = e.top; if (v > f) { f = v; dir.set(e.dir[0], e.dir[1], e.dir[2], v); } } if (f < .004) dir.w = 0;
 }
 export function clearLights() { while (list.length) drop(list.length - 1); flashes.length = 0; }
 /** 时间线从 now 重新开始：之后的事都没发生过 */
@@ -80,7 +82,7 @@ export function create(ctx: Ctx): Lights {
       if (list.length >= 400) { let w = 0; for (let i = 1; i < list.length; i++) if (list[i].cur < list[w].cur) w = i; drop(w); }
       list.push(l); return l;
     },
-    skyFlash(amount, duration, dir = [.3, .85, -.4]) { const n = Math.hypot(...dir) || 1; flashes.push({ birth: T.now, duration, amount, dir: [dir[0] / n, dir[1] / n, dir[2] / n] }); },
+    skyFlash(amount, duration, dir = [.3, .85, -.4], top) { const n = Math.hypot(...dir) || 1; flashes.push({ birth: T.now, duration, amount, dir: [dir[0] / n, dir[1] / n, dir[2] / n], top: top ? [...top] : null }); },
     /** 隔一阵清掉太旧、倒流也够不着的 */
     late() { if (T.frame % 30) return; const old = T.now - 90; for (let i = list.length - 1; i >= 0; i--) if (Math.min(list[i].birth + list[i].duration, list[i].end) < old) drop(i); for (let i = flashes.length - 1; i >= 0; i--) if (flashes[i].birth + flashes[i].duration < old) flashes.splice(i, 1); },
     stats: () => ({ total: list.length, active, shadow: heroOn ? 1 : 0 }),
