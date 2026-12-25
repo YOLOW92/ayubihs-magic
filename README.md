@@ -1,4 +1,6 @@
-# ayubihs magic
+# Ayubihs Magic
+
+**作者：[YOLOW92](https://github.com/YOLOW92)**
 
 涩谷倒过来写就是 ayubihs：一座能整个拆掉、再按住 R 倒回来的涩谷路口。
 
@@ -87,3 +89,9 @@ tools/release.sh --no-test
 - `npm run dev` 开发，`npx tsc --noEmit` 查类型。
 - `tools/release.sh` 打包到 `release/`（程序加 `public/` 的拷贝，约 200MB），再在云上的真显卡里按真人的方式玩一整局（九个魔法、塌楼、倒流、重置、面板），截图在 `.run/out/release/`；`--cover` 顺便把出生点实拍更新成加载图。
 - 网址参数：`?scene=<名字>` 调试场景，`?q=high|medium|low` 固定画质，`?scale=1` 原生分辨率，`?cold=1` 跳过加载时的排练。
+
+## 作者和许可
+Ayubihs Magic 由 [YOLOW92](https://github.com/YOLOW92) 制作。© 2026 YOLOW92。
+- 代码：Apache License 2.0，见 LICENSE 和 NOTICE。
+- 自己做的模型、贴图、特效、音效和配乐：CC BY 4.0，见 LICENSE-ASSETS.md。用的时候请写明“Ayubihs Magic，YOLOW92”。
+- 别人的素材按各自的许可，见 CREDITS.md。

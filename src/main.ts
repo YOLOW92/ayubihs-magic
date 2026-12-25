@@ -76,6 +76,7 @@ const game = {
   cam: null as null | { pos: [number, number, number]; look: [number, number, number]; fov?: number },
 };
 (window as unknown as { __game: typeof game }).__game = game;
+console.info('%cAyubihs Magic%c  by YOLOW92  https://github.com/YOLOW92/ayubihs-magic','font-size:20px;font-weight:300','font-size:12px');
 
 /** 排练塌多少帧（一帧三十分之一秒）。核多的机器后台编译跟得上，八十帧就够热了；核少的照旧 */ const ROLL = (navigator.hardwareConcurrency || 4) >= 8 ? 80 : 100;
 let odd = false; const strong = (navigator.hardwareConcurrency || 4) >= 8;

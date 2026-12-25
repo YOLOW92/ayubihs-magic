@@ -55,6 +55,9 @@
 .panel .note { opacity: .6; font-size: 12px; } .panel .check { margin-top: 8px; cursor: pointer; } .panel input[type=checkbox] { accent-color: var(--warm); width: 15px; height: 15px; margin: 0; }
 .panel footer { display: flex; justify-content: space-between; padding: 14px 28px 20px; } .panel footer span { opacity: .5; font-size: 12px; } #ui .panel button:hover, #ui .pause button:hover { color: var(--warm); opacity: 1; }
 
+/* 署名：载入画面标题下面、暂停画面最底下 */
+#boot .by { font-size: 13px; letter-spacing: .22em; opacity: .7; margin: 2px 0 18px; } #boot.msg .by { display: none; } #ui .pause .by { margin: 34px 0 0; font-size: 12px; letter-spacing: .12em; opacity: .55; }
+
 /* 暂停 */
 .pause { position: absolute; inset: 0; display: none; align-items: center; cursor: pointer; background: linear-gradient(90deg, rgba(5, 8, 11, .9) 0%, rgba(5, 8, 11, .72) 45%, rgba(5, 8, 11, .3) 100%); pointer-events: auto; } .pause.on { display: flex; }
 .pause > div { margin-left: 11vw; } #ui .pause h2 { font-size: 13px !important; letter-spacing: .3em; opacity: .6; } #ui .pause .go { display: block; font-size: 44px; font-weight: 300; letter-spacing: .1em; line-height: 1.5; margin: 4px 0 28px; }
