@@ -31,6 +31,7 @@ void main() {
   float lo = clamp((1. - op) * (.7 + n * 1.4), 0., .95); a = clamp((a - lo) / (1. - lo), 0., 1.) * min(1., op * 3.) * fade; if (vP.z > 0.) a *= smoothstep(0., vP.z, vUv.y + n * vP.z * .6); // 变淡先从薄处烂
   if (vT.w > 0.) { float e = abs(c.x - .5) * 2.; a *= smoothstep(.95, .35, vUv.y + n * .7) * smoothstep(1., .5, e + n * .6 + vUv.y * .15); } // 带火的那种：火上头的烟自己散成碎絮，不露出图的方框，上面接烟柱
   vec3 L = A.r * vPX + A.g * vNX + A.b * vPY + B.r * vNY + B.g * vNZ + B.b * vPZ, C = L * vT.rgb * a; float le = (B.a * 14. - 12.) * .6931, E = max(exp(le) - 3.4e-4, 0.);
+  if (vT.w > 0. && E > 0.) { float f = 1. - exp(-E * 5.); a = max(a, f * .85 * fade * min(1., op * 1.5)); } /* 火焰本身也挡东西：亮的地方后面看不穿，不是贴上去的一层纱 */
   if (vT.w > 0. && E > 0.) C += chroma(1. / (1. / 2200. - le / 23206.)) * (E * vT.w * fade * min(1., op * 1.5)); if (a < .003 && C.r < .002) discard; o = vec4(C * vFog.a + vFog.rgb * (a * (1. - vFog.a)), a); }`;
 
 class Layer {

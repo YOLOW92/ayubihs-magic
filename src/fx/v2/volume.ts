@@ -31,18 +31,19 @@ void main() {
   vec3 O = (cameraPosition - uC.xyz) / uC.w, D = vD / uC.w; O = vec3(O.x * uR.x - O.z * uR.y, O.y, O.z * uR.x + O.x * uR.y); D = vec3(D.x * uR.x - D.z * uR.y, D.y, D.z * uR.x + D.x * uR.y); O.x /= uR.z; D.x /= uR.z;
   vec3 iv = 1. / D, k0 = (uL0 - O) * iv, k1 = (uL1 - O) * iv, a = min(k0, k1), b = max(k0, k1); float ta = max(max(max(a.x, a.y), a.z), .05), tb = min(min(b.x, b.y), b.z); if (uHasDepth > .5) tb = min(tb, texelFetch(tDepth, ivec2(gl_FragCoord.xy / uRes * vec2(textureSize(tDepth, 0))), 0).r); if (ta >= tb) discard;
   // 步长按整个盒子的对角线定，不按这条视线穿过多少定：薄的地方少走几步就完
-  float len = length(D), dt = length(uL1 - uL0) / uM.z / len, t = ta + dt * ign(gl_FragCoord.xy), T = 1.; vec3 L = vec3(0.); int N = int(uM.z * 1.35);
+  float len = length(D), dt = length(uL1 - uL0) / uM.z / len, t = ta + dt * ign(gl_FragCoord.xy), T = 1., back = dt * .5; vec3 L = vec3(0.); int N = int(uM.z * 1.35) + 2;
   for (int i = 0; i < N && t < tb; i++) {
     // 先拿一档噪声把取样点沿半径推进推出，烟面就皱成一包一包的；越大的火球皱得越细越深，大小才看得出来
     vec3 q0 = O + D * t, w = (q0 - uK.xyz) / uK.w * uN.x + uN.z; float n1 = textureLod(tNoise3, w, 0.).r - .46; vec3 q = q0 + (q0 - uK.xyz) * (n1 * uN.w), v = textureLod(tV, clamp((q - uA0) / (uA1 - uA0), 0., 1.), 0.).rgb * 2. - 1.; v = sign(v) * v * v * 8.;
-    vec4 x = mix(bx(t0, q - v * uM.x * uM.y, uA0, uA1), bx(t1, q + v * (1. - uM.x) * uM.y, uB0, uB1), uM.x); if (x.r < .035) { t += dt * 1.25; continue; }
+    vec4 x = mix(bx(t0, q - v * uM.x * uM.y, uA0, uA1), bx(t1, q + v * (1. - uM.x) * uM.y, uB0, uB1), uM.x); if (x.r < .035) { back = dt * .5; t += dt * 1.25; continue; }
+    if (back > dt * .2) { t -= back; back *= .5; continue; } // 刚碰到烟：退半步、再退四分之一步，把表面找准，不然每个像素停在不同深浅，满脸点子
     // 细节噪声铺在烟团自己的坐标上（重心和散开的大小），烟胀它也胀，不会像隔着纱窗
     float n = n1 * .62 + (textureLod(tNoise3, w * 2.7 + .31, 0.).r - .46) * .38, S = x.r * x.r * 1.4;
     S = max(0., S * (1. + n * 2.4 * uN.y) - max(0., -n) * .10 * uN.y - (1. - uE.z) * (.055 - n * .17)); if (S < .0015) { t += dt; continue; } // 变淡先从薄处烂
-    float od = S * uE.y * uE.w * (.25 + .75 * uE.z) * dt * len, al = 1. - exp(-od), K = 600. + 2295. * x.g * (1. + n * .24 * uN.y), E = planck(K);
+    float od = S * uE.y * uE.w * (.25 + .75 * uE.z) * dt * len, al = 1. - exp(-od), K = 600. + 2295. * x.g * (1. + n * .30 * uN.y), E = planck(K);
     float ss = bx(t0, q + vSl * .045, uA0, uA1).r, sh = exp(-ss * ss * uE.y * .045), g = q.y / max(uL1.y, .01); vec3 G = g < .5 ? mix(vG0, vG1, g * 2.) : mix(vG1, vG2, g * 2. - 1.);
     float sv = x.b * (1. + n * .8 * uN.y); vec3 c = vTop * (sv * sv * .9) + vSide * (sv * .55) + vS * (sh * .8) + G * (.25 + .75 * sv);
-    L += T * al * (chroma(K) * (E * uE.x) + c * vec3(.074, .069, .065) + vec3(.050, .015, .0035) * (x.a * x.a * uE.x * .5)); T *= 1. - al; if (T < .012) { T = 0.; break; } t += dt * .85; }
+    L += T * al * (chroma(K) * (E * uE.x) + c * vec3(.098, .092, .087) + vec3(.050, .015, .0035) * (x.a * x.a * uE.x * .5)); T *= 1. - al; if (T < .012) { T = 0.; break; } t += dt * .85; }
   float A = 1. - T; if (A < .004) discard; o = vec4(L * vFog.a + vFog.rgb * (A * (1. - vFog.a)), A); }`;
 
 const MAX = 6, KEYS = 24;
@@ -78,7 +79,8 @@ export class FireVolumes implements Volumes {
     const cam = this.S.ctx.render.camera, L = this.order, f = cam.projectionMatrix.elements[5], as = cam.aspect; L.length = 0;
     for (const s of this.slots) s.mesh.visible = false;
     for (let i = 0; i < this.n; i++) { const a = this.asks[i], b = a.m.box[seek(a.m.times, a.t, false, Q)[1]], h = (b[4] - b[1]) * a.size, w = Math.max(b[3] - b[0], b[5] - b[2]) * a.size, dx = a.x - cam.position.x, dy = a.y + (b[1] + b[4]) * .5 * a.size - cam.position.y, dz = a.z - cam.position.z; a.d = Math.sqrt(dx * dx + dy * dy + dz * dz); const e = cam.matrixWorldInverse.elements, vz = -(e[2] * a.x + e[6] * (a.y + h * .5) + e[10] * a.z + e[14]), r = Math.max(w, h) * .75; if (vz < -r) continue; const near = Math.max(a.d - r * .6, .6); a.px = Math.min(1, h * f / near * .5) * Math.min(1, w * f / as / near * .5); L.push(a); }
-    L.sort((p, q) => q.px * q.opacity - p.px * p.opacity); if (L.length > MAX) L.length = MAX; let want = 0; for (const a of L) want += a.px * this.stepsFor(a) * .7; const q = this.S.fill('火球体积', want); L.sort((p, r) => r.d - p.d); this.drawn = L.length; this.steps = 0;
+    L.sort((p, q) => q.px * q.opacity - p.px * p.opacity); if (L.length > MAX) L.length = MAX; let want = 0, sum = 0; const lv = this.S.ctx.quality.level, room = lv === 'high' ? 2.4 : lv === 'medium' ? 1.6 : 1; // 连着放好几发时旧烟叠满屏：总面积有数，排在后面的先变淡再不画
+    for (let i = 0; i < L.length; i++) { const a = L[i], k = clamp01((room - sum) / Math.max(a.px, 1e-3)); sum += a.px; a.opacity *= Math.min(1, k * 1.5); if (a.opacity <= .02) { L.length = i; break; } } for (const a of L) want += a.px * this.stepsFor(a) * .7; const q = this.S.fill('火球体积', want); L.sort((p, r) => r.d - p.d); this.drawn = L.length; this.steps = 0;
     for (let i = 0; i < L.length; i++) this.show(this.slots[i], L[i], i, q, L[i].d > column);
   }
   private stepsFor(a: Ask) { return a.px > .12 ? 40 : a.px > .03 ? 32 : 24; }
@@ -88,7 +90,7 @@ export class FireVolumes implements Volumes {
     (u.uA0.value as THREE.Vector3).set(A[0], A[1], A[2]); (u.uA1.value as THREE.Vector3).set(A[3], A[4], A[5]); (u.uB0.value as THREE.Vector3).set(B[0], B[1], B[2]); (u.uB1.value as THREE.Vector3).set(B[3], B[4], B[5]);
     (u.uL0.value as THREE.Vector3).set(Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.min(A[2], B[2])); (u.uL1.value as THREE.Vector3).set(Math.max(A[3], B[3]), Math.max(A[4], B[4]), Math.max(A[5], B[5]));
     const c = Math.cos(a.yaw), z = Math.sin(a.yaw), O = m.org; (u.uR.value as THREE.Vector4).set(c, z, a.wide, 0); (u.uC.value as THREE.Vector4).set(a.x - (O[0] * c + O[2] * z) * a.size, a.y - O[1] * a.size, a.z - (O[2] * c - O[0] * z) * a.size, a.size);
-    (u.uE.value as THREE.Vector4).set(a.glow * (1 + a.hot), 420, a.opacity, 1 + 2.2 * clamp01((a.t - 1.4) / 1.5)) /* 模拟里越散越淡得比真的快，补回来 */; (u.uN.value as THREE.Vector4).set(.44 * Math.sqrt(a.size / 15), Math.min(1.15, .8 + .1 * Math.sqrt(a.size / 15)), a.seed * 7.3, Math.min(.42, .16 + .10 * Math.sqrt(a.size / 15))); (u.uM.value as THREE.Vector4).set(w, Q[3], n, n); (u.uK.value as THREE.Vector4).set(ca[0] + (cb[0] - ca[0]) * w, ca[1] + (cb[1] - ca[1]) * w, ca[2] + (cb[2] - ca[2]) * w, ca[3] + (cb[3] - ca[3]) * w);
+    (u.uE.value as THREE.Vector4).set(a.glow * (1 + a.hot), 420, a.opacity, 1 + 2.2 * clamp01((a.t - 1.4) / 1.5)) /* 模拟里越散越淡得比真的快，补回来 */; (u.uN.value as THREE.Vector4).set(.66 * Math.sqrt(a.size / 15), Math.min(1.15, .8 + .1 * Math.sqrt(a.size / 15)), a.seed * 7.3, Math.min(.42, .16 + .10 * Math.sqrt(a.size / 15))); (u.uM.value as THREE.Vector4).set(w, Q[3], n, n); (u.uK.value as THREE.Vector4).set(ca[0] + (cb[0] - ca[0]) * w, ca[1] + (cb[1] - ca[1]) * w, ca[2] + (cb[2] - ca[2]) * w, ca[3] + (cb[3] - ca[3]) * w);
   }
   /** 太阳和雾跟着渲染模块走 */
   sky(sun: THREE.Vector3, dir: THREE.Vector3, fog: THREE.Vector3) { this.s.uSun.value.copy(sun); this.s.uSunDir.value.copy(dir); this.s.uFogP.value.copy(fog); }

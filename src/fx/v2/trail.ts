@@ -22,8 +22,8 @@ void main() { vec3 A = uP2 - uP0; float La = max(length(A), 1e-3); vec3 a = A / 
   float dt = (s1 - s0) / uSteps, t = s0 + dt * ign(gl_FragCoord.xy), len = length(D) * dt, T = 1.; vec3 L = vec3(0.); int N = int(uSteps);
   for (int i = 0; i < N; i++, t += dt) { vec3 p = O + D * t; float sa = dot(p, a), s = clamp(sa / La, 0., 1.), w = pow(s, .55), r = mix(uR.x, uR.y, w), age = s * uR.z; vec3 c = A * s + uB * (4. * s * (1. - s)); vec3 e = p - c; float x = length(e) / r; if (x > 1.5) continue;
     vec3 k = (p + uP0) / mix(uR.x, uR.y, .35); k.y -= age * .35; float n = textureLod(tNoise3, k * .13 + uH.w, 0.).r * .6 + textureLod(tNoise3, k * .37 + uH.w * 1.7, 0.).r * .4, ed = x + (.42 - n) * (1.1 + .7 * w), f = smoothstep(1., .62, ed); if (f < .004) continue;
-    float life = age / uH.y, hot = clamp(1.05 - life - .42 * x * x + (n - .42) * 1.1, 0., 1.), K = 900. + (uH.x - 900.) * hot, fade = smoothstep(1., .35, s + (.5 - n) * .5), al = 1. - exp(-f * fade * uH.z * (hot > .2 ? 1.4 : 1.) / r * len), sh = .35 + .65 * clamp(.5 + e.y / r * .5 + (n - .42) * 1.4, 0., 1.);
-    L += T * al * (chroma(K) * planck(K) * uR.w + (vTop * sh * .9 + vSide * .5) * .06 + vec3(.06, .018, .004) * smoothstep(1.4, .3, life) * uR.w * .22 * (1. - x * .6)); T *= 1. - al; if (T < .015) { T = 0.; break; } }
+    float life = age / uH.y, hot = clamp(1.05 - life - .42 * x * x + (n - .42) * 1.1, 0., 1.), K = 900. + (uH.x - 900.) * hot, fade = smoothstep(1., .35, s + (.5 - n) * .5), al = 1. - exp(-f * fade * uH.z * (hot > .2 ? 1.4 : 1.) / r * len), nu = textureLod(tNoise3, k * .13 + uH.w + vec3(.02, .07, .01), 0.).r, sh = .12 + 1.1 * clamp(.42 + e.y / r * .45 + (n - nu) * 2.4 + (n - .42) * .8, 0., 1.); // 往上看一眼噪声：这一包朝天还是背天，烟才有一团一团的明暗
+    L += T * al * (chroma(K) * planck(K) * uR.w + (vTop * sh * 1.1 + vSide * (.15 + .4 * sh)) * .085 + vec3(.06, .018, .004) * smoothstep(1.4, .3, life) * uR.w * .22 * (1. - x * .6)); T *= 1. - al; if (T < .015) { T = 0.; break; } }
   float Al = 1. - T; if (Al < .004) discard; o = vec4(L * vFog.a + vFog.rgb * (Al * (1. - vFog.a)), Al); }`;
 
 const MAX = 14;
