@@ -32,6 +32,7 @@
 .cells svg:first-child { opacity: .3; } .cells svg:nth-child(2) { clip-path: inset(var(--cd, 0%) -2px -2px -2px); }
 .cells em { position: absolute; left: 0; right: 0; bottom: 0; font: 500 12px/1 system-ui, sans-serif; color: var(--ink); opacity: .8; }
 .tip { position: absolute; left: 0; right: 0; bottom: 164px; text-align: center; font-size: 14px; letter-spacing: .06em; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); opacity: 0; transition: opacity .7s; } .tip.on { opacity: .92; }
+.again { position: absolute; left: 0; right: 0; top: 58%; text-align: center; font-size: 16px; letter-spacing: .08em; text-shadow: 0 1px 6px rgba(0, 0, 0, .85); display: none; } .again.on { display: block; } .paused .again, .tuning .again { display: none; }
 .fps { position: absolute; right: 16px; top: 12px; font: 12px/1.4 ui-monospace, monospace; text-shadow: 0 1px 3px #000; opacity: .8; display: none; } .fps.on { display: block; }
 
 /* 倒流 */
@@ -55,9 +56,9 @@
 .panel footer { display: flex; justify-content: space-between; padding: 14px 28px 20px; } .panel footer span { opacity: .5; font-size: 12px; } #ui .panel button:hover, #ui .pause button:hover { color: var(--warm); opacity: 1; }
 
 /* 暂停 */
-.pause { position: absolute; inset: 0; display: none; align-items: center; background: linear-gradient(90deg, rgba(5, 8, 11, .9) 0%, rgba(5, 8, 11, .72) 45%, rgba(5, 8, 11, .3) 100%); pointer-events: auto; } .pause.on { display: flex; }
+.pause { position: absolute; inset: 0; display: none; align-items: center; cursor: pointer; background: linear-gradient(90deg, rgba(5, 8, 11, .9) 0%, rgba(5, 8, 11, .72) 45%, rgba(5, 8, 11, .3) 100%); pointer-events: auto; } .pause.on { display: flex; }
 .pause > div { margin-left: 11vw; } #ui .pause h2 { font-size: 13px !important; letter-spacing: .3em; opacity: .6; } #ui .pause .go { display: block; font-size: 44px; font-weight: 300; letter-spacing: .1em; line-height: 1.5; margin: 4px 0 28px; }
-.pause dl { display: grid; grid-template-columns: max-content 1fr; gap: 7px 30px; margin: 0; font-size: 14px; } .pause dt { opacity: .95; } .pause dd { margin: 0; opacity: .66; } .pause .err { margin-top: 20px; color: var(--warm); min-height: 1.6em; }
+.pause dl { display: grid; grid-template-columns: max-content 1fr; gap: 7px 30px; margin: 0; font-size: 14px; } .pause dt { opacity: .95; } .pause dd { margin: 0; opacity: .66; } #ui .pause .how { margin: -22px 0 28px; font-size: 14px; opacity: .75; }
 
 /* 加载画面 */
 #boot.gone, #boot.live { will-change: opacity; }
@@ -71,4 +72,4 @@
 #boot.gone { opacity: 0; pointer-events: none; transition: opacity .7s ease; }
 #boot.msg .bar { display: none; } #boot.msg .cover { opacity: .25; } #boot.msg h1 { font-size: 26px; letter-spacing: .04em; } #boot.msg .say { margin: 14px 0 20px !important; opacity: .85; font-size: 14px; line-height: 1.9; letter-spacing: 0; } #boot.msg button { border-bottom: 1px solid var(--warm); color: var(--warm); padding-bottom: 2px; }
 @keyframes breathe { 50% { opacity: .62; } }
-@media (max-height: 640px) { #ui .pause .go { font-size: 28px; margin-bottom: 12px; } .pause dl { gap: 1px 24px; } }
+@media (max-height: 640px) { #ui .pause .go { font-size: 28px; margin-bottom: 12px; } #ui .pause .how { margin: -8px 0 12px; font-size: 13px; } .pause dl { gap: 1px 24px; } }
