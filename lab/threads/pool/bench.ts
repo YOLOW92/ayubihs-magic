@@ -7,7 +7,7 @@ const shuffle = <X>(a: X[]) => { for (let i = a.length - 1; i > 0; i--) { const 
 const fill = (j: Job<typeof place>) => { for (let i = 0; i < j.in.a.length; i++) { j.in.a[i] = Math.sin(i); j.in.b[i] = Math.sin(i * 1.01); } j.in.k[0] = 0.4; };
 if (mode === 'lat') {
   // 主线程不帮忙，发一批空活，量：发出去花多久、多久看到全干完
-  for (const T of Ts) for (const [nm, o] of [['睡着', {}], ['接力叫醒', { chain: true }], ['空转2毫秒', { spin: 2 }]] as const) {
+  for (const T of Ts) for (const [nm, o] of [['睡着', { chain: false }], ['接力叫醒', { chain: true }], ['空转2毫秒', { spin: 2 }]] as const) {
     if (T === 1 && nm === '接力叫醒') continue; const p = await open(T, o), j = p.job(nil); await live(p, T); for (let i = 0; i < 300; i++) { j.send(T); j.take(); }
     const send: number[] = [], one = async () => { const all: number[] = []; for (let i = 0; i < 60; i++) { if (nm === '空转2毫秒') { j.send(T); while (!j.ready); j.take(); spin(0.3); } else await nap(4); const t = now(); j.send(T); const u = now(); while (!j.ready); all.push(now() - t); send.push(u - t); j.take(); } return all; };
     kinds[`${T}条 ${nm}`] = one; kinds[`${T}条 ${nm} 发`] = async () => send.splice(0);

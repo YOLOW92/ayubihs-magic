@@ -86,7 +86,7 @@ export function serve(port: Port, kernels: Kernels) {
 interface Thread { postMessage(m: unknown): void; terminate(): unknown; onerror: any; onmessage: any }
 export interface Options {
   /** 开几条，从 budget() 领，别自己定。0 就全在主线程算 */ n: number; kernels: Kernels; worker: () => Thread;
-  /** 收的时候最多干等几毫秒 */ limit?: number; /** 干完活多空转几毫秒再睡。默认 0，两三个核上绝不能开 */ spin?: number; /** 只叫醒一个，由它再叫下一个 */ chain?: boolean;
+  /** 收的时候最多干等几毫秒 */ limit?: number; /** 干完活多空转几毫秒再睡。默认 0，两三个核上绝不能开 */ spin?: number; /** 只叫醒一个，由它再叫下一个。机器闲时没好处，十条以上又挤时主线程少花些 */ chain?: boolean;
   /** 自己盯着：主线程没省下一成就停用这件活，30 秒后再试，还不行就翻倍。默认开 */ guard?: boolean; log?: (s: string) => void;
 }
 export class Pool {
@@ -96,7 +96,7 @@ export class Pool {
     this.shared = shared; this.limit = o.limit ?? 0.3; this.guard = o.guard ?? true; this.log = o.log ?? (s => console.warn(s)); this.n = shared ? Math.min(o.n, MAXT) : 0; this.live = this.n > 0; const size = (C.JOBS + JN * JL) * 4;
     this.core = new Core(shared ? new SharedArrayBuffer(size) : new ArrayBuffer(size), o.kernels, -1); this.core.chain = !!o.chain; const c = this.core.c; c[C.LIVE] = this.n;
     try { for (let i = 0; i < this.n; i++) { const w = o.worker(); w.onerror = (e: any) => this.off('线程出错：' + (e?.message ?? e)); w.onmessage = (e: any) => { if (e?.data?.bad) this.off(e.data.bad); }; this.ws.push(w); } } catch (e) { this.off(String(e)); }
-    this.post(i => ({ init: { ctl: c.buffer as SharedArrayBuffer, id: i, spin: o.spin ?? 0, chain: !!o.chain } }));
+    this.post(i => ({ init: { ctl: c.buffer as SharedArrayBuffer, id: i, spin: o.spin ?? 0, chain: this.core.chain } }));
   }
   private post(m: (i: number) => Mail) { if (!this.live) return; const c = this.core.c; for (let i = 0; i < this.ws.length; i++) this.ws[i].postMessage(m(i)); Atomics.store(c, C.MAIL, ++this.mail); Atomics.add(c, C.SEQ, 1); Atomics.notify(c, C.SEQ); }
   /** 登记一件活，载入时做，玩的时候不做（要开内存）。after 是要等的活；ext 是别人（物理）的共享内存。线程还没收到之前照样能用，只是主线程自己算 */

@@ -41,5 +41,5 @@ with sync_playwright() as p:
         g=b.new_page(); log=[]; g.on('console',lambda m:log.append(m.text[:300])); g.on('pageerror',lambda e:log.append('ERR '+str(e)[:300])); g.goto(f'http://127.0.0.1:{srv.server_address[1]}/index.html?{one}')
         try: g.wait_for_function('window.R&&R.done',timeout=5400000,polling=500)
         except Exception as e: log.append(str(e)[:200])
-        r=g.evaluate('window.R'); r['log']=log; R[one]=r; g.close(); json.dump(R,open(out,'w'),ensure_ascii=False,indent=1); print(one,len(r['rounds']),'轮',log[:3],flush=True)
+        r=g.evaluate('window.R'); r['log']=log; R[one]=r; g.close(); json.dump(R,open(out,'w'),ensure_ascii=False,separators=(",",":")); print(one,len(r['rounds']),'轮',log[:3],flush=True)
     b.close()
