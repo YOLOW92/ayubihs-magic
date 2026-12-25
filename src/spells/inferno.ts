@@ -19,7 +19,7 @@ vec2 mid(float y) { y = clamp(y, 0., 1.05); return uB.xz + axisAt(y, uNow).xz * 
 /** 外形：脚下一圈往里抽的火，腰上收紧，越往上越散 */
 float rad(float y, float yy) { y = clamp(y, 0., 1.1); return uF.w * (.50 + .30 * y + .62 * y * y + (.62 - .85 * uG.w) * exp(-yy * yy / (uF.w * uF.w * (.10 + .25 * uG.w) + .3))); }
 /** 黑体似的颜色：q 是热度，0 只剩暗红，1 以上白热 */
-vec3 heat(float q) { return vec3(1., clamp(.10 + .42 * q + .16 * q * q, 0., .88), clamp(-.03 + .10 * q + .30 * q * q * q, .004, .72)); }
+vec3 heat(float q) { return vec3(1., clamp(.04 + .12 * q + .30 * q * q, 0., .70), clamp(-.02 + .04 * q + .08 * q * q * q, .003, .40)); }
 void main() {
   vec3 O = cameraPosition, D = vD; float H = uF.z, a = max(dot(D.xz, D.xz), 1e-5), sc = 0., y0 = .3, b = 0.; for (int i = 0; i < 3; i++) { vec2 c = mid(y0); sc = -dot(O.xz - c, D.xz) / a; y0 = clamp((O.y + D.y * sc - uB.y) / H, 0., 1.05); b = length(O.xz + D.xz * sc - c); }
   float R = max(rad(y0, max(y0 * H, 0.)), rad(min(y0 + .12, 1.05), 99.)) * 1.30; if (b > R) discard; float h = sqrt((R * R - b * b) / a), s0 = max(sc - h, .4), s1 = sc + h; if (uHasDepth > .5) s1 = min(s1, texelFetch(tDepth, ivec2(gl_FragCoord.xy / uRes * vec2(textureSize(tDepth, 0))), 0).r);
@@ -32,10 +32,10 @@ void main() {
     float edge = rho + (big - .5) * .85 + (sm - .5) * .25, body = smoothstep(1.02, .52, edge); if (body < .004 && rho > .9) continue;
     float top = smoothstep(1.04, .50, y + (big - .5) * .75), core = exp(-rho * rho * (3.2 + 5. * y)) * smoothstep(.85, .05, y);
     // 热度：芯子和火舌的脊上热，往上、往外冷
-    float q1 = body * (.22 + .80 * smoothstep(.36, .80, fil * .62 + big * .42)) + core * .52 * (.65 + .7 * fil) - .42 * y - .34 * smoothstep(.45, 1.05, edge) + .22 * exp(-yy / (uF.w * .8)); q1 *= top; q1 -= uG.w * .9 * smoothstep(uF.w * 2.6, 0., yy + (big - .5) * uF.w * 2.); /* 拔地以后根部先烂掉，收成尖 */
+    float q1 = body * (.22 + .80 * smoothstep(.36, .80, fil * .62 + big * .42)) + core * .34 * (.65 + .7 * fil) - .42 * y - .34 * smoothstep(.45, 1.05, edge) + .08 * exp(-yy / (uF.w * .8)); q1 *= top; q1 -= uG.w * .9 * smoothstep(uF.w * 2.6, 0., yy + (big - .5) * uF.w * 2.); /* 拔地以后根部先烂掉，收成尖 */
     float fire = smoothstep(.10, .40, q1), dn = (body * (.62 + .9 * smoothstep(.30, .62, big)) + core * 1.2) * top * 2.6 / uF.w; // 整柱透光一两成，不是一层纱
     float smoke = body * (1. - fire) * top * (.6 + 1.2 * smoothstep(.45, .7, sm)) * 1.9 / uF.w; float od = (dn * mix(.55, 1., fire) + smoke) * uF.y * len; if (od < 1e-3) continue; float al = 1. - exp(-od);
-    vec3 em = heat(q1 * 1.05) * (pow(max(q1, 0.), 2.1) * 27. + .10) * fire, dark = vec3(.020, .017, .015) + vec3(.9, .26, .05) * .55 * smoothstep(-.12, .14, q1) * (1. - fire); // 黑烟里透一点里面的红
+    vec3 em = heat(q1 * .8) * (pow(max(q1, 0.), 3.) * 12. + .10) * fire, dark = vec3(.020, .017, .015) + vec3(.9, .26, .05) * .55 * smoothstep(-.12, .14, q1) * (1. - fire); // 黑烟里透一点里面的红
     C += T * al * (em + dark * (1. - fire * .8)); T *= 1. - al; if (T < .02) { T = 0.; break; } }
   float A = 1. - T; if (A < .004) discard; o = vec4(C, A); }`;
 
