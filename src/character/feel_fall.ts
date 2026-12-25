@@ -33,6 +33,7 @@ export class Fall {
       const gr = key || s.jump ? GR * 1.3 : GR; /* 想起来的人会缩身早点着地 */ this.vH = Math.max(this.vH - gr * dt, -22); this.H += this.vH * dt; const h = s.ray(b.pos.x, b.pos.y + .4, b.pos.z, 0, -1, 0, 12), gy = h < 0 ? b.pos.y - 6 : b.pos.y + .4 - h, T = (this.vH + Math.sqrt(Math.max(0, this.vH * this.vH + 2 * gr * (this.H - gy - .24)))) / gr, hit = c.at.hit; this.t = Math.min(this.t + dt * clamp((hit - this.t) / Math.max(T, .03), .12, 1.5), hit);
       const y = b.pos.y; this.slide(b, b.vel.x * dt, this.H - .93 - b.pos.y, b.vel.z * dt, dt); b.vel.y = (b.pos.y - y) / Math.max(dt, 1e-4); b.airT += dt; b.grounded = false; if (b.pos.y < -30) this.reset(); return true;
     }
+    if (s.hoverKey && this.age > .08 && b.energy > .3) { this.release(b, .16, false); b.vel.y = 6.5; s.splash(.7); return false; } // 躺着、滚着按 E：直接把自己托起来
     b.vel.y = 0;
     if (this.on === 2) { // 落地：先滑，姿势顺着片段收住
       const dec = 6.5 * dt, k = v > dec ? 1 - dec / v : 0; b.vel.x *= k; b.vel.z *= k; this.t = Math.min(this.t + dt, c.dur); this.vH = Math.max(this.vH - GR * dt, -9); this.H += this.vH * dt; this.slide(b, b.vel.x * dt, -3 * dt, b.vel.z * dt, dt);
