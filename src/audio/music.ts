@@ -22,7 +22,7 @@ const breath = () => new Promise<void>(r => { if (typeof requestIdleCallback ===
 
 export class Music {
   private ac: AudioContext | null = null; private vol!: GainNode; private duckG!: GainNode; private trim!: GainNode; private lp!: BiquadFilterNode; private fwd!: Deck; private rev!: Deck;
-  private man: Manifest | null = null; private song: Song | null = null; private want = 0; private token = 0; private loading = false; private vNow = -1; private readyT = 0;
+  private man: Manifest | null = null; private song: Song | null = null; private want = 0; private stint = 0; private loading = false; private vNow = -1; private readyT = 0;
   /** 整首的缓冲。换歌时重用，不再要新的 */ private pcm: Partial<Record<Layer, AudioBuffer>> = {}; private back: Partial<Record<Layer, AudioBuffer>> = {}; private has = { calm: false, battle: false, calmR: false, battleR: false }; private hit: AudioBuffer | null = null;
   /** 正放的位置：音频时刻 t0 时在第 p0 秒 */ private t0 = 0; private p0 = 0; private playing = false;
   private inFight = false; /** 换层的那条小节线（音频时刻），0 是没在等 */ private turnAt = 0; private since = 0; private peak = 0;
@@ -76,7 +76,7 @@ export class Music {
   // 加载
   private file(n: string) { return fetch(this.base + n).then(r => { if (!r.ok) throw new Error(n + ' ' + r.status); return r; }); }
   private async load(i: number) {
-    const my = ++this.token, ac = this.ac!, gone = () => my !== this.token; this.loading = true; this.failed = '';
+    const my = ++this.stint, ac = this.ac!, gone = () => my !== this.stint; this.loading = true; this.failed = '';
     try {
       if (this.song) { const t = ac.currentTime; this.trim.gain.cancelScheduledValues(t); this.trim.gain.setTargetAtTime(0, t, 0.12); this.halt(this.fwd, t + 0.6); this.halt(this.rev, t + 0.6); this.playing = false; await new Promise(r => setTimeout(r, 750)); if (gone()) return; } // 等声音线程放下旧的再写缓冲
       this.song = null; this.has = { calm: false, battle: false, calmR: false, battleR: false }; this.hit = null; if (!i) { this.pcm = {}; this.back = {}; return; }
