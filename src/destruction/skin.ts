@@ -9,7 +9,7 @@ const VERT = /* glsl */`
 flat out vec4 vScar0; flat out vec4 vHit; out vec3 vRest; out vec3 vLoc; flat out vec4 vBox; uniform highp sampler2D tInst; uniform float uNow;
 vec4 instAt(int s,int k){ int w=textureSize(tInst,0).x/4; return texelFetch(tInst,ivec2((s%w)*4+k,s/w),0); }
 `, VMAIN = /* glsl */`
-{ int s=int(getIndirectIndex(gl_DrawID)); vec4 a=instAt(s,0), q=instAt(s,1); vHit=instAt(s,2); vBox=instAt(s,3); vLoc=position; float dent=vBox.w; vec3 dp=vBox.xyz; if(dent>0.) vBox=vec4(0.); vBox.w=a.w<1e8?smoothstep(0.,.5,uNow-a.w):0.; vRest=position+2.*cross(q.xyz,cross(q.xyz,position)+q.w*position)+a.xyz;
+{ int s=int(getIndirectIndex(gl_DrawID)); vec4 a=instAt(s,0), q=instAt(s,1); vHit=instAt(s,2); vBox=instAt(s,3); vLoc=position; float dent=vBox.w; vec3 dp=vBox.xyz; if(dent>0.) vBox=vec4(0.); bool solo=vBox.x==0.; if(vBox.x<0.) vBox=vec4(0.); vBox.w=a.w<1e8?smoothstep(0.,.5,uNow-a.w):0.; if(!solo&&distance(a.xyz,batchingMatrix[3].xyz)<.02) vBox.w=0.; /* 只是停了电、还在原位的件（大楼整层灭灯）不算砸烂 */ vRest=position+2.*cross(q.xyz,cross(q.xyz,position)+q.w*position)+a.xyz;
   if(dent>0.){ // 车被砸瘪：dp 是挨砸的那一点（原位坐标），附近的面朝车身中间塌进去，边上皱起来
    vec3 c=a.xyz; if(dent>1.){ dent-=1.; c.y+=.55; } vec3 u=normalize(c-dp+vec3(0.,-.01,0.)); float d=length((vRest-dp)*(1.-.35*abs(u))), f=max(0.,1.-d/1.45); f=f*f*(3.-2.*f); float w=sin(vRest.x*9.1+vRest.z*5.3)*sin(vRest.z*8.3-vRest.y*7.7), low=smoothstep(.12,.55,vRest.y-(c.y-.62));
    vec3 off=u*dent*f*(.86+.30*w)*low+vec3(w,0.,sin(vRest.x*7.+vRest.y*11.))*.055*dent*f*(1.-f)*4.*low; transformed+=off+2.*cross(-q.xyz,cross(-q.xyz,off)+q.w*off); }

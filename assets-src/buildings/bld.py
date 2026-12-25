@@ -19,11 +19,11 @@ def drip(comps, x0, x1, y, ln, amt=.5):
                     if x0 - .02 < v[0] < x1 + .02 and v[1] <= y + 1e-6: v[9] += amt * max(0, 1 - (y - v[1]) / ln)
     return comps
 
-def pane(x0, x1, y0, y1, z, t=.004, edge=.010, ax='z'):
-    """看得穿的平板玻璃：只画四边磨边，盒子按整块算"""
+def pane(x0, x1, y0, y1, z, t=.004, edge=.010, ax='z', see=0.):
+    """看得穿的平板玻璃：只画四边磨边，盒子按整块算。see > 0：再画一整片，COLOR_0.b 当透过率，玻璃上就有天色和招牌的反光"""
     h = box(x0, x1, y0, y1, z - t, z + t, BLANK, 0)
     for f in h.f: f.hide = True
-    P = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]; q = [(x0 + edge, y0 + edge), (x1 - edge, y0 + edge), (x1 - edge, y1 - edge), (x0 + edge, y1 - edge)]; c = [card([(*P[i], z), (*P[(i + 1) % 4], z), (*q[(i + 1) % 4], z), (*q[i], z)], BLANK, both=True) for i in range(4)]; o = [h] + c
+    P = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]; q = [(x0 + edge, y0 + edge), (x1 - edge, y0 + edge), (x1 - edge, y1 - edge), (x0 + edge, y1 - edge)]; c = [card([(*P[i], z), (*P[(i + 1) % 4], z), (*q[(i + 1) % 4], z), (*q[i], z)], BLANK, both=True) for i in range(4)]; o = [h] + c + ([card([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], BLANK, em=see)] if see else [])
     return o if ax == 'z' else [k.xf(rot('y', 90)) for k in o]
 def streak(comps, L_):
     """墙面流水痕：(x, 起点高, 长, 半宽, 深浅)，上浓下淡，两边化开"""

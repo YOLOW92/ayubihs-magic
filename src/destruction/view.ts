@@ -11,7 +11,7 @@ import type { DamageQuery } from '../core/contracts';
 interface AssetGpu { L: Loaded; piece: Int32Array; chunk: Int32Array[]; pieceGlass: Uint8Array; cells: { geo: number; floor: number; inner: boolean }[]; cellOf: Int32Array }
 /** 车灯跟着车走，别的街道物件（贩卖机、灯箱）一离开原地就断电 */ const VEHICLE = /^(car|taxi|bus|train|truck|van|scooter|bicycle)/;
 export interface Inst { id: number; name: string; L: Loaded; base: number; nP: number; nParts: number; pose: Float64Array; min: Float64Array; max: Float64Array; cell0: number; fixed: boolean; /** 最重的一件，整件的位置朝向按它算 */ main: number; /** 没有地基，整件是一个动体 */ loose: boolean; /** 还在原位的件数 */ still: number; /** 每层外皮缺了几件 */ open: Int32Array; /** 大楼资产（室内件的楼层加了 100） */ tower: boolean; /** 大屏的箱体，按 列*64+行 */ led: Map<number, number> | null }
-const RESTBODY = REST;
+const RESTBODY = REST; /** 整层合并画的记号：半边长写负数，着色器据此分得清它和碎块 */ const CELL = [-1, -1, -1];
 
 export class View {
   batch: { opaque: PartBatch; glass: PartBatch }; insts: Inst[] = []; private gpu = new Map<Loaded, AssetGpu>();
@@ -104,7 +104,7 @@ export class View {
     for (const c of this.dirtyCells) {
       const C = this.cells[c], o = this.owner[C.parts[0]]; let same = o !== HIDDEN && (o < 0 || !(o & SINGLE)); for (const p of C.parts) if (this.owner[p] !== o || this.hurt(p)) { same = false; break; }
       if (same && C.inner && o === REST && this.shut(C)) { for (const p of C.parts) this.showPart(p, false); if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; continue; }
-      if (same) { for (const p of C.parts) this.showPart(p, false); const B = this.of(C.parts[0]); if (C.slot < 0) C.slot = B.take(C.geo); B.scar(C.slot, 0, 0, 0, 0); C.owner = o; const dn = this.dents.get(C.inst); B.origin(C.slot, this.insts[C.inst].pose, 0, this.off[C.parts[0]], null, 0, dn, 0, dn ? dn[3] + 1 : 0); if (o >= 0) this.dirtyBodies.add(o & ~SINGLE); else { const q = this.insts[C.inst].pose; B.place(C.slot, q[0], q[1], q[2], q[3], q[4], q[5], q[6], 1); } }
+      if (same) { for (const p of C.parts) this.showPart(p, false); const B = this.of(C.parts[0]); if (C.slot < 0) C.slot = B.take(C.geo); B.scar(C.slot, 0, 0, 0, 0); C.owner = o; const dn = this.dents.get(C.inst); B.origin(C.slot, this.insts[C.inst].pose, 0, this.off[C.parts[0]], null, 0, dn ?? CELL, 0, dn ? dn[3] + 1 : 0); if (o >= 0) this.dirtyBodies.add(o & ~SINGLE); else { const q = this.insts[C.inst].pose; B.place(C.slot, q[0], q[1], q[2], q[3], q[4], q[5], q[6], 1); } }
       else { if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; for (const p of C.parts) { const w = this.owner[p]; this.showPart(p, w !== HIDDEN); if (w >= 0) this.dirtyBodies.add(w & ~SINGLE); } } // 睡着的体不在每帧更新的名单里，换了槽位要补画一次
     } this.dirtyCells.clear();
     for (const b of this.dirtyBodies) { let r = 0; const L = this.parts[b]; if (L) for (const p of L) { const h = Math.hypot(this.half[p * 3], this.half[p * 3 + 1], this.half[p * 3 + 2]); r = Math.max(r, this.owner[p] & SINGLE ? h : h + Math.hypot(this.loc[p * 7], this.loc[p * 7 + 1], this.loc[p * 7 + 2])); } this.rad[b] = r; if (L?.length) this.drawBody(b); this.hop(b); } this.dirtyBodies.clear();
@@ -117,7 +117,7 @@ export class View {
     if (!n) return; const old = this.dents.get(n.id); if (old && old[3] >= d * 0.9) return; this.partPose(n.main, T); const L = new Float64Array(3), i = n.main * 7; qrotInv(L, 0, T, 3, pos[0] - T[0], pos[1] - T[1], pos[2] - T[2]); qrot(L, 0, this.rest, i + 3, L[0], L[1], L[2]);
     this.dentLog.push({ t, id: n.id, old }); this.dents.set(n.id, new Float32Array([L[0] + this.rest[i], Math.max(n.pose[1] + 0.35, L[1] + this.rest[i + 1]), L[2] + this.rest[i + 2], d])); this.restamp(n);
   }
-  private restamp(n: Inst) { for (let p = n.base; p < n.base + n.nP; p++) this.stamp(p); for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) { const C = this.cells[c], D = this.dents.get(n.id); if (C.slot >= 0) this.of(C.parts[0]).origin(C.slot, n.pose, 0, this.off[C.parts[0]], null, 0, D, 0, D ? D[3] + 1 : 0); } }
+  private restamp(n: Inst) { for (let p = n.base; p < n.base + n.nP; p++) this.stamp(p); for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) { const C = this.cells[c], D = this.dents.get(n.id); if (C.slot >= 0) this.of(C.parts[0]).origin(C.slot, n.pose, 0, this.off[C.parts[0]], null, 0, D ?? CELL, 0, D ? D[3] + 1 : 0); } }
   private undent(now: number) { while (this.dentLog.length && this.dentLog[this.dentLog.length - 1].t > now) { const { id, old } = this.dentLog.pop()!; if (old) this.dents.set(id, old); else this.dents.delete(id); this.restamp(this.insts[id]); } }
   /** 收下一个快照 */
   consume(s: Snap) {

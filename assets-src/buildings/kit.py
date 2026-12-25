@@ -321,7 +321,7 @@ def seal(p, fs, box=1.):
     if not fs: return
     n = sum(len(f.A) - 2 for f in fs)
     if box < 1 and n > 700: a = [f for f in fs if f.lay in (SIGN, SCREEN)]; fs = a + decim([f for f in fs if f.lay not in (SIGN, SCREEN)], int(max(500, n * .5)), 2 * float(np.linalg.norm(p.half)))
-    body = [f for f in fs if f.lay != REBAR] or fs
+    body = [f for f in fs if f.lay != REBAR and f.tag != 'svc'] or fs  # svc：挂在板底的风管、水管，不算进碰撞盒
     for f in fs: f.A[:, 10] = 0
     Q = np.concatenate([f.A[:, :3] for f in body]); lo, hi = Q.min(0), Q.max(0); v, c, h = moments(body)
     if box < 1 or c is None or (c < lo).any() or (c > hi).any() or 8 * np.prod((hi - lo) / 2) > 12 * v: c = (lo + hi) / 2; h = (hi - lo) / 2 * (box if box < 1 else .86)

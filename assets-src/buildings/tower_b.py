@@ -34,7 +34,7 @@ shopfront('sh_a', 4.3, .5, post_=(('p_hair', .22, 1.12, .9), ('p_live', 3.55, 1.
 for i in range(6): P('lin', 'f', BAY * i, y1, 0); P('can', 'f', BAY * i, y1, 0)
 for i in range(7): P('pier1', 'f', min(max(BAY * i, .35), W - .35), F[0], 0)
 for i, k in enumerate(('shut', 'sh_r', 'sh_a', 'sh_w', 'sh_a', 'sh_w')): P(k, 'f', BAY * i + .35, F[0], 0); k != 'shut' and P(k + '_g', 'f', BAY * i + .35, F[0], 0)
-yf = y1 + .52; fascia('f_ramen', 4.3, 'f', 7.5, yf, .58, 1., seed=sd(4)); fascia('f_drug', 8.4, 'f', 17.5, yf + .24, .58, 1., seed=sd(6)); fascia('h_vintage', 3.0, 'f', 22.5, yf + .1, .58, .9, ratio=4.); fascia('f_kissa', 4.4, 'f', 27.4, yf, .58, .95)
+yf = y1 + .52; fascia('f_ramen', 4.3, 'f', 7.5, yf, .58, 1., seed=sd(4)); fascia('f_drug', 7.2, 'f', 16.7, yf + .17, .58, 1., seed=sd(6)); fascia('h_vintage', 3.0, 'f', 22.5, yf + .1, .58, .9, ratio=4.); fascia('f_kissa', 4.4, 'f', 27.4, yf, .58, .95)
 sode(('v_izakaya', 's_karaoke', 'v_sauna', 's_english'), 'f', .75, 5.0, .02); sode(('v_drug', 's_seitai', 'v_billiard', 's_mahjong', 'v_meeting'), 'f', 19.5, 5.0, .02)
 def film(face, em=.8): A.proto('fl_' + face, 'prop', 'plastic', [box(.05, 1.30, .12, .12 + 1.25 / 4, -.225, -.217, PLASTIC, 0, {'+z': S(face, em)}, seed=sd(0), hide='-z')], .15, 'box', 1, mass=3)
 for face, f, us in (('h_mahjong', 1, (0, 1)), ('h_manga', 2, (0, 2, 3)), ('h_dental', 3, (1, 2)), ('h_english', 6, (0, 1, 2, 3))):

@@ -214,7 +214,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
  float ch=vScar.r,fs=vScar.g,du=vScar.b; vec4 n3=texture(tNoise,vM*.6+vLS.y); float cov=clamp(du*1.2*n3.r+fs*(.4+.8*n3.b)+ch*n3.g*1.3,0.,1.); vec3 cc=(vec3(.36,.33,.30)*du+vec3(.75,.84,.92)*fs+vec3(.015)*ch)/max(du+fs+ch,1e-3);
  diffuseColor.rgb=mix(tint+dg*.03,cc,cov); cR=mix(cR,.75,cov); cE=inside*(1.-cov)*(1.-.35*pow(1.-max(dot(Vw,gW),0.),4.)); cF0=mix(cF0,.04,cov);
  // 车窗（31 层、COLOR_0.b = 透过率）：抖动透明，看得见座椅和方向盘；斜着看、脏了才不透。噪点交给 TAA 抹平，反射按留下的比例补回来
- if(li==31&&vC.b>.02&&uPass<.5){ float op=clamp((1.-vC.b)+.85*pow(1.-max(dot(Vw,gW),0.),3.)+cov,0.,1.); if(ign(gl_FragCoord.xy+uFrame*5.588)>op) discard; cF0=min(.35,cF0/op); }
+ if(li==31&&vC.b>.02){ if(uPass>.5) discard; /* 倒影里不画，店里的灯才照得进湿地 */ float op=clamp((1.-vC.b)+.85*pow(1.-max(dot(Vw,gW),0.),3.)+smoothstep(.12,.55,cov),0.,1.); if(ign(gl_FragCoord.xy+uFrame*5.588)>op) discard; cF0=min(.35,cF0/op); }
 }
 `;
 // 玻璃上的贴花：焦黑、霜、灰把玻璃盖住，屋里的光跟着挡掉。放在表面着色之后，街区自己的窗材质也一起生效

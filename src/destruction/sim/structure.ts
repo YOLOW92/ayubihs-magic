@@ -90,7 +90,7 @@ function supportDistance(s: State, b: Bld) {
       const y = b.adjTo[a], q = b.base + y; if (!s.linkOk[b.adjLink[a]] || s.owner[q] !== REST || s.st[q] === GONE) continue;
       const qc = q * 7, dy = s.loc[qc + 1] - s.loc[pc + 1], kq = s.kind[q], kp = s.kind[p], light = kq === K.glass || kq === K.prop || kq === K.sign || kq === K.wall || kq === K.stair; let w: number;
       if (light) w = 0.3; else if (kp === K.wall || kp === K.glass || kp === K.prop || kp === K.sign) w = 3.5; // 墙不承重，只能临时托一把
-      else if (dy > 0.15 && (bearing(kp) || s.half[p * 3 + 1] > 0.6)) w = 0; else if (bearing(kq) && dy > 0.15) w = 0; else if (bearing(kq)) w = 4.5; // 柱子吊在上层板上
+      else if (dy > 0.15 && (bearing(kp) || s.half[p * 3 + 1] > 0.6)) w = 0; else if (bearing(kq) && dy > 0.15) w = 0; else if (kq === K.beam && s.half[q * 3 + 1] > 1) w = dy > 0.15 ? 0 : 6.5; /* 大楼的柱子写成 beam：底下没了就掉，不吊在上层板上 */ else if (bearing(kq)) w = 4.5; // 柱子吊在上层板上
       else w = 0.55 * Math.hypot(s.loc[qc] - s.loc[pc], s.loc[qc + 2] - s.loc[pc + 2]) + (dy < -0.3 ? 0.5 : 0);
       if (d + w < dist[y] - 1e-3) { dist[y] = d + w; heap.push(y); }
     }
