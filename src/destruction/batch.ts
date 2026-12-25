@@ -22,7 +22,7 @@ export class PartBatch extends THREE.BatchedMesh {
   private geo: Int32Array; private vis: Uint8Array; private sph: Float32Array; private free: number[] = []; private hw = 0; private mr: Rows; private cr: Rows; private ir: Rows; private gs: number[] = []; /** 每个几何的起点、个数，和它的低面数替身（没有就是自己） */ private g0 = new Int32Array(1024); private gn = new Int32Array(1024); private far = new Int32Array(1024);
   /** 主镜头：它按距离换低面数，倒影更早换，阴影一律用低面数 */ eye: THREE.Camera | null = null; /** 替身从多远开始用（离包围球表面，米） */ lodFar = 22; /** 上次 stats 以来提交的三角形 */ tris = 0;
   /** 每实例四个纹素（见 skin.ts）：原位位置+断电时刻、原位朝向、挨过的四下、半边长（车是被砸瘪的那一点和深度） */ inst: THREE.DataTexture; private instData: Float32Array; /** 直接往显卡传贴图用；没给就走 three 的老路 */ gpu: THREE.WebGLRenderer | null = null; private many: Int32Array; private grouped = false;
-  /** 合并绘制用的临时表：这一趟看得见的槽位和形状、每种形状几件、起点、最近的一件多远 */ private vs: Int32Array; private vg: Int32Array; private num = new Int32Array(1024); private pos = new Int32Array(1024); private dist = new Float32Array(1024); private list: number[] = []; /** 在用的槽位挨着排，和每个槽位排在第几 */ private on: Int32Array; private at: Int32Array;
+  /** 合并绘制用的临时表：这一趟看得见的槽位和形状、每种形状几件、起点、最近的一件多远 */ private vs: Int32Array; private vg: Int32Array; private num = new Int32Array(1024); private pos = new Int32Array(1024); private dist = new Float32Array(1024); private list = new Int32Array(1024); /** 在用的槽位挨着排，和每个槽位排在第几 */ private on: Int32Array; private at: Int32Array;
   /** 正在显示的实例数 */ shown = 0; shadowMin = 0.2; /** 上次 stats 以来提交的绘制条数 */ draws = 0;
   constructor(max: number, verts: number, idx: number, mat: THREE.Material) {
     super(max, verts, idx, mat); this.sortObjects = false; this.perObjectFrustumCulled = true; this.frustumCulled = false; this.matrixAutoUpdate = false;
@@ -36,7 +36,7 @@ export class PartBatch extends THREE.BatchedMesh {
     const i = this.inner, nv = i._nextVertexStart + g.attributes.position.count, ni = i._nextIndexStart + g.index!.count;
     if (nv > i._maxVertexCount || ni > i._maxIndexCount) this.setGeometrySize(Math.max(nv, Math.ceil(i._maxVertexCount * 1.5)), Math.max(ni, Math.ceil(i._maxIndexCount * 1.5)));
     const id = this.addGeometry(g); this.getBoundingSphereAt(id, S); this.gs[id * 4] = S.center.x; this.gs[id * 4 + 1] = S.center.y; this.gs[id * 4 + 2] = S.center.z; this.gs[id * 4 + 3] = S.radius;
-    if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = i._geometryInfo[id].start; this.gn[id] = g.index!.count; this.far[id] = lod ? this.put(lod) : id; return id;
+    if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos', 'list'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = i._geometryInfo[id].start; this.gn[id] = g.index!.count; this.far[id] = lod ? this.put(lod) : id; return id;
   }
   /** 借一个槽位；没有了返回 -1 */
   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.at[s] = this.shown; this.on[this.shown++] = s; } return s; }
@@ -55,21 +55,38 @@ export class PartBatch extends THREE.BatchedMesh {
   upload() { this.ir.flush(this.gpu); this.cr.flush(this.gpu); this.mr.flush(this.gpu); }
   /** 覆盖 three 的内部方法：每个相机（主相机、各阴影级联）画之前调一次 */
   _updateDrawParameters(camera: THREE.Camera, geometry: THREE.BufferGeometry) {
-    const i = this.inner, bytes = geometry.index!.array.BYTES_PER_ELEMENT, st = i._multiDrawStarts, ct = i._multiDrawCounts, ind = i._indirectTexture.image.data as unknown as Uint32Array, S4 = this.sph, g0 = this.g0, gn = this.gn, far = this.far, main = !this.eye || camera === this.eye || camera.uuid === this.eye.uuid, lf = main ? this.lodFar : 8, on = this.on, all = this.shown, geo = this.geo;
-    PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); F.setFromProjectionMatrix(PV, camera.coordinateSystem, (camera as unknown as { reversedDepth?: boolean }).reversedDepth); const P = F.planes, ortho = (camera as THREE.OrthographicCamera).isOrthographicCamera, ce = camera.matrixWorld.elements, cx = ce[12], cy = ce[13], cz = ce[14];
-    const o = camera as THREE.OrthographicCamera, min = ortho ? Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028) : 0, persp = camera as THREE.PerspectiveCamera, k = ortho ? 0 : 0.0014 * Math.tan((persp.fov ?? 60) * 0.00873) / 0.577; let n = 0, tri = 0; const { vs, vg, num, pos, dist: near, list, many } = this;
-    const a0 = P[0].normal.x, b0 = P[0].normal.y, c0 = P[0].normal.z, d0 = P[0].constant, a1 = P[1].normal.x, b1 = P[1].normal.y, c1 = P[1].normal.z, d1 = P[1].constant, a2 = P[2].normal.x, b2 = P[2].normal.y, c2 = P[2].normal.z, d2 = P[2].constant, a3 = P[3].normal.x, b3 = P[3].normal.y, c3 = P[3].normal.z, d3 = P[3].constant, a4 = P[4].normal.x, b4 = P[4].normal.y, c4 = P[4].normal.z, d4 = P[4].constant, a5 = P[5].normal.x, b5 = P[5].normal.y, c5 = P[5].normal.z, d5 = P[5].constant;
-    // 每帧要按八九个镜头各筛一遍，几千件乘下来是大头：两种镜头分开写，先做最便宜的判断
-    if (ortho) for (let q = 0; q < all; q++) {
-      const s = on[q], p = s * 4, r = S4[p + 3]; if (r < min) continue; const x = S4[p], y = S4[p + 1], z = S4[p + 2];
-      if (a0 * x + b0 * y + c0 * z + d0 < -r || a1 * x + b1 * y + c1 * z + d1 < -r || a2 * x + b2 * y + c2 * z + d2 < -r || a3 * x + b3 * y + c3 * z + d3 < -r) continue; const g = far[geo[s]]; tri += gn[g]; vs[n] = s; vg[n++] = g; if (!num[g]++) list.push(g);
-    } else { const kk = 1 / (k * k); for (let q = 0; q < all; q++) {
-      const s = on[q], p = s * 4, x = S4[p], y = S4[p + 1], z = S4[p + 2], r = S4[p + 3]; if (a4 * x + b4 * y + c4 * z + d4 < -r || a5 * x + b5 * y + c5 * z + d5 < -r || a0 * x + b0 * y + c0 * z + d0 < -r || a1 * x + b1 * y + c1 * z + d1 < -r || a2 * x + b2 * y + c2 * z + d2 < -r || a3 * x + b3 * y + c3 * z + d3 < -r) continue;
-      const dx = x - cx, dy = y - cy, dz = z - cz, e2 = dx * dx + dy * dy + dz * dz; if (r < 0.6 && r * r * kk < e2) continue; let g = geo[s]; if (e2 > (lf + r) * (lf + r)) g = far[g]; tri += gn[g]; vs[n] = s; vg[n++] = g; if (num[g]++) { if (e2 < near[g]) near[g] = e2; } else { near[g] = e2; list.push(g); }
-    } }
-    let D = 0, top = n; if (this.grouped) { // 近的形状先画，后面被挡住的像素就不用算了
-      if (!ortho) list.sort((a, b) => near[a] - near[b]); D = list.length; let b = D; for (let d = 0; d < D; d++) { const g = list[d], c = num[g]; st[d] = g0[g] * bytes; ct[d] = gn[g]; many[d] = c; ind[d] = (b | 0x80000000) >>> 0; pos[g] = b; b += c; num[g] = 0; } for (let k = 0; k < n; k++) ind[pos[vg[k]]++] = vs[k]; top = b;
-    } else { for (let k = 0; k < n; k++) { const g = vg[k]; st[k] = g0[g] * bytes; ct[k] = gn[g]; ind[k] = vs[k]; num[g] = 0; } D = n; } list.length = 0;
-    this.draws += D; this.tris += tri / 3; i._multiDrawCount = D; if (n) sendRows(this.gpu, i._indirectTexture, 0, Math.ceil(top / i._indirectTexture.image.width));
+    const i = this.inner, bytes = geometry.index!.array.BYTES_PER_ELEMENT, st = i._multiDrawStarts, ct = i._multiDrawCounts, ind = i._indirectTexture.image.data as unknown as Uint32Array, main = !this.eye || camera === this.eye || camera.uuid === this.eye.uuid;
+    PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); F.setFromProjectionMatrix(PV, camera.coordinateSystem, (camera as unknown as { reversedDepth?: boolean }).reversedDepth); for (let p = 0; p < 6; p++) { const q = F.planes[p]; PL[p * 4] = q.normal.x; PL[p * 4 + 1] = q.normal.y; PL[p * 4 + 2] = q.normal.z; PL[p * 4 + 3] = q.constant; }
+    const ce = camera.matrixWorld.elements, ortho = (camera as THREE.OrthographicCamera).isOrthographicCamera === true; let n = 0;
+    if (ortho) { const o = camera as THREE.OrthographicCamera; n = cullFlat(this.on, this.shown, this.sph, this.geo, this.far, this.num, this.vs, this.vg, this.list, Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028)); }
+    else { const k = 0.0014 * Math.tan(((camera as THREE.PerspectiveCamera).fov ?? 60) * 0.00873) / 0.577; n = cullEye(this.on, this.shown, this.sph, this.geo, this.far, this.num, this.vs, this.vg, this.list, this.dist, ce[12], ce[13], ce[14], 1 / (k * k), main ? this.lodFar : 8); }
+    const D = pack(this.grouped, ortho, n, OUT[0], this.list, this.dist, this.num, this.pos, this.g0, this.gn, this.vs, this.vg, st, ct, this.many, ind, bytes);
+    this.draws += D; this.tris += OUT[1] / 3; i._multiDrawCount = D; if (n) sendRows(this.gpu, i._indirectTexture, 0, Math.ceil(OUT[2] / i._indirectTexture.image.width));
   }
+}
+// 下面三个只吃类型数组和数字：每帧跑八九遍、每遍几千件，写成独立的小函数，脚本引擎优化一次就一直快；
+// 混在上面那个函数里时，换一种镜头就可能退回解释执行，测试显卡 上见过一次卡 80 毫秒
+const PL = new Float64Array(24), /** 几种形状、几个索引、间接表用到哪 */ OUT = new Float64Array(3), KEY = new Float64Array(8192);
+type I32 = Int32Array; type F32 = Float32Array;
+/** 平行投影（太阳阴影、俯视高度图）：小件先剔，一律低面数 */
+function cullFlat(on: I32, all: number, S: F32, geo: I32, far: I32, num: I32, vs: I32, vg: I32, list: I32, min: number) {
+  const a0 = PL[0], b0 = PL[1], c0 = PL[2], d0 = PL[3], a1 = PL[4], b1 = PL[5], c1 = PL[6], d1 = PL[7], a2 = PL[8], b2 = PL[9], c2 = PL[10], d2 = PL[11], a3 = PL[12], b3 = PL[13], c3 = PL[14], d3 = PL[15]; let n = 0, m = 0;
+  for (let q = 0; q < all; q++) {
+    const s = on[q], p = s * 4, r = S[p + 3]; if (r < min) continue; const x = S[p], y = S[p + 1], z = S[p + 2];
+    if (a0 * x + b0 * y + c0 * z + d0 < -r || a1 * x + b1 * y + c1 * z + d1 < -r || a2 * x + b2 * y + c2 * z + d2 < -r || a3 * x + b3 * y + c3 * z + d3 < -r) continue; const g = far[geo[s]]; vs[n] = s; vg[n++] = g; if (num[g]++ === 0) list[m++] = g;
+  } OUT[0] = m; return n;
+}
+/** 透视：看不清的小件不画，远的换低面数，顺便记每种形状最近的一件多远 */
+function cullEye(on: I32, all: number, S: F32, geo: I32, far: I32, num: I32, vs: I32, vg: I32, list: I32, near: F32, cx: number, cy: number, cz: number, kk: number, lf: number) {
+  const a0 = PL[0], b0 = PL[1], c0 = PL[2], d0 = PL[3], a1 = PL[4], b1 = PL[5], c1 = PL[6], d1 = PL[7], a2 = PL[8], b2 = PL[9], c2 = PL[10], d2 = PL[11], a3 = PL[12], b3 = PL[13], c3 = PL[14], d3 = PL[15], a4 = PL[16], b4 = PL[17], c4 = PL[18], d4 = PL[19], a5 = PL[20], b5 = PL[21], c5 = PL[22], d5 = PL[23]; let n = 0, m = 0;
+  for (let q = 0; q < all; q++) {
+    const s = on[q], p = s * 4, x = S[p], y = S[p + 1], z = S[p + 2], r = S[p + 3]; if (a0 * x + b0 * y + c0 * z + d0 < -r || a1 * x + b1 * y + c1 * z + d1 < -r || a2 * x + b2 * y + c2 * z + d2 < -r || a3 * x + b3 * y + c3 * z + d3 < -r || a4 * x + b4 * y + c4 * z + d4 < -r || a5 * x + b5 * y + c5 * z + d5 < -r) continue;
+    const dx = x - cx, dy = y - cy, dz = z - cz, e2 = dx * dx + dy * dy + dz * dz; if (r < 0.6 && r * r * kk < e2) continue; let g = geo[s]; if (e2 > (lf + r) * (lf + r)) g = far[g]; vs[n] = s; vg[n++] = g; if (num[g]++ === 0) { list[m++] = g; near[g] = e2; } else if (e2 < near[g]) near[g] = e2;
+  } OUT[0] = m; return n;
+}
+/** 排成绘制命令。合并时近的形状先画，后面被挡住的像素就不用算了 */
+function pack(grouped: boolean, ortho: boolean, n: number, m: number, list: I32, near: F32, num: I32, pos: I32, g0: I32, gn: I32, vs: I32, vg: I32, st: I32, ct: I32, many: I32, ind: Uint32Array, bytes: number) {
+  let tri = 0, top = n; if (!grouped) { for (let k = 0; k < n; k++) { const g = vg[k]; st[k] = g0[g] * bytes; ct[k] = gn[g]; tri += gn[g]; ind[k] = vs[k]; num[g] = 0; } OUT[1] = tri; OUT[2] = top; return n; }
+  if (!ortho && m <= KEY.length) { for (let d = 0; d < m; d++) KEY[d] = Math.floor(Math.min(near[list[d]], 1e6) * 16) * 65536 + list[d]; KEY.subarray(0, m).sort(); for (let d = 0; d < m; d++) list[d] = KEY[d] % 65536; }
+  let b = m; for (let d = 0; d < m; d++) { const g = list[d], c = num[g]; st[d] = g0[g] * bytes; ct[d] = gn[g]; tri += gn[g] * c; many[d] = c; ind[d] = (b | 0x80000000) >>> 0; pos[g] = b; b += c; num[g] = 0; } for (let k = 0; k < n; k++) { const g = vg[k]; ind[pos[g]++] = vs[k]; } top = b; OUT[1] = tri; OUT[2] = top; return m;
 }
