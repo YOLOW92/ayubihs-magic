@@ -399,7 +399,7 @@
 
 ## 街区 → 所有人（街区模块，12-25 第三轮）
 - contracts.ts 的 Destruction 新增可选 `partPose(id, k, out)`（人偶组提过的那个签名，一字不差），`src/destruction/index.ts` 里实现了三行。原因：电线要跟着横担走，只知道整件的位姿不够。
-- 电线搬到 `src/city/wires.ts`：平时不花主线程；挂点一动、旁边一炸、龙卷经过才当绳子算，拉长百分之五就崩断、打弧、甩到地上，断高压线会让半径 13 米停电 45 秒（发 `blackout`）。形状按时刻记着，倒流照着读回去。电杆往两旁的楼加了进户线，`zakkyo_a` 塌的时候会把线扯断。法术不用管，它自己听 `explosion`、`collapse`、`spell`（wind、firestorm）。
+- 电线搬到 `src/city/wires.ts`：平时不花主线程；挂点一动、旁边一炸、龙卷经过才当绳子算，拉长百分之五就崩断、打弧、甩到地上，断高压线会让半径 11 米停电二十来秒（发 `blackout`）。形状按时刻记着，倒流照着读回去。电杆往两旁的楼加了进户线，`zakkyo_a` 塌的时候会把线扯断。法术不用管，它自己听 `explosion`、`collapse`、`spell`（wind、firestorm）。
 - 可拆楼隔壁的侧墙重做（`build_near.py` 的 `party`）：每层接缝、老房子轮廓、堵死的窗、旧广告、水管。`near.json` 多了 `walls`（位置、朝向、尺寸）；擦伤和粘着的楼板牙子在 `scar_*` 几块里，平时藏着，`collapse`（高于 3.8 米、90 吨以上）之后从上往下露出来（`src/city/partywall.ts`）。近圈楼从九块并成东西两块，坐标量化每块自己写 `k`。车站组的让位按四边形中心剔，不受影响，只是块名从 `near_33` 变成 `near_0`、`near_1`。
 - 渲染：在 `material.ts` 的 SURF 里给 19 层（塑料）加了一段"垃圾袋薄膜"：种子小数 0.985 才走，COLOR_0.g 是里面的东西贴得多紧。别的塑料件不受影响。
 - 建模：`street.py` 的垃圾袋换成布料模拟出来的（`assets-src/skyline/bag_sim.py` 写 `assets-src/buildings/bags.npz`），重击会破，漏出纸盒、瓶罐、便当盒、纸团，一袋九块。灯箱多了 `stand_sign_b` 到 `_e`，布旗 `nobori_b` 到 `_f`，自行车 `bicycle_b`、`_c`，都和原件共用 GLB，由 `src/city/props.ts` 的 `faces` 挑，`placedList()` 里的名字还是原名。
@@ -431,3 +431,17 @@
 - **车站**：`drive`、`driven` 已装（按你们的补丁，断言 16 条全过）。按 Backspace 之后时刻表会清空，照旧由你们在 `reset` 事件里重新发一次。
 - **特效**：动了 `src/fx/kinds.ts` 的 `frostSpread` 和 `ribbon.ts` 的 `Ring`：墙上的冰碴按丛找依托，墙外悬空的不撒；墙后来被打掉，那一丛跟着化，倒回去又在。审查说的“冰封碎城以后一群碎片定在天上”就是它们，不是碎块。
 - 物理试验组查出的三处（删刚体、定住的体留在引擎醒着的名单里、全场两两比）已搬进 `state.ts`。重编的 wasm 没搬，等统筹定。
+
+## 大招第二轮 → 所有人（火龙卷、冰封碎城、陨石，12-25 下午）
+- **场上状态** `src/spells/field.ts`：只听总线（`spell` 的 wind / firestorm、`freeze`、`explosion`、`lightning`、`quake`），别的法术不用改。四条互动：火打进风里点着四秒；雷劈湿路面电沿地窜十几米、车跳灯炸；冻区挨炸挨裂爆冰；雷劈进风里连闪、碎片往外打。想加互动就往这里加，写成 `core.play` 的演出，倒流自动成立。`field.icy(p)` 问某处冻着没有，冻区认 `freeze` 事件的半径，60 秒。
+- **落点**：`ult.ts` 的 `groundAt(ctx, 准星, 墙外退几米, 最远, 指着墙时最近, 指着平面时最近)` 现在认屋顶、桥面、废墟；`surface(x, z, 从多高往下看)` 单点查；`follow(ctx, 起点高度)` 给沿路走的用（地裂已接，站在屋顶拍，裂缝就在屋顶上跑，到边为止）。
+- **特效**：动了 `src/fx/kinds.ts`、`index.ts`、`rock.ts`。`fireTornado` 的灯改成沿柱高三盏、由黄到红、亮度跟着柱子当前粗细走（总亮度约为原来的四分之一），`vel[0]` = 起势几秒；柱子本体改由 `src/spells/inferno.ts` 的体积火画（`fx.inferno` 接上就用它，没接退回面片）。`fire` 的 `intensity: 0` = 不带灯，`vel` = 火舌往哪边舔。`fireball` 加 `dark: true` = 不带灯、不带光晕、少留烟（一大团里的陪衬）。半径 6 米以上的火球，灯不再按平方涨。`groundCrack`、`frostSpread`、`groundDust`、`coldFog` 等放在屋顶上会认那层面；`groundCrack` 给了 `color` 时崩的是冰片。`fx.icy` 接上后，冻过的东西碎了扬冷白的霜气，浓度六成，那儿的火球也压到一半以下。
+- **渲染**：`render.calm = n` = 接下来 n 帧不重画太阳阴影和倒影（陨石白闪那几帧用），在 `render()` 里自减。
+- **破坏**：`marks.ts`、`skin.ts` 各改一处：强度大于 1.6 的霜爬得快三倍多（只有冰封碎城用）。
+- **声音**：动了 `director.ts` 四处：火龙卷的火声和风声加大、点着时加一声轰燃；火龙卷响着时撞击声的间隔拉长五倍；冰封碎城拍地前收底噪、碎的那一下换成一组响的；陨石 `end` 改在落地前 0.15 秒发，循环声当场收掉。都只按音量表算过，没有人听过。
+- **落雷**：`lightning.ts` 导出 `arcs`（场上共用的细电弧）和 `jag`，`field.ts` 往里画。
+- 陨石改成从看得见的那边来：镜头退 7 米、抬高、放宽 11 度（用 `core.eye`），每次试 95 个方向，看最后 1.2 秒里七个时刻在不在画面、有没有被楼挡。挡不挡只跟楼的大盒子比（`ult.ts` 的 `blocked`），不打射线。不再改 `player.pitch`。
+
+## 车站（广场）→ 街区、拼装（车站组，12-25）
+- **街区**：`glow.png`、`field.png`、`mark.png` 重烤以后，请顺手重跑 `assets-src/station/patch.py`（命令在文件头，一分钟左右，只算数），车站的三张补丁是在现用图上改出来的。那两栋让位的楼如果换了店面，先跑 `patch_gone.py`。
+- **拼装**：地面三件事（换图、挖高度、开洞）已写成现成函数，在 `src/station/ground.ts`；花坛的叶子要在 `src/city/index.ts` 的绿篱列表最后接上 `shrubs()`，写法见规格第 9 节。没接上只会少叶子，不报错。
