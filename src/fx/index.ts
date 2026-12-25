@@ -9,7 +9,7 @@ import { U } from '../render/shared';
 import { Rock } from './rock';
 import { DEFS, DUST, type Env, type Inst, type LayerMeta } from './kinds';
 
-const KEEP = 62; // 死掉的特效再留这么久，供倒流
+import { KEEP } from '../core/history'; // 死掉的特效再留这么久，供倒流。和物理能倒的秒数是同一个数
 const DUSTY: Partial<Record<MatKind, V3>> = { concrete: DUST, tile: [.36, .34, .31], brick: [.30, .19, .14], asphalt: [.17, .165, .16], soil: [.18, .14, .10], wood: [.30, .24, .18] };
 const MOVING = new Set<FxKind>(['meteorTrail', 'tornado', 'fireTornado', 'lens']), DOWN = new THREE.Vector3(0, -1, 0), T0 = new THREE.Vector3();
 
