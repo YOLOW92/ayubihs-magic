@@ -21,7 +21,7 @@ export class Idle {
   /** still 站着没事；cold 冷不冷 0..1 */
   tick(dt: number, still: boolean, cold: number) {
     if (this.id) { const c = this.kit.rig.clips[ACTS[this.id].clip], g = this.id >= BLOCK; this.t += dt * this.sp; if (!g && !still) this.stop(); else if (this.t >= (g ? this.hold + .5 : ACTS[this.id].len ?? c.dur)) { const cut = g ? .1 : .06; this.id = 0; this.kit.cut(cut); this.wait = 0; } return; }
-    if (!still) { this.wait = 0; return; } this.wait += dt; const n = this.n; if (this.wait < (cold > .3 ? Math.min(1.4, this.next) : this.next)) return; const u = hash(n * 3.7 + .5), id = cold > .3 ? COLD : this.draw(); if (cold > .3) this.n = n + BAG * 40; this.play(id, ACTS[id].mir && u > .5 ? 1 : 0, .87 + .28 * hash(n * 5.3 + 2)); this.next = 4 + 7 * hash(n * 9.1 + 4); this.log?.push(`${id === COLD ? 'cold' : ACTS[id].hand ?? ACTS[id].clip.slice(2)}${this.mir ? '~' : ''}×${this.sp.toFixed(2)}`); if (id === COLD) this.next = 5 + 5 * u; }
+    if (!still) { this.wait = 0; return; } this.wait += dt; const n = this.n; if (this.wait < (cold > .3 ? Math.min(1.4, this.next) : this.next)) return; const u = hash(n * 3.7 + .5), id = cold > .3 ? COLD : this.draw(); if (cold > .3) this.n = n + BAG * 40; this.play(id, ACTS[id].mir && u > .5 ? 1 : 0, .87 + .28 * hash(n * 5.3 + 2)); this.next = 3 + 5 * hash(n * 9.1 + 4); this.log?.push(`${id === COLD ? 'cold' : ACTS[id].hand ?? ACTS[id].clip.slice(2)}${this.mir ? '~' : ''}×${this.sp.toFixed(2)}`); if (id === COLD) this.next = 5 + 5 * u; }
   /** walk 0..1 正在走：只动上身 */
   pose(s: Sense, b: Body, o: Out, k: number) {
     if (!this.id || k <= .01) return; const A = ACTS[this.id], P = this.P, w = this.w, m = this.m, t = this.t, c = this.kit.rig.clips[A.clip] as Take, g = this.id >= BLOCK;
