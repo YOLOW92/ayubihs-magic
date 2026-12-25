@@ -11,6 +11,8 @@ import { Litter, Lit } from '../litter';
 import { Water, Wt } from '../water';
 import { Ice } from '../frost';
 import { orbits } from '../storm';
+import { mulberry } from '../../../core/bus';
+import { jag } from '../../../spells/lightning';
 import { Flock } from '../flock';
 import layout from '../../../city/layout.json';
 import { JETS, jetUniforms, type Jet } from '../jet';
@@ -106,7 +108,7 @@ export function create(): Part {
       if (kind === 'lightningBolt') {
         if (!q.dir || !q.to) return null; const to = q.to, n = d!, g = Math.min(G(to[0], to[2]), to[1]), R = Math.min(k, 1.3), h: V3 = [to[0] + n[0] * .06, to[1] + n[1] * .06, to[2] + n[2] * .06]; // 三下回击各喷一把熔渣，头一下最多
         for (let j = 0; j < 3; j++) sparks(h, n, Math.round([62, 26, 14][j] * R), [15, 11, 8][j], .85, 3000, .22, hs(seed, j + 40), born + j * .102, now, g, .05);
-        sp.glow(h[0] + n[0] * .15, h[1] + n[1] * .15, h[2] + n[2] * .15, .9, 60 * R, seed, born, now); const lag = delay; c.lights.flash({ pos: [to[0] + n[0] * .9, to[1] + n[1] * .9 + .2, to[2] + n[2] * .9], color: [.72, .82, 1], intensity: 1300 * R, range: 22, duration: .6 + lag, curve: a => boltCurve(a - lag, seed) });
+        sp.glow(h[0] + n[0] * .15, h[1] + n[1] * .15, h[2] + n[2] * .15, .9, 60 * R, seed, born, now); { const m = S.dust?.at(to[0], to[1] + 1.5, to[2], now) ?? 0; if (m > .04) { const L = jag(mulberry(seed * 1e6 | 0), p, to, 6, .15, .065); for (let j = 0; j < 17; j++) { const a = L[L.length - 2 - j]; sp.glow(a[0], a[1], a[2], 4.4, 4.2 * (1 - j * .03) * R * Math.min(1, m * 6), seed, born, now, 1); } } } /* 雷柱埋在尘里：沿法术画的那条折线（同一个种子）透出一道光，灰再厚也看得见劈在哪儿 */ const lag = delay; c.lights.flash({ pos: [to[0] + n[0] * .9, to[1] + n[1] * .9 + .2, to[2] + n[2] * .9], color: [.72, .82, 1], intensity: 1300 * R, range: 22, duration: .6 + lag, curve: a => boltCurve(a - lag, seed) });
         if (n[1] > .6 && wetAt(to[0], to[1], to[2])) for (let j = 0; j < 7; j++) { const a = (j + hs(seed, j + 70)) / 7 * PI2, o = .5 + .9 * hs(seed, j + 80); c.fx.spawn('steam', { pos: [to[0] + Math.cos(a) * o, to[1], to[2] + Math.sin(a) * o], radius: .35 + .3 * hs(seed, j + 90), duration: 1.2 + 1.5 * hs(seed, j + 95), intensity: .4 }); }
         return handle(born, now, 1.6); }
       return null;

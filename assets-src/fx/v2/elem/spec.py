@@ -64,6 +64,9 @@ def close():  # 近看：纸、烧着的纸、墙上和路缘的霜、断管、�
     cam([-2, 1.8, 11], [0, 3, 0], 66); [(fire(f"c.fx.spawn('waterSplash',{{pos:[{.2*(i%2)},0,0],radius:{1.35-.1*i},intensity:{1.2-.1*i}}})"), adv(16, 1)) for i in range(9)]; frames('pipe', [4], 2.4); nocam(); reset()
 def pipe2():
     cam([-2, 1.8, 11], [0, 3, 0], 66); [(fire(f"c.fx.spawn('waterSplash',{{pos:[{.2*(i%2)},0,0],radius:{1.35-.1*i},intensity:{1.2-.1*i}}})"), adv(16, 1)) for i in range(9)]; frames('pipe', [4, 9], 2.4); nocam(); reset()
+def both():  # 和烟尘那一路放在一起：塌楼的尘里刮风、劈雷
+    warp([0, 0, 14], 0, -.08); fire("c.bus.emit('collapse',{pos:[0,9,-16],size:[14,18,12],mass:2500,building:'q'});c.bus.emit('collapse',{pos:[0,2,-16],size:[14,3.2,12],mass:600,building:'q'})"); adv(150, 2); shot('bo_dust'); key('Digit4'); tap(); adv(19, 3); shot('bo_bolt1'); adv(2, 2); shot('bo_bolt2'); adv(30, 2)
+    key('Digit5'); ev("__game.mouse('left',true);0"); adv(140, 3); shot('bo_wind'); adv(60, 3); shot('bo_wind2'); ev("__game.mouse('left',false);0"); reset()
 def frostcar():
     cam([9.5, 1.6, 2.2], [6.6, .8, -2.4], 55); fire("c.bus.emit('freeze',{pos:[6.6,0,-2.4],radius:6})"); frames('frc', [.2, .5, .8, 1.2, 2, 4]); nocam(); reset()
 def rew():
