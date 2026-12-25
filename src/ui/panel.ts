@@ -16,6 +16,10 @@ export function createPanel(ctx: Ctx, root: HTMLElement, onClose: () => void) {
     for (const [q, t] of QS) { const b = el('button', '', t); b.onclick = () => { setQuality(ctx, q); paint(); }; seg.append(b); }
     const l = el('label', 'check'), c = el('input') as HTMLInputElement; c.type = 'checkbox'; c.checked = saved.fps; c.onchange = () => { saved.fps = c.checked; save(); c.blur(); }; l.append(el('span', '', '显示帧率'), c); f.append(seg, note, l); paint(); return f;
   }
+  function pick(k: string) {
+    const o = ctx.tuning[k], f = el('div', 'knob'), seg = el('div', 'seg'), paint = () => [...seg.children].forEach((c, i) => c.classList.toggle('on', i === Math.round(o.value))); seg.style.gridColumn = '1 / -1';
+    o.opts!.forEach((t, i) => { const b = el('button', '', t); b.onclick = () => { setKnob(ctx, k, i); paint(); }; seg.append(b); }); f.append(el('span', '', o.label), seg); paint(); rows.push({ k, paint }); return f;
+  }
   function knob(k: string) {
     const o = ctx.tuning[k], r = el('label', 'knob'), v = el('output'), i = el('input') as HTMLInputElement, n = o.max - o.min; i.type = 'range'; i.min = '0'; i.max = '1000'; i.step = '1';
     // 带单位的直接显示数值，其余显示成相对默认的百分比
@@ -27,7 +31,7 @@ export function createPanel(ctx: Ctx, root: HTMLElement, onClose: () => void) {
   }
   function build() {
     scan(ctx); rows.length = 0; body.textContent = ''; const by = new Map<string, string[]>(); for (const k in ctx.tuning) { const g = groupOf(k); (by.get(g) ?? by.set(g, []).get(g)!).push(k); }
-    for (const g of ORDER) { const ks = by.get(g); if (g === '镜头') body.append(quality()); if (!ks) continue; const f = el('fieldset'); f.append(el('legend', '', g)); for (const k of ks) f.append(knob(k)); body.append(f); }
+    for (const g of ORDER) { const ks = by.get(g); if (g === '镜头') body.append(quality()); if (!ks) continue; const f = el('fieldset'); f.append(el('legend', '', g)); for (const k of ks) f.append(ctx.tuning[k].opts ? pick(k) : knob(k)); body.append(f); }
   }
   return { get open() { return open; }, show() { if (open) return; build(); open = true; box.classList.add('on'); }, hide() { if (!open) return; open = false; box.classList.remove('on'); (document.activeElement as HTMLElement | null)?.blur?.(); } };
 }

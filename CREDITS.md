@@ -200,3 +200,5 @@
 - 车站的立体字、招牌字（`assets-src/station/glyphs.json`、`plaza_glyphs.json`）：取自 Noto Sans CJK JP Bold 的字形轮廓，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用字形，没有分发字体文件）
 - 车站广场的铜像「電車を聴く鹿」、地面补丁和全部家具：本项目自己写的程序生成，没有外来素材
 - 车站的声音（`public/assets/station/audio/`，含发车旋律）：本项目用 `assets-src/station/audio.py` 合成，没有外来录音，旋律自己写的
+
+配乐三首（`public/assets/audio/music`，黄昏、风暴、玻璃）：本工程自己写曲、自己用程序合成，源码在 `assets-src/music`，没有用外来采样。
