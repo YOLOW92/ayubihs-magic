@@ -50,6 +50,9 @@ def plants(L, root, v=.75, h=.085, least=2):
             i = max(j, i + 1)
         o.append([round(x / 30, 3) for a, b in zip(q[::2], q[1::2]) if b - a + 1 >= least for x in (a, b)])
     return tuple(o)
+def rest_on(L, root, k=5):
+    """翻滚、跪撑：膝、手、肩、背、头按各自的厚度不许陷进地里，陷了就把整个人托起来"""
+    G, P = A.fk(root, L); r = dict(hips=.11, spine2=.10, chest=.11, head=.03, uparmL=.07, uparmR=.07, loarmL=.045, loarmR=.045, handL=.03, handR=.03, calfL=.065, calfR=.065); top = P[:, CI['head']] + G[:, CI['head']] @ np.array([0, .16, .02]); lo = np.minimum(np.min([P[:, CI[b], 1] - q for b, q in r.items()], 0), top[:, 1] - .05); up = np.maximum(0, -lo); up = np.maximum(up, smooth(np.maximum(up, np.maximum(np.roll(up, 1), np.roll(up, -1))), k)); print('  托起最多 %.1f 厘米' % (up.max() * 100)); root[:, 1] += up
 YK = dict(m_run0=21, m_walk0=25, m_stop=25, m_stop1=25, m_stopw=25, m_u180=9, m_t135=9, m_t90=9, m_rjump=21, m_vault=21, m_over=27, m_drop=15, m_jump=31, m_land=25, m_land2=25)
 def press(k, till):
     """开头还在空中的几格：按靴底压到地面（人离地多高由游戏说了算）"""
@@ -69,6 +72,7 @@ for k, c in C.items():
                 for a, b in zip(c['plant'][f][::2], c['plant'][f][1::2]): on[f, int(round(a * 30)):int(round(b * 30)) + 1] = True
             y = np.where(on, low, 9).min(0); i = np.where(y < 8)[0]
             if len(i): c['root'][:, 1] -= smooth(np.interp(np.arange(n), i, y[i]), 5)
+        if k in ('m_roll', 'm_land', 'm_land2'): rest_on(L, c['root'])
 def info(k, c):
     L, r = c['L'], c['root']; G, P = A.fk(r, L); w = pack.way_of(L, r, yaw=c.get('yaw')); st = [(b, round(step_deg(L, i).max())) for i, b in enumerate(CORE) if step_deg(L, i).max() > 28]; print('突跳', st) if st else 0; v = np.hypot(*np.gradient(w[:, :2], axis=0).T) * 30; lo = np.minimum(A.sole_low(G, P, 'L'), A.sole_low(G, P, 'R'))
     print('==', k, '每 0.1 秒：路程 / 速度 / 朝向 / 胯高 / 靴底最低'); s = np.r_[0, np.cumsum(np.hypot(*np.diff(w[:, :2], axis=0).T))]
