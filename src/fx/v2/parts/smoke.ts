@@ -1,0 +1,122 @@
+// 烟和尘这一路：塌楼尘潮、落地扬尘、拆墙的灰、窗口横喷、灰瀑布、黑烟柱、蒸汽、冲击波掀起的贴地环。规格 docs/FX.md 第 7 节。
+// 贴着地的进尘图（dust.ts），离地 4 米以上的是一团团球（puffs.ts），黑烟柱是连着的体积（plume.ts）。
+import * as THREE from 'three';
+import type { FxHandle, FxKind, FxParams, GameEvents, V3 } from '../../../core/contracts';
+import layoutJson from '../../../city/layout.json';
+import type { Part, Shared } from '../types';
+import { Dust, GREY, MIST } from '../dust';
+import type { Box, Field } from '../arrive';
+import { Puffs } from '../puffs';
+import { Plumes } from '../plume';
+
+const KEEP = 32, WIND: V3 = [.9, 0, .35], SMOKE: V3 = [.050, .049, .050], ICE: V3 = [.60, .67, .76], clamp = (x: number, a = 0, b = 1) => x < a ? a : x > b ? b : x, ss = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+/** 确定性随机：同一个东西的第 n 个数永远一样 */
+const hs = (seed: number, n: number) => { let t = (seed * 4294967296 + n * 2654435761) >>> 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/** jet 窗口横喷 | puff 半空一团 | fall 断口往下漏 | trail 飞着的碎块后面 | steam 蒸汽 | breath 哈气 | column 烟柱 | ring 冲击波的画面扭曲 */
+type Kind = 'jet' | 'puff' | 'fall' | 'trail' | 'steam' | 'breath' | 'column' | 'ring';
+interface Em { k: Kind; born: number; created: number; seed: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; r: number; a: number; dur: number; life: number; stop: number; fade: number; tint: V3; gy: number; /** 会挪的：t,x,y,z 一组 */ track: number[]; /** 半路改过的浓度：t,a 一组 */ hist: number[] }
+interface Bld { name: string; box: Box; H: number }
+interface Fall { b: Bld; t: number; mass: number; main: ReturnType<Dust['surge']>; hit: number }
+const DEAD: FxHandle = { set() {}, stop() {}, alive: false };
+
+export function create(): Part {
+  let S: Shared, D: Dust, P: Puffs, C: Plumes, worker: Worker | null = null, warm = 6; const ems: Em[] = [], past: Em[] = [], blds: Bld[] = [], falls: Fall[] = []; let walls: Box[] = [];
+  const st = { ms: 0, field: 0, surges: 0, puffs: 0, eye: 0, late: 0 };
+  // ---- 到达场：六栋楼载入时各算一份；别处塌的现算，几毫秒到几十毫秒后回来 ----
+  const ready = new Map<string, Field>(), wait = new Map<number, (f: Field) => void>(); let jobs = 0;
+  const calc = (src: Box, gone: Set<string>, f: (f: Field) => void) => { if (!worker) return; const id = ++jobs; wait.set(id, f); worker.postMessage({ id, src, walls: [...walls, ...blds.filter(b => !gone.has(b.name) && Math.hypot(b.box[0] - src[0], b.box[1] - src[1]) > 2 && Math.hypot(b.box[0] - src[0], b.box[1] - src[1]) < 110).map(b => b.box)] }); };
+  const fallen = (now: number) => new Set(falls.filter(f => f.t < now).map(f => f.b.name)), key = (b: Bld, g: Set<string>) => b.name + '|' + [...g].filter(n => n !== b.name).sort().join(',');
+  const prepare = (b: Bld, g: Set<string>, use?: (f: Field) => void) => { const k = key(b, g), f = ready.get(k); if (f) return use?.(f); calc(b.box, g, q => { if (ready.size > 24) ready.delete(ready.keys().next().value!); ready.set(k, q); use?.(q); }); };
+
+  const add = (k: Kind, o: Partial<Em> & { x: number; y: number; z: number }, delay = 0): Em => { const now = S.ctx.time.now, e: Em = { k, born: now + delay, created: now, seed: S.ctx.rand(), dx: 0, dy: 0, dz: 0, r: 1, a: 1, dur: 0, life: 4, stop: Infinity, fade: 1, tint: GREY, gy: 0, track: [], hist: [], ...o }; ems.push(e); if (ems.length > 160) { let m = -1; for (let i = 0; i < ems.length; i++) if (ems[i].k !== 'column' && (m < 0 || ems[i].born + ems[i].life < ems[m].born + ems[m].life)) m = i; if (m >= 0) past.push(...ems.splice(m, 1)); } return e; };
+  const at = (e: Em, now: number, o: V3) => { const t = e.track, n = t.length; if (!n) { o[0] = e.x; o[1] = e.y; o[2] = e.z; return o; } let i = n - 4; while (i > 0 && t[i] > now) i -= 4; const j = Math.min(i + 4, n - 4), u = j > i ? clamp((now - t[i]) / (t[j] - t[i] || 1)) : 0; for (let k = 0; k < 3; k++) o[k] = t[i + 1 + k] + (t[j + 1 + k] - t[i + 1 + k]) * u; return o; };
+  const level = (e: Em, now: number) => { const h = e.hist; let i = h.length - 2; while (i >= 0 && h[i] > now) i -= 2; return i >= 0 ? h[i + 1] : e.a; };
+  function handle(e: Em): FxHandle {
+    return { set(q) { const now = S.ctx.time.now; if (S.ctx.time.rewinding) return; if (q.pos) { const t = e.track; if (!t.length) t.push(e.born, e.x, e.y, e.z); if (now > t[t.length - 4] + 1 / 30) t.push(now, ...q.pos); else { t[t.length - 3] = q.pos[0]; t[t.length - 2] = q.pos[1]; t[t.length - 1] = q.pos[2]; } if (t.length > 4800) t.splice(4, 400); } if (q.intensity !== undefined && Math.abs(q.intensity - level(e, now)) > .01) { e.hist.push(now, q.intensity); if (e.hist.length > 2000) e.hist.splice(0, 200); } },
+      stop(f = .6) { if (e.stop === Infinity) { e.stop = Math.max(S.ctx.time.now, e.born); e.fade = Math.max(f, .05); } }, get alive() { const n = S.ctx.time.now; return n >= e.created && n < Math.min(e.born + e.life, e.stop + (e.k === 'column' ? 8 : e.fade)); } };
+  }
+  const ground = (x: number, z: number) => S.ctx.destruction.groundHeight(x, z) || 0, icy = (p: V3) => (S.ctx.fx as unknown as { icy?: (p: V3) => boolean }).icy?.(p) ?? false;
+  const splat = (p: V3, r0: number, r1: number, tau: number, h: number, rho: number, life: number, tint: V3, delay = 0, vel?: V3, ring = 0) => { const now = S.ctx.time.now; D.splat({ pos: p, r0, r1, tau, h, rho, life, tint, born: now + delay, created: now, vel, ring }); };
+
+  function spawn(kind: FxKind, p: FxParams, delay: number): FxHandle | null {
+    const now = S.ctx.time.now, [x, y, z] = p.pos, r = Math.max(p.radius, .05), k = p.intensity ?? 1, gy = ground(x, z), v: V3 = p.vel ?? [0, 0, 0], tint: V3 = p.color ? [...p.color] : GREY, up = y - gy;
+    switch (kind) {
+      case 'dustSurge': { // 塌楼事件紧接着会带着尺寸和吨位来（collapsed），到时把这份临时的换掉
+        const s = D.surge({ pos: [x, gy, z], size: [r * 1.33, r * 1.1, r * 1.33], mass: r * r * 5, born: now + Math.min(delay, .05), created: now, tint: p.color ? [...p.color] : undefined, rho: 1.3 * k }); calc(s.box, fallen(now), f => { if (D.surges.includes(s)) D.lay(s, f); }); return { set() {}, stop() { s.dead = Math.min(s.dead, S.ctx.time.now); }, get alive() { const t = S.ctx.time.now; return t < s.born + 40 && t < s.dead; } }; }
+      case 'groundDust': splat([x, gy, z], r * .3, r, .55, clamp(.35 + r * .16, .3, 2.2), .55 * k, 6, tint, delay, v, .45); return DEAD;
+      case 'shockwave': { const D0 = S.ctx.destruction.raycast(O.set(x, y + .25, z), DOWN, Math.max(3, r * .5)), wet = !D0 || D0.kind === 'ground'; add('ring', { x, y, z, r, a: k, life: .55 }, delay); if (up < r * .5) splat([x, gy, z], r * .1, r * .98, .24, clamp(r * .07, .4, 1.2), (wet ? .26 : .8) * k, wet ? 1.3 : 2.4, p.color ? tint : wet ? MIST : GREY, delay, undefined, 1); return DEAD; }
+      case 'dustPuff': { // 撞起来的尘：低处的冲开一圈，再往上鼓一小团；高处的一团横着喷、往下垂
+        const m = 1.05 * k, seed = p.seed ?? S.ctx.rand(), dir = p.dir ?? [0, 0, 0]; if (up < 4) { splat([x, gy, z], r * .35, r * 1.55 + .5, .3 + .06 * r, r * .5 + .35, m, 3.4 + r * .7, tint, delay, [v[0] + dir[0] * 1.6, 0, v[2] + dir[2] * 1.6], Math.abs(dir[1]) > .7 ? .5 : .15); if (r > .55) add('puff', { x, y: y + r * .3, z, dx: v[0] + dir[0] * 2.2, dy: 1.1 + Math.max(v[1], 0) + dir[1] * 1.6, dz: v[2] + dir[2] * 2.2, r: r * .62, a: m * 1.5, life: 1.7 + r * .5, tint, gy, seed }, delay); return DEAD; }
+        const e = add('puff', { x, y, z, dx: v[0] + dir[0] * 3, dy: v[1] + dir[1] * 2 + .4, dz: v[2] + dir[2] * 3, r: r * .85, a: m * 2, life: 3 + r * .6, tint, gy, seed }, delay); if (r > .8 && up > 4.5 && up < 40 && S.ctx.rand() < .3 && ems.reduce((n, q) => n + (q.k === 'fall' && q.born + q.life > now ? 1 : 0), 0) < 6) add('fall', { x: x + dir[0] * .4, y: y - .3, z: z + dir[2] * .4, r: .28 + .12 * r, a: 1.5 * k, dur: 2.4 + 1.6 * S.ctx.rand(), life: 6.5, tint, gy }, delay + .2); return handle(e); }
+      case 'steam': return handle(add(r < .2 ? 'breath' : 'steam', { x, y, z, r, a: k, dur: p.duration ?? 6, life: r < .2 ? .7 : (p.duration ?? 6) + 5, tint: p.color ? tint : MIST, dx: v[0] + (p.dir?.[0] ?? 0), dy: v[1] + (p.dir?.[1] ?? 0), dz: v[2] + (p.dir?.[2] ?? 0), gy, seed: p.seed ?? S.ctx.rand() }, delay));
+      case 'smokeColumn': { const dur = p.duration ?? 12; return handle(add('column', { x, y, z, r, a: k, dur, life: dur + 9, tint: p.color ? tint : SMOKE, gy, seed: p.seed ?? S.ctx.rand() }, delay)); }
+    }
+    return null;
+  }
+
+  // ---- 塌楼：整楼松开时先从墙根挤出一圈；底下第一层压碎的那一刻尘潮起步；每压碎一层，那一层四周的窗口先后横着喷 ----
+  function collapsed(e: GameEvents['collapse']) {
+    if (S.ctx.time.rewinding) return; const now = S.ctx.time.now, [x, y, z] = e.pos, storey = e.size[1] < 3.8, gy = ground(x, z), cold = icy([x, gy + 1, z]), tint = cold ? ICE : GREY, q = cold ? .7 : 1;
+    // 旧特效在这个事件里放的临时尘潮和六团灰，由下面这一套替掉
+    for (let i = D.surges.length - 1; i >= 0; i--) { const s = D.surges[i]; if (s.created === now && Math.hypot(s.box[0] - x, s.box[1] - z) < .5 && !falls.some(f => f.main === s)) D.surges.splice(i, 1); }
+    for (let i = ems.length - 1; i >= 0; i--) { const m = ems[i]; if (m.created === now && m.k === 'puff' && Math.abs(m.x - x) <= e.size[0] * .56 + .5 && Math.abs(m.z - z) <= e.size[2] * .56 + .5) ems.splice(i, 1); }
+    const b = blds.find(b => b.name === e.building) ?? blds.find(b => Math.hypot(b.box[0] - x, b.box[1] - z) < 6), home = !!b && Math.hypot(b.box[0] - x, b.box[1] - z) < 13; let f = b && falls.find(f => f.b === b && now - f.t < 14);
+    const launch = (born: number, mass: number, H: number) => { const src: Box = home ? b!.box : [x, z, Math.max(e.size[0], 4) / 2, Math.max(e.size[2], 4) / 2, 0], s = D.surge({ pos: [src[0], gy, src[1]], size: [src[2] * 2, H, src[3] * 2], yaw: src[4], mass, h: H, born, created: now, tint, rho: 1.3 * q }), use = (g: Field) => { if (D.surges.includes(s)) D.lay(s, g); }; if (home) prepare(b!, fallen(now), use); else calc(src, fallen(now), use); return s; };
+    if (!storey) { if (f || e.mass < 40) return; const H = Math.max(e.size[1], 6), main = launch(now + 2.3, e.mass, H); if (b) { falls.push(f = { b, t: now, mass: e.mass, main, hit: Infinity }); for (const o of blds) if (o !== b) prepare(o, fallen(now + 1)); }
+      const B = main.box, c = Math.cos(B[4]), s = Math.sin(B[4]); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, u = clamp(Math.cos(a) * 1.5, -1, 1) * B[2], v = clamp(Math.sin(a) * 1.5, -1, 1) * B[3], wx = u * c + v * s, wz = -u * s + v * c, l = Math.hypot(wx, wz) || 1; splat([B[0] + wx, gy, B[1] + wz], 1, 4.2, .9, 1.7, .55 * q, 5, tint, .1 + .09 * (i * 7 % 10), [wx / l * 3.4, 0, wz / l * 3.4], .2); } return; }
+    if (f && f.hit > now) { f.hit = now; f.main.dead = Math.min(f.main.dead, now); f.main = launch(now + .02, f.mass, Math.max(f.b.H, 8)); }
+    else if (!f && e.mass > 60 && y - gy < 6 && !D.surges.some(s => now - s.born < 4 && Math.hypot(s.box[0] - x, s.box[1] - z) < 14)) launch(now + .02, e.mass, clamp(6 + e.mass / 60, 8, 24));
+    const B: Box = home ? b!.box : [x, z, e.size[0] / 2, e.size[2] / 2, 0], c = Math.cos(B[4]), s = Math.sin(B[4]), n = 6 + Math.round(4 * S.ctx.rand()), Y = y; let live = 0; for (const m of ems) if (m.k === 'jet' && now - m.born < 1.5) live++; if (live > 40) return;
+    for (let i = 0; i < n; i++) { const side = (i + Math.floor(S.ctx.rand() * 2)) % 4, u = (S.ctx.rand() - .5) * 1.7, lx = side === 0 ? B[2] : side === 1 ? -B[2] : u * B[2], lz = side === 2 ? B[3] : side === 3 ? -B[3] : u * B[3], nx = side === 0 ? 1 : side === 1 ? -1 : 0, nz = side === 2 ? 1 : side === 3 ? -1 : 0, V = 14 + 10 * S.ctx.rand(), slant = (S.ctx.rand() - .5) * .5, ax = nx + (nx ? 0 : slant), az = nz + (nz ? 0 : slant);
+      add('jet', { x: x * 0 + B[0] + (lx * c + lz * s), y: Math.max(gy + .6, Y + (S.ctx.rand() - .4) * 1.6), z: B[1] + (-lx * s + lz * c), dx: (ax * c + az * s) * V, dy: .5 + 1.5 * S.ctx.rand(), dz: (-ax * s + az * c) * V, r: .9 + .8 * S.ctx.rand(), a: 2.6 * q, life: 4.2 + 1.5 * S.ctx.rand(), tint, gy }, S.ctx.rand() * .16); }
+  }
+
+  // ---- 每帧求值 ----
+  const W3: V3 = [0, 0, 0];
+  function draw(e: Em, now: number) {
+    const t = now - e.born; if (t < 0) return; const T = e.tint, r = e.r, sd = e.seed, vis = now > e.stop ? 1 - (now - e.stop) / e.fade : 1; at(e, now, W3); const [x, y, z] = W3; let sw = 1; if (storm > now) sw = S.swept(x, z, e.born); if (sw < .02) return;
+    switch (e.k) {
+      case 'jet': { // 一股：头快尾慢的五团连成一条，一秒内停住，然后往下垂
+        for (let i = 0; i < 5; i++) { const q = t - i * .055; if (q <= 0) continue; const kd = 2.6 + i * .5, m = (1 - Math.exp(-q * kd)) / kd * (1 - i * .13), g = Math.max(0, q - .5), Y = y + e.dy * m * 3 - .55 * g * g / (1 + g * .55), R = r * (.55 + .30 * i * .3 + 1.9 * (1 - Math.exp(-q * 1.7))) * (.85 + .3 * hs(sd, i)); P.put(x + e.dx * m + WIND[0] * g * .5, Math.max(Y, e.gy + R * .35), z + e.dz * m + WIND[2] * g * .5, R, T, e.a * sw * ss(0, .05, q) * Math.pow(1 - clamp(q / e.life), 1.4) * (.55 + .45 * Math.exp(-q * 1.2)), hs(sd, i + 9), q * 1.1 * Math.exp(-q * .3), 1.7); } break; }
+      case 'puff': { const u = t / e.life, m = (1 - Math.exp(-t * 1.7)) / 1.7, big = r > .8 ? 3 : 2; for (let i = 0; i < big; i++) { const a = hs(sd, i) * 6.283, o = r * .55 * (i ? 1 : 0), R = r * (.5 + .9 * (1 - Math.exp(-t * 2.4)) + .15 * t) * (.8 + .35 * hs(sd, i + 5)); P.put(x + Math.cos(a) * o + e.dx * m + WIND[0] * t * .25, Math.max(y + (hs(sd, i + 3) - .4) * o + e.dy * m - .32 * t * t / (1 + t * .5), e.gy + R * .3), z + Math.sin(a) * o + e.dz * m + WIND[2] * t * .25, R, T, e.a * sw * ss(0, .06, t) * Math.pow(1 - clamp(u), 1.5), hs(sd, i + 12), t * .8, 1.6); } break; }
+      case 'fall': { // 断口往下漏的灰：一缕一缕掉，越漏越细，落地并进贴地的尘
+        const N = 9, T0 = .19; for (let n = Math.max(0, Math.floor(t / T0) - N); n * T0 <= Math.min(t, e.dur); n++) { const q = t - n * T0, k = 1 - n * T0 / e.dur * .8, d = 3.6 * q + 2.6 * q * q * .5, Y = y - d; if (Y < e.gy + .2) continue; P.put(x + (hs(sd, n) - .5) * r * .8 + WIND[0] * q * .3, Y, z + (hs(sd, n + 40) - .5) * r * .8 + WIND[2] * q * .3, r * (.8 + 1.3 * q), T, e.a * sw * k * Math.exp(-q * .9), hs(sd, n + 80), -q * 1.5, 2); } break; }
+      case 'trail': break;
+      case 'steam': { const N = 6, T0 = 1.05, a0 = level(e, now); for (let n = Math.max(0, Math.floor(t / T0) - N); n * T0 <= Math.min(t, e.dur); n++) { const q = t - n * T0, u = q / (N * T0); if (u >= 1) continue; const R = r * (.32 + .75 * Math.pow(u, .7)) * (.85 + .4 * hs(sd, n + 7)), rise = r * 2.6 * Math.pow(u, .8) + q * .35; P.put(x + (hs(sd, n) - .5) * r * .5 + (WIND[0] * .55 + e.dx) * q * (.3 + .7 * u), y + R * .5 + rise, z + (hs(sd, n + 21) - .5) * r * .5 + (WIND[2] * .55 + e.dz) * q * (.3 + .7 * u), R, T, 1.05 * a0 * vis * sw * ss(0, .1, u) * Math.pow(1 - u, 1.4), hs(sd, n + 60), q * .9, 1.5); } break; }
+      case 'breath': { const u = t / e.life, R = r * (.35 + 1.5 * Math.pow(u, .6)); P.put(x + e.dx * t * (1 - .5 * u), y + (e.dy * .3 + .12) * t, z + e.dz * t * (1 - .5 * u), R, T, .42 * e.a * ss(0, .12, u) * (1 - u) ** 1.6, sd, t, 1.2); break; }
+      case 'column': { const k = level(e, now) * sw, off = Math.min(e.dur, e.stop - e.born), v = 3.2 + 1.7 * Math.sqrt(r), H = r * 25, top = Math.min(H, v * t * (1 - .22 * clamp(t * v / H))), foot = t > off ? v * .8 * (t - off) : -99; if (foot > H) return; C.put({ x, y, z, r, top, foot, H, v, dens: 2.1 * k * ss(0, .5, t) * ss(e.life, e.life - 3, t) / r * Math.sqrt(r), seed: sd, wx: WIND[0] / v * .95, wz: WIND[2] / v * .95, tint: T }); break; }
+      case 'ring': { const u = t / .55; if (u < 1) { RG.pos[0] = x; RG.pos[1] = y; RG.pos[2] = z; RG.radius = r * (.08 + 1.1 * (1 - (1 - u) ** 2)); RG.strength = (1 - u) ** 1.6 * e.a; if (RG.strength > .003) S.ctx.render.distort(RG); } break; }
+    }
+  }
+  const RG = { pos: [0, 0, 0] as V3, radius: 1, strength: 0, kind: 'ring' as const }, O = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0); let storm = -1;
+  const end = (e: Em) => Math.min(e.born + e.life, e.stop + (e.k === 'column' ? 8 : e.fade));
+  let sun: THREE.DirectionalLight | null = null; const fires: { p: V3; t: number; c: number; d: number; r: number }[] = [];
+  return {
+    name: '烟尘', kinds: ['dustSurge', 'dustPuff', 'groundDust', 'shockwave', 'steam', 'smokeColumn'],
+    async init(s) {
+      S = s; const buf = new Uint8Array(await (await fetch('assets/fx/v2/dust3.bin')).arrayBuffer()), n = new THREE.Data3DTexture(buf, 64, 64, 64); n.format = THREE.RGBAFormat; n.type = THREE.UnsignedByteType; n.minFilter = n.magFilter = THREE.LinearFilter; n.wrapS = n.wrapT = n.wrapR = THREE.RepeatWrapping; n.needsUpdate = true;
+      D = new Dust(S, n); P = new Puffs(S, D.u); C = new Plumes(S, D.u); S.dust = D; S.layer.add(D.far, D.near, P.mesh, ...C.meshes);
+      const j = async (u: string) => (await fetch(u)).json(), [col, ...sz] = await Promise.all([j('assets/skyline/colliders.json'), ...layoutJson.buildings.map(b => j(`assets/city/${b.a}.json`).catch(() => null))]) as [{ boxes: number[][]; rest: Record<string, number[][]> }, ...({ size: V3 } | null)[]];
+      walls = [...col.boxes, ...Object.values(col.rest).flat()].filter(b => b[1] - b[4] < 1.5 && b[1] + b[4] > 3).map(b => [b[0], b[2], b[3], b[5], b[6]]); // 架在头上的（高架、横梁）不挡尘
+      layoutJson.buildings.forEach((b, i) => { const q = sz[i]?.size; if (!q) return; const d = q[2] / 2; blds.push({ name: b.a, H: q[1], box: [b.front[0] - Math.sin(b.yaw) * d, b.front[1] - Math.cos(b.yaw) * d, q[0] / 2, q[2] / 2, b.yaw] }); });
+      worker = new Worker(new URL('../arrive.worker.ts', import.meta.url), { type: 'module' }); worker.onmessage = (e: MessageEvent<{ id: number; f: Field; ms: number }>) => { st.field = +e.data.ms.toFixed(1); wait.get(e.data.id)?.(e.data.f); wait.delete(e.data.id); }; await Promise.all(blds.map(b => new Promise<void>(r => prepare(b, new Set(), () => r()))));
+      const B = S.ctx.bus; B.on('collapse', collapsed); B.on('lightning', e => { if (!S.ctx.time.rewinding) D.bolt(e.from, e.to, e.strength, S.ctx.time.now, S.ctx.time.now); }); const fire = (p: V3, r: number, d: number) => { if (S.ctx.time.rewinding) return; if (fires.length > 15) fires.shift(); fires.push({ p: [...p], t: S.ctx.time.now, c: S.ctx.time.now, d, r }); }; B.on('explosion', e => fire(e.pos, e.radius, 2)); B.on('ignite', e => fire(e.pos, e.radius, e.duration)); B.on('spell', e => { if ((e.id === 'wind' || e.id === 'firestorm') && e.phase !== 'end') storm = Math.max(storm, S.ctx.time.now + 60); });
+      for (const m of [D.far, D.near, P.mesh, ...C.meshes]) m.visible = true; D.late(S.ctx.time.now); D.paint(); await S.ctx.render.renderer.compileAsync(S.layer, S.ctx.render.camera).catch(() => 0);
+    },
+    spawn,
+    late(now) {
+      const a = performance.now(), cam = S.ctx.render.camera, lvl = S.ctx.quality.level, T = S.ctx.time; cam.updateMatrixWorld(); // 光和雾跟着渲染走
+      if (!sun) S.ctx.render.scene.traverse(o => { if ((o as THREE.DirectionalLight).isDirectionalLight && !sun) sun = o as THREE.DirectionalLight; }); const tune = (S.ctx.render as unknown as { tune?: Record<string, number> }).tune, u = D.u;
+      if (sun && (S.u.uFlash.value as THREE.Vector4).w < .05) { const l: THREE.DirectionalLight = sun; (u.uSunDir.value as THREE.Vector3).copy(l.position).sub(l.target.position).normalize(); const k = l.intensity * .42; (u.uSun.value as THREE.Vector3).set(l.color.r * k, l.color.g * k, l.color.b * k); } if (tune) (u.uFogP.value as THREE.Vector3).set(tune.fog, tune.fogFall, tune.fogSky);
+      if (T.rewinding) { for (let i = past.length - 1; i >= 0; i--) if (end(past[i]) > now) ems.push(...past.splice(i, 1)); } else while (past.length && end(past[0]) + KEEP < now) past.shift();
+      P.begin(); C.begin(); for (let i = ems.length - 1; i >= 0; i--) { const e = ems[i]; if (now > end(e)) { ems.splice(i, 1); past.push(e); continue; } draw(e, now); }
+      // 前后两趟的分界：镜头前最亮的火或最大的烟团离多远，按分量加权，连着变
+      const e = cam.matrixWorldInverse.elements; let w = 0, z = 0; const near = (x: number, y: number, Z: number, k: number) => { const d = -(e[2] * x + e[6] * y + e[10] * Z + e[14]); if (d > 1 && d < 90) { const q = k / (d * d); w += q; z += q * d; } }; for (const f of fires) { const t = now - f.t; if (t >= 0 && t < f.d) near(f.p[0], f.p[1], f.p[2], f.r * f.r * 8 * ss(f.d, f.d * .6, t)); } const pd = P.data0, pn = P.n; for (let i = 0; i < pn; i++) { const k = i * 16; near(pd[k], pd[k + 1], pd[k + 2], pd[k + 3] * pd[k + 3] * Math.min(pd[k + 7], 1)); } D.split = w > .02 ? z / w : 0;
+      D.late(now); const area = D.live ? D.area(cam) : 0, base = lvl === 'high' ? 24 : lvl === 'medium' ? 18 : 12, quota = S.fill('烟尘', area * base + P.cover * 1.2 + C.cover); D.steps = Math.max(lvl === 'low' ? 10 : 14, Math.round(base * Math.min(1, .35 + .65 * quota))); P.end((lvl === 'high' ? 7 : lvl === 'medium' ? 4.5 : 3) * quota); C.end(Math.min(1, .4 + .6 * quota));
+      if (warm > 0) { warm--; for (const m of [D.far, D.near, P.mesh, ...C.meshes]) m.visible = true; } D.paint(); st.ms = st.ms * .9 + (performance.now() - a) * .1; st.surges = D.surges.length; st.puffs = P.drawn; st.eye = D.eye;
+    },
+    cut(now) { for (const L of [ems, past]) for (let i = L.length - 1; i >= 0; i--) { const e = L[i]; if (e.created > now + 1e-6) L.splice(i, 1); else { if (e.stop > now) e.stop = Infinity; const t = e.track, h = e.hist; while (t.length > 4 && t[t.length - 4] > now) t.length -= 4; while (h.length && h[h.length - 2] > now) h.length -= 2; } } for (let i = past.length - 1; i >= 0; i--) if (end(past[i]) > now) ems.push(...past.splice(i, 1)); for (let i = fires.length - 1; i >= 0; i--) if (fires[i].c > now) fires.splice(i, 1); for (let i = falls.length - 1; i >= 0; i--) { const f = falls[i]; if (f.t > now) falls.splice(i, 1); else if (f.hit > now) { f.hit = Infinity; const old = D.surges.find(s => s.created <= now && s.created === f.t); if (old) f.main = old; } } D.cut(now); if (now < -1e7) storm = -1; },
+    probe(now) { P.begin(); C.begin(); const L = [...ems, ...past].filter(e => now >= e.born && now <= end(e)).sort((a, b) => a.created - b.created || a.seed - b.seed); for (const e of L) draw(e, now); const a = P.data(), b = D.probe(now), o = new Float32Array(a.length + b.length + 1); o.set(a); o.set(b, a.length); o[a.length + b.length] = C.n; return o; },
+    stats: () => ({ ms: +st.ms.toFixed(2), 到达场: st.field, 尘潮: st.surges, 烟团: st.puffs, 淹没: +st.eye.toFixed(2), 步: D.steps }),
+  };
+}

@@ -1,0 +1,6 @@
+#!/bin/bash
+# 烟尘试验台：run.sh <标签> <场景.json>。本机只打包，软件渲染放 ON 指定的机器（默认挑 sim、art16、phys2 里最闲的），图回 .run/out/<标签>
+cd "$(dirname "$0")/../../../.." || exit 1; L=$1; X="ssh -F .run/ssh_config"; D=.run/dist/dustlab; M=${ON:-$(for h in sim art16 phys2; do ($X -o ConnectTimeout=8 $h "echo \$(cut -d' ' -f1 /proc/loadavg) $h" 2>/dev/null) & done | sort -n | awk 'NR==1{print $2}')}; echo "机器 $M"
+NOPUBLIC=1 OUT=$PWD/$D npx vite build assets-src/fx/v2/dustlab --config vite.config.ts --logLevel error || exit 2
+R=/content/fxdust; $X $M "mkdir -p $R/$L $R/public" && rsync -e "$X" -a --include='/assets/' --include='/assets/fx/' --include='/assets/fx/v2/' --include='/assets/fx/v2/*' --include='/assets/skyline/' --include='/assets/skyline/*.json' --include='/assets/city/' --include='/assets/city/*.json' --exclude='*' public/ $M:$R/public/ && rsync -e "$X" -a --delete $D/ $M:$R/$L/dist/ && rsync -e "$X" -a assets-src/fx/v2/dustlab/run.py $M:$R/run.py && rsync -e "$X" -a "$2" $M:$R/$L/spec.json || exit 4
+$X $M "cd $R/$L; rm -rf out; PUB=$R/public nice -n 5 timeout ${T:-420} python3 $R/run.py dist out spec.json"; echo "退出 $?"; mkdir -p .run/out/$L; rm -f .run/out/$L/*.jpg; rsync -e "$X" -a $M:$R/$L/out/ .run/out/$L/
