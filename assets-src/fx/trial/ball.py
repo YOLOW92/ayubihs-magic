@@ -54,6 +54,15 @@ def volume(s, k, n):
     # 温度不能直接平均：薄薄一层亮火会被旁边的冷烟抹掉。先按发光量平均，再反推成温度
     s0 = s.S+.35*s.F; S = shrink(s0, n); e0 = shrink(s0*bake.planck(s.T), n)/(S+1e-5); K = 1/(1/2200-np.log(np.maximum(e0, 1e-6))/bake.C2); T = (K-600)/1700; od = S*(k/n); c = np.flip(np.cumsum(np.flip(od, 1), 1), 1)-.5*od; up = np.exp(-.45*c)*.5+np.exp(-.12*c)*.5; E = e0*(1-np.exp(-od)); g = nd.gaussian_filter(E, n*.02)*.6+nd.gaussian_filter(E, n*.06)*.6
     q = np.stack([np.sqrt(np.clip(S/1.4, 0, 1)), np.clip(T/1.35, 0, 1), up, np.sqrt(np.clip(g*2, 0, 1))], -1); return (q*255+.5).astype(np.uint8).transpose(2, 1, 0, 3)
+def crop(s, k, n):
+    """按有烟的盒子裁切再存：头几帧只占域的几个百分点，不裁等于白扔分辨率。返回 (体积, 盒子 [x0,y0,z0,x1,y1,z1] 占域的比例)"""
+    import scipy.ndimage as nd
+    N = s.S.shape[0]; s0 = s.S+.35*s.F; m = s0 > 2e-3; b = []
+    for ax in range(3): q = np.where(m.any(tuple(i for i in range(3) if i != ax)))[0]; b.append((max(0, q.min()-3), min(N, q.max()+4)))
+    sl = tuple(slice(*q) for q in b); L = [q[1]-q[0] for q in b]; z = [n/l for l in L]; sg = [max(0, .35/v) if v < 1 else 0 for v in z]; f = lambda a: nd.zoom(nd.gaussian_filter(a[sl], sg), z, order=1)[:n, :n, :n]
+    od = s0*(k/N); c = np.flip(np.cumsum(np.flip(od, 1), 1), 1)-.5*od; up = f(np.exp(-.45*c)*.5+np.exp(-.12*c)*.5); S = f(s0); e0 = f(s0*bake.planck(s.T))/(S+1e-5); K = 1/(1/2200-np.log(np.maximum(e0, 1e-6))/bake.C2)
+    E = e0*(1-np.exp(-S*(k/n))); g = nd.gaussian_filter(E, n*.03)*.6+nd.gaussian_filter(E, n*.09)*.6; q = np.stack([np.sqrt(np.clip(S/1.4, 0, 1)), np.clip((K-600)/1700/1.35, 0, 1), up, np.sqrt(np.clip(g*2, 0, 1))], -1)
+    return (q*255+.5).astype(np.uint8).transpose(2, 1, 0, 3), [round(float(v)/N, 5) for v in (b[0][0], b[1][0], b[2][0], b[0][1], b[1][1], b[2][1])]
 def velocity(s):
     u = np.stack([shrink(s.U[..., i], 32) for i in range(3)]+[np.zeros((32, 32, 32), f32)], -1)/s.H; return (np.clip(u/8, -1, 1)*127+128).astype(np.uint8).transpose(2, 1, 0, 3)
 def agx(v):
@@ -71,11 +80,11 @@ def sheet(fr, path, cols=6, px=320, **k):
     Image.fromarray(np.concatenate([np.concatenate(ims[i:i+cols], 1) for i in range(0, len(ims), cols)], 0)).save(path, quality=88)
 if __name__ == '__main__':
     name, H, out, px = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]); T1 = float(sys.argv[5]) if len(sys.argv) > 5 and sys.argv[5][0] != '-' else 2.4; tag = os.environ.get('TAG', name)+f'_{H}'
-    os.makedirs(out, exist_ok=True); t0 = time.time(); s, bk = recipe(name, H); n = int(os.environ.get('N', '18')); x = np.arange(n)/(n-1); times = T1*(.35*x+.65*x**2.2)+.02; fr = []; vol = []; vel = []; VN = int(os.environ.get('VN', '96')); ts = tb = 0.
+    os.makedirs(out, exist_ok=True); t0 = time.time(); s, bk = recipe(name, H); n = int(os.environ.get('N', '18')); x = np.arange(n)/(n-1); times = T1*(.35*x+.65*x**2.2)+.02; fr = []; vol = []; vel = []; crops = []; boxes = []; VN = int(os.environ.get('VN', '96')); ts = tb = 0.
     for i, t in enumerate(times):
         a = time.time(); s.to(t); so.centre(s.u, s.v, s.w, s.U); b = time.time(); fr.append(bake.render(s.S, s.T, s.F, s.U, size=px, **bk)); c = time.time(); ts += b-a; tb += c-b
-        if '--vol' in sys.argv: vol.append(volume(s, bk['k'], VN)); vel.append(velocity(s))
+        if '--vol' in sys.argv: vol.append(volume(s, bk['k'], VN)); vel.append(velocity(s)); cv, cb = crop(s, bk['k'], 80); crops.append(cv); boxes.append(cb)
         if i % 4 == 0: print(tag, i, f't={t:.2f} 模拟 {ts:.0f}s 烘 {tb:.0f}s v={s.vmax()/H:.2f} S={s.S.max():.2f} T={s.T.max():.2f} a={fr[-1][...,6].max():.2f} E={fr[-1][...,7].max():.2f}', flush=True)
     F = np.stack(fr); np.savez(f'{out}/{tag}.npz', F=F.astype(np.float16), times=times); sheet(F, f'{out}/{tag}.jpg'); print(tag, f'done 模拟 {ts:.0f}s 烘 {tb:.0f}s')
     if vol: # 体积直接写成网页能搬的裸数据：[帧][z][y][x][4]，速度 [帧][z][y][x][4]（格宽/秒 除以 8 存 8 位）
-        np.stack(vol).tofile(f'{out}/{tag}_v{VN}.bin'); np.stack(vel).tofile(f'{out}/{tag}_u32.bin'); import json; json.dump(dict(n=VN, frames=n, times=[round(float(t), 4) for t in times]), open(f'{out}/{tag}_vol.json', 'w'))
+        np.stack(vol).tofile(f'{out}/{tag}_v{VN}.bin'); np.stack(vel).tofile(f'{out}/{tag}_u32.bin'); np.stack(crops).tofile(f'{out}/{tag}_v80.bin'); import json; json.dump(dict(boxes=boxes, n=VN, frames=n, times=[round(float(t), 4) for t in times]), open(f'{out}/{tag}_vol.json', 'w'))

@@ -18,7 +18,7 @@ export function wrap(ctx: Ctx, old: Fx, hook: (c: Claim) => void): Fx {
   /** 满屏层数的上限，和 src/fx/index.ts 的 28 是同一把尺子；步进一次按步数折算 */
   const cap = () => (ctx.quality.level === 'high' ? 28 : ctx.quality.level === 'medium' ? 17 : 10) * (1 - .2 * (ctx.quality.lite ?? 0));
   const cut = (now: number) => { for (const p of parts) p.cut(now); for (let i = seen.length - 1; i >= 0; i--) if (seen[i].t > now) seen.splice(i, 1); };
-  return {
+  const self: Fx = {
     name: 'fx',
     async init() {
       hook((k, p, d) => { const o = own.get(k); return !!o && !!o.spawn(k, p, d); }); await old.init?.(ctx);
@@ -35,4 +35,10 @@ export function wrap(ctx: Ctx, old: Fx, hook: (c: Claim) => void): Fx {
     late(c, dt) { old.late?.(c, dt); const D = ctx.render.depth.texture; S.u.tDepth.value = D; S.u.uHasDepth.value = D ? 1 : 0; for (const p of parts) p.late(ctx.time.now); total = 0; for (const w of want.values()) total += w; },
     stats() { const o: Record<string, number | string> = { ...old.stats?.(), fx2: parts.map(p => p.name).join(' ') || '空', fill: +total.toFixed(1) }; for (const p of parts) if (p.stats) for (const [k, v] of Object.entries(p.stats())) o[p.name + '.' + k] = v; return o; },
   };
+  // 倒流自查（fxlab 的 __fx.check）：旧的面片数据后面接上各路自己交的
+  const was = old as unknown as { probe?(now: number, back?: boolean): Float32Array; cut?(now: number): void };
+  return Object.assign(self, {
+    probe(now: number, back = false) { const L = [was.probe?.(now, back) ?? new Float32Array(0), ...parts.map(p => p.probe?.(now) ?? new Float32Array(0))], o = new Float32Array(L.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of L) { o.set(a, k); k += a.length; } return o; },
+    cut(now: number) { was.cut?.(now); cut(now); },
+  });
 }
