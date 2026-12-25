@@ -74,5 +74,10 @@ export class Fall {
     if (this.on < 3) { if (low < 0) { const up = Math.min(-low, .5); p[1] += up; this.H += up; for (let i = 1; i < 66; i += 3) m.P[i] += up; if (air) this.land(s, b); else if (this.vH < 0) this.vH = this.vH < -2.4 ? -this.vH * .16 : 0; } } else { this.lift = low < 0 ? Math.max(-low, damp(this.lift, 0, 9, dt)) : damp(this.lift, 0, 9, dt); p[1] += this.lift * lie; }
     const foot = this.on === 4 ? this.t > c.at.up * .5 : this.on === 3 && this.t > c.at.up - .12; o.foot = foot && b.grounded ? 2 : 3; if (this.mir) { o.plant[0] = planted(c, 1, this.t); o.plant[1] = planted(c, 0, this.t); } else { o.plant[0] = planted(c, 0, this.t); o.plant[1] = planted(c, 1, this.t); } o.resid = 0; o.warp = 1; o.lookYaw = b.heading; o.lookPitch = 0; o.lookW = Math.max(lie, this.on === 4 ? 1 - smooth(c.at.up, c.dur, this.t) : 0); void dt;
   }
+  /** 躺着、滚着施法：手臂是施法层摆的，它不知道地有多近。手低于地面就抬到地面上，反解的目标（o.x）也一起抬 */
+  hands(b: Body, o: Out) {
+    const { m, g } = this, p = o.p, x = o.x, y0 = g.y - b.pos.y + .07; m.fk(p, b.heading); const P = m.P, sh = (P[BI.uparmL * 3 + 1] + P[BI.uparmR * 3 + 1]) / 2 + .015;
+    for (let h = 0; h < 2; h++) { const a = h ? BI.uparmR : BI.uparmL, i = (a + 2) * 3, e = h ? 0 : 10; if (P[i + 1] < y0) m.reach(p, a, P[i], y0, P[i + 2], 0, 1, 0, .1); if (x[e + 9] > .01 && x[e + 1] < y0 + .03 - sh) x[e + 1] = y0 + .03 - sh; }
+  }
   private land(s: Sense, b: Body) { this.v0 = Math.hypot(b.vel.x, b.vel.z); this.hd = wrap(this.hd + this.he * (1 - smooth(0, .26, this.age))); this.on = 2; this.age = 0; this.he = 0; this.keep = true; const v = -this.vH; this.vH = v > 2.4 ? v * .14 : 0; if (this.clip === 3) { this.on = 3; this.rate = 1.25; this.path(b, 0); this.inert.cut(.05); this.lift = 0; } s.step(b.pos.x, b.pos.z, 1.3); s.splash(.45 + Math.min(.5, v * .05)); s.punch(-Math.min(.8, .25 + v * .06)); }
 }
