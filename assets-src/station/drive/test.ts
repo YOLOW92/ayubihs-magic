@@ -6,7 +6,7 @@ import { toDef } from '../asset';
 import { Sim } from '../sim/sim';
 import { ACTIVE } from '../sim/state';
 import plan from '../../station/plan.json';
-import { halt, hide, motion, plan as table } from '../../station/timetable';
+import { door, farEnd, halt, hide, motion, plan as table, resume } from '../../station/timetable';
 import type { BuildingAsset, V3 } from '../../core/contracts';
 declare const process: { argv: string[]; exit(n: number): void };
 const dir = process.argv[2] ?? '.', load = (n: string) => toDef(JSON.parse(readFileSync(`${dir}/${n.replace('../station/', '')}.json`, 'utf8')) as BuildingAsset);
@@ -47,6 +47,13 @@ const M = { s: 0, v: 0 };
 }
 { // 5 出事：急刹的表
   const q = table(plan), t = 50, h = halt(plan, q, t, 1.3); motion(q, t, M); const s = M.s, v = M.v; motion(h, t, M); ok(Math.abs(M.s - s) < 1e-9 && Math.abs(M.v - v) < 1e-9, `急刹接得上：${v.toFixed(1)} 米每秒`); motion(h, t + 30, M); ok(M.v === 0 && Math.abs(M.s - s - v * v / 2.6) < 1e-6, `${(M.s - s).toFixed(1)} 米后停住`);
+}
+{ // 6 停电再来电：三种停法（进站路上、停在站台开着门、已经开走）都接得上，之后照常来车
+  for (const [t, name] of [[100, '进站路上'], [20, '停在站台'], [45, '刚开走']] as const) {
+    const q = table(plan), h = halt(plan, q, t, 0.8), t1 = t + 15, r = resume(plan, h, t1); motion(h, t1, M); const s0 = M.s, u0 = door(h, t1); motion(r, t1, M); let jump = Math.abs(M.s - s0) + Math.abs(door(r, t1) - u0), prev = M.s, pv = M.v, acc = 0, docks = 0, dockedAt = -1, openMoving = 0;
+    for (let x = t1; x < t1 + 400; x += 1 / 60) { motion(r, x, M); const seen = M.s > -200 && M.s < farEnd(plan); if (seen && prev < farEnd(plan) && Math.abs(M.s - prev) > 0.3) jump += 1; if (seen && Math.abs(M.s - prev) < 1) acc = Math.max(acc, Math.abs(M.v - pv) * 60); if (Math.abs(M.v) > 0.01 && door(r, x) > 0.01) openMoving++; if (M.s === 0 && M.v === 0 && dockedAt < 0) { dockedAt = x; docks++; } if (M.s !== 0) dockedAt = -1; prev = M.s; pv = M.v; }
+    ok(jump < 1e-6 && acc < 1.6 && openMoving === 0 && docks >= 2, `${name}停电再来电：接缝 ${jump.toFixed(6)}，最大加速度 ${acc.toFixed(2)}，开着门走 ${openMoving} 帧，400 秒里停站 ${docks} 次`);
+  }
 }
 { const { sim } = await make(true); let mx = 0; for (let i = 0; i < 60 * 20; i++) { sim.advance(1 / 60); const q = sim.snapshot(); sim.give(q.buf); mx = Math.max(mx, sim.s.act.length); } ok(mx === 0, `完好静置 20 秒，活动体最多 ${mx}`); void ACTIVE; }
 console.log(bad ? `${bad} 条没过` : '全过'); process.exit(bad ? 1 : 0);
