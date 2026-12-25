@@ -6,6 +6,7 @@
 cd "$(dirname "$0")/../.." || exit 1; W=.run/w/mq${SW:+sw}; tools/perf.sh snap $W src/mannequin
 grep -q "'./mannequin'" $W/src/main.ts || sed -i "s#^const cost: Record#if (params.get('dummies') === '1') systems.splice(4, 0, (await import('./mannequin')).create(ctx));\n&#" $W/src/main.ts
 (cd $W && NOPUBLIC=1 OUT=$HOME/try/$W/dist npx vite build --logLevel error) || exit 2
+[ -z "$AIM" ] || cat $AIM >> $W/dist/index.html
 [ -n "$1" ] || exit 0; L=$1; mkdir -p .run/mq .run/out/$L; python3 src/destruction/test/perf/make.py $2 > .run/mq/$L.spec.json
 [ -n "$SW" ] || { exec tools/gpu.sh play $L .run/mq/$L.spec.json $W/dist; }
 R=/content/mqsw; X="ssh -F .run/ssh_config"

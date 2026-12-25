@@ -34,11 +34,11 @@ export function createLook(ctx: Ctx, pack: Pack, link: LinkX): LookX {
   return {
     update(now) { while (hn > h0 && H[((hn - 1) % LOG) * 14] > now + 1e-6) undo(); for (let i = 0; i < link.nDirty; i++) draw(link.dirty[i]); if (link.nDirty) S.upload(); ir.flush(); },
     scar(d, ch, birth, amount, at: V3, radius) {
-      const o = d * 16 + 4, now = ch === 0 ? data[o + 1] : ch === 1 ? data[o + 4] : data[o + 7]; if (amount <= now + 0.02) return; const i = (hn % LOG) * 14; H[i] = birth; H[i + 1] = d; for (let k = 0; k < 12; k++) H[i + 2 + k] = data[o + k]; hn++; if (hn - h0 > LOG) h0 = hn - LOG;
+      const o = d * 16 + 4, now = ch === 0 ? data[o + 1] : ch === 1 ? data[o + 4] : data[o + 7]; if (amount <= now + 0.02) return; const i = (hn % LOG) * 14; H[i] = ctx.time.now; H[i + 1] = d; for (let k = 0; k < 12; k++) H[i + 2 + k] = data[o + k]; hn++; if (hn - h0 > LOG) h0 = hn - LOG;
       if (ch === 0) { // 过渡走到一半又挨一下：从看得见的那个量接着走
         const a = Math.min(1, Math.max(0, (birth - data[o]) / 1.1)), e = a * a * (3 - 2 * a); data[o + 2] += (data[o + 1] - data[o + 2]) * e; data[o] = birth; data[o + 1] = amount; link.whole(d, T); qa.set(-T[3], -T[4], -T[5], T[6]); if (link.state[d] === 2 && link.centre(d, 3, T)) { va.set(at[0] - T[0], at[1] - T[1], at[2] - T[2]).applyQuaternion(qa.set(-T[3], -T[4], -T[5], T[6])); va.y += 1.2; } else va.set(at[0] - T[0], at[1] - T[1], at[2] - T[2]).applyQuaternion(qa);
         // 中心收到身边半米：半径是从那里往里烧多深
-        const l = va.length(); const y = Math.min(1.7, Math.max(0.1, va.y)), h = Math.hypot(va.x, va.z) || 1, k = Math.min(1, 0.45 / h); data[o + 8] = va.x * k; data[o + 9] = y; data[o + 10] = va.z * k; data[o + 11] = 0.55 + radius * amount + (l < 1 ? 0.4 : 0);
+        const l = va.length(); const y = Math.min(1.7, Math.max(0.1, va.y)), h = Math.hypot(va.x, va.z) || 1, k = Math.min(1, 0.45 / h); data[o + 8] = va.x * k; data[o + 9] = y; data[o + 10] = va.z * k; data[o + 11] = 0.25 + radius * amount ** 1.5 + (l < 1 ? 0.35 : 0);
       } else if (ch === 1) { const a = Math.min(1, Math.max(0, (birth - data[o + 3]) / 1.6)), e = a * a * (3 - 2 * a); data[o + 5] += (data[o + 4] - data[o + 5]) * e; data[o + 3] = birth; data[o + 4] = amount; } else { data[o + 6] = birth; data[o + 7] = amount; } ir.mark(d);
     },
     frost: d => data[d * 16 + 8],

@@ -16,7 +16,7 @@ attribute vec4 zone; uniform sampler2D tInst,tPal2; uniform float uNow; varying 
 void dummyVert(){ int id=int(getIndirectIndex(gl_DrawID)), d=id/${SLOTS}, y=d/${INST}, x=(d%${INST})*4; vec4 a=texelFetch(tInst,ivec2(x,y),0), b=texelFetch(tInst,ivec2(x+1,y),0), c=texelFetch(tInst,ivec2(x+2,y),0); vBurn=texelFetch(tInst,ivec2(x+3,y),0);
  int zn=int(zone.x+.5), row=int(mod(a.x,256.)), rec=int(a.x/256.); vec4 q=texelFetch(tPal2,ivec2(zn,row),0); vCol=vec4(pow(max(q.rgb,vec3(1e-4)),vec3(2.2)),q.a); vSu=vec4(floor(texelFetch(tPal2,ivec2(zn,${surf0}+rec),0).r*255.+.5),float(zn),a.y,a.z);
  if(zn==0){ int k=int(a.w+.5); vec4 P[7]=vec4[7](${PAINTS.map(p => `vec4(${lin(p[0]).toFixed(4)},${lin(p[1]).toFixed(4)},${lin(p[2]).toFixed(4)},${p[3].toFixed(2)})`).join(',')}); vCol=P[k]; }
- vHurt=vec4(mix(b.z,b.y,smoothstep(0.,1.1,uNow-b.x)), mix(c.y,c.x,smoothstep(0.,1.6,uNow-b.w)), c.w*smoothstep(0.,5.,uNow-c.z), b.x); vP=position; vPN=normal; vU2=uv*4.; vZA=vec2(zone.y/255.,zone.z/255.); }
+ /* 起始时刻可以在将来：霜一路爬过来才轮到它 */ vHurt=vec4(mix(b.z,b.y,smoothstep(0.,1.1,uNow-b.x)), mix(c.y,c.x,smoothstep(0.,1.6,uNow-b.w)), c.w*smoothstep(0.,5.,uNow-c.z), b.x); vP=position; vPN=normal; vU2=uv*4.; vZA=vec2(zone.y/255.,zone.z/255.); }
 `;
 const FRAG = (tile: number[]) => /* glsl */`
 const float WTILE[8]=float[8](${Array.from({ length: 8 }, (_, i) => (tile[i] || 0.5).toFixed(4)).join(',')});
@@ -39,7 +39,7 @@ void dummySurf(){
  // 插接缝：1 到 1.5 毫米一道暗线。远处小于一个像素时按比例淡掉
  if(vZA.y>.5&&!cloth){ float px=dist*.0011, d=(1.-vZA.y)*.03, l=smoothstep(.0011+px*.5,.0004,d)*min(1.,.0015/px); al*=1.-.8*l; mRo=mix(mRo,.8,l); }
  // 焦：以挨炸点为心，从那一侧往里烧
- float bu=vHurt.x; if(bu>.003){ vec4 n3=tri(vP,pn,3.1); vec3 q=vP-vBurn.xyz; float side=dot(pn,-normalize(q+1e-4))*.5+.5, d=length(q)/max(vBurn.w,.05), m=smoothstep(1.25,.25,d-bu*.55+(n3.r-.5)*.9-side*.35)*min(1.,bu*1.6); float hot=exp(-max(uNow-vHurt.w-.4,0.)*.55)*smoothstep(.0,.4,uNow-vHurt.w); al=mix(al,vec3(.013,.012,.011)*(1.+2.*n3.b),m*.95); mRo=mix(mRo,cloth?.95:.6+.3*n3.g,m); if(!cloth){ mNm.xy+=(vec2(n3.g,n3.b)-.5)*m*near*1.2; } float e=m*(1.-m)*4.; mEm=mix(mEm,vec3(0.),m)+vec3(5.,.9,.08)*hot*smoothstep(.55,.9,n3.b*.7+e*.4)*m; mWet*=1.-m; mMe*=1.-m; }
+ float bu=vHurt.x; if(bu>.003){ vec4 n3=tri(vP,pn,3.1); vec3 q=vP-vBurn.xyz; float side=dot(pn,-normalize(q+1e-4))*.5+.5, d=length(q)/max(vBurn.w,.05), m=smoothstep(1.25,.25,d-bu*.55+(n3.r-.5)*.9-side*.35)*min(1.,bu*1.6); float hot=exp(-max(uNow-vHurt.w-.4,0.)*.8)*smoothstep(.0,.4,uNow-vHurt.w); al=mix(al,vec3(.013,.012,.011)*(1.+2.*n3.b),m*.95); mRo=mix(mRo,cloth?.95:.6+.3*n3.g,m); if(!cloth){ mNm.xy+=(vec2(n3.g,n3.b)-.5)*m*near*1.2; } float e=m*(1.-m)*4.; mEm=mix(mEm,vec3(0.),m)+vec3(2.2,.36,.03)*hot*smoothstep(.45,1.,e)*smoothstep(.72,.95,tri(vP,pn,13.).b); mWet*=1.-m; mMe*=1.-m; }
  float fr=vHurt.y; if(fr>.003){ vec4 n3=tri(vP,pn,2.3), n4=tri(vP,pn,11.); float m=smoothstep(1.-fr*1.2,1.32-fr*1.2,n3.g*.55+n1.r*.3+up*.22); al=mix(al,vec3(.68,.78,.86)*(.75+.5*n4.b),m*(.5+.45*n4.r)); mRo=mix(mRo,.34+.4*n4.g,m); mNm.xy+=(n4.rg-.5)*m*.9; mWet*=1.-m; mMe*=1.-m; mEm*=1.-m*.6; }
  float du=vHurt.z; if(du>.003){ float m=smoothstep(1.02-du,1.5-du,.3+sho*.6+n1.r*.35); al=mix(al,vec3(.36,.335,.30)*(.8+.4*n2.g),m*.9); mRo=mix(mRo,.96,m); mWet*=1.-m; }
  if(vSu.w>.5) mEm+=al*vec3(1.25,1.02,.78)*1.1*(.35+.65*up)*powerAt(wP);
