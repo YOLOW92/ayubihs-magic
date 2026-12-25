@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ayubihs Magic · YOLOW92</title><meta name="author" content="YOLOW92"><meta name="description" content="Ayubihs Magic，YOLOW92 做的魔法拆迁沙盒：拆掉整个路口，再按住 R 让它倒回来">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2310151b'/%3E%3Cpath d='M4 9h5l1.5 4-2 3 2 4M20 9h-5l-1.5 3 2 3-1.5 4' fill='none' stroke='%23e8c9a0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>html,body{margin:0;height:100%;background:#07090c;overflow:hidden;color:#e6e8e6;font-family:"Noto Sans CJK SC","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif}#app,#app canvas{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;inset:0;pointer-events:none}</style>
+<script>/* 网页版开多核：服务器没给 COOP、COEP 头时，装上 sw.js 补头，再刷新一次。main.ts 等 __iso 有了结果才开始下素材。
+已经有头（本机版、Windows 版）、被嵌在别的网页里、file 打开、浏览器不支持或不让存东西，都什么也不做，直接进游戏走单线程。
+不会来回刷新：刷新前在这条浏览记录上记一笔，回来还是没开成就不再试；已经归 sw.js 管还没开成的也不试；再加一道，一个标签页一共最多自动刷五次。
+记号不放 sessionStorage：隔离前后是两个进程，各有各的旧副本，删了又冒出来，强制刷新后就开不成了。五秒装不好就先玩，下次打开自然就有。网址 iso=0 关掉；test 默认不装，要装写 iso=1 */
+window.__iso = (() => { try {
+  const K = 'shibuya.iso', S = sessionStorage, q = new URLSearchParams(location.search), n = navigator.serviceWorker, iso = window.crossOriginIsolated;
+  if (iso) { if (history.state?.iso) history.replaceState(null, ''); return; }
+  const tried = +S.getItem(K) || 0;
+  if (iso !== false || !isSecureContext || !/^https?:$/.test(location.protocol) || top !== self || !n || n.controller || q.get('iso') === '0' || (q.has('test') && q.get('iso') !== '1') || history.state?.iso || tried > 4) return;
+  return new Promise(done => {
+    let open = true; const end = () => { open = false; done(); }; let t = setTimeout(end, 5000);
+    n.register('sw.js').then(r => new Promise((ok, no) => { const w = r.installing || r.waiting || r.active, see = () => { if (w.state === 'activated') ok(); else if (w.state === 'redundant') no(); }; w.addEventListener('statechange', see); see(); }))
+      .then(() => { if (!open) return; history.replaceState({ iso: 1 }, ''); S.setItem(K, tried + 1); if (+S.getItem(K) !== tried + 1) return end(); clearTimeout(t); t = setTimeout(end, 15000); location.reload(); }).catch(end);
+  });
+} catch { /* 不让存东西的浏览器走到这里，单线程照玩 */ } })()</script>
+<link rel="stylesheet" href="/src/ui/ui.css"></head><body>
+<div id="app"></div><div id="ui"></div>
+<div id="boot"><div class="cover"></div><div class="shade"></div><div class="card"><h1>Ayubihs<i> </i>Magic</h1><p class="by">YOLOW92 作品</p><div class="bar"><b></b></div><p class="say">正在载入</p></div></div>
+<script>{const f=()=>{document.querySelector('#boot .cover').style.backgroundImage='url(assets/ui/cover.webp)'};window.__iso?__iso.then(f):f()/* 马上要刷新的那一遍不放图，免得闪两次 */}if(location.protocol==='file:'){document.querySelector('#boot .say').textContent='不能直接双击打开这个文件，请用启动脚本打开，或者在线玩。';document.querySelector('#boot .bar').style.display='none'}</script>
+<script type="module" src="/src/main.ts"></script></body></html>
