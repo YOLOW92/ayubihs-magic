@@ -3,6 +3,14 @@
 import os; os.environ.setdefault("OMP_NUM_THREADS", "2")  # sim 上几组人抢核，线程多了反而互相等
 from common import *
 from street import shrub, leaf, spl, foot, bolts, disc, LEAF_HI
+import kit
+_lod = kit.lod
+def lod(p):
+    """远处版：贴片（字、海报）原样留着，减面会把笔画减没；别的照旧"""
+    al, th = p.comps, [c for c in p.comps if c.thin]
+    if not th: return _lod(p)
+    p.comps = [c for c in al if not c.thin]; low = _lod(p) or [f.copy() for f in p.faces()]; p.comps = al; return low + [f.copy() for c in th for f in c.f]
+kit.lod = lod
 GLYPH.update(json.load(open(os.path.join(HERE, 'plaza_glyphs.json')))); LEAF_HI[0] = False
 DG, WH_, CREAM = sd(5), sd(0), sd(6)
 def gpane(x0, x1, y0, y1, z, t=.005, k=.70, ax='z', R=None, at=(0, 0, 0)):

@@ -2,7 +2,7 @@
 原创造型，不参照任何现有雕像。parts() 返回 {'hind','fore','head','antl','antr'}，每个是一组 kit.Face。"""
 import math
 import numpy as np
-from kit import Face, mk, newell, unit, PANEL, PAINT, GALV, sd, tube, rot
+from kit import Face, mk, newell, unit, PANEL, sd, tube, rot
 SC = .93; YAW, PITCH = -44, 9
 R_ = rot('y', YAW) @ rot('x', PITCH) @ rot('z', 6); H0 = np.array([-.035, 1.385, .60])
 hd = lambda *p: H0 + R_ @ np.array(p, float)
@@ -66,7 +66,15 @@ def surface(name, tris):
         if abs(C[i, j, k]) > r + .01: D[q] = C[i, j, k]
         else: D[q] = 9e9
     near = np.argwhere(D > 1e9); [D.__setitem__(tuple(n.T), f(np.stack([ax[c][n[:, c]] for c in range(3)], -1))) for n in np.array_split(near, max(1, len(near) // 200000))]
-    D = np.pad(D, 1, constant_values=1.); V, I, _, _ = marching_cubes(D, 0.); V = (V - 1) * h + np.array(lo); I = I[:, ::-1]; V, I = simplify(V.astype(np.float32), I.astype(np.int32), target_count=tris, agg=4.); V = V.astype(float)
+    D = np.pad(D, 1, constant_values=1.); V, I, _, _ = marching_cubes(D, 0.); V = (V - 1) * h + np.array(lo); I = I[:, ::-1]
+    # 切面先拿掉再减面（不然一半三角形耗在平面上），减完按边界圈补一个扇面
+    flat = np.abs(CUT[name](V.astype(np.float32))) < 2e-4; I = I[~flat[I].all(1)]; u, inv = np.unique(I, return_inverse=True); V, I = V[u], inv.reshape(-1, 3); m = V.mean(0); V, I = simplify(((V - m) * 10).astype(np.float32), I.astype(np.int32), target_count=tris - 40, agg=4.); V = V.astype(float) / 10 + m
+    E = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]); have = {(a, b) for a, b in E.tolist()}; nxt = {b: a for a, b in have if (b, a) not in have}; caps = []
+    while nxt:
+        a = b = next(iter(nxt)); L = []
+        while b in nxt: c = nxt.pop(b); L.append(b); b = c
+        if len(L) > 2: k = len(V); V = np.vstack([V, V[L].mean(0)]); caps += [[k, L[q], L[(q + 1) % len(L)]] for q in range(len(L))]
+    I = np.concatenate([I, np.array(caps, I.dtype).reshape(-1, 3)])
     def grad(Q, e=.004): return np.stack([field2(Q + np.eye(3)[k] * e) - field2(Q - np.eye(3)[k] * e) for k in range(3)], -1) / (2 * e)
     on = np.abs(CUT[name](V.astype(np.float32))) < h * .7; G = grad(V); G /= np.linalg.norm(G, axis=1, keepdims=True) + 1e-9; V = np.where(on[:, None], V, V - G * field2(V)[:, None]); V[:, 1] = np.maximum(V[:, 1], 0); T = V[I]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); l = np.linalg.norm(n, axis=1); out = []
     if np.einsum('ij,ij->', n, G[I].mean(1)) < 0: I = I[:, ::-1]; T = V[I]; n = -n
@@ -74,13 +82,15 @@ def surface(name, tris):
         if ln < 1e-9: continue
         nn = nn / ln; N = np.array([G[v] for v in t]); flat = on[t].all() or (tri[:, 1] < 1e-4).all(); N = np.where((N @ nn)[:, None] < .25, nn, N) if not flat else np.repeat(nn[None], 3, 0); out.append((tri, N))
     return out
+def rubbed(c):
+    """够得着的地方被人摸亮：鼻梁到鼻尖、迈在前面那条小腿。0 到 1，逐顶点，边上化开"""
+    q = R_.T @ (c - H0)
+    if c[1] > 1.1: return float(np.clip((q[2] - .17) / .07, 0, 1)) * float(np.clip((.03 - q[1]) / .03, 0, 1)) if q[2] > .1 else 0.
+    return float(np.clip(1.5 - 1.5 * math.hypot((c[1] - .30) / .20, (c[2] - .37) / .16), 0, 1)) if c[0] > .04 and c[2] > .15 else 0.
 def paint(tri, N):
-    """深褐的铜；鼻尖和一侧犄角被摸亮，背上和凹处发暗"""
-    c = tri.mean(0); q = R_.T @ (c - H0); lay, seed = PANEL, sd(5)
-    rub = np.clip((q[2] - .235) / .04, 0, 1) if c[1] > 1.1 and q[1] < -.005 else np.clip(1 - np.hypot((c[1] - .30) / .13, c[2] - .37) * 1.0, 0, 1) if c[0] > .05 and .06 < c[1] < .46 and c[2] > .2 else 0  # 够得着的地方被摸亮：鼻尖、迈在前面那条小腿
-    if rub > .12: lay, seed = PAINT, sd(2)
+    """深褐的铜：积着灰和铜锈的地方发暗，摸亮的地方露出铜色"""
     A = mk(tri * SC, N); a = np.abs(N.mean(0)); u = tri[:, 2] if a[0] > a[2] else tri[:, 0]; A[:, 6] = .62 + u * .5; A[:, 7] = 1.0 - tri[:, 1] * .5
-    s = np.sin(tri[:, 2] * 23 + np.sin(tri[:, 0] * 17) * 2) * np.sin(tri[:, 0] * 31 + 1) * .5 + .5; A[:, 9] = np.clip(.10 + .34 * s * (N[:, 1] > -.2) + .25 * np.clip(-N[:, 1], 0, 1), 0, .6) if lay == PANEL else .75 - .6 * min(rub * 1.4, 1); return Face(A, lay, seed)
+    s = np.sin(tri[:, 2] * 23 + np.sin(tri[:, 0] * 17) * 2) * np.sin(tri[:, 0] * 31 + 1) * .5 + .5; g = np.clip(.40 + .30 * s + .25 * np.clip(-N[:, 1], 0, 1), 0, .85); A[:, 9] = g * (1 - np.array([rubbed(p) for p in tri])); return Face(A, PANEL, sd(5))
 def antlers():
     out = {}
     for nm, s in (('antl', 1), ('antr', -1)):
@@ -88,10 +98,10 @@ def antlers():
         seg = [(P((.040, .090, -.014), (.068, .165, -.055), (.118, .270, -.100), (.150, .385, -.095), (.142, .500, -.045)), (.0185, .0165, .0145, .0115, .004), 6), (P((.050, .118, -.028), (.058, .150, .045), (.054, .215, .090)), (.0125, .0095, .0032), 5), (P((.128, .300, -.102), (.150, .345, -.040), (.140, .420, .005)), (.0120, .0090, .0032), 5), (P((.150, .390, -.094), (.182, .450, -.135), (.186, .520, -.150)), (.0100, .0078, .0030), 5)]; fs = []
         for pts, rr, n in seg:
             Q = spl(pts, 2); t = np.linspace(0, 1, len(Q)); c = tube(Q * SC, np.interp(t, np.linspace(0, 1, len(rr)), rr) * SC, n, PANEL, sd(5))
-            for f in c.f: f.A[:, 6] = .4 + f.A[:, 6] * .5; f.A[:, 7] = .4 + f.A[:, 7] * .5; f.A[:, 9] = .12
+            for f in c.f: f.A[:, 6] = .4 + f.A[:, 6] * .5; f.A[:, 7] = .4 + f.A[:, 7] * .5; f.A[:, 9] = .40
             fs += c.f
         ring = tube([hd(s * .040, .094, -.015) * SC, hd(s * .0425, .101, -.018) * SC], .023 * SC, 8, PANEL, sd(5)); fs += ring.f; out[nm] = fs
     return out
-def parts(tris=dict(hind=900, fore=1000, head=1400)):
+def parts(tris=dict(hind=820, fore=900, head=1320)):
     S = [surface(*t) for t in tris.items()]
     return {**{k: [paint(*t) for t in s] for k, s in zip(tris, S)}, **antlers()}
