@@ -23,7 +23,7 @@ interface Lamp { h: { pos: V3; intensity: number; dir?: V3 | null }; k: number; 
 /** 盯着一件会被掀翻的东西。deadAt 是它没了的时刻，倒流回那之前又亮 */
 interface Watch { id: number; home: THREE.Vector3; hq: THREE.Quaternion; pos: THREE.Vector3; quat: THREE.Quaternion; moved: boolean; wired: boolean; deadAt: number; seed: number; lamps: Lamp[] }
 export function create(_: Ctx): System {
-  let near: Near | null = null, tris = 0, placed: Placed[] = [], signals: ReturnType<typeof createSignals> | null = null, tick = 0, life: Awaited<ReturnType<typeof buildTrees>>['life'] | null = null, wires: ReturnType<typeof buildWires> = null, walls: ReturnType<typeof buildPartyWalls> | null = null, litter: ReturnType<typeof buildLitter> | null = null; const st = { trees: 0, near: 0, far: 0, ground: 0 }, P = new THREE.Vector3(), Q = new THREE.Quaternion(), D = new THREE.Vector3();
+  let near: Near | null = null, tris = 0, placed: Placed[] = [], signals: ReturnType<typeof createSignals> | null = null, tick = 0, /** 物理全停了几帧：停够四十帧就不再去问位姿 */ quiet = 0, bad = 0, life: Awaited<ReturnType<typeof buildTrees>>['life'] | null = null, wires: ReturnType<typeof buildWires> = null, walls: ReturnType<typeof buildPartyWalls> | null = null, litter: ReturnType<typeof buildLitter> | null = null; const st = { trees: 0, near: 0, far: 0, ground: 0 }, P = new THREE.Vector3(), Q = new THREE.Quaternion(), D = new THREE.Vector3();
   /** 常亮灯：交给灯光模块的格子灯。这里管供电、跟着物件走、断线前闪几下 */
   const lamps: Lamp[] = [], watch: Watch[] = [], hash = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
   const watching = (p: Placed): Watch => { const y = p.item.yaw, w: Watch = { id: p.id, home: new THREE.Vector3(...p.item.p), hq: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), y), pos: new THREE.Vector3(...p.item.p), quat: new THREE.Quaternion(), moved: false, wired: !/^(car_|bus$|train)/.test(p.item.a), deadAt: Infinity, seed: hash(p.id + 0.37), lamps: [] }; w.quat.copy(w.hq); watch.push(w); return w; };
@@ -51,7 +51,7 @@ export function create(_: Ctx): System {
     name: 'city',
     async init(ctx) {
       initPower(ctx); const B = ctx.bus, C = ctx.params.get('station') === '1' ? await import('../station/clear') : null; C?.prune(layout); // 车站：没验收，网址带 station=1 才让位
-      B.on('reset', () => { for (const w of watch) w.deadAt = Infinity; for (const l of lamps) if (l.on) l.on.dead = Infinity; });
+      B.on('reset', () => { quiet = 0; for (const w of watch) w.deadAt = Infinity; for (const l of lamps) if (l.on) l.on.dead = Infinity; });
       const [g, n, f, place, boxes] = await Promise.all([buildGround(ctx, C), buildNear(ctx, C), buildFar(ctx), placeAll(ctx), json<{ boxes: number[][]; slots: Record<string, number[][]>; rest: Record<string, number[][]> }>(BASE + 'colliders.json')]);
       near = n; placed = all = place.placed; st.ground = g.tris; st.near = n.tris; st.far = f.tris;
       // 有正式资产的地块，把顶替的实楼藏掉
@@ -93,10 +93,10 @@ export function create(_: Ctx): System {
       queueMicrotask(() => { const game = (window as unknown as { __game?: { views?: Record<string, View> } }).__game; if (game) game.views = layout.views; });
     },
     update(ctx) {
-      updatePower(ctx); tick++; for (let i = 0; i < watch.length; i++) { const w = watch[i]; if (w.moved || (tick + i) % 4 === 0) check(ctx, w); } for (let i = tick % 12; i < lamps.length; i += 12) if (lamps[i].on) hung(ctx, lamps[i]); lights(ctx);
+      updatePower(ctx); tick++; if (ctx.destruction.settled() && !ctx.time.rewinding) { bad = 0; quiet++; } else if (++bad > 3 || ctx.time.rewinding) quiet = 0; /* 快照在路上时 settled 会闪一下假，连着几帧才算真动了 */ if (quiet < 40) for (let i = 0; i < watch.length; i++) { const w = watch[i]; if (w.moved || (tick + i) % 4 === 0) check(ctx, w); } if (quiet < 40) for (let i = tick % 12; i < lamps.length; i += 12) if (lamps[i].on) hung(ctx, lamps[i]); lights(ctx);
       signals?.update();
     },
-    late() { life?.update(); wires?.update(); walls?.update(); litter?.update();
+    late() { life?.update(); wires?.update(quiet < 40); walls?.update(); litter?.update();
     },
     stats() { tris = st.near + st.far + st.trees + st.ground; return { tris, near: st.near, far: Math.round(st.far), trees: Math.round(st.trees), ground: st.ground, placed: placed.length, lamps: lamps.length, outages: outages(), ...life?.stats(), ...wires?.stats() }; },
   };

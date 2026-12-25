@@ -108,9 +108,9 @@ export function buildWires(ctx: Ctx, spans: Span[], /** 杆上的变压器：掉
   let acc = 0, wasRew = false, count = 0;
   return {
     tris: ix.length / 3,
-    update() {
+    update(/** 物理还有东西在动 */ stir = true) {
       const now = ctx.time.now, rew = ctx.time.rewinding; tick++; count = 0; if (rew) { for (const w of wires) back(w, now); wasRew = true; was = now; return; } if (wasRew) { wasRew = false; winds.clear(); for (const h of hooks) look(h); for (let i = 0; i < boom.length; i++) { if (boom[i] > now) boom[i] = -1; if (fire[i] > now) fire[i] = -1; } for (const w of wires) resume(w, now); acc = 0; }
-      for (let i = 0; i < hooks.length; i++) { const h = hooks[i]; if (h.moved || h.gone || (tick + i) % 3 === 0) look(h); }
+      if (stir) for (let i = 0; i < hooks.length; i++) { const h = hooks[i]; if (h.moved || h.gone || (tick + i) % 3 === 0) look(h); }
       if (winds.size && tick % 6 === 0) for (const p of winds.values()) for (const w of wires) if (!w.awake) { calm(w, 0.5, P); if (Math.hypot(P.x - p[0], P.z - p[2]) < 24) wake(w, now); }
       for (const w of wires) {
         for (const e of [0, 1] as const) { const h = e ? w.b : w.a, pin = e ? w.pinB : w.pinA; if (!pin || h.id < 0) continue; if (h.gone) { wake(w, now); if (e) w.pinB = false; else w.pinA = false; push(w, now); if (w.hot) { w.cutAt = now; w.cutNode = e ? SEG : 0; spit(w, now, 0.8); } continue; } const i = e ? SEG * 3 : 0; if (h.moved && (!w.live || (w.x[i] - h.p.x) ** 2 + (w.x[i + 1] - h.p.y) ** 2 + (w.x[i + 2] - h.p.z) ** 2 > 4e-4)) wake(w, now); }
@@ -118,7 +118,7 @@ export function buildWires(ctx: Ctx, spans: Span[], /** 杆上的变压器：掉
         if (w.awake && w.pinA && w.pinB && !w.cut) { const d = w.a.p.distanceTo(w.b.p), max = w.L * SEG; if (d > max * (w.r > 0.015 ? 1.07 : 1.05)) { const ma = Math.hypot(w.a.p.x - w.a.home[0], w.a.p.y - w.a.home[1], w.a.p.z - w.a.home[2]), mb = Math.hypot(w.b.p.x - w.b.home[0], w.b.p.y - w.b.home[1], w.b.p.z - w.b.home[2]), s = Math.floor(rnd() * 2.6); snap(w, ma > mb ? s : SEG - 1 - s, now, 7); } }
         if (w.hot && w.cutAt >= 0) for (const t of SPIT) { const T = w.cutAt + t + (w.i % 5) * 0.09; if (T > was && T <= now && (w.i * 7 + Math.floor(t * 50)) % 3) spit(w, now, 0.55 * Math.exp(-t * 0.5) + 0.12); }
       }
-      burst(now); acc = Math.min(acc + ctx.time.dt, H * 8); let k = 0; while (acc >= H) { acc -= H; k++; }
+      if (stir) burst(now); acc = Math.min(acc + ctx.time.dt, H * 8); let k = 0; while (acc >= H) { acc -= H; k++; }
       for (const w of wires) if (w.awake) { count++; let v = 0; for (let j = 0; j < k; j++) v = step(w, now); if (k) { drawLive(w); w.rec += ctx.time.dt; if (v < 0.06) w.still += k * H; else w.still = 0; if (w.rec >= REC) push(w, now); if (w.still > 1.2 && !winds.size) { w.awake = false; push(w, now); } } }
       was = now;
     },
