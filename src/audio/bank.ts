@@ -5,7 +5,7 @@ interface Slot { buf: AudioBuffer | null; rev: AudioBuffer | null; p: Promise<Au
 const REV_MB = 20;
 export class Bank {
   info: Record<string, Info> = {}; slots = new Map<string, Slot>(); loadedKB = 0; pcmMB = 0; revMB = 0; count = 0; failed = 0;
-  private dec: OfflineAudioContext | null = null; private decLo: OfflineAudioContext | null = null; private revQ: string[] = []; private revLRU: string[] = [];
+  private dec: OfflineAudioContext | null = null; private decLo: OfflineAudioContext | null = null; private revQ: string[] = []; private revLRU: string[] = []; /** 挤掉的倒放缓冲留着重用：一块一两兆，边打边开新的会逼脚本引擎做整体回收，一次卡一两帧 */ private spare = new Map<string, AudioBuffer[]>();
   constructor(private base: string) {}
   async open() {
     const r = await fetch(this.base + 'sounds.json'); if (!r.ok) throw new Error('sounds.json ' + r.status);
@@ -41,9 +41,9 @@ export class Bank {
   pump() { const k = this.revQ.shift(); if (k) { const j = k.lastIndexOf('_'); this.prep(k.slice(0, j), +k.slice(j + 1)); } return this.revQ.length > 0; }
   prep(name: string, i: number) {
     const k = name + '_' + i, s = this.slots.get(k); if (!s?.buf) return null; if (s.rev) return s.rev;
-    const b = s.buf, n = Math.min(b.length, Math.floor(this.seg(name) * b.sampleRate)), r = new AudioBuffer({ numberOfChannels: b.numberOfChannels, length: n, sampleRate: b.sampleRate });
-    for (let c = 0; c < b.numberOfChannels; c++) { const d = r.getChannelData(c); d.set(b.getChannelData(c).subarray(0, n)); d.reverse(); }
-    this.revMB += (n * b.numberOfChannels * 4) / 1048576; s.rev = r; this.revLRU.push(k);
-    while (this.revMB > REV_MB && this.revLRU.length > 1) { const o = this.slots.get(this.revLRU.shift()!)!; if (o.rev) { this.revMB -= (o.rev.length * o.rev.numberOfChannels * 4) / 1048576; o.rev = null; } } return r;
+    const b = s.buf, ch = b.numberOfChannels, len = Math.floor(this.seg(name) * b.sampleRate), n = Math.min(b.length, len), k2 = `${ch}|${len}|${b.sampleRate}`, r = this.spare.get(k2)?.pop() ?? new AudioBuffer({ numberOfChannels: ch, length: len, sampleRate: b.sampleRate });
+    for (let c = 0; c < ch; c++) { const d = r.getChannelData(c), q = b.getChannelData(c); for (let i = len - n, j = n - 1; j >= 0; i++, j--) d[i] = q[j]; if (n < len) d.fill(0, 0, len - n); /* 空的垫在前头：播的时候按离结尾多远找位置 */ }
+    this.revMB += (len * ch * 4) / 1048576; s.rev = r; this.revLRU.push(k);
+    while (this.revMB > REV_MB && this.revLRU.length > 1) { const o = this.slots.get(this.revLRU.shift()!)!; if (o.rev) { const v = o.rev, q = `${v.numberOfChannels}|${v.length}|${v.sampleRate}`; this.revMB -= (v.length * v.numberOfChannels * 4) / 1048576; o.rev = null; (this.spare.get(q) ?? this.spare.set(q, []).get(q)!).push(v); } } return r;
   }
 }

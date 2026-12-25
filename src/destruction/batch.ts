@@ -44,8 +44,10 @@ export class PartBatch extends THREE.BatchedMesh {
   origin(s: number, p: ArrayLike<number>, i: number, off: number, hits: ArrayLike<number> | null, h: number, half?: ArrayLike<number>, hi = 0, w = 0) { const d = this.instData, o = s * 16; for (let k = 0; k < 3; k++) d[o + k] = p[i + k]; d[o + 3] = off; for (let k = 0; k < 4; k++) { d[o + 4 + k] = p[i + 3 + k]; d[o + 8 + k] = hits ? hits[h + k] : -1; } for (let k = 0; k < 3; k++) d[o + 12 + k] = half ? half[hi + k] : 0; d[o + 15] = w; this.ir.mark(s); }
   drop(s: number) { if (s < 0 || !this.vis[s]) return; this.vis[s] = 0; this.free.push(s); const l = this.on[--this.shown], a = this.at[s]; this.on[a] = l; this.at[l] = a; }
   /** 写矩阵：位置、四元数、统一缩放 */
-  place(s: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, k: number) {
-    const m = this.inner._matricesTexture.image.data as unknown as Float32Array, o = s * 16, x2 = qx + qx, y2 = qy + qy, z2 = qz + qz, xx = qx * x2, xy = qx * y2, xz = qx * z2, yy = qy * y2, yz = qy * z2, zz = qz * z2, wx = qw * x2, wy = qw * y2, wz = qw * z2;
+  place(s: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, k: number) { P8[0] = x; P8[1] = y; P8[2] = z; P8[3] = qx; P8[4] = qy; P8[5] = qz; P8[6] = qw; this.placeAt(s, P8, 0, k); }
+  /** 同上，位姿从数组的第 i 格起读。每帧几百上千件时用这个：小数当参数传，脚本引擎每个都要在堆上装箱，一帧几十 KB 垃圾 */
+  placeAt(s: number, p7: Float64Array, i: number, k: number) {
+    const x = p7[i], y = p7[i + 1], z = p7[i + 2], qx = p7[i + 3], qy = p7[i + 4], qz = p7[i + 5], qw = p7[i + 6], m = this.inner._matricesTexture.image.data as unknown as Float32Array, o = s * 16, x2 = qx + qx, y2 = qy + qy, z2 = qz + qz, xx = qx * x2, xy = qx * y2, xz = qx * z2, yy = qy * y2, yz = qy * z2, zz = qz * z2, wx = qw * x2, wy = qw * y2, wz = qw * z2;
     m[o] = (1 - yy - zz) * k; m[o + 1] = (xy + wz) * k; m[o + 2] = (xz - wy) * k; m[o + 3] = 0; m[o + 4] = (xy - wz) * k; m[o + 5] = (1 - xx - zz) * k; m[o + 6] = (yz + wx) * k; m[o + 7] = 0; m[o + 8] = (xz + wy) * k; m[o + 9] = (yz - wx) * k; m[o + 10] = (1 - xx - yy) * k; m[o + 11] = 0; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
     const g = this.geo[s] * 4, G = this.gs, cx = G[g], cy = G[g + 1], cz = G[g + 2], p = s * 4; this.sph[p] = m[o] * cx + m[o + 4] * cy + m[o + 8] * cz + x; this.sph[p + 1] = m[o + 1] * cx + m[o + 5] * cy + m[o + 9] * cz + y; this.sph[p + 2] = m[o + 2] * cx + m[o + 6] * cy + m[o + 10] * cz + z; this.sph[p + 3] = G[g + 3] * k; this.mr.mark(s);
   }
@@ -66,7 +68,7 @@ export class PartBatch extends THREE.BatchedMesh {
 }
 // 下面三个只吃类型数组和数字：每帧跑八九遍、每遍几千件，写成独立的小函数，脚本引擎优化一次就一直快；
 // 混在上面那个函数里时，换一种镜头就可能退回解释执行，测试显卡 上见过一次卡 80 毫秒
-const PL = new Float64Array(24), /** 几种形状、几个索引、间接表用到哪 */ OUT = new Float64Array(3), KEY = new Float64Array(8192);
+const P8 = new Float64Array(8), PL = new Float64Array(24), /** 几种形状、几个索引、间接表用到哪 */ OUT = new Float64Array(3), KEY = new Float64Array(8192);
 type I32 = Int32Array; type F32 = Float32Array;
 /** 平行投影（太阳阴影、俯视高度图）：小件先剔，一律低面数 */
 function cullFlat(on: I32, all: number, S: F32, geo: I32, far: I32, num: I32, vs: I32, vg: I32, list: I32, min: number) {
