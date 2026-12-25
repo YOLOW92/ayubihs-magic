@@ -25,6 +25,7 @@ export interface Flat {
   /** 一批体的现状，按体号写进 pose（每个 7 个数）和 vel（每个 6 个数） */ read(list: Int32Array, n: number, pose: Float64Array, vel: Float32Array): void;
   /** 这一步的撞击报告：形状 1、形状 2、法向合力的大小之和、合力向量（作用在形状 1 上的反向，同 Rapier 的 totalForce） */ reports(cb: (s1: number, s2: number, mag: number, fx: number, fy: number, fz: number) => void): void;
   /** 现在真的挨着 s 的形状 */ touching(s: number, cb: (other: number) => void): void;
+  /** 可不做。这一步走完以后，停稳判断会对哪些体问 touching；多线程的引擎趁算这一步时顺手答好 */ want?(bodies: ArrayLike<number>): void;
   /** 引擎自己知道的数：各阶段毫秒、接触对、接触点…… 名字见 README */ stats?(): Record<string, number>;
   free(): void;
 }
