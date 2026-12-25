@@ -61,7 +61,7 @@ def tactile(x0, x1, z0, z1, y=0., tile=.3, t=.006, ridge=True):
     return out
 def ad(w, h, face, em=.8, t=.10, lay=CAR, seed=SILV, fr=.035):
     """广告灯箱、海报框：正面 +Z，底边 y=0，背面贴墙 z=0"""
-    return [box(-w / 2 + fr, w / 2 - fr, fr, h - fr, .0, t - .012, PLASTIC, 0, {'+z': face if isinstance(face, S) else S(face, em)}, seed=WHT, hide='-z'), box(-w / 2, w / 2, 0, fr, 0, t, lay, .004, seed=seed, hide='-z'), box(-w / 2, w / 2, h - fr, h, 0, t, lay, .004, seed=seed, hide='-z'), box(-w / 2, -w / 2 + fr, fr, h - fr, 0, t, lay, .004, seed=seed, hide='-z +y -y'), box(w / 2 - fr, w / 2, fr, h - fr, 0, t, lay, .004, seed=seed, hide='-z +y -y')]
+    return [box(-w / 2 + fr, w / 2 - fr, fr, h - fr, .0, t - .012, PLASTIC, 0, {'+z': face if isinstance(face, S) else S(face, em)}, seed=WHT, hide='-z +x -x +y -y'), box(-w / 2, w / 2, 0, fr, 0, t, lay, 0, seed=seed, hide='-z'), box(-w / 2, w / 2, h - fr, h, 0, t, lay, 0, seed=seed, hide='-z'), box(-w / 2, -w / 2 + fr, fr, h - fr, 0, t, lay, 0, seed=seed, hide='-z +y -y'), box(w / 2 - fr, w / 2, fr, h - fr, 0, t, lay, 0, seed=seed, hide='-z +y -y')]
 def nameplate(north, w=2.4, em=.85):
     """站名牌灯箱正面：图集 h_street 右上格（霞ヶ原，下面左月見台、右東桜木）。原点在牌中心，朝 +Z。
     north='l' 北（月見台）在看的人左手边，直接用整格；'r' 在右手边，下面那条邻站名左右对调（用两小块拼，字不反）"""
@@ -81,6 +81,21 @@ def hsec(h, b=.25, d=.25, tw=.012, tf=.016, lay=PAINT, seed=DARK_, y0=0.):
     """H 型钢柱，翼缘朝 ±X"""
     return [box(-d / 2, -d / 2 + tf, y0, h, -b / 2, b / 2, lay, 0, seed=seed), box(d / 2 - tf, d / 2, y0, h, -b / 2, b / 2, lay, 0, seed=seed), box(-d / 2 + tf, d / 2 - tf, y0, h, -tw / 2, tw / 2, lay, 0, seed=seed, hide='+x -x')]
 
+def fix_glb(name, glb=None):
+    p = os.path.join(OUT, name + '.json'); J = json.load(open(p)); J['glb'] = '..\\station\\' + (glb or name) + '.glb'; json.dump(J, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
+def save_group(L_, seed=6):
+    """几件共用一个 GLB（下载只算一次）：第一件的原型优先，后面同名的直接用它的几何和碎块。GLB 名取第一件的"""
+    pool = {}; r = np.random.default_rng(seed)
+    for A in L_: A.small = True; A.masses(); A.autolink(); A.bake(light=A.light)
+    for A in L_:
+        for k, p in list(A.protos.items()):
+            if k not in {q['p'] for q in A.pieces}: del A.protos[k]; continue
+            if k in pool: assert np.allclose(pool[k].half, p.half, atol=1e-3) and np.allclose(pool[k].c, p.c, atol=1e-3), (A.name, k); A.protos[k] = pool[k]; continue
+            pool[k] = p; p.nchunk and fracture(p, r); p.low = p.lowf(p) if getattr(p, 'lowf', None) else lod(p) if p.kind != 'glass' else None
+    keep = L_[0].protos; L_[0].protos = {**keep, **{k: p for k, p in pool.items() if k not in keep}}
+    for i, A in enumerate(L_):
+        if i: A.share = L_[0].name
+        A.write(OUT); fix_glb(A.name, L_[0].name); len(A.pieces) > 195 and print('   错误', A.name, len(A.pieces), '件，超过 195')
 def save(A, seed=6, floors=(0, 1)):
     """存到 public/assets/station。json 的 glb 写成反斜杠路径，破坏模块不用改就能读到；顺手查几条规矩"""
     A.small = True; n = len(A.pieces); bad = []

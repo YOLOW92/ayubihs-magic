@@ -35,7 +35,7 @@ boxes = [b for b in C['boxes'] if not inside(b[0], b[2])]; full = [b for b in C[
 # —— 占地
 B = []
 for k, p in enumerate(J['place']): s = size(p['a']); B.append((k, p, quad(p['p'][0], p['p'][2], s[0] / 2, s[2] / 2, p['yaw']), p['p'][1], p['p'][1] + s[1]))
-INSIDE = {'st_gate', 'st_ticket', 'st_locker', 'vending', 'vending_b', 'st_bench', 'train_st', 'st_stair', 'st_escal', 'st_shed', 'st_pass'}  # 本来就在站房、高架的外框里
+INSIDE = {'st_gate', 'st_ticket', 'st_locker', 'vending', 'vending_b', 'st_bench', 'train_st', 'st_stair', 'st_stair_e', 'st_fence', 'st_endrail', 'st_escal', 'st_shed', 'st_pass'}  # 本来就在站房、高架的外框里
 for k, p, q, y0, y1 in B:
     n = f"{p['a']}@{p['p'][0]},{p['p'][2]}"
     if y0 < 3 and not p['a'].startswith(('st_via', 'st_end')) and p['g'] != 'train':
@@ -53,7 +53,7 @@ for k, p, q, y0, y1 in B:
         if y0 < b[1] + b[4] and hit(q, quad(b[0], b[2], b[3], b[5], b[6])): err('压着留下的楼', n, [round(v, 1) for v in b[:3]]); break
     for k2, p2, q2, a0, a1 in B[:k]:
         if y0 >= a1 - .05 or a0 >= y1 - .05 or p['a'] in INSIDE and p2['a'].startswith(('st_via', 'st_hall', 'st_shed')) or p2['a'] in INSIDE and p['a'].startswith(('st_via', 'st_hall', 'st_shed', 'st_pass')): continue
-        if 'train' in (p['g'], p2['g']) or p['a'] == p2['a'] == 'bicycle' or {p['a'], p2['a']} == {'st_pass', 'st_stair'}: continue  # 车在桥上，自行车并排挨着，东楼梯的梯脚就在通道里
+        if 'train' in (p['g'], p2['g']) or p['a'] == p2['a'] == 'bicycle' or {p['a'], p2['a']} == {'st_pass', 'st_stair_e'}: continue  # 车在桥上，自行车并排挨着，东楼梯的梯脚就在通道里
         if hit(q, q2): err('互相重叠', n, f"{p2['a']}@{p2['p'][0]},{p2['p'][2]}")
 # —— 三栋大楼：路面和现有机位看过去，视线不许被车站挡住（高架和站房）
 solid = [(q, y1) for k, p, q, y0, y1 in B if p['g'] in ('hall', 'platform') and y1 > 3]

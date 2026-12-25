@@ -5,9 +5,9 @@
  "timetable":{"period":120,"phase":12,"doorsOpen":[1.5,4.0],"chime":[36,43],"doorsClose":[43,46],"depart":50,"accel":0.9,"vmax":15,"arrive":106.1,"brake":1.0},
  "assets":{
   "st_via":{"who":"platform","size":[14.8,12.95,16],"tris":7056,"far":5740,"pieces":131,"note":"高架加两侧站台一跨，4 份相同"},
-  "st_via_s":{"who":"platform","size":[14.8,12.95,16],"tris":7910,"far":5964,"pieces":137,"note":"第 3 跨：西墙开门洞，东站台板开楼梯洞"},
+  "st_via_s":{"who":"platform","size":[14.8,12.95,16],"tris":7888,"far":5942,"pieces":137,"note":"第 3 跨：西墙开门洞，东站台板开楼梯洞"},
   "st_end":{"who":"platform","size":[14.8,12.95,16],"tris":6158,"far":4474,"pieces":76,"note":"站台收尾 4 米，其余是普通高架"},
-  "train_st":{"who":"platform","size":[2.8,3.93,19.7],"tris":31000,"far":26200,"pieces":60,"note":"由现有 train_car 改：临站台一侧 4 个门拆成左右两扇"},
+  "train_st":{"who":"platform","size":[2.8,3.93,19.7],"tris":33680,"far":14098,"pieces":70,"note":"由现有 train_car 改：临站台一侧 4 个门拆成左右两扇"},
   "st_bench":{"who":"platform","size":[1.95,0.82,0.62],"tris":500,"far":272,"pieces":2,"note":"四联椅，没有地基"},
   "st_endrail":{"who":"platform","size":[3.7,1.3,0.4],"tris":462,"far":352,"pieces":1,"note":"路上空那头的站台端栏杆，没有地基"},
   "st_fence":{"who":"platform","size":[0.32,1.2,2.96],"tris":176,"far":128,"pieces":1,"note":"固定栅一段，立在两个车门之间，没有地基"},

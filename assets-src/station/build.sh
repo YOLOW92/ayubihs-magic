@@ -9,6 +9,6 @@ shot) shift; J=""; cur=""; L=""; for a in "$@" --; do if [ "$a" = -- ]; then set
   rsync -e "ssh -F $C" -a public/assets/city/{rail_segment,train_car,vending,vending_b}.* sim:$W/public/assets/city/
   S ". /content/bin/env.sh; cd $W; $J wait"; mkdir -p .run/out/st-shot; for n in $L; do rsync -e "ssh -F $C" -a sim:$W/shots/$n.jpg .run/out/st-shot/ && echo .run/out/st-shot/$n.jpg; done;;
 *) t=$1; shift; S "cd $W && if [ -n \"$*\" ]; then for n in $*; do (nice -n $N python3 assets-src/station/$t.py \$n 2>&1 | tail -20) & done; wait; else nice -n $N python3 assets-src/station/$t.py 2>&1 | tail -60; fi" | tee .run/st-$t.log
-  L="$*"; [ -n "$L" ] || L=$(grep -oE '^(st|train)_[a-z_]+:' .run/st-$t.log | tr -d :); S "cd $W && python3 assets-src/station/check.py $L 2>&1 | tail -${TAIL:-60}"
+  L=$(grep -oE '^(st|train)_[a-z_]+:' .run/st-$t.log | tr -d : | tr '\n' ' '); S "cd $W && python3 assets-src/station/check.py $L 2>&1 | tail -${TAIL:-60}"
   for n in $L; do rsync -e "ssh -F $C" -a sim:$W/public/assets/station/$n.* public/assets/station/; done;;
 esac
