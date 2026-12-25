@@ -60,10 +60,11 @@ def grid_bars(w, h, z, nx, ny, m=.08):
 def rcframe(A, col=.6, bw=.35, bd=.5, st=.16, xs=(), zs=(), f0=.15, h1=3.8, h=3.2, n=6, sx=(), sz=(), beam_tough=2.4):
     """钢筋混凝土框架的原型。返回各层楼面标高"""
     F = [f0, f0 + h1] + [f0 + h1 + h * (i + 1) for i in range(n - 1)]; e = col / 2; b = e - .06
-    def column(name, H, tough):
+    def column(name, H, tough, up=.3):
+        """up：四角主筋伸出柱顶多长。屋顶那层只到板里，不然会从屋面冒出来"""
         c = box(-e, e, 0, H, -e, e, CON, .025, {'+y': BROKEN, '-y': BROKEN}).split('y', [.25, H / 2, H - .55]); pts = [(-b, -b), (b, -b), (b, b), (-b, b), (0, -b), (0, b), (-b, 0), (b, 0)]
-        A.proto(name, 'column', 'concrete', [c], tough, 'box', 5, [((x, .02, z), (x, H - .02, z)) for x, z in pts], [((x, H - .02, z), (x, H + .3, z)) for x, z in pts[:4]], bar_r=.0125, amp=.07)
-    column('col_1f', h1 - st, 3.2); column('col', h - st, 3.)
+        A.proto(name, 'column', 'concrete', [c], tough, 'box', 5, [((x, .02, z), (x, H - .02, z)) for x, z in pts], [((x, H - .02, z), (x, H + up, z)) for x, z in pts[:4]], bar_r=.0125, amp=.07)
+    column('col_1f', h1 - st, 3.2); column('col', h - st, 3.); column('col_top', h - st, 3., st - .03)
     def beam(name, ln, ax):
         a, q = ln / 2, bw / 2; R = (lambda u, y, v: (u, y, v)) if ax == 'x' else (lambda u, y, v: (v, y, u)); lo, hi = R(-a, 0, -q), R(a, bd, q); en = ('+x', '-x') if ax == 'x' else ('+z', '-z')
         c = box(lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], CON, .02, {en[0]: BROKEN, en[1]: BROKEN, '+y': ROUGH}, flat='+y').split(ax, grid3(-a, a, .5, False)); bars = [(R(-a + .02, y, v), R(a - .02, y, v)) for y in (.06, bd - .06) for v in (-q + .06, 0, q - .06)]
@@ -82,7 +83,7 @@ def rcframe(A, col=.6, bw=.35, bd=.5, st=.16, xs=(), zs=(), f0=.15, h1=3.8, h=3.
     for f in range(n):
         top = F[f + 1] - st
         for x in xs:
-            for z in zs: A.put('col_1f' if f == 0 else 'col', (x, F[f], z), floor=f)
+            for z in zs: A.put('col_1f' if f == 0 else 'col_top' if f == n - 1 else 'col', (x, F[f], z), floor=f)
         for z in zs:
             for i in range(len(xs) - 1): A.put(bx[round(xs[i + 1] - xs[i] - col, 3)], ((xs[i] + xs[i + 1]) / 2, top - bd, z), floor=f)
         for x in xs:
