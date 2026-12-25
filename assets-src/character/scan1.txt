@@ -1,0 +1,15 @@
+m1|accad:Male1_B1_StandToWalk accad:Male1_C01_StandToRun accad:Male2_C1_StandToRun accad:Male1_B2_WalkToStand accad:Male2_C2_RunToStand accad:Male1_C02_RunToStand cmu:127_05 cmu:16_57 cmu:143_02
+m2|accad:Male1_C17_RunTurnAround accad:Male1_B15_WalkTurnAround accad:Male1_C13_RunTurnLeft135 accad:Male1_C11_RunTurnLeft90 accad:Male2_C16_RunTurnAround accad:Male2_E1_TurnAroundRight cmu:76_10 cmu:69_16@0-8 cmu:127_15
+m3|accad:Male1_B22_SideStepLeft accad:Male1_C24_QuickSideStepLeft accad:Male1_B6_WalkBackwards accad:Male1_C07_RunBack accad:Male1_C10_RunBackStopRunForward accad:Male1_C09_RunBackTurnRunForward style:Neutral_SR@20-24 style:Neutral_SW@20-24 style:Neutral_BR@20-24
+m4|cmu:16_01 cmu:16_03 cmu:13_11 cmu:82_02 cmu:82_03 cmu:82_04 cmu:127_21 cmu:118_10 accad:Male1_C20_Run2Jump2Walk
+m5|cmu:127_24 cmu:128_10 cmu:128_11 cmu:128_09 cmu:127_33 cmu:127_36 cmu:127_25 cmu:141_07 cmu:143_14
+m6|accad:Male1_A7_Crouch accad:Male1_B24_WalkToCrouch accad:Male1_C26_RunToCrouch accad:Male1_B25_CrouchToWalk cmu:136_09 cmu:83_27 cmu:113_19@0-8 cmu:74_19 cmu:141_08
+m7|cmu:54_16@0-12 cmu:54_16@12-24 cmu:49_18 cmu:143_17 cmu:75_12 cmu:49_04 cmu:143_06@0-10 accad:Male1_B18_Walk2Leap2Walk cmu:127_29
+c1|cmu:120_03@1.5-5 cmu:120_04@0-12 accad:Male2_E2_JabRight accad:Male2_E6_HookRight accad:Male2_E8_UppercutRight accad:Male2_E11_BlockLeftHigh cmu:79_01@0-6 cmu:82_16 cmu:82_06
+c2|cmu:135_01@0-10 cmu:135_01@10-20 cmu:135_01@20-32 accad:Male2_Form_1 accad:Male2_Extended_1 accad:Male2_Extended_2 accad:Male2_Extended_3 cmu:135_05 cmu:135_10
+c3|cmu:124_07 cmu:124_12 cmu:124_09 cmu:124_01 cmu:111_33 cmu:113_24 cmu:14_24@0-12 cmu:56_02@0-14 cmu:56_02@14-28
+c4|cmu:144_15@0-10 cmu:144_28@0-10 cmu:144_20@0-10 cmu:144_24@0-10 cmu:02_05@0-8 cmu:86_01@0-14 cmu:80_71@0-6 cmu:62_07@0-6 accad:Male2_G19_ReverseSpinCrescentLeft
+r1|cmu:90_16 cmu:90_17 cmu:90_18 cmu:22_12 cmu:85_07 cmu:91_59 cmu:77_09 cmu:139_09 cmu:76_03
+r2|cmu:140_01 cmu:140_02 cmu:140_03 cmu:140_08 cmu:139_16 cmu:139_18 cmu:77_16 cmu:77_18 accad:Male1_A10_LieToCrouch
+r3|cmu:79_68@0-12 cmu:80_41@0-12 cmu:80_42@0-12 cmu:79_73@0-10 cmu:142_16@0-8 cmu:76_11 cmu:23_10@0-10 cmu:120_15@0-10 cmu:76_04
+r4|cmu:139_01@0-12 cmu:139_02@0-14 cmu:77_01@0-14 cmu:140_06@0-14 cmu:141_20@0-14 accad:Male1_A2_Sway accad:Male1_A3_SwingArms accad:Male1_A4_LookAround accad:Female1_D2_Wait@0-14

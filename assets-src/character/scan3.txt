@@ -1,0 +1,4 @@
+g1|cmu:16_01@0.4-2.1 style:Neutral_SW@2-8 style:Neutral_SR@2-8 style:Neutral_BW@2-8 style:Neutral_BR@2-8 accad:Male1_B23_SideStepRight accad:Male1_C25_QuickSideStepRight cmu:132_13@0-8 cmu:111_26@0-10
+g2|cmu:83_27@0-6 cmu:83_34@0-6 cmu:14_21 cmu:36_01@0-10 cmu:36_09@0-10 cmu:03_01@0-10 cmu:74_14 cmu:111_27@0-8 cmu:113_19@4-6.6
+g3|cmu:75_04 cmu:75_05 cmu:127_16 accad:Male1_C16_RunTurnRight135 accad:Male1_C14_RunTurnRight90 cmu:16_08 cmu:131_01 accad:Male1_B5_WalkBackToStand accad:Male1_C08_RunBackToStand
+g4|accad:Male2_D9_Victory1 accad:Male2_D10_Victory2 accad:Female1_D4_RandomStuff@0-15 accad:Female1_D5_RandomStuff2@0-15 cmu:80_05@0-8 cmu:26_10 cmu:74_07 cmu:63_01 cmu:79_30@0-8
