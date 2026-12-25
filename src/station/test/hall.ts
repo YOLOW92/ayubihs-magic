@@ -20,8 +20,9 @@ function world(want: (q: { a: string; g: string }) => boolean): World {
   sim.start(0); return { sim, at, json };
 }
 const go = (w: World, s: number) => { for (let i = 0; i < s * 60; i++) { w.sim.advance(1 / 60); w.sim.give(w.sim.snapshot().buf); } };
-/** 某个资产离了原位的件，按原型名数 */
-function off(w: World, a: string, k = 0) { const s = w.sim.s, b = s.blds[w.at.get(a)![k]], j = w.json.get(a)!, o: Record<string, number> = {}; let n = 0; for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE) { n++; const t = j.pieces[i].p.replace(/\d+$/, ''); o[t] = (o[t] ?? 0) + 1; } } return { n, of: b.nP, o }; }
+const Q = new Float64Array(7), moved = (s: World['sim']['s'], p: number) => { s.partPose(p, Q); return Math.hypot(Q[0] - s.rest[p * 7], Q[1] - s.rest[p * 7 + 1], Q[2] - s.rest[p * 7 + 2]); };
+/** 某个资产离了原位的件（没有地基的按挪了两厘米算），按原型名数 */
+function off(w: World, a: string, k = 0) { const s = w.sim.s, b = s.blds[w.at.get(a)![k]], j = w.json.get(a)!, o: Record<string, number> = {}; let n = 0; for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (b.car ? s.st[p] === GONE || s.owner[p] < 0 || moved(s, p) > 0.02 : s.owner[p] !== REST || s.st[p] === GONE) { n++; const t = j.pieces[i].p.replace(/\d+$/, ''); o[t] = (o[t] ?? 0) + 1; } } return { n, of: b.nP, o }; }
 function hit(w: World, a: string, proto: string, pick: (x: number, y: number, z: number) => boolean, amount = 40, radius = 0.6) { const s = w.sim.s, b = s.blds[w.at.get(a)![0]], j = w.json.get(a)!; let n = 0; j.pieces.forEach((q, i) => { const p = (b.base + i) * 7; if (q.p !== proto || !pick(s.rest[p], s.rest[p + 1], s.rest[p + 2])) return; n++; w.sim.push({ c: 'damage', q: { shape: 'sphere', pos: [s.rest[p], s.rest[p + 1], s.rest[p + 2]], radius, amount, kind: 'blast', impulse: 3 } }); }); return n; }
 function back(w: World) { const s = w.sim.s; while (s.t > 0.4) w.sim.rewindTo(s.t - 0.05); go(w, 0.2); }
 const say = (t: string, v: unknown) => console.log(t.padEnd(26), typeof v === 'string' ? v : JSON.stringify(v));
