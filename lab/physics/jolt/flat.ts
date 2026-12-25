@@ -1,4 +1,8 @@
-// Jolt 5.7（MIT）自己编的 WebAssembly，三份：多线程（要 SharedArrayBuffer）、单线程、单线程不带新指令的退路。包装在 wrap.cpp。
+// Jolt 5.7（MIT，LICENSE-Jolt）自己编的 WebAssembly，两份：多线程（要 SharedArrayBuffer，网页得带 COOP、COEP 两个头）、单线程（什么都不要）。同样的输入两份结果逐位相同，几条线程也相同。
+// 包装在 wrap.cpp，改过的 Jolt 源码在 patch.sh。用法：把 dist/ 当成 jolt/ 放在打包产物旁边。擂台里：engines/index.ts 加 import { jolt, joltSt } from '../jolt/flat'，或者直接用 run.sh（自己打包，不碰别人的）。
+// x= 里能调的（默认值是整局五个种子、四个定格对着现状和参照答案扫出来的）：
+//   vel 12 速度迭代 · pos 2 位置迭代 · baum 0.3 每次修正几成 · md 0.05 单次最多修正几米（大了会把薄片推穿） · slop 0.005 允许陷多深 · spec 0.02 提前多远找接触 · cr 0.02 圆角 · gyr 0.05 惯量半径下限（三厘米的小件夹着不乱转）
+//   th 线程数上限 · spin 1 空转等活（实测没好处） · rej、sat 盒对盒的快速判离和求接触，0 关 · timers 1 分任务计时、2 时间线
 import type { BodyDef, Engine, Flat, Options, ShapeDef } from '../core/flat';
 interface Mod { HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; HEAPU8: Uint8Array; UTF8ToString(p: number): string; [k: `_${string}`]: (...a: number[]) => number }
 /** 现在这个地方能不能开多线程 */ export const canThread = () => typeof SharedArrayBuffer !== 'undefined' && (typeof crossOriginIsolated === 'undefined' || crossOriginIsolated);

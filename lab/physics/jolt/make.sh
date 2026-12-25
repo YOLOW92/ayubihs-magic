@@ -6,7 +6,6 @@ cmp -s wrap/patch.sh $T/.patch && cmp -s wrap/boxbox.h $T/Jolt/Physics/boxbox.h 
 source emsdk/emsdk_env.sh > /dev/null 2>&1; mkdir -p dist
 for k in $K; do
   F="-O3 -std=c++17 -flto -fno-exceptions -fno-rtti -DNDEBUG -DJPH_OBJECT_LAYER_BITS=32 -msimd128 -msse4.2 -ffp-contract=off -I$J/$T"; L="-sSTACK_SIZE=1048576 -sMALLOC=emmalloc"
-  case $k in *rx*) F="$F -mrelaxed-simd -mfma -mavx";; esac
   case $k in mt*) F="$F -pthread"; L="-sPTHREAD_POOL_SIZE=Module.poolSize -sPTHREAD_POOL_SIZE_STRICT=0 -sMALLOC=mimalloc -sSTACK_SIZE=1048576 -sDEFAULT_PTHREAD_STACK_SIZE=1048576";; esac
   case $k in *prof*) L="$L --profiling-funcs";; esac
   O=obj/$k; mkdir -p $O
