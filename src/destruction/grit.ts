@@ -48,7 +48,7 @@ class Pile {
     let y = this.y[i]; if (a < T) y = this.p[j + 1] + v * a - 0.5 * g * a * a; else if (a < T + T2) { const b = a - T; y += up * b - 0.5 * g * b * b; } const x = this.p[j] + this.v[j] * dragX, z = this.p[j + 2] + this.v[j + 2] * dragX;
     // 转到落稳为止，落稳那一刻正好转到 q 记着的朝向
     const e = Math.min(a, T + T2) - T - T2, rx = this.w[j] * e * 0.5, ry = this.w[j + 1] * e * 0.5, rz = this.w[j + 2] * e * 0.5, l = Math.hypot(rx, ry, rz) || 1e-6, sn = Math.sin(l) / l, bx = rx * sn, by = ry * sn, bz = rz * sn, bw = Math.cos(l), k = i * 4, qx = this.q[k], qy = this.q[k + 1], qz = this.q[k + 2], qw = this.q[k + 3];
-    this.end[i] = T + T2 + 0.4; const X = bx * qw + bw * qx + by * qz - bz * qy, Y = by * qw + bw * qy + bz * qx - bx * qz, Z = bz * qw + bw * qz + bx * qy - by * qx, W = bw * qw - bx * qx - by * qy - bz * qz, s = this.s[i], o = i * 16;
+    this.end[i] = T + T2 + 0.4; const X = bx * qw + bw * qx + by * qz - bz * qy, Y = by * qw + bw * qy + bz * qx - bx * qz, Z = bz * qw + bw * qz + bx * qy - by * qx, W = bw * qw - bx * qx - by * qy - bz * qz, s = this.s[i] * (this.held[i] ? Math.min(1, 0.05 + a * 3) : 1), o = i * 16;
     A[o] = (1 - 2 * (Y * Y + Z * Z)) * s; A[o + 1] = 2 * (X * Y + Z * W) * s; A[o + 2] = 2 * (X * Z - Y * W) * s; A[o + 4] = 2 * (X * Y - Z * W) * s; A[o + 5] = (1 - 2 * (X * X + Z * Z)) * s; A[o + 6] = 2 * (Y * Z + X * W) * s; A[o + 8] = 2 * (X * Z + Y * W) * s; A[o + 9] = 2 * (Y * Z - X * W) * s; A[o + 10] = (1 - 2 * (X * X + Y * Y)) * s; A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
   }
   get n() { return Math.min(this.head - this.tail, this.cap); } /** 刚放进去那颗的绝对序号；配上出生时刻就能认出位子有没有被别人占走 */ get last() { return this.head - 1; }
@@ -95,16 +95,16 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
       const lift = k.flat ? k.thick : k.thick + Math.sin(Math.min(1.57, Math.abs(pitch))) * k.half * (0.25 + 0.6 * r()); b.pile.add(ctx.time.now + r() * 0.1, px, q.height(px, pz) + 0.4, pz, vx, 0.6 + 1.2 * r(), vz, h, s, r, Q4, lift);
     }
   };
-  /** 塌完停稳以后，灰里再落下一批零碎，搁在最上面那些板、梁、墙块上。从此跟着那一块走：再炸飞了就不见，倒流回来又在 */
+  /** 塌完停稳以后，灰还没散的时候再添一批零碎，搁在最上面那些板、梁、墙块上（就地长出来，不从天上掉：灰散得快，掉下来一眼就看见；离镜头五米内不添）。从此跟着那一块走：再炸飞了就不见，倒流回来又在 */
   interface Rider { pile: Pile; n: number; t: number; part: number; own: number; pose: Float64Array; l: Float64Array; off: boolean }
   const riders: Rider[] = [], spots: number[] = [], At = new THREE.Vector3(), Nn = new THREE.Vector3(), Up = new THREE.Vector3(0, 1, 0), Qa = new THREE.Quaternion(), Qb = new THREE.Quaternion(), P7 = new Float64Array(7), W7 = new Float64Array(7); let lastT = -1e9, todo = 0, tries = 0;
   const topping = (now: number) => {
     if (todo <= 0) { if (spots.length > 60 && now - lastT > 1.2) todo = Math.round(Math.min(190, spots.length * 0.4) * hi), tries = 0; return; }
     for (let k = 0; k < 2 && todo > 0; k++) {
-      todo--; const i = Math.floor(r() * spots.length / 2) * 2, x = spots[i] + (r() - 0.5) * 4, z = spots[i + 1] + (r() - 0.5) * 4, part = q.top(x, z, 16, At, Nn); if (part < 0 || Nn.y < 0.55 || view.owner[part] < 0) continue; { const j = (view.owner[part] & ~SINGLE) * 8, a = view.a, b = view.b; if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 0.002) { if (tries++ < 400) todo++; continue; } } const small = r() < 0.45; let pile: Pile, s: number, lift: number, flat = true, tilt = 0;
+      todo--; const i = Math.floor(r() * spots.length / 2) * 2, x = spots[i] + (r() - 0.5) * 4, z = spots[i + 1] + (r() - 0.5) * 4, part = q.top(x, z, 16, At, Nn); if (part < 0 || Nn.y < 0.55 || view.owner[part] < 0) continue; { const j = (view.owner[part] & ~SINGLE) * 8, a = view.a, b = view.b; if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 0.002) { if (tries++ < 400) todo++; continue; } } { const e = ctx.render.camera.position; if ((At.x - e.x) ** 2 + (At.y - e.y) ** 2 + (At.z - e.z) ** 2 < 25) continue; } const small = r() < 0.45; let pile: Pile, s: number, lift: number, flat = true, tilt = 0;
       if (small) { pile = stone[(r() * 4) | 0]; s = 0.035 + 0.13 * r() ** 2; lift = s * 0.35; } else { let u = r() * W, b = bits[0]; for (const c of bits) { b = c; if ((u -= c.k.w) < 0) break; } pile = b.pile; s = 0.8 + 0.4 * r(); flat = b.k.flat; tilt = flat ? 0 : b.k.half > 0.6 ? 0.12 * r() : b.k.tilt[1] * r(); lift = b.k.thick + Math.sin(tilt) * b.k.half * 0.5; }
       Qa.setFromUnitVectors(Up, Nn); Qb.setFromAxisAngle(Up, r() * 6.283); Qa.multiply(Qb); Qb.set(0, 0, Math.sin(tilt / 2), Math.cos(tilt / 2)); Qa.multiply(Qb); if (!flat || small) { const a = r() * 6.283; Qb.set(Math.sin(a / 2), 0, 0, Math.cos(a / 2)); Qa.multiply(Qb); }
-      At.addScaledVector(Nn, lift * s); Q4[0] = Qa.x; Q4[1] = Qa.y; Q4[2] = Qa.z; Q4[3] = Qa.w; pile.add(now, At.x, At.y + 1.5 + 2 * r(), At.z, 0, -1, 0, At.y, s, r, Q4, 0); const n = pile.last; pile.held[n % pile.cap] = 1;
+      At.addScaledVector(Nn, lift * s); Q4[0] = Qa.x; Q4[1] = Qa.y; Q4[2] = Qa.z; Q4[3] = Qa.w; pile.add(now, At.x, At.y + 0.03, At.z, 0, 0, 0, At.y, s, r, Q4, 0); const n = pile.last; pile.held[n % pile.cap] = 1;
       const R: Rider = { pile, n, t: pile.born(n), part, own: view.owner[part], pose: new Float64Array(7), l: new Float64Array(7), off: false }; view.partPose(part, R.pose); qrotInv(R.l, 0, R.pose, 3, At.x - R.pose[0], At.y - R.pose[1], At.z - R.pose[2]); Qb.set(-R.pose[3], -R.pose[4], -R.pose[5], R.pose[6]).multiply(Qa); R.l[3] = Qb.x; R.l[4] = Qb.y; R.l[5] = Qb.z; R.l[6] = Qb.w; riders.push(R);
     } if (todo <= 0) spots.length = 0;
   };

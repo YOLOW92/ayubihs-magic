@@ -28,8 +28,10 @@ export function loose(s: State, p: number, add: boolean, spin: number, from = s.
 /** 整件（或一块断茬）直接成细料：按体积落进石堆，扬一阵灰 */
 export function grind(s: State, p: number) {
   if (s.owner[p] === HIDDEN) return; if (s.st[p] === PARTIAL) { for (let c = s.chunk0[p]; c < s.chunk0[p] + s.chunkN[p]; c++) if (s.attach[c] === p) grind(s, c); s.setSt(p, GONE); dropStubs(s, p); s.setNode(p, HIDDEN); touch(s, p); return; } const own = s.owner[p]; if (own >= 0 && s.bst[own] === FROZEN) s.setBst(own, ACTIVE); s.disturbPart(p); s.partPose(p, P); const x = P[0], y = P[1], z = P[2], m = s.mass[p]; if (stone(s, p)) s.drop(x, y, z, m, m, 1.3 + s.rand() * 1.4); if (m > 80 || s.rand() < 0.3) dust(s, x, y, z, 0.6 + Math.cbrt(m) * 0.1, 0.5, 0, 0.3, 0);
-  touch(s, p); if (s.parent[p] >= 0) { s.setAttach(p, -1); s.setOwner(p, HIDDEN); return; } s.setSt(p, GONE); dropStubs(s, p); s.setNode(p, HIDDEN);
+  touch(s, p); if (s.parent[p] >= 0) { const h = s.attach[p]; s.setAttach(p, -1); s.setOwner(p, HIDDEN); if (h >= 0 && h === s.parent[p]) fewer(s, h); return; } s.setSt(p, GONE); dropStubs(s, p); s.setNode(p, HIDDEN);
 }
+/** 残件又少了一块：一块不剩就没这件了，不然会留下一个没有形状的空体掉到地底下去 */
+function fewer(s: State, h: number) { if (s.st[h] !== PARTIAL) return; s.unbox(h); for (let c = s.chunk0[h]; c < s.chunk0[h] + s.chunkN[h]; c++) if (s.attach[c] === h) return; s.setSt(h, GONE); dropStubs(s, h); s.setNode(h, HIDDEN); }
 /** 腾位置：在动的快满了，让小的、远的、老的先淡出。返回还能新建几个 */
 export function room(s: State, want: number) {
   let free = s.slots(); if (free >= want) return free; const c: [number, number][] = [], full = TOTAL - s.nAlive < want; // 总数满了才动停稳的：镜头背后、远处、被埋住的先没，不当着人的面缩掉
@@ -98,7 +100,7 @@ function stuck(s: State, p: number, o: BreakOpt) { const b = s.blds[s.bldOf[p]],
 /** 残缺的一件：够不着的连接断开，和谁都不挨着的残块掉下去 */
 function trim(s: State, p: number) {
   // 别的断茬挂在这件上的：它挨着的那一角没了，也掉
-  const b = s.blds[s.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] !== GONE) continue; for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) { if (s.attach[c] !== p) continue; let ok = false; for (let k = s.chunk0[p]; k < s.chunk0[p] + s.chunkN[p] && !ok; k++) if (s.attach[k] === p && s.apart(c, k) < 0.06) ok = true; if (!ok) { s.setAttach(c, -1); loose(s, c, false, 1.5); } } }
+  const b = s.blds[s.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === INTACT) continue; for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) { if (s.attach[c] !== p) continue; let ok = false; for (let k = s.chunk0[p]; k < s.chunk0[p] + s.chunkN[p] && !ok; k++) if (s.attach[k] === p && s.apart(c, k) < 0.06) ok = true; if (!ok) { s.setAttach(c, -1); loose(s, c, false, 1.5); } } }
   const L = s.trimLinks(p); if (!L.length) return; let n = 0; for (let c = s.chunk0[p]; c < s.chunk0[p] + s.chunkN[p]; c++) if (s.attach[c] === p) n++; if (L.length >= n) { gone(s, p, true); return; } for (const c of L) { s.setAttach(c, -1); loose(s, c, false, 1.5); } touch(s, p); }
 /** 断茬挂到最近的、还在的相邻构件上 */
 function holder(s: State, p: number, c: number) {
@@ -110,7 +112,7 @@ function holder(s: State, p: number, c: number) {
 export function dropStubs(s: State, p: number) {
   const b = s.blds[s.bldOf[p]], i = p - b.base; const f = (c: number) => { s.setAttach(c, -1); if (s.slots() < 2) { grind(s, c); return; } V[0] = V[1] = V[2] = 0; loose(s, c, false, 1.5); };
   for (let c = s.chunk0[p]; c < s.chunk0[p] + s.chunkN[p]; c++) if (s.attach[c] === p) f(c);
-  for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === GONE) for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) if (s.attach[c] === p) f(c); }
+  for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] !== INTACT) /* 本体成块掉走了，留在原处的断茬也算 */ for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) if (s.attach[c] === p) f(c); }
 }
 
 /** near0 到 near1：只算离中心（或轴线）这么远的一圈，大范围的伤害由 sim.ts 分好几步往外推 */
@@ -135,7 +137,7 @@ export function applyDamage(s: State, q: DamageQuery, near0 = 0, near1 = Infinit
       if (s.owner[p] === REST && s.st[p] === INTACT) { const i = p * 7; Q7.set(s.rest.subarray(i, i + 7)); test(p, Q7); continue; }
       if (s.st[p] === INTACT) continue; let left = 0, cut = 0; // 残块逐个判断
       for (let c = s.chunk0[p]; c < s.chunk0[p] + s.chunkN[p]; c++) if (s.attach[c] >= 0 && s.owner[c] === REST) { left++; if (erode(c, REST)) cut++; }
-      if (cut && s.st[p] === PARTIAL) { if (left - cut < s.chunkN[p] * 0.5) gone(s, p); else trim(s, p); }
+      if (cut && s.st[p] === PARTIAL && s.owner[p] === REST) { if (left - cut < s.chunkN[p] * 0.5) gone(s, p); else trim(s, p); }
     }
   }
   function erode(c: number, own: number) {

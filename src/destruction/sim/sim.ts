@@ -117,14 +117,14 @@ export class Sim {
   }
   /** 薄片、窗框、管子直挺挺立着停下，看着假：推一把，推三次还不倒就算了（多半有东西靠着） */
   private tip(b: number) {
-    const s = this.s; if (s.parts[b].length !== 1 || s.tipped[b] >= 3) return false; const p = s.parts[b][0], h = s.half, i = p * 3, k = h[i] < h[i + 1] && h[i] < h[i + 2] ? 0 : h[i + 1] < h[i + 2] ? 1 : 2, q = b * 7 + 3; qrot(W3, 0, s.pose, q, +(k === 0), +(k === 1), +(k === 2)); if (Math.abs(W3[1]) > 0.25) return false;
-    obbExt(E3, s.pose, q, h[i], h[i + 1], h[i + 2]); if (E3[1] < 0.22 || E3[1] < 4 * h[i + k]) return false; const l = Math.hypot(W3[0], W3[2]) || 1, g = (s.rand() < 0.5 ? 1 : -1) * (1.4 + 0.7 * s.tipped[b]) / Math.sqrt(Math.max(0.3, E3[1])); s.tipped[b]++; s.av[b * 3] += W3[2] / l * g; s.av[b * 3 + 2] -= W3[0] / l * g; s.lv[b * 3 + 1] += 0.3; s.velDirty[b] = 1; s.touchBody(b); s.still[b] = 0; s.ready[b] = 0; return true;
+    const s = this.s; if ((s.parts[b].length !== 1 && !s.lump[b]) || s.tipped[b] >= 3) return false; const p = s.lump[b] ? s.parent[s.parts[b].find(q => s.parent[q] >= 0) ?? 0] : s.parts[b][0]; if (p === undefined || p < 0) return false; s.partPose(p, KA); const h = s.half, i = p * 3, k = h[i] < h[i + 1] && h[i] < h[i + 2] ? 0 : h[i + 1] < h[i + 2] ? 1 : 2; qrot(W3, 0, KA, 3, +(k === 0), +(k === 1), +(k === 2)); if (Math.abs(W3[1]) > 0.25) return false;
+    obbExt(E3, KA, 3, h[i], h[i + 1], h[i + 2]); if (E3[1] < 0.22 || E3[1] < 4 * h[i + k]) return false; const l = Math.hypot(W3[0], W3[2]) || 1, g = (s.rand() < 0.5 ? 1 : -1) * (1.4 + 0.7 * s.tipped[b]) / Math.sqrt(Math.max(0.3, E3[1])); s.tipped[b]++; s.av[b * 3] += W3[2] / l * g; s.av[b * 3 + 2] -= W3[0] / l * g; s.lv[b * 3 + 1] += 0.3; s.velDirty[b] = 1; s.touchBody(b); s.still[b] = 0; s.ready[b] = 0; return true;
   }
   /** 真的挨着地面、楼或已经停住的东西才许停。石堆于是从下往上一层层停住，不会停在还在动的东西上然后悬空 */
-  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; 
+  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; s.worldCom(b, W3); const cy = W3[1];
     for (let i = 0; i < r.numColliders(); i++) {
       const c = r.collider(i); let ok = false; s.world.contactPairsWith(c, o => {
-        if (ok) return; const p = s.colPart.get(o.handle), q = p === undefined ? -1 : s.owner[p]; if (q >= 0 && s.bst[q] === ACTIVE) return;
+        if (ok) return; const p = s.colPart.get(o.handle), q = p === undefined ? -1 : s.owner[p]; if (q >= 0 ? s.bst[q] === ACTIVE || s.aabb[q * 6 + 1] > cy : p !== undefined && s.rest[p * 7 + 1] - s.lbox[p * 3 + 1] > cy) return; // 比自己还高的不算托着：两块互相“搁在对方身上”，底下的一走就一起挂在半空
         s.world.contactPair(c, o, m => { if (m.numContacts() > 0) ok = true; });
       }); if (ok) return true;
     } return false; }

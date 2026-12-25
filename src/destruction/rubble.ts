@@ -42,6 +42,7 @@ export function createRubble(ctx: Ctx, ground: (x: number, z: number) => number)
     ready(x: number, z: number, r: number) { for (let j = Math.floor((z - r + 128) / SIDE); j <= Math.floor((z + r + 128) / SIDE); j++) for (let i = Math.floor((x - r + 128) / SIDE); i <= Math.floor((x + r + 128) / SIDE); i++) if (i >= 0 && j >= 0 && i < 16 && j < 16) take(j * 64 + i); },
     /** 加载时空跑，让脚本引擎先编译好 */
     warm(x: number, z: number) { for (let k = 0; k < 60; k++) { for (let q = 0; q < 24; q++) heap.move(x + Math.cos(q + k) * 9, z + Math.sin(q * 1.7 + k) * 9, 0.4, 1.2 + (q % 3)); for (const q of [...dirty].slice(0, 2)) { dirty.delete(q); const t = take(q); if (t) fill(t); } } heap.clear(); for (const q of [...dirty]) { dirty.delete(q); const t = take(q); if (t) fill(t); } },
-    clear() { rows.length = head = 0; heap.clear(); }, count: () => { let n = 0; for (const t of tiles.values()) if (t.mesh.visible) n++; return n; },
+    /** 当帧就看不见：高度全归零，等下次有料落下来再重填 */
+    clear() { rows.length = head = 0; heap.clear(); dirty.clear(); for (const t of tiles.values()) t.mesh.visible = false; }, count: () => { let n = 0; for (const t of tiles.values()) if (t.mesh.visible) n++; return n; },
   };
 }

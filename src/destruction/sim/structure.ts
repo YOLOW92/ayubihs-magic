@@ -4,7 +4,7 @@
 // 3 每层柱群：上部重量按"刚性承台"分到各柱（重心偏了，靠近的一侧多分）；超载的柱子按超载倍数在零点几秒到两秒内断掉，
 //   断了重新分摊，于是一排接一排地断；重心出了剩余柱子的范围，上部整体脱落，自然朝那边歪倒。
 import { HIDDEN, K, M, REST } from '../defs';
-import { ACTIVE, FROZEN, GONE, PARTIAL, type Bld, type State } from './state';
+import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, type Bld, type State } from './state';
 import { dust, collapseEvent, fracture, impact } from './events';
 import { startFall, type Hinge } from './fall';
 import { breakPiece, gone } from './damage';
@@ -70,7 +70,7 @@ export function toBody(s: State, b: Bld, L: number[], from: number | null, state
   for (const p of L) s.setNode(p, n); if (state !== ACTIVE) { s.recalc(n); s.setBst(n, state); } return n;
 }
 const NOV = [0, -0.5, 0], C = new Float64Array(3), VEL = new Float64Array(6), PP = new Float64Array(7);
-function hasStub(s: State, b: Bld, p: number) { const i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] === GONE) for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) if (s.attach[c] === p) return true; } return false; }
+function hasStub(s: State, b: Bld, p: number) { const i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (s.st[q] !== INTACT) for (let c = s.chunk0[q]; c < s.chunk0[q] + s.chunkN[q]; c++) if (s.attach[c] === p) return true; } return false; }
 
 /** 动体掉了构件以后：断开的各成一体，最大的一片留在原体。keep：每片给什么速度 */
 export function splitBody(s: State, body: number, vel?: (L: number[], c: Float64Array, v: Float64Array) => void) {

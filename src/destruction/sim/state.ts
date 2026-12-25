@@ -76,7 +76,7 @@ export class State {
   constructor(public R: typeof RAPIER, maxBodies: number, seed: number) { this.maxBodies = maxBodies; this.budget = maxBodies * 0.43; this.rand = mulberry(seed); this.grow(4096); this.newWorld(); }
   newWorld() {
     this.world?.free(); this.q?.free(); const w = this.world = new this.R.World({ x: 0, y: -9.81, z: 0 }); this.q = new this.R.EventQueue(true);
-    w.integrationParameters.contact_natural_frequency = 22; w.integrationParameters.maxCcdSubsteps = 1;
+    w.integrationParameters.contact_natural_frequency = 28; w.integrationParameters.maxCcdSubsteps = 1;
     this.colPart.clear(); this.shotCol.clear(); this.groundCol = null;
   }
   groundCol: RAPIER.Collider | null = null;
@@ -172,7 +172,7 @@ export class State {
   /** 构件连同挂在它身上的残块一起换作者 */
   setNode(p: number, o: number) {
     this.setOwner(p, o); if (this.st[p] === PARTIAL) this.follow(p, p, o);
-    const b = this.blds[this.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (this.st[q] === GONE) this.follow(q, p, o); }
+    const b = this.blds[this.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (this.st[q] !== INTACT) this.follow(q, p, o); }
   }
   /** 又掉了一块：整件那个盒子不准了，换成一块碎块一个 */
   unbox(p: number) { if (!this.boxed[p]) return; this.boxed[p] = 0; this.touchPart(p); for (let c = this.chunk0[p]; c < this.chunk0[p] + this.chunkN[p]; c++) this.touchPart(c); this.touchBodyOf(p); }
@@ -226,7 +226,7 @@ export class State {
     let lo = 99, hi = -99; const hol = !sg && (this.falling[b] || L.length > 150) && !this.blds[this.bbld[b]].car ? 1 : 0; if (hol) for (const p of L) { const k = this.kind[p]; if (k <= K.slab) { lo = Math.min(lo, this.floor[p]); hi = Math.max(hi, this.floor[p]); } }
     if (hol !== this.hollow[b] || (hol && (lo !== this.fLo[b] || hi !== this.fHi[b]))) { this.hollow[b] = hol; this.fLo[b] = lo; this.fHi[b] = hi; for (const p of L) this.touchPart(p); } let all = 0;
     for (const p of L) { if (this.st[p] === PARTIAL) continue; /* 残件只剩几块碎块，质量算在碎块头上 */ const w = this.mass[p]; all += w; if (hol && !this.shell(p, b)) continue; m += w; if (!sg) { x += w * this.loc[p * 7]; y += w * this.loc[p * 7 + 1]; z += w * this.loc[p * 7 + 2]; } }
-    if (!m) { m = 0; for (const p of L) { const w = this.mass[p]; m += w; x += w * this.loc[p * 7]; y += w * this.loc[p * 7 + 1]; z += w * this.loc[p * 7 + 2]; } if (!m) return; } x /= m; y /= m; z /= m; const i = b * 3;
+    if (!m) { m = all = 0; for (const p of L) { const w = this.mass[p]; m += w; all += w; x += w * this.loc[p * 7]; y += w * this.loc[p * 7 + 1]; z += w * this.loc[p * 7 + 2]; } if (!m) return; } x /= m; y /= m; z /= m; const i = b * 3;
     if (this.bmass[b] > 0 && !sg && this.rb[b]) {
       const d = D3; qrot(d, 0, this.pose, b * 7 + 3, x - this.com[i], y - this.com[i + 1], z - this.com[i + 2]);
       for (const [l, w] of [[this.lv, this.av], [this.lv1, this.av1], [this.lv2, this.av2]] as const) { const a = w[i], e = w[i + 1], f = w[i + 2]; l[i] += e * d[2] - f * d[1]; l[i + 1] += f * d[0] - a * d[2]; l[i + 2] += a * d[1] - e * d[0]; }

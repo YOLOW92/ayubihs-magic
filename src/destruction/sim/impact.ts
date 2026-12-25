@@ -83,7 +83,7 @@ function keepGoing(s: State, b: number, k: number) { for (let i = b * 3; i < b *
 
 /** 静止构件被大块压着：超过承受力就慢慢压坏 */
 function squeeze(s: State, p: number, f: number) {
-  if (s.owner[p] !== REST || s.st[p] === GONE) return; const b = s.blds[s.bldOf[p]]; if (b.fixed) return; if (s.parent[p] >= 0) { if (f > 40000) { const h = s.parent[p]; if (s.st[h] === PARTIAL) gone(s, h, true); else { s.setAttach(p, -1); looseStub(s, p); } } return; }
+  if (s.owner[p] !== REST || s.st[p] === GONE) return; const b = s.blds[s.bldOf[p]]; if (b.fixed) return; if (s.parent[p] >= 0) { if (f > 40000) { const h = s.parent[p]; if (s.st[h] === PARTIAL && s.owner[h] === REST) gone(s, h, true); else { s.setAttach(p, -1); looseStub(s, p); } } return; }
   const g = b.storeyMass * 9.81, cap = g * (s.kind[p] === K.column || s.kind[p] === K.core ? 0.5 : s.kind[p] === K.slab ? 0.06 : s.kind[p] === K.beam ? 0.12 : 0.05) * Math.max(0.3, s.tough[p]) * s.brittle[p]; if (f < cap) return;
   const w = s.wear[p] + s.h * ((f / cap - 1) ** 2 * 6 + 1); s.setWear(p, Math.min(1.01, w)); if (w > 1) { breakPiece(s, p, { crush: true }); b.dirty = true; b.hot = Math.max(b.hot, s.t + 0.5); }
 }
