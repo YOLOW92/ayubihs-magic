@@ -2,6 +2,7 @@
 """云机器上跑游戏：读一个场景 JSON，开无头 Chrome，按步骤操作、截图、测帧率。由 tools/gpu.sh 调用。
 场景：{"query":"scene=slice&seed=1","size":[1920,1080],"steps":[...]}
 步骤：{"wait":1.5} | {"until":"js 表达式","max":30} | {"eval":"js"} | {"shot":"名字"} | {"key":"Digit1","hold":0.2}
+ | {"mouse":[x,y]} | {"mouse":"down"} | {"mouse":"up"}   真鼠标；网址带 intro=1 走真人那套（要先点一下画面）
  | {"sheet":"名字","n":12,"every":0.15,"cols":4,"during":"js 可选"}   连拍拼图，看动态用。按固定步长推进游戏时间，every 是游戏秒，可复现
  | {"step":0.5}   推进这么多游戏秒（进入步进模式）；{"live":true} 回到实时
  | {"bench":"名字","seconds":6,"during":"js 可选"}                   不限帧率测帧时间（会独占显卡）
@@ -50,6 +51,7 @@ with sync_playwright() as p:
             elif 'until' in s: g.wait_for_function(s['until'],timeout=s.get('max',30)*1000)
             elif 'eval' in s: res['eval'].append(g.evaluate(s['eval']))
             elif 'key' in s: g.keyboard.down(s['key']); g.wait_for_timeout(s.get('hold',.1)*1000); g.keyboard.up(s['key'])
+            elif 'mouse' in s: m=s['mouse']; g.mouse.down() if m=='down' else g.mouse.up() if m=='up' else g.mouse.move(*m,steps=8)
             elif 'shot' in s: g.screenshot(path=f"{out}/{s['shot']}.jpg",type='jpeg',quality=90); res['shots'].append(s['shot']+'.jpg')
             elif 'sheet' in s:
                 n,ev,c=s.get('n',12),s.get('every',.15),s.get('cols',4); fs=[]
