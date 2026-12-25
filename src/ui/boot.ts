@@ -33,7 +33,7 @@ export function createBoot(): Boot {
       const d = gl.getExtension('WEBGL_debug_renderer_info'), name = String(d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)), soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name); gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (!soft || new URLSearchParams(location.search).has('test')) return true;
       message('浏览器没有用上显卡', '现在画面由处理器硬算，会慢到没法玩。请在 Chrome 地址栏打开 chrome://settings/system，开启“使用图形加速功能”后重启浏览器；如果已经开着，多半是显卡驱动没装好。');
-      return await new Promise<boolean>(r => { const b = link('仍然进入（会非常慢）', () => { b.remove(); root.classList.remove('msg'); card.querySelector('h1')!.innerHTML = '涩谷<i>·</i>魔法拆迁'; r(true); }); });
+      return await new Promise<boolean>(r => { const b = link('仍然进入（会非常慢）', () => { b.remove(); root.classList.remove('msg'); card.querySelector('h1')!.innerHTML = 'ayubihs<i> </i>magic'; r(true); }); });
     },
     stage(name) {
       performance.mark('载入 ' + name); end(); const i = STAGES.findIndex(s => s[0] === name); if (i < 0) return; at = i; t0 = performance.now(); const a = w.slice(0, i).reduce((p, q) => p + q, 0) / total, b = a + w[i] / total; run(a + (b - a) * 0.96, w[i]); say.textContent = STAGES[i][1];
