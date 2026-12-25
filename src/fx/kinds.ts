@@ -77,7 +77,7 @@ export interface Def { life(i: Inst): number; prio: number; sprites?(E: Env, i: 
 // ---- 公用的烟尘构件 ----
 const SW: V3 = [0, 0, 0];
 /** 狂风从 (x,z) 附近扫过多久，那儿的灰就散掉多少：1 没动，0 吹干净。只算这团灰出生以后刮的风，按龙卷走过的路取样，所以倒流也对 */
-function swept(E: Env, i: Inst, x: number, z: number) {
+export function swept(E: Env, i: Pick<Inst, 'born'>, x: number, z: number) {
   let e = 0; for (const s of E.storms) { const t0 = Math.max(s.born + .5, i.born), t1 = Math.min(E.now, s.stop + .5, s.born + s.dur); if (t1 <= t0) continue; const R = s.r * 9 + 6, w = (t1 - t0) / 6; for (let k = 0; k < 6; k++) { at(s, t0 + w * (k + .5), SW); const q = ((x - SW[0]) ** 2 + (z - SW[2]) ** 2) / (R * R); if (q < 1) e += (1 - q) * w; } }
   return e > 0 ? Math.exp(-1.5 * e) : 1;
 }

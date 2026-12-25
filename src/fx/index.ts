@@ -7,7 +7,8 @@ import { Bits, SLOTS } from './bits';
 import { Bolts, Cracks, Crystals, Shards } from './ribbon';
 import { U } from '../render/shared';
 import { Rock } from './rock';
-import { DEFS, DUST, type Env, type Inst, type LayerMeta } from './kinds';
+import { wrap, type Claim } from './v2';
+import { DEFS, DUST, swept, type Env, type Inst, type LayerMeta } from './kinds';
 
 import { KEEP } from '../core/history'; // 死掉的特效再留这么久，供倒流。和物理能倒的秒数是同一个数
 const DUSTY: Partial<Record<MatKind, V3>> = { concrete: DUST, tile: [.36, .34, .31], brick: [.30, .19, .14], asphalt: [.17, .165, .16], soil: [.18, .14, .10], wood: [.30, .24, .18] };
@@ -21,7 +22,10 @@ export function create(ctx: Ctx): Fx {
   const cost = { sprites: 0, insts: 0, past: 0, coverage: 0, haze: 0, ms: 0, sort: 0 }; let ready = false, budget = 28, warm = 8;
   const over = (i: Inst) => Math.min(i.born + i.life, i.stop + i.fade);
 
+  /** 新特效（fx2=1）接手的种类：这边只留个空壳，不求值，只给 near() 去重用 */
+  let claim: Claim | null = null; const gone: Inst[] = [], ghost = (kind: FxKind, p: FxParams) => { const g = { kind, born: ctx.time.now, created: ctx.time.now, pos: [...(kind === 'lightningBolt' && p.to ? p.to : p.pos)], r: p.radius, stop: -1, fade: .01, life: 0, alive: false } as unknown as Inst; if (gone.length > 63) gone.shift(); gone.push(g); return g; };
   function make(kind: FxKind, p: FxParams, delay = 0): Inst {
+    if (claim?.(kind, p, delay)) return ghost(kind, p);
     const now = ctx.time.now, D = ctx.destruction, r = Math.max(p.radius, .05);
     const i: Inst = { kind, born: now + delay, created: now, seed: p.seed ?? ctx.rand(), pos: [...p.pos], dir: p.dir ? norm(p.dir) : null, to: p.to ? [...p.to] : null, r, k: p.intensity ?? 1, dur: p.duration ?? DUR[kind] ?? 6, col: p.color ? [...p.color] : null, vel: p.vel ? [...p.vel] : [0, 0, 0], stop: Infinity, fade: 1, gy: D.groundHeight(p.pos[0], p.pos[2]) || 0, track: [], path: [], hist: [], slot: 0, light: null, life: 0, alive: true, prio: DEFS[kind].prio, wet: false, scrap: (p as { scrap?: number }).scrap ?? 0, dark: (p as { dark?: boolean }).dark };
     if (WETTABLE.has(kind) || (i.pos[1] - i.gy > 2.5 && FLAT.has(kind))) floor(i); if (i.pos[1] < i.gy) i.gy = i.pos[1]; if (MOVING.has(kind)) i.track.push(now, ...i.pos);
@@ -46,7 +50,7 @@ export function create(ctx: Ctx): Fx {
     };
   }
   /** 同类、同时、同地的合成一个：法术直接 spawn 又发 explosion 事件时不会炸两次 */
-  function near(kind: FxKind, pos: V3, dist: number, within: number) { const now = ctx.time.now; for (let n = list.length - 1; n >= 0; n--) { const i = list[n]; if (i.kind === kind && now - i.created <= within && (i.pos[0] - pos[0]) ** 2 + (i.pos[1] - pos[1]) ** 2 + (i.pos[2] - pos[2]) ** 2 < dist * dist) return i; } return null; }
+  function near(kind: FxKind, pos: V3, dist: number, within: number) { const now = ctx.time.now; for (let n = list.length - 1; n >= 0; n--) { const i = list[n]; if (i.kind === kind && now - i.created <= within && (i.pos[0] - pos[0]) ** 2 + (i.pos[1] - pos[1]) ** 2 + (i.pos[2] - pos[2]) ** 2 < dist * dist) return i; } for (let n = gone.length - 1; n >= 0; n--) { const i = gone[n]; if (i.kind === kind && now >= i.created && now - i.created <= within && (i.pos[0] - pos[0]) ** 2 + (i.pos[1] - pos[1]) ** 2 + (i.pos[2] - pos[2]) ** 2 < dist * dist) return i; } return null; }
 
   // ---- 事件：一帧里可能来几百条，先归并到格子里，再按"能量 x 离镜头远近"挑。名额用完的不丢，并成 8 米的大格，排到下一轮 ----
   type Cell = { x: number; y: number; z: number; w: number; r: number; vx: number; vy: number; vz: number; mat: MatKind; hard: number; nx: number; ny: number; nz: number; at: number }; const cells = new Map<number, Cell>(), pool: Cell[] = [], big = new Map<number, Cell>();
@@ -170,7 +174,8 @@ export function create(ctx: Ctx): Fx {
     stats: () => ({ sprites: cost.sprites, insts: cost.insts, past: cost.past, haze: cost.haze, coverage: +cost.coverage.toFixed(1), ms: +(cost.ms + cost.sort).toFixed(2) }),
   };
   // 自查用（fxlab 的 __fx.check）：在时刻 now 求一遍值但不画，返回这一刻全部面片的数据
-  return Object.assign(self, { probe(now: number, back = false) { const T = ctx.time, keep = T.now, rw = T.rewinding; T.now = now; T.rewinding = back; self.late!(ctx, 0); T.now = keep; T.rewinding = rw; return sp.data.slice(0, sp.n * STRIDE); }, cut });
+  const out = Object.assign(self, { probe(now: number, back = false) { const T = ctx.time, keep = T.now, rw = T.rewinding; T.now = now; T.rewinding = back; self.late!(ctx, 0); T.now = keep; T.rewinding = rw; return sp.data.slice(0, sp.n * STRIDE); }, cut });
+  return ctx.params.get('fx2') === '1' ? wrap(ctx, out, { claim: f => { claim = f; }, mark: (k, q) => { ghost(k, q); }, swept: (x, z, born) => swept(E, { born }, x, z) }) : out;
 }
 /** 贴着地面铺开的：放在屋顶、桥面上时认脚下那层，不掉到街上去 */
 const FLAT = new Set<FxKind>(['groundDust', 'coldFog', 'frostSpread', 'fire', 'steam', 'waterSplash', 'debrisSpray', 'dustSurge']);
