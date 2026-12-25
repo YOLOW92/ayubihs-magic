@@ -1,5 +1,5 @@
 """人偶的声音：按尺寸算的壳体模型（shell.py）叠 CC0 实录。
-用法（处理器机器上）：RAW=<录音目录>/ OUT=<输出目录> python build.py [名字前缀…]，一般用 run.sh 一次跑完
+用法：RAW=<录音目录>/ OUT=<输出目录> python build.py [名字前缀…]
 产物：<名>_<序号>.opus 和 sounds.json，格式和声音模块的一样。"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell import *

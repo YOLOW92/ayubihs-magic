@@ -1,5 +1,5 @@
 // 几何活儿的纯函数：只吃类型数组，不碰 three。载入线程算、线程不能用时主线程自己算，走的是同一份。
-// 每个函数都要和原来的写法逐字节一样（lab/threads/load/verify.ts 拿全部资产比过），改之前先跑那个。
+// 每个函数都要和原来的写法逐字节一样（拿全部资产比过），改了要重新比。
 
 /** 一个资产的形状数据：一整块，按下面的次序紧挨着排；法线只存三个数，索引存 16 位，所以比 GLB 还小 */
 export interface Blob { pos: Float32Array; uv: Float32Array; uv1: Float32Array; col: Uint8Array; nor: Int16Array; idx: Uint16Array }
@@ -7,7 +7,7 @@ export const blobBytes = (nv: number, ni: number) => nv * 38 + ni * 2;
 export function blob(b: ArrayBuffer | SharedArrayBuffer, nv: number, ni: number, at = 0): Blob {
   const B = b as ArrayBuffer; return { pos: new Float32Array(B, at, nv * 3), uv: new Float32Array(B, at + nv * 12, nv * 2), uv1: new Float32Array(B, at + nv * 20, nv * 2), col: new Uint8Array(B, at + nv * 28, nv * 4), nor: new Int16Array(B, at + nv * 32, nv * 3), idx: new Uint16Array(B, at + nv * 38, ni) };
 }
-/** 画面那边的总缓冲（或其中一段）。v0、i0：这一段从总缓冲的第几个顶点、第几个索引开始 */
+/** 画面的总缓冲（或其中一段）。v0、i0：这一段从总缓冲的第几个顶点、第几个索引开始 */
 export interface Dst { pos: Float32Array; nor: Int16Array; uv: Float32Array; uv1: Float32Array; col: Uint8Array; idx: Uint32Array; v0: number; i0: number }
 export const dstBytes = (nv: number, ni: number) => nv * 40 + ni * 4;
 export function dst(b: ArrayBuffer | SharedArrayBuffer, nv: number, ni: number, v0 = 0, i0 = 0): Dst {

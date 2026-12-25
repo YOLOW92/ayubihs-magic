@@ -1,4 +1,4 @@
-// 人偶三个方向（建模、画面、物理和摆放）之间唯一的约定。说明在 docs/MANNEQUIN.md，改这里要同时改那边。
+// 人偶三个方向（建模、画面、物理和摆放）之间唯一的约定。
 import type { V3 } from '../core/contracts';
 
 /** 物理件的次序，写死。recipe.parts、替身 json 的 pieces、槽位都按它排；没有的件留空位，不挪号 */

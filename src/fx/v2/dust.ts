@@ -1,4 +1,4 @@
-// 尘：全场的尘都写进一张俯视图（尘图），画的时候整屏只沿视线走一次，来源再多也是一个价。规格 docs/FX.md 第 7 节。
+// 尘：全场的尘都写进一张俯视图（尘图），画的时候整屏只沿视线走一次，来源再多也是一个价。
 // 每帧：尘图（320 格见方，盖 240 米）→ 光图（四个高度上灯、天光照得到多少）→ 屏幕上步进。全部由 now 决定。
 import * as THREE from 'three';
 import type { V3 } from '../../core/contracts';
@@ -174,7 +174,7 @@ export class Dust implements DustField {
     this.mu.uN.value = n; this.sg.instanceCount = tide ? n : 0; this.surgeMesh.visible = tide; this.pg.instanceCount = any ? this.top : 0; this.splatMesh.visible = any; this.live = tide || any; this.far.visible = this.mirror.visible = this.live; this.near.visible = this.live && this.split > 0; const h = SPAN / 2 - 1; lo.set(Math.max(x0, -h), 0, Math.max(z0, -h)); hi.set(Math.min(x1, h), y1, Math.min(z1, h));
     // 镜头被淹了：远处能见度先十三米，一秒半后二十二米，五秒后四十米；镜头前六米总厚度不过 0.9
     let age = -9, rho = 0; const o = this.tmp; for (const s of this.surges) { this.tideAt(s, C.x, C.z, now, o); if (o[2] > 0 && C.y < o[1] * 1.5) { const r = o[2] * ss(-.35, .35, o[0]) * ss(1.5, .9, C.y / Math.max(o[1], .1)); if (r > rho) { rho = r; age = o[0]; } } } const small = this.live ? this.at(C.x, C.y, C.z, now) : 0;
-    this.eye = Math.max(ss(.04, .35, rho), ss(.05, .5, small)); const vis = age < -1 ? 24 : 13 + 9 * ss(.3, 1.6, age) + 18 * ss(2, 5, age); /* 作者嫌尘把画面全糊住：最浓时也看得见自己和十来米外 */ this.cap = 3.9 / vis; (this.u.uEye.value as THREE.Vector4).set(this.eye, this.cap * 1.25, .15, .11); const p = this.S.ctx.player?.pos; if (p) (this.u.uPl.value as THREE.Vector4).set(p.x, p.y + 1, p.z, .55 * this.eye);
+    this.eye = Math.max(ss(.04, .35, rho), ss(.05, .5, small)); const vis = age < -1 ? 24 : 13 + 9 * ss(.3, 1.6, age) + 18 * ss(2, 5, age); /* 不让尘把画面全糊住：最浓时也看得见自己和十来米外 */ this.cap = 3.9 / vis; (this.u.uEye.value as THREE.Vector4).set(this.eye, this.cap * 1.25, .15, .11); const p = this.S.ctx.player?.pos; if (p) (this.u.uPl.value as THREE.Vector4).set(p.x, p.y + 1, p.z, .55 * this.eye);
     const lm = (this.scB.children[0] as THREE.Mesh).material as THREE.RawShaderMaterial; for (let i = 0; i < 2; i++) (lm.uniforms.uBo0.value as THREE.Vector4[])[i].w = 0; let bn = 0; for (let i = this.bolts.length - 1; i >= 0 && bn < 2; i--) { const b = this.bolts[i], k = flash(now - b.born) * b.k; if (k <= .003) continue; (lm.uniforms.uBo0.value as THREE.Vector4[])[bn].set(b.a[0], b.a[1], b.a[2], k); (lm.uniforms.uBo1.value as THREE.Vector4[])[bn].set(b.b[0], b.b[1], b.b[2], 0); bn++; }
   }
   /** 尘潮过去越久越薄，越不用细走 */ thin(now: number) { let k = this.surges.length ? .5 : .75; for (const s of this.surges) if (s.field && now > s.born && now < s.dead) k = Math.max(k, Math.min(1, .5 + .7 * Math.exp(-Math.max(now - s.born - 4, 0) * .35))); return k; }

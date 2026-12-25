@@ -1,7 +1,7 @@
-"""动作包出口。三路各写自己的 move.py / cast.py / feel.py，里面用 mocap.get 切段、拼接、修改，最后 pack.save('move', {...})。
+"""动作包出口。move.py、cast.py、feel.py 里用 mocap.get 切段、拼接、修改，最后 pack.save('move', {...})。
 一段 = dict(L=局部旋转[n,22,3,3], root=胯位置[n,3], fps=30, loop=False, at={'go':0.31}, plant=None 或 ([起,止,…],[…]))
-save 会：把行进轨迹（水平位置 + 朝向）从胯里剥出来写成 way；没给 plant 就按脚速和脚高自动找踩实时段；骨架自检（穿地、脚滑、关节突跳）打印出来；写 /content/out/hero/<包>.{json,bin}。
-hero.sh py 会自动取回 .run/out/hero/，核过再拷进 public/assets/character/。"""
+save 会：把行进轨迹（水平位置 + 朝向）从胯里剥出来写成 way；没给 plant 就按脚速和脚高自动找踩实时段；骨架自检（穿地、脚滑、关节突跳）打印出来；写到 OUT 里的 <包>.{json,bin}，
+核过再拷进 public/assets/character/。"""
 import numpy as np, json, os, sys
 from scipy.spatial.transform import Rotation as R, Slerp
 import anim as A

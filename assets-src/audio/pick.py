@@ -1,4 +1,4 @@
-"""素材来源把关（sim 上跑）：python pick.py <FSD50K 元数据目录>
+"""素材来源把关：python pick.py <FSD50K 元数据目录>
 许可字段是 CC0 还不够：说明里写着"用了某某的声音"的是二次混音，上游许可查不到，一律不用。
 对 sources.json 逐条查：许可必须是 CC0；说明命中可疑词的，必须在 SEEN 里（人工读过、确认是本人录制或合成、或美国政府公有领域视频）。"""
 import json, os, re, sys

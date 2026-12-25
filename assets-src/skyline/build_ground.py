@@ -1,4 +1,4 @@
-"""烤地面遮罩和网格。用法（sim）：python3 build_ground.py cache out
+"""烤地面遮罩和网格。用法：python3 build_ground.py cache out
  mark.png  4096 RGB：R 白漆有向距离，G 黄漆/导盲砖有向距离，B 修补边缘(车道)/警示砖(人行道)有向距离；±0.4 米映射到 0..255，>127 在内
  field.png 2048 RGB：R 积水（128=水线，每级 0.2 毫米），G 磨损和油污，B 修补色调
  ground.glb.json/bin  网格：位置 + 区号；height.bin 0.25 米网格的地面高度（毫米 int16）"""

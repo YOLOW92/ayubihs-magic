@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""选材用：按关键词拉 ambientCG / Poly Haven 缩略图拼成带名字的大图。在 sim 上跑：contact.py 出图 关键词[,关键词] ..."""
+"""选材用：按关键词拉 ambientCG / Poly Haven 缩略图拼成带名字的大图。用法：contact.py 出图 关键词[,关键词] ..."""
 import json, glob, sys, os, io, re, subprocess, concurrent.futures as cf, urllib.request as U
 from PIL import Image, ImageDraw
 W = '/content/mat'; os.makedirs(W + '/thumb', exist_ok=True)

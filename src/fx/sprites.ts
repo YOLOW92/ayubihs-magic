@@ -50,7 +50,7 @@ void main() {
       g0 += c * (iso + (l.x > 0. ? s.x : 0.)); g1 += c * (iso + (l.x < 0. ? s.x : 0.)); g2 += c * (iso + (l.y > 0. ? s.y : 0.)); g3 += c * (iso + (l.y < 0. ? s.y : 0.)); g4 += c * (iso + (l.z > 0. ? s.z : 0.)); g5 += c * (iso + (l.z < 0. ? s.z : 0.)); }
     if (fin) break; }
     vec3 sm = g0 + g1 + g2 + g3 + g4 + g5; float kl = 1. / (1. + max(sm.r, max(sm.g, sm.b)) / (lim * (1. + uFlash.w * 16.))); /* 落雷那一下放开上限，尘从里面被照透 */ vPX += g0 * kl; vNX += g1 * kl; vPY += g2 * kl; vNY += g3 * kl; vPZ += g4 * kl; vNZ += g5 * kl; }
-  // 和合成那边同一条雾
+  // 和后期合成同一条雾
   vec3 rd = P - cameraPosition; float t = length(rd); rd /= max(t, 1e-3); vFog.a = exp(-uFogP.x * max(0., t - 35.) * smoothstep(17., 87., t) * exp(-max((P.y + cameraPosition.y) * .5, 0.) * uFogP.y)); vFog.rgb = skyCol(normalize(vec3(rd.x, max(rd.y, 0.) * .6 + .05, rd.z)), 6.5) * uFogP.z;
 }`;
 const frag = /* glsl */`

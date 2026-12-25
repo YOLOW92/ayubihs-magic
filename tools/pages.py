@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """在本机装成 GitHub Pages 的样子，测打包好的网页版：子目录、不带 COOP/COEP 头、大小写敏感、十分钟缓存、该压的压。
 用法：python3 tools/pages.py <打包目录> [--port 8420] [--base /ayubihs-magic/] [--log 文件]
-行为照着真的 GitHub Pages 抄的（12-25 用 curl 对 threejs.org 看过）：js、json、wasm、glb、bin 等会 gzip，图片、声音、ktx2、gz 不压；没有的文件回 404 网页；目录不带斜杠跳 301。
+行为照着真的 GitHub Pages 抄的（用 curl 对 threejs.org 看过）：js、json、wasm、glb、bin 等会 gzip，图片、声音、ktx2、gz 不压；没有的文件回 404 网页；目录不带斜杠跳 301。
 和真的不一样：这里是 HTTP/1.1 不是 HTTP/2，没有 CDN，下划线或点开头的文件只在有 .nojekyll 时才给（真的用 Actions 发布时不管这条）。"""
 import argparse, email.utils, gzip, http.server, json, os, re, sys, threading, time, urllib.parse
 A = argparse.ArgumentParser(); A.add_argument('root'); A.add_argument('--port', type=int, default=8420); A.add_argument('--base', default='/ayubihs-magic/'); A.add_argument('--log'); a = A.parse_args()

@@ -1,6 +1,6 @@
-"""车站三路共用：路径、字形、灯带、扶手、标识、导盲板、存盘。写法照 assets-src/buildings 的 rail.py、kit.py。
-用法：from common import *；A = Asset('st_xxx')；A.proto(...)；A.put(...)；save(A)。别的组只加函数，不改已有的。
-生成：assets-src/station/build.sh <脚本名> [资产名...]（在 sim 上跑，自动校验、取回）。"""
+"""车站各脚本共用：路径、字形、灯带、扶手、标识、导盲板、存盘。写法照 assets-src/buildings 的 rail.py、kit.py。
+用法：from common import *；A = Asset('st_xxx')；A.proto(...)；A.put(...)；save(A)。
+生成：python3 <脚本名>.py [资产名...]。"""
 import json, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '../buildings'))
 from bld import *

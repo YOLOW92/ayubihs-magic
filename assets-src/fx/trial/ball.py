@@ -1,4 +1,4 @@
-"""火球配方对比试验（docs/FX.md 第 4 节的数据来源，不进正式流水线）。
+"""火球配方对比试验；出图的 look 也给 v2/sim.py 用。
 python3 ball.py <配方 old|new|street|wall> <高度格数> <输出目录> <单帧像素> [到几秒] [--vol]
 产物：<名>_<格数>.npz（F 同 bake.render 的十个通道，times）、预览 jpg；--vol 另存 96 格体积（T、S 各 8 位）"""
 import sys, os, time, numpy as np

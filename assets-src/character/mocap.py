@@ -1,6 +1,6 @@
 """动捕统一入口：把 CMU、100STYLE、ACCAD 三个库的任意一段按名字读成我们的 22 根骨头，并出连拍。选材、切段、拼接都从这里拿数据。
 名字写法：cmu:16_08 | accad:Male2_E4_CrossRight | style:Neutral_SR
-用法（在 sim 上，见 hero.sh）：
+用法：
   python3 mocap.py sheet 出图.jpg 名字[@起-止][~] …      每段一行，侧视（上）和正视（下），~ 表示左右镜像
   python3 mocap.py info 名字 …                            时长、速度、胯最高最低、转了多少度
 ACCAD 的零姿势是乱的（每个演员一套），所以用同一演员的站立段做标定：骨头转动 = 现在 × 站立时的逆 × 我们站立时的朝向。"""

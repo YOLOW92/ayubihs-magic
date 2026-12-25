@@ -1,4 +1,4 @@
-"""榉树叶子和树皮。在 sim 上用 Blender 跑：tools/gpu.sh blender city-leaf assets-src/skyline/build_leaf.py，再 --pack 拼图。
+"""榉树叶子和树皮。用 Blender 跑：blender -b -P build_leaf.py，再 --pack 拼图。
 做法：先画一张真叶子的贴图（锯齿边、羽状叶脉、斑点、虫眼），贴到会卷会折的叶片网格上，几十片长成一根小枝，正交相机分三遍渲（固有色、朝向、每片叶子的编号），拼成 2x2 图集。
 输出 leaf_c（颜色 + 透明）、leaf_n（r g = 法线，b = 每片叶子的随机数，a = 叶梗离枝条多远……不用，恒 1）、bark（颜色 + 高度）"""
 import sys, os, math, numpy as np

@@ -1,4 +1,4 @@
-// 塌之前的前兆（docs/FX.md 9.5），纯函数。over 是柱子超载走了多少（0..1，到 1 就断），t 是当下时刻。
+// 塌之前的前兆，纯函数。over 是柱子超载走了多少（0..1，到 1 就断），t 是当下时刻。
 // 越接近断，掉渣越密：先一条缝里漏灰，再几处一起掉小渣，最后成串地掉。
 export interface Omen { /** 沿楼板缝往下漏的灰线：相对柱顶的水平位置和浓度 */ dust: { x: number; z: number; d: number }[]; /** 掉下来的小渣：相对柱顶的位置、大小、几粒 */ bits: { x: number; z: number; size: number; n: number }[]; /** 这一下响多大（焦耳，声音和特效按它取） */ crack: number }
 /** 隔多久来一下（秒）：0.34 秒缩到 0.06 秒 */ export const every = (over: number) => 0.34 - 0.28 * Math.min(1, Math.max(0, over));

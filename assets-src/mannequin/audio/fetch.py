@@ -1,4 +1,4 @@
-"""取人偶声音用到的录音（处理器机器上跑）：python fetch.py <目录>
+"""取人偶声音用到的录音：python fetch.py <目录>
 来源同声音模块：FSD50K（Zenodo 4060432，单段经 huggingface.co/datasets/Fhrozen/FSD50k 下载），元数据写着 CC0 的才取。
 sources.json 是实际用到的清单，说明都人工读过：是本人录的，没有混别人素材。"""
 import json, os, subprocess, sys

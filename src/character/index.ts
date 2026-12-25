@@ -177,7 +177,7 @@ export function create(ctx: Ctx): P2 {
   function step(c: Ctx, dt: number) {
     const i = c.input, me = api, real = c.time.realDt; moved = 0;
     if (me.enabled) { const s = .0021 * (c.render.camera.fov / 60); if (i.mouse.dx || i.mouse.dy) moved = 1; me.yaw = wrap(me.yaw - i.mouse.dx * s); me.pitch = clamp(me.pitch - i.mouse.dy * s, -1.25, 1.2); }
-    if (c.time.rewinding !== wasRewind) { wasRewind = c.time.rewinding; if (wasRewind) { gest.wait = false; gest.set('rewind'); back0 = ready && (c.tuning['倒流.主角跟着倒']?.value ?? 0) > .5; /* 作者 12-25 定：街倒回去，人留在现在 */ if (!back0 && ready) { ct.reset(); broke = true; } } else { if (back0) { back0 = false; resume(); } if (gest.name === 'rewind') gest.set('idle'); } }
+    if (c.time.rewinding !== wasRewind) { wasRewind = c.time.rewinding; if (wasRewind) { gest.wait = false; gest.set('rewind'); back0 = ready && (c.tuning['倒流.主角跟着倒']?.value ?? 0) > .5; /* 街倒回去，人留在现在 */ if (!back0 && ready) { ct.reset(); broke = true; } } else { if (back0) { back0 = false; resume(); } if (gest.name === 'rewind') gest.set('idle'); } }
     if (back0 && (i.down('KeyW') || i.down('KeyA') || i.down('KeyS') || i.down('KeyD') || i.pressed('Space'))) leave(true); // 倒流时自己迈步，就脱开录带
     if (!ready) { cam.update(real, pos, me.yaw, me.pitch, { speed: 0, cast: 0, air: 0, crouch: 0, moved: false, enabled: true }); return; }
     if (!warmed && !api.later) rehearse(); let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; };

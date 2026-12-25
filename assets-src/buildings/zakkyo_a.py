@@ -81,7 +81,7 @@ for f, L_ in plan.items():
     for x, p in zip(WX, L_):
         if p: A.put(p, (x, F[f] + .97, 0), 0, f)
 
-RM = lambda i: (i + .5) / 16  # 假室内房间号，见 docs/LOG.md
+RM = lambda i: (i + .5) / 16  # 假室内房间号
 # ---- 一层店面 ----
 HS = 3.14; y0 = F[0]
 if C_:

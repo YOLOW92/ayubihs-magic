@@ -80,7 +80,7 @@ const swayA = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1e9, 0)), 
 export function sway(x: number, z: number, radius: number, height: number, t0: number, amp: number, dur: number, freq: number) { let k = 0; for (let i = 1; i < 4; i++) if ((swayA[i].z > 1e8 ? -1 : swayA[i].z) < (swayA[k].z > 1e8 ? -1 : swayA[k].z)) k = i; swayA[k].set(x, z, t0, amp); swayB[k].set(radius, height, freq, dur); }
 /** 倒流松手、重置：晚于 now 的不算 */
 export function swayCut(now: number) { for (const a of swayA) if (a.z > now) a.z = 1e9; }
-/** 渲染那边如果改了 vScar 的写法，这里对不上就退回原来的每件一个数，并打一条警告 */
+/** 渲染模块如果改了 vScar 的写法，这里对不上就退回原来的每件一个数，并打一条警告 */
 export function wrap(base: THREE.Material, lamp: boolean): { mat: THREE.Material; use(t: THREE.Texture): void } {
   const m = (base as THREE.MeshStandardMaterial).clone(), u = { value: null as THREE.Texture | null }; m.name = base.name;
   m.onBeforeCompile = (s, r) => {

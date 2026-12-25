@@ -1,5 +1,5 @@
 // 冰晶：一丛丛小而密的霜针，先长在路缘、台阶、车顶、招牌顶这些棱边上，平地上只有零星几丛。墙没了跟着没。
-// 霜的贴花花纹是渲染模块的；“先从接缝和棱边白起来”写在 frost_glsl.ts，由渲染那边接（见 docs/LOG.md）。
+// 霜的贴花花纹是渲染模块的；“先从接缝和棱边白起来”写在 frost_glsl.ts，由渲染模块接。
 import * as THREE from 'three';
 import { patchStandard } from '../../render';
 import type { Destruction, V3 } from '../../core/contracts';

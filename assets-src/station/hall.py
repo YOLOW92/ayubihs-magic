@@ -1,5 +1,5 @@
 """站房：北半（售票、检票）、南半（小卖部、值班室）、楼梯间、楼梯、扶梯、高架下通道、检票机、售票机、储物柜。
-模块类按世界坐标写（H.w），原点在 plan.json 的 p。改尺寸先看 docs/STATION.md 第 3 到 5 节。"""
+模块类按世界坐标写（H.w），原点在 plan.json 的 p。"""
 from common import *
 GF, CEIL, TOP, PAR = .17, 4.2, 5.6, 6.4        # 室内地面、吊顶、屋面、女儿墙顶
 XW, XE = 48.02, 59.4                            # 西、东两排柱的中心
@@ -92,7 +92,7 @@ def disc(x, z, y, r, n, lay, seed, em=0.):
     """朝下的圆片：筒灯"""
     c = Comp([Face(mk([(x + r * math.cos(t), y, z + r * math.sin(t)) for t in np.arange(n) * 2 * math.pi / n], (0, -1., 0), em=em), lay, seed)], False, False); uvbox(c.f[0].A, np.array([0, -1., 0]), np.zeros(3)); c.thin = True; return c
 def canopy(A, zs, z0, z1):
-    """临街大雨棚：前排圆钢柱（写成 beam，见规格第 5 节），变截面挑梁，浅色铝板吊顶带筒灯，外缘一条玻璃"""
+    """临街大雨棚：前排圆钢柱（写成 beam），变截面挑梁，浅色铝板吊顶带筒灯，外缘一条玻璃"""
     A.proto('cbase', 'prop', 'concrete', [box(-.24, .24, -.2, .06, -.24, .24, KERB, .02, seed=sd(4))], 5., 'box', 3); A.proto('cpost', 'beam', 'steel', [cyl((0, .06, 0), (0, 3.86, 0), .11, 10, PAINT, seed=LIGHT_), cyl((0, .06, 0), (0, .10, 0), .19, 12, GALV), cyl((0, 1.05, 0), (0, 1.13, 0), .114, 10, PAINT, seed=YEL)], 2.6, 'box', 2, mass=240, bend=20)
     g = prism([(-4.35, 4.02), (-4.35, 4.16), (.62, 4.30), (.62, 3.86)][::-1], 'z', -.07, .07, PAINT, DARK_); A.proto('carm', 'beam', 'steel', [g, box(-4.35, .62, 4.29, 4.31, -.13, .13, PAINT, 0, seed=DARK_)], 2.4, 'box', 2, mass=430, bend=14)
     d = (z1 - z0) / 10

@@ -1,6 +1,6 @@
 """把 sim.py 的产物压成网页直接能传给显卡的 BC7 裸块。python3 pack.py <npz目录> <输出目录> [名字...]
 产物：fire.json、v_<名>.fxz（逐帧：BC7 体积、RGBA8 速度）、c_<名>.fxz（A、B 两张带小图的 BC7，再接 RG8 运动矢量）。fxz 就是 gzip，换个后缀是怕服务器自作主张替浏览器解开。
-别的几路要加序列图：npz 里给 F（[帧,高,宽,10]，和 bake.render 同一套通道）、times、aspect、loop，名字写进命令行就行，fire.json 会按名字更新，不动别人的。"""
+要加别的序列图：npz 里给 F（[帧,高,宽,10]，和 bake.render 同一套通道）、times、aspect、loop，名字写进命令行就行，fire.json 会按名字更新，不动别人的。"""
 import sys, os, json, gzip, struct, subprocess, tempfile, numpy as np
 from PIL import Image
 from concurrent.futures import ProcessPoolExecutor

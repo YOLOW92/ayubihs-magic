@@ -1,5 +1,5 @@
-// 主角动作的公共底座：三路动作层（move 移动、cast 施法、feel 受力和闲置）之间的接口、动作包读取、按部位混合、惯性过渡、倒流录带。
-// 规格见 docs/HERO.md。这个文件只有拼装的人改；三路各写自己的 move.ts、cast.ts、feel.ts，从这里 import。
+// 主角动作的公共底座：三个动作层（move 移动、cast 施法、feel 受力和闲置）之间的接口、动作包读取、按部位混合、惯性过渡、倒流录带。
+// 三层各在 move.ts、cast.ts、feel.ts，从这里 import。
 import type * as THREE from 'three';
 import type { Ctx } from '../core/contracts';
 import type { Gestures } from './gesture';

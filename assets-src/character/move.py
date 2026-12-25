@@ -1,4 +1,4 @@
-"""移动层的动作包 m_*。用法：hero.sh py move.py；核过再拷进 public/assets/character/move.{json,bin}。
+"""移动层的动作包 m_*。用法：python3 move.py；核过再拷进 public/assets/character/move.{json,bin}。
 循环步态：把行进方向转到 +Z，用 anim.plant 压实双脚（支撑期不滑、不穿地），再转回来。
 一次性的段：原样切，跳跃扣掉抛物线（人离地多高由游戏里的弹道说了算），翻滚按接触点压回地面。"""
 import numpy as np, sys, json

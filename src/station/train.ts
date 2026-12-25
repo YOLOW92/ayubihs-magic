@@ -7,7 +7,7 @@ import { door, farEnd, halt, hide, motion, plan as timetable, resume, stop, type
 
 interface Place { a: string; p: number[]; yaw: number; g: string; car?: number }
 export type Plan = Times & { place: Place[] };
-/** 请破坏模块加的接口，见 docs/STATION.md 第 7 节 */
+/** 破坏模块给列车留的接口 */
 type Drive = Destruction & { drive?(id: number, o: { dir: V3; rows: Float64Array; period: number; hide: [number, number] } | null): void; driven?(id: number): boolean };
 const REST = -1, SINGLE = 1 << 20;
 interface View {

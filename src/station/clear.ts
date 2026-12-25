@@ -1,5 +1,5 @@
 // 街区给车站让位：只在网址带 station=1 时由 src/city 在摆放之前调一次。改的是内存里的摆放表，layout.json 不动。
-// 坐标都在 plan.json 的 clear，出处见 docs/STATION.md 第 3 节。
+// 坐标都在 plan.json 的 clear。
 import type { Layout } from '../city/props';
 import plan from './plan.json';
 export { dig, hole, patchMap } from './ground';

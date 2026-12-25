@@ -1,4 +1,4 @@
-"""身体：MakeHuman 底模（CC0）→ 女 1.72、男 1.82 两副，围度对到规格第 3 节；52 根骨头；按角度摆姿势。产物 work/body_f.npz、body_m.npz。
+"""身体：MakeHuman 底模（CC0）→ 女 1.72、男 1.82 两副，围度按设定；52 根骨头；按角度摆姿势。产物 work/body_f.npz、body_m.npz。
 人朝 +Z，左手在 +X，+Y 上，米。骨骼约定同 assets-src/character/body.py：T 字姿势时所有骨头世界旋转为单位阵。"""
 import numpy as np, json, os
 D = '/content/char/dl/mh/makehuman/data/'; W = '/content/mqb/work/'

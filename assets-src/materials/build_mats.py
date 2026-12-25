@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""在 sim 上把 CC0 实拍材质加工成 32 层：每层一张 2048x1024 AVIF（左：反照率 sRGB；右：法线 xy + 粗糙度），另有一张高度图集。
+"""把 CC0 实拍材质加工成 32 层：每层一张 2048x1024 AVIF（左：反照率 sRGB；右：法线 xy + 粗糙度），另有一张高度图集。
 用法：build_mats.py 输出目录 [只做这些层名...]。浏览器加载时再在显卡上压成 BC7/BC5/BC4，所以下载小、显存也省。"""
 import sys, os, io, zipfile, json, numpy as np, cv2, urllib.request as U, concurrent.futures as cf
 from PIL import Image

@@ -1,4 +1,4 @@
-// 烟和尘这一路：塌楼尘潮、落地扬尘、拆墙的灰、窗口横喷、灰瀑布、黑烟柱、蒸汽、冲击波掀起的贴地环。规格 docs/FX.md 第 7 节。
+// 烟和尘：塌楼尘潮、落地扬尘、拆墙的灰、窗口横喷、灰瀑布、黑烟柱、蒸汽、冲击波掀起的贴地环。
 // 贴着地的进尘图（dust.ts），离地 4 米以上的是一团团球（puffs.ts），黑烟柱是连着的体积（plume.ts）。
 import * as THREE from 'three';
 import type { FxHandle, FxKind, FxParams, GameEvents, V3 } from '../../../core/contracts';

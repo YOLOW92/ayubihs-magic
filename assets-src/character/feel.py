@@ -1,4 +1,4 @@
-"""受力和闲置的动作包 public/assets/character/feel.{json,bin}。hero.sh py feel.py 产出到 .run/out/hero/，看过再拷。
+"""受力和闲置的动作包 public/assets/character/feel.{json,bin}。产出在 pack.py 的 OUT，看过再拷。
 倒地、翻滚、起身：动捕里手、膝、背有低于地面的，floor() 按每个部位的粗细压回地面（先整体抬，手再单独反解）。
 闲置小动作：settle() 把片段换算成“从我们自己的站姿出发、回到站姿”的样子，所以头不会忽然前探，脚也不用动。"""
 import numpy as np, json, sys

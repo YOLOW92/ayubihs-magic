@@ -1,6 +1,6 @@
 """站前广场：约定点铜像、地铁口、报刊亭、吸烟区、公交和出租车候车棚、导览牌、花坛、灯柱、监控杆、石凳。
-原点在脚下地面，正面 +Z。生成：assets-src/station/build.sh plaza [资产名...]。字除 common 的字表外另有 plaza_glyphs.json（同一字体，同一脚本）。"""
-import os; os.environ.setdefault("OMP_NUM_THREADS", "2")  # sim 上几组人抢核，线程多了反而互相等
+原点在脚下地面，正面 +Z。生成：python3 plaza.py [资产名...]。字除 common 的字表外另有 plaza_glyphs.json（同一字体，同一脚本）。"""
+import os; os.environ.setdefault("OMP_NUM_THREADS", "2")  # 线程多了反而互相等
 from common import *
 from street import shrub, leaf, spl, foot, bolts, disc, LEAF_HI
 import kit

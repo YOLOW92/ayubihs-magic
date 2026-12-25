@@ -1,4 +1,4 @@
-// 各模块之间的唯一约定。改这里要先在 docs/LOG.md 写一行原因，并保证所有实现同步改完。
+// 各模块之间的唯一约定。改这里要保证所有实现同步改完。
 import type * as THREE from 'three';
 
 export type V3 = [number, number, number];
@@ -135,7 +135,7 @@ export interface Render extends System {
   distort(o: { pos: V3; radius: number; strength: number; kind: 'lens' | 'haze' | 'ring' }): void;
   /** 贴地/贴墙贴花：焦黑、霜、裂缝。birth 是 now，倒流到 birth 之前自动消失 */
   decal(o: { pos: V3; normal: V3; radius: number; kind: 'scorch' | 'frost' | 'crack' | 'dust' | 'wet' | /** 雷劈出来的树枝状焦痕，先发红两秒 */ 'bolt'; birth: number; grow?: number; seed?: number }): void;
-  /** 城市统一材质：贴图数组 + 顶点属性，见 docs/CONTRACTS.md */
+  /** 城市统一材质：贴图数组 + 顶点属性，见 render/material.ts 开头 */
   cityMaterial(kind: 'opaque' | 'glass'): THREE.Material;
   /** 供电 0..1，按位置衰减；落雷停电用 */
   setPower(pos: V3, radius: number, level: number): void;

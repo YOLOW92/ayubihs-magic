@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """人偶摆放表：public/assets/mannequin/place.json。街区挪了东西就重跑（几秒）：python3 assets-src/mannequin/place.py
 按重要程度排：运行时取前面 70 个（mqn=150 全摆）。每一批都按同一比例掺着各处的人，取多取少都像个路口。
-规则见 docs/MANNEQUIN.md 第 10 节。只用标准库。"""
+只用标准库。"""
 import json, math, random, struct, os, re, sys
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'); J = lambda p: json.load(open(os.path.join(R, p)))
 L = J('src/city/layout.json'); C = J('public/assets/skyline/colliders.json'); PACK = 'public/assets/mannequin/'

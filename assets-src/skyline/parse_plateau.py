@@ -1,4 +1,4 @@
-"""把 cache 里的瓦片解成局部坐标（东 x、南 z、上 y，米；原点=路口中心）的要素表 features.pkl。在 sim 上跑：python3 -I parse_plateau.py cache"""
+"""把 cache 里的瓦片解成局部坐标（东 x、南 z、上 y，米；原点=路口中心）的要素表 features.pkl。用法：python3 -I parse_plateau.py cache"""
 import json, sys, os, math, struct, pickle
 import numpy as np, DracoPy, mapbox_vector_tile as mvt
 C = sys.argv[1]; LAT, LON = math.radians(35.659482), math.radians(139.700560)

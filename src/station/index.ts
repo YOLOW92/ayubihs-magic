@@ -1,5 +1,5 @@
 // 车站总装：站台、站房、广场、电车、灯、声音。网址带 station=1 才读到这里；街区的让位在 clear.ts，由 src/city 调。
-// 坐标都在 plan.json，规格在 docs/STATION.md。
+// 坐标都在 plan.json。
 import type { Ctx, System } from '../core/contracts';
 import * as hall from './hall';
 import * as lamps from './lamps';

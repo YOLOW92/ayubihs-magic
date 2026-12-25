@@ -2,7 +2,7 @@
 平时：半速感，电钢琴、圆润贝斯、刷子鼓、远处合成垫，B 段一支远远的圆号式合成音把主题拉长一倍唱。
 战斗：同一套和声、同一条时间线，换成十六分放克鼓组、切分贝斯、哇音击弦琴、合成铜管，主题由领奏（小号加合成主音）接过去，铜管和击弦琴在空当里答。主题动机是"短短长落"：两个短音往上跳，落到长音，再退一步。
 首尾无缝的做法：所有音按环形写进缓冲（尾巴绕回开头），混响、滤波、压缩也都按环形算。
-用法（云机器上）：OUT=/root/music_dusk/out nice -n 10 python3 dusk.py          产物见文件末尾 main()；检查用 dusk_check.py。"""
+用法：OUT=<输出目录> python3 dusk.py          产物见文件末尾 main()；检查用 dusk_check.py。"""
 import os, json, subprocess, sys
 import numpy as np
 from numba import njit

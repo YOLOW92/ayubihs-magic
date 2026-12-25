@@ -1,4 +1,4 @@
-// 新特效的外壳：fx2=1 时包在旧特效外面。parts/ 里有谁就用谁，没接手的种类照旧走旧特效，四路可以各自先上。
+// 新特效的外壳：fx2=1 时包在旧特效外面。parts/ 里有谁就用谁，没接手的种类照旧走旧特效。
 import * as THREE from 'three';
 import type { Ctx, Fx, FxKind, FxParams, V3 } from '../../core/contracts';
 import { U } from '../../render/shared';

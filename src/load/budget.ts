@@ -1,5 +1,5 @@
 // 线程预算：全游戏只有这一处决定开几条线程。物理、计算、载入都来这里领数，谁也不自己读 hardwareConcurrency 去算。
-// 表和理由在 lab/threads/README.md 第 3 节。页面、Worker、node 都能用。
+// 页面、Worker、node 都能用。
 export interface Budget { /** 逻辑核 */ hc: number; /** 有没有共享内存 */ sab: boolean; /** 物理一共几条（含主控那条），1 就是现在这样 */ physics: number; /** 游戏里的计算线程，0 就全在主线程上算，和现在一样 */ calc: number; /** 载入时的线程，载完就关，只留 calc 条 */ load: number }
 /** 逻辑核 → [物理, 计算]。从大往小找第一个够得着的 */
 const TABLE: [number, number, number][] = [[16, 4, 2], [12, 3, 2], [8, 2, 1], [6, 2, 0], [0, 1, 0]];

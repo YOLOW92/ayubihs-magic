@@ -1,4 +1,4 @@
-// 受力和闲置层：气浪、碎块、风、地震推到身上怎么反应，站久了做什么。规格见 docs/HERO.md §4.3。
+// 受力和闲置层：气浪、碎块、风、地震推到身上怎么反应，站久了做什么。
 // 分工：feel_rig.ts 小骨架，feel_fall.ts 掀翻到爬起，feel_step.ts 踉跄，feel_idle.ts 小动作和挡灰护头。
 import * as THREE from 'three';
 import type { GameEvents } from '../core/contracts';

@@ -33,7 +33,7 @@ export function createClear(ctx: Ctx) {
     /** 倒流中每帧：楼要立回来了，把人平滑推出占地 */
     update() {
       const t = ctx.time, p = ctx.player.pos; if (!t.rewinding) return;
-      // 主角自己按录带倒着走的时候（docs/HERO.md 第 6 节），位置每帧被它写回去，这一层就让开；录带到了断口、人停住了再接手
+      // 主角自己按录带倒着走的时候，位置每帧被它写回去，这一层就让开；录带到了断口、人停住了再接手
       if (off > 2) { off = Math.hypot(p.x - ax, p.z - az) < .003 ? off + 1 : 3; ax = p.x; az = p.z; if (off < 12) return; off = 0; }
       if (goal) off = Math.hypot(p.x - ax, p.z - az) > .8 ? off + 1 : 0; if (off > 2) { goal = from = null; ax = p.x; az = p.z; return; }
       if (!from) { const l = where(p, .6); if (!l || !l.fell.length) return; const g = nearest(l, p.x, p.z); if (!g || !due(l, Math.hypot(g[0] - p.x, g[2] - p.z) / SPEED + .6)) return; from = l; goal = g; ax = p.x; az = p.z; sp = 1.5; }

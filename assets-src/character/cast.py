@@ -1,4 +1,4 @@
-"""九个法术的全身动作包 cast.{json,bin}。hero.sh py cast.py
+"""九个法术的全身动作包 cast.{json,bin}。用法：python3 cast.py
 做法：动捕片段打底（腿、胯、躯干的重心和余势都是真人的），改时间凑上法术的打点；再叠躯干的扭、倾、侧，双手按关键帧反解到掌心该在的位置。
 坐标："右、上、前"，原点在两肩关节中间，朝准星方向。段里的时间见 src/character/cast.ts 的表，两边要一起改。"""
 import numpy as np, sys

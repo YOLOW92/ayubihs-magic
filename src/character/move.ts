@@ -1,5 +1,5 @@
 // 移动层：按键 → 胶囊速度 → 全身动作。起步、停步、掉头、跳、落地、翻滚、跨越用动捕片段，按走过的距离放（脚不滑）；走跑侧退蹲是一个连续混合的步态空间。
-// 规格 docs/HERO.md 第 4.1、5、6 节；片段由 assets-src/character/move.py 生成。姿势里的倾身直接写进 Out.p，不用 Out.lean/side/tf/ts。
+// 片段由 assets-src/character/move.py 生成。姿势里的倾身直接写进 Out.p，不用 Out.lean/side/tf/ts。
 import { Vector3 } from 'three';
 import { BI, planted, type Body, type Kit, type Move, type Out, type Sense, type Take } from './act';
 import { createHover } from './move_air';

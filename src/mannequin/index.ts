@@ -1,4 +1,4 @@
-// 人偶总装：读包 → 摆 → 接物理 → 画。网址带 dummies=1 才会被 main.ts 动态引入。规格 docs/MANNEQUIN.md
+// 人偶总装：读包 → 摆 → 接物理 → 画。网址带 dummies=1 才会被 main.ts 动态引入。
 import type { Ctx, System, V3 } from '../core/contracts';
 import { LOD } from './batch';
 import { createLink, type LinkX } from './link';

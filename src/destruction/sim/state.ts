@@ -172,7 +172,7 @@ export class State {
     if (old >= 0) { const L = this.parts[old], i = L.indexOf(p); if (i >= 0) { L[i] = L[L.length - 1]; L.pop(); } if (!L.length && !this.undoing) this.empty.push(old); this.massDirty[old] = 1; this.touchBody(old); }
     this.owner[p] = o; if (o >= 0) { this.parts[o].push(p); this.massDirty[o] = 1; this.touchBody(o); } this.op(p); this.touchPart(p);
   }
-  /** 构件连同挂在它身上的残块一起换作者 */
+  /** 构件连同挂在它身上的残块一起换归属 */
   setNode(p: number, o: number) {
     this.setOwner(p, o); if (this.st[p] === PARTIAL) this.follow(p, p, o);
     const b = this.blds[this.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if (this.st[q] !== INTACT) this.follow(q, p, o); }

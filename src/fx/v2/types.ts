@@ -1,4 +1,4 @@
-// 新特效（网址带 fx2=1 才有）四路共用的约定。规格在 docs/FX.md。改这里要在 docs/LOG.md 写一行。
+// 新特效（网址带 fx2=1 才有）各部分共用的约定。
 import type * as THREE from 'three';
 import type { Ctx, FxHandle, FxKind, FxParams, V3 } from '../../core/contracts';
 
@@ -34,7 +34,7 @@ export interface CardSpec {
 }
 /** 高分辨率序列图（芯、壳、烟分开的那一套） */
 export interface Cards { put(c: CardSpec): void; /** 这一层某一刻的总发光量 0..1、重心高度 0..1、亮度色温（开），火光照这个走 */ glow(layer: string, t: number): { e: number; y: number; k: number } }
-/** 小体积：主角火球。火龙卷、狂风、寒潮的雾由法术自己画（docs/FX.md 4.1） */
+/** 小体积：主角火球。火龙卷、狂风、寒潮的雾由法术自己画 */
 export interface Volumes { put(o: { clip: string; x: number; y: number; z: number; /** 体积边长（米） */ size: number; t: number; yaw: number; glow: number; opacity: number; /** 整体自转，弧度 */ spin?: number }): boolean }
 
 export interface Shared {

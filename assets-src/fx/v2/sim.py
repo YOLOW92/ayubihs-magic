@@ -1,4 +1,4 @@
-"""新火球和持续火的模拟（docs/FX.md 第 6 节）。python3 sim.py <G1|G2|A|W|S|fs|fb> <宽度格数> <输出目录> [--pre 只出预览]
+"""新火球和持续火的模拟。python3 sim.py <G1|G2|A|W|S|fs|fb> <宽度格数> <输出目录> [--pre 只出预览]
 火球：域宽 1、高 1.75，速度参数都按"域宽/秒"。每帧按有烟的盒子裁切，存成 <名>.npz（vol 逐帧的四通道体积、vel 速度、box、发光量）。
 持续的火：域宽 .5、高 1，出 256x512 一格的循环序列图。"""
 import sys, os, time, json, numpy as np

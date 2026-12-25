@@ -1,4 +1,4 @@
-// 火和爆炸（docs/FX.md 第 6 节）：火球走小体积，持续的火走高分辨率序列图，陨石和带火飞出去的小碎片走弯管火尾。
+// 火和爆炸：火球走小体积，持续的火走高分辨率序列图，陨石和带火飞出去的小碎片走弯管火尾。
 // 每样东西只记出生时的参数，画面全由 now 算；灯跟着素材里记的发光量走，画面里火灭了灯就灭。
 import * as THREE from 'three';
 import type { Ctx, FxHandle, FxKind, FxParams, V3 } from '../../../core/contracts';

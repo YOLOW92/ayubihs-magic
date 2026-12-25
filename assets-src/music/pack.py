@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""三首配乐切段压成 opus，给 src/audio/music.ts 用。在云机器上跑：python3 pack.py <放着 dusk/ storm/ glass/ 的目录> <输出目录>
+"""三首配乐切段压成 opus，给 src/audio/music.ts 用。用法：python3 pack.py <放着 dusk/ storm/ glass/ 的目录> <输出目录>
 每层切成四小节一段：浏览器一次只解一小段，主线程不会顿。每段前后多带一点（首尾相接地取），opus 起步的失真落在多带的部分里，
 拼回去接得上，循环接缝也一样。"""
 import sys, os, json, wave, subprocess, numpy as np

@@ -1,6 +1,6 @@
 """垃圾袋：真的拿布料模拟出来。一只大袋子罩住一堆杂物，袋口收拢扎紧、松手落定，褶皱、压平的底、扎口散开的边都是算出来的；
 再撕一道口子、抽掉大半杂物，让它瘪下去，就是破袋。写出 bags.npz，由 assets-src/buildings/street.py 的 trash() 读。
-在 sim 上跑：NICE=10 tools/gpu.sh blender city-bag assets-src/skyline/bag_sim.py（单只约一两分钟，机器忙时更久）"""
+用 Blender 跑：blender -b -P bag_sim.py（单只约一两分钟）"""
 import bpy, bmesh, math, os, sys, numpy as np
 from mathutils import Vector, Matrix, Euler
 from mathutils.bvhtree import BVHTree

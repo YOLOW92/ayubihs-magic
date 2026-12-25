@@ -1,4 +1,4 @@
-// 挡雨片和帽子怎么摆。接口：拼装的人在 index.ts 的 cloth() 里用 capeAngles() 代替直接用 Y.o / Y.s，用 hoodSag() 加在帽子的摆角上。
+// 挡雨片和帽子怎么摆。接口：index.ts 的 cloth() 里用 capeAngles() 代替直接用 Y.o / Y.s，用 hoodSag() 加在帽子的摆角上。
 import { clamp, qrot, smooth, type F32 } from './qmath';
 import type { Rig } from './rig';
 const t = new Float32Array(12);

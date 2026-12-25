@@ -1,4 +1,4 @@
-"""取 PLATEAU 涩谷区 2025 版 3D Tiles 里路口周边的瓦片（只取半径内的），存到 cache。在 sim 上跑：python3 -I fetch_plateau.py <cache目录>"""
+"""取 PLATEAU 涩谷区 2025 版 3D Tiles 里路口周边的瓦片（只取半径内的），存到 cache。用法：python3 -I fetch_plateau.py <cache目录>"""
 import json, sys, os, math, urllib.request, urllib.parse, concurrent.futures as cf, hashlib
 OUT = sys.argv[1]; LAT, LON = 35.659482, 139.700560
 B = 'https://assets.cms.plateau.reearth.io/assets/'

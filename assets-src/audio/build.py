@@ -1,6 +1,6 @@
 """声音构建：CC0 实录（FSD50K 里许可为 CC0 的片段）切片、变调、叠层，加数值合成。
 每段来源的说明都人工看过：是别人素材二次混音的一律不用，见 pick.py。
-用法（sim 上）：RAW=/root/audio/raw/ OUT=/root/audio/out python -I build.py [名字前缀…]
+用法：RAW=<录音目录>/ OUT=<输出目录> python -I build.py [名字前缀…]
 产物：<名>_<序号>.opus 和 sounds.json（时长、响度、循环点）；wav/ 留给检查图。"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dsp import *

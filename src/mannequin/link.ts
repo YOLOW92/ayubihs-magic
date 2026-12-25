@@ -1,5 +1,5 @@
 // 人偶和破坏模块之间唯一的接口：摆进物理世界、每帧读回位姿和归属。画面和声音只看这里给出的结果，自己不存位姿历史，所以倒流自动成立。
-// 位姿先从 window.__destr.view 读；破坏模块提供了可选的 partPose 就改用它（docs/LOG.md「人偶 → 破坏」）。
+// 位姿先从 window.__destr.view 读；破坏模块提供了可选的 partPose 就改用它。
 import type { Ctx, V3 } from '../core/contracts';
 import { groundY } from '../city';
 import { EV, FRAGS, PARTS, type Link, type Recipe, type Spot } from './types';

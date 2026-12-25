@@ -96,7 +96,7 @@ export class PartBatch extends THREE.BatchedMesh {
   }
 }
 // 下面三个只吃类型数组和数字：每帧跑八九遍、每遍几千件，写成独立的小函数，脚本引擎优化一次就一直快；
-// 混在上面那个函数里时，换一种镜头就可能退回解释执行，测试显卡 上见过一次卡 80 毫秒
+// 混在上面那个函数里时，换一种镜头就可能退回解释执行，见过一次卡 80 毫秒
 const P8 = new Float64Array(8), PL = new Float64Array(24), /** 几种形状、几个索引、间接表用到哪 */ OUT = new Float64Array(3), KEY = new Float64Array(8192);
 type I32 = Int32Array; type F32 = Float32Array;
 /** 平行投影（太阳阴影、俯视高度图）：小件先剔，一律低面数 */

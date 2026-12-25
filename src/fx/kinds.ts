@@ -117,7 +117,7 @@ function twister(E: Env, i: Inst, t: number, vis: number, hot: boolean) {
   if (i.slot > 0) { const u = E.bits.u, s = i.slot - 1; u.uTor.value[s].set(x0, gy, z0, g); u.uTorP.value[s].set(H * .95, R * .5, R * 1.6, hot ? 5.5 : 6.5); u.uTorQ.value[s].set(i.born, hot ? 1 : 0, bend, 0); if (g > .001) E.slots = Math.max(E.slots, i.slot); }
   if (!hot && i.k === 0) return; // intensity 0：只要绕着转的小东西，柱子由狂风自己画（src/spells/volume.ts）
   const cx = E.cam[0] - x0, cz = E.cam[2] - z0, cl = Math.hypot(cx, cz) || 1, fx = cx / cl, fz = cz / cl; // 朝镜头的水平方向：转到前面的亮、后面的暗
-  const V = hot ? (E.ctx.fx as { inferno?: { put(x: number, y: number, z: number, age: number, k: number, high: number, r: number, bend: number, seed: number, tight: number, lift?: number): void } }).inferno : undefined; V?.put(x0, gy, z0, t, g, H * (.35 + .65 * grow), R, bend, i.seed, clamp(tall - 1), ss(0, .35, E.now - i.stop)); // 火柱本体由法术那边的体积火画，这里只留烟、地上的火和碎屑
+  const V = hot ? (E.ctx.fx as { inferno?: { put(x: number, y: number, z: number, age: number, k: number, high: number, r: number, bend: number, seed: number, tight: number, lift?: number): void } }).inferno : undefined; V?.put(x0, gy, z0, t, g, H * (.35 + .65 * grow), R, bend, i.seed, clamp(tall - 1), ss(0, .35, E.now - i.stop)); // 火柱本体由法术模块的体积火画，这里只留烟、地上的火和碎屑
   const Tw = (E.ctx.fx as { twist?: (x: number, y: number, z: number, age: number, k: number, high: number, r: number, seed: number) => void }).twist; if (Tw) { if (hot) Tw(x0, gy, z0, t, g, H * (.35 + .65 * grow), R, i.seed); return; } // 新特效（fx2=1）：柱外的烟和脚下的火它画；不热的灰布柱子不再画
   const c0 = hot ? .05 : .098, c1 = hot ? .046 : .090, c2 = hot ? .042 : .080;
   // 主干三层：速度各不相同，合起来几十秒不重复；后层镜像，看到的正好是柱子背面往反方向转

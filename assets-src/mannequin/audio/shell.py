@@ -1,6 +1,6 @@
 """空心玻璃钢壳的敲击模型：按真实尺寸算壳体的固有频率，用短促的接触力去激。
 圆筒的椭圆化模态 f(n) = n(n²-1)/√(n²+1) · h/(√12·R²) · c/2π，c 是玻璃钢（短切毡聚酯）里的板波速。
-尺寸取自 docs/MANNEQUIN.md 第 3、8 节；壳厚 3.5 毫米是那里标明的估计，阻尼也是估计。"""
+尺寸同人偶模型；壳厚 3.5 毫米和阻尼都是估计。"""
 import numpy as np, sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../audio'))
 from dsp import SR, hi, lo, norm, noise, dec, fade, lfilter

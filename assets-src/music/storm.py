@@ -1,6 +1,6 @@
 """配乐 storm：暗色电子 + 太鼓 + 失真低音。原创曲，全部音色在这里合成，不用任何采样。
 
-  nice -n 10 python3 storm.py <输出目录>        # 要 numpy scipy numba；在云服务器上跑
+  nice -n 10 python3 storm.py <输出目录>        # 要 numpy scipy numba
   python3 storm_check.py <输出目录>             # 响度、节拍、和声、接缝分析和频谱图
   python3 storm_audit.py <输出目录>             # 挑刺：重复、撞音、进场冲击、音色
 

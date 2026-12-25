@@ -1,4 +1,4 @@
-// 楼层破坏（fx2=1）主线程这边的总口：破坏模块的门面只跟这里打交道。规格 docs/FX.md 第 9 节，接法 assets-src/ruin/hook.py
+// 楼层破坏（fx2=1）主线程这边的总口：破坏模块的门面只跟这里打交道。素材由 assets-src/ruin 生成
 import type { Ctx } from '../../core/contracts';
 import { HIDDEN, K, M, MATS, type Snap } from '../defs';
 import type { Inst, View } from '../view';

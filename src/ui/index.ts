@@ -43,7 +43,7 @@ export function create(ctx: Ctx): Ui {
 
   // ---- 鼠标锁定、暂停
   // 游戏跑不跑（paused）和鼠标锁没锁是两回事：点了继续就先跑起来，鼠标在后台一直要，要不到就提示再点一下，绝不因为没锁上弹回暂停。
-  // Chrome 159 实测：按 Esc 退出后约 1.25 秒内再要一律拒绝；Esc 还按着时要到了，不到 5 毫秒又被下一个连发的 Esc 踢掉（作者说的“恢复不了”就是这个）；点一下管 5 秒，过了就得再点。
+  // Chrome 159 实测：按 Esc 退出后约 1.25 秒内再要一律拒绝；Esc 还按着时要到了，不到 5 毫秒又被下一个连发的 Esc 踢掉（看上去就是“恢复不了”）；点一下管 5 秒，过了就得再点。
   /** 正在要鼠标：第几次开口、从什么时候开始要的、这一次有没有回音 */
   let want = false, ask = 0, since = 0, timer = 0, lockAt = -1e9, escDown = false, escAt = -1e9;
   const now = () => performance.now(), locked = () => document.pointerLockElement === app;

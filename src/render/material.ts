@@ -1,6 +1,6 @@
 // 城市统一材质 + 给所有 MeshStandardMaterial 打的公共补丁。
 //
-// 【顶点属性】见 docs/CONTRACTS.md：uv=米；uv1=(层号, 种子)；color=(环境光遮蔽, 脏污, 自发光, 露天)。没有 uv1/color 也能用（按 0 层、无遮蔽处理）。
+// 【顶点属性】uv=米；uv1=(层号, 种子)；color=(环境光遮蔽, 脏污, 自发光, 露天)。没有 uv1/color 也能用（按 0 层、无遮蔽处理）。
 // 【每实例伤痕】不用改材质，直接写实例颜色，默认白=完好：
 //     batched.setColorAt(id, new THREE.Vector4(1-焦黑, 1-霜, 1-积灰, 1-余热))   四项都是 0..1；余热会在裂纹里发暗红光
 //     instanced.setColorAt(i, new THREE.Color(1-焦黑, 1-霜, 1-积灰))            InstancedMesh 没有余热
@@ -141,7 +141,7 @@ void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3
    float gw=smoothstep(age*1.05,age*1.05-.08,qr); s*=gw*f; float t=uNow-e.x; al=mix(al,vec3(.014,.012,.011),s*.92); ro=mix(ro,.93,s*.8); wet*=1.-s*.7; em+=vec3(6.,1.25,.18)*hot*gw*f*exp(-t*1.55)*(1.-smoothstep(1.8,3.,t)); }
   else { float s=smoothstep(1.-age,1.08-age,m.r)*f; wet=max(wet,s); cPud2=max(cPud2,s*smoothstep(.5,.8,m.r)); } } } }
 `;
-/** fx2=1：霜先从接缝和棱边长（特效组给的 frostAt） */
+/** fx2=1：霜先从接缝和棱边长（特效模块的 frostAt） */
 const FX2 = flag('fx2');
 const DECALS_ON = !FX2 ? DECALS : DECALS.replace('void decals(', FROST_AT + 'void decals(').replace('smoothstep(1.-age,1.13-age,m.r+(z0.b-.5)*.22+(z1.r-.5)*.10)*f, rim=', 'smoothstep(1.-age,1.24-age,m.r*.62+.16+(z0.b-.5)*.30+(z1.r-.5)*.16+frostAt(gn,nw,al))*f, rim=').replace('float cv=s*mix(mix(.64,.97,th),mix(.26,.94,th),fl);', 'th=mix(th,clamp(th*1.25-.42+.60*frostAt(gn,nw,al)+.10,0.,1.),fl); float cv=s*mix(mix(.52,.97,th),mix(.08,.93,th*sqrt(th)),fl); ro=mix(ro,.10,s*fl*(1.-th)); if(fl>.5&&px<.0075){ float k=fern(M*.62,px*2.4)*smoothstep(.0075,.004,px)*s; cv=min(.96,cv+k*.55*(1.-th*.6)); th=min(1.,th+k*.45); nw=normalize(nw+T*(k-.4)*.18*s); } /* 近处看得见冻住的水长出来的枝晶 */');
 const SURF = /* glsl */`

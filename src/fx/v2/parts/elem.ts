@@ -1,4 +1,4 @@
-// 雷、风、冰、水、玻璃、火花那一路。主体（雷柱、漏斗、冷雾、冰柱）由法术画，这里画落点、外围和小东西。规格 docs/FX.md 第 8 节。
+// 雷、风、冰、水、玻璃、火花。主体（雷柱、漏斗、冷雾、冰柱）由法术画，这里画落点、外围和小东西。
 import * as THREE from 'three';
 import type { FxHandle, FxKind, FxParams, V3 } from '../../../core/contracts';
 import { boltCurve, hs } from '../../kinds';
@@ -20,7 +20,7 @@ import { JETS, jetUniforms, type Jet } from '../jet';
 const FOUNT = 1000, DRIPS = 7, PI2 = Math.PI * 2, clamp = (x: number, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 const WIND: V3 = [.9, 0, .35], MIST: V3 = [.62, .66, .70], Q: V3 = [0, 0, 0], DN = new THREE.Vector3(0, -1, 0), O3 = new THREE.Vector3(), P0: V3 = [0, 0, 0], V0: V3 = [0, 0, 0];
 const DEAD: FxHandle = { set() {}, stop() {}, alive: false };
-/** 传得进来的额外参数（火那一路用）：burn 纸片烧着；heat 火花起始温度；speed 初速倍数；wet 不许出水 */
+/** 传得进来的额外参数（火用）：burn 纸片烧着；heat 火花起始温度；speed 初速倍数；wet 不许出水 */
 type Extra = FxParams & { burn?: boolean; heat?: number; speed?: number };
 
 export function create(): Part {

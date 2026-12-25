@@ -1,5 +1,5 @@
 """给已经生成好的资产减碎块的面：断面减到看不出差别的粗细，钢筋从六棱减成三四棱，切出来的共面碎三角并掉。完整状态和远处版的网格只并重复的顶点，一个三角形都不动，件数、碰撞盒、质量也不动。
-uv run --no-project --with numpy --with meshoptimizer python assets-src/station/slim.py [资产名...]，不写就是 public/assets/station 全部。重复跑不会越减越多（减过的记在 GLB 的 generator 里）。重新生成资产以后要再跑一遍（build.sh 末尾会跑）。"""
+uv run --no-project --with numpy --with meshoptimizer python assets-src/station/slim.py [资产名...]，不写就是 public/assets/station 全部。重复跑不会越减越多（减过的记在 GLB 的 generator 里）。重新生成资产以后要再跑一遍。"""
 import collections, ctypes, glob, json, os, struct, sys
 import numpy as np, meshoptimizer as mo
 from meshoptimizer._loader import lib
