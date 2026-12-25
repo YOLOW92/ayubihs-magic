@@ -13,5 +13,5 @@ for k,v in T.items():
     if re.search('淡出|渣|坏数|总数|峰值$|碎块_吨|占地',k): continue
     w=sum(2 if ord(c)>255 else 1 for c in k); print(k+' '*max(1,34-w)+''.join('/'.join(x[:7] for x in v.get(s,[])).ljust(30) for s in L))
 P
-tools/gpu.sh push sim .run/physcustom/show.py /content/custom/run/show.py
+tools/gpu.sh push phys2 .run/physcustom/show.py /content/custom/run/show.py
 lab/physics/custom/run.sh sh "for s in $L; do ( \$N cli.mjs snap engine=${E:-custom} scene=/content/physlab/data/snap/\$s.scene $X secs=${SECS:-8} out=out/\$s${TAG}.rec > out/\$s${TAG}.log 2>&1; D=/content/physlab/out/snap; \$N score.mjs \$D/\$s-reference.rec \$D/\$s-rapier.rec out/\$s${TAG}.rec > out/\$s${TAG}.txt 2>&1 ) & done; wait; python3 show.py '$TAG' $L; [ -n '$W' ] && tail -n 14 out/${W}${TAG}.txt"

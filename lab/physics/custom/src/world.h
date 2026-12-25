@@ -9,7 +9,7 @@ struct alignas(16) Shape { f4 h, lp, lq; float mu, e, rep, m, I[3]; u32 groups; 
 struct alignas(16) Box { f4 lo, hi; };
 /** 一步里解算用的体：速度、角速度、这一步里挪了多少、转了多少。0 号是不动的世界，恒为零 */ struct alignas(64) SB { f4 v, w, dp, dt; };
 struct alignas(16) SX { f4 v0, w0; f4 c; float im, I[6], lk, ak; };
-struct Pair { u64 key; int a, b, m; float ax[3]; };
+struct Pair { u64 key; int a, b, m; float ax[3]; u16 sa, sb; };
 struct alignas(16) MPt { float la[3], lam, lb[3], sep; };
 /** 一片接触，跨步留着：两边各自坐标里的点、法线、上一步的冲量 */ struct alignas(16) Mani { f4 n; float na[3], nb[3], f[3], tw, tot; int np, a, b; MPt p[4]; };
 static Body B[MB]; static Shape Sh[MS]; static XF X[MS]; static Box Bx[MS]; static SB sb[MB + 1]; static SX sx[MB + 1]; static int si[MB];
@@ -26,7 +26,7 @@ INL int cls(f4 e) { float m = maxF(e[0], maxF(e[1], e[2])); return m < 0.9f ? 0 
 static u32 spread(u32 v) { v &= 0x3ff; v = (v | v << 16) & 0x030000ff; v = (v | v << 8) & 0x0300f00f; v = (v | v << 4) & 0x030c30c3; v = (v | v << 2) & 0x09249249; return v; }
 /** 高两位是大小档，低三十位是空间次序（半米或一米一格，1024 格，整条街不会绕回来） */ INL u32 cell(f4 lo, f4 hi, int c) { f4 m = (lo + hi) * S(c == 0 ? 1.f : 0.5f); int x = (int)(m[0] + 512.f), y = (int)(m[1] + 64.f), z = (int)(m[2] + 512.f); return (u32)c << 30 | spread(x) | spread(z) << 1 | spread(y) << 2; }
 static int tmpI[MS]; static u32 tmpK[MS];
-static void sortKeys(int* id, u32* k, int n) { static u32 h[3][2048]; memset(h, 0, sizeof h); for (int i = 0; i < n; i++) { h[0][k[i] & 2047]++; h[1][k[i] >> 11 & 2047]++; h[2][k[i] >> 22]++; } for (auto& r : h) { u32 a = 0; for (u32& v : r) { u32 x = v; v = a; a += x; } } auto pass = [&](const int* i0, const u32* k0, int* i1, u32* k1, u32* r, int sh) { for (int i = 0; i < n; i++) { u32 o = r[k0[i] >> sh & 2047]++; i1[o] = i0[i]; k1[o] = k0[i]; } }; pass(id, k, tmpI, tmpK, h[0], 0); pass(tmpI, tmpK, id, k, h[1], 11); pass(id, k, tmpI, tmpK, h[2], 22); memcpy(id, tmpI, n * 4); memcpy(k, tmpK, n * 4); }
+static void sortKeys(int* id, u32* k, int n, int* tmpI = ::tmpI, u32* tmpK = ::tmpK) { u32 h[3][2048]; memset(h, 0, sizeof h); for (int i = 0; i < n; i++) { h[0][k[i] & 2047]++; h[1][k[i] >> 11 & 2047]++; h[2][k[i] >> 22]++; } for (auto& r : h) { u32 a = 0; for (u32& v : r) { u32 x = v; v = a; a += x; } } auto pass = [&](const int* i0, const u32* k0, int* i1, u32* k1, u32* r, int sh) { for (int i = 0; i < n; i++) { u32 o = r[k0[i] >> sh & 2047]++; i1[o] = i0[i]; k1[o] = k0[i]; } }; pass(id, k, tmpI, tmpK, h[0], 0); pass(tmpI, tmpK, id, k, h[1], 11); pass(id, k, tmpI, tmpK, h[2], 22); memcpy(id, tmpI, n * 4); memcpy(k, tmpK, n * 4); }
 static void build(Tree& t, const int* it, int n, N4* pool, int& used) {
   t.n = n; t.item = it; t.lv = 0; if (!n) return; int c = (n + 3) >> 2; N4* L = t.lev[0] = pool + used; used += c; const f4 big = S(1e30f);
   for (int i = 0; i < c; i++) { f4 a[4], b[4]; for (int k = 0; k < 4; k++) { int j = i * 4 + k; if (j < n) { a[k] = Bx[it[j]].lo; b[k] = Bx[it[j]].hi; } else { a[k] = big; b[k] = -big; } } tr4(a[0], a[1], a[2], a[3]); tr4(b[0], b[1], b[2], b[3]); L[i] = {a[0], b[0], a[1], b[1], a[2], b[2]}; }

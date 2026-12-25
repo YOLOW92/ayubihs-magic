@@ -1,10 +1,10 @@
-// 解算：小步长软接触（一步切几小步，每小步先带修正解一遍、挪位置、再不带修正松一遍）。接触按图着色分批，同一批里没有两片接触碰同一个动体，所以能多线程加四宽一起算，结果和线程数无关。
+// 解算：小步长软接触（一步切几小步，每小步先带修正解一遍、挪位置、再不带修正松一遍）。怎么分给各线程见 main.cpp 的“分区”，结果和线程数无关。
 // 省算力的三处：① 一片接触的四个点先并成一个四阶小矩阵，点和点之间来回解只在这个小矩阵里做，体的速度只读写一次；② 每小步的热启动不用再走一遍接触——上一小步接触给每个体的总冲量，就等于它解算前后的速度差，直接按体加回去；③ 摩擦放在接触中心：两个切向加一个扭转（和现状的 Rapier 同一种模型）。
 #pragma once
 #include "world.h"
 struct alignas(16) CP { f4 aA[3], aB[3], s0, lam, tot, nm, rv; };
 struct alignas(16) Con { int a[4], b[4], m[4]; int np; f4 mA, mB, IA[6], IB[6], n[3], t[3], u[3], cA[3], cB[3], i11, i22, i12, tm, arm, mu, e, br, ms, is, l1, l2, lt, K[6]; CP p[4]; };
-static Con cons[MM / 2]; static int nCon; struct Color { int at, n; }; static Color colr[160]; static int nCol, nOvf, ovfAt;
+enum { MC = 20000 }; static Con cons[MC]; static int nCon;
 static int P_sub = 4, P_inner = 2; static float P_hz = 30, P_zeta = 10, P_push = 3, P_slop = 0.001f, P_rest = 0.5f; static float gH, gIH;
 INL void ldv(const SB* s, const int* i, f4* v, f4* w) { f4 a = s[i[0]].v, b = s[i[1]].v, c = s[i[2]].v, d = s[i[3]].v; tr4(a, b, c, d); v[0] = a; v[1] = b; v[2] = c; a = s[i[0]].w; b = s[i[1]].w; c = s[i[2]].w; d = s[i[3]].w; tr4(a, b, c, d); w[0] = a; w[1] = b; w[2] = c; }
 INL void ldp(const SB* s, const int* i, f4* v, f4* w) { f4 a = s[i[0]].dp, b = s[i[1]].dp, c = s[i[2]].dp, d = s[i[3]].dp; tr4(a, b, c, d); v[0] = a; v[1] = b; v[2] = c; a = s[i[0]].dt; b = s[i[1]].dt; c = s[i[2]].dt; d = s[i[3]].dt; tr4(a, b, c, d); w[0] = a; w[1] = b; w[2] = c; }
@@ -14,11 +14,11 @@ INL void cr3(const f4* a, const f4* b, f4* o) { o[0] = a[1] * b[2] - a[2] * b[1]
 INL void sym(const f4* I, const f4* a, f4* o) { o[0] = I[0] * a[0] + I[3] * a[1] + I[4] * a[2]; o[1] = I[3] * a[0] + I[1] * a[1] + I[5] * a[2]; o[2] = I[4] * a[0] + I[5] * a[1] + I[2] * a[2]; }
 INL void push(const Con& c, const f4* P, const f4* LA, const f4* LB, f4* vA, f4* wA, f4* vB, f4* wB) { f4 o[3]; sym(c.IA, LA, o); for (int k = 0; k < 3; k++) { vA[k] -= c.mA * P[k]; wA[k] -= o[k]; } sym(c.IB, LB, o); for (int k = 0; k < 3; k++) { vB[k] += c.mB * P[k]; wB[k] += o[k]; } }
 
-static int slot[MM + 1024], tList[MM], nT; 
-static void prep(int blk, int) {
+static int slot[MM], tList[MM], nT, lane[MM * 4]; /* 每组四片，-1 是空位 */ 
+static void prep(int blk, const int* L4) {
   Con& c = cons[blk]; const f4 Z = S(0); float *mA = (float*)&c.mA; c.np = 0; const float h = gH; auto soft = [&](float hz, float& br, float& ms, float& is) { float o = 6.2831853f * hz, a1 = 2 * P_zeta + h * o, a2 = h * o * a1, a3 = 1 / (1 + a2); br = o / a1; ms = a2 * a3; is = a3; };
   for (int l = 0; l < 4; l++) {
-    const int s = slot[blk * 4 + l]; c.m[l] = s; auto F = [&](f4& v) -> float& { return ((float*)&v)[l]; };
+    const int s = L4[l]; c.m[l] = s; auto F = [&](f4& v) -> float& { return ((float*)&v)[l]; };
     if (s < 0) { c.a[l] = c.b[l] = 0; F(c.mA) = F(c.mB) = 0; for (int k = 0; k < 6; k++) F(c.IA[k]) = F(c.IB[k]) = F(c.K[k]) = 0; for (int k = 0; k < 3; k++) F(c.n[k]) = F(c.t[k]) = F(c.u[k]) = F(c.cA[k]) = F(c.cB[k]) = 0; F(c.i11) = F(c.i22) = F(c.i12) = F(c.tm) = F(c.arm) = F(c.mu) = F(c.e) = F(c.br) = F(c.ms) = F(c.is) = F(c.l1) = F(c.l2) = F(c.lt) = 0; for (CP& p : c.p) { for (int k = 0; k < 3; k++) F(p.aA[k]) = F(p.aB[k]) = 0; F(p.s0) = F(p.lam) = F(p.tot) = F(p.nm) = F(p.rv) = 0; } continue; }
     const Mani& m = ma[s]; const Shape &A = Sh[m.a], &Q = Sh[m.b]; const int a = A.body < 0 ? 0 : si[A.body], b = Q.body < 0 ? 0 : si[Q.body]; const SX &sa = sx[a], &sc = sx[b]; c.a[l] = a; c.b[l] = b; F(c.mA) = sa.im; F(c.mB) = sc.im; for (int k = 0; k < 6; k++) { F(c.IA[k]) = sa.I[k]; F(c.IB[k]) = sc.I[k]; }
     const f4 n = m.n; f4 t = absF(n[0]) < 0.7f ? V(0, n[2], -n[1]) : V(-n[2], 0, n[0]); f4 dv = sb[b].v - sb[a].v; f4 vt = dv - n * S(dot(n, dv)); if (dot(vt, vt) > 0.01f) t = vt; t = norm(t); t[3] = 0; const f4 u = cross(n, t); for (int k = 0; k < 3; k++) { F(c.n[k]) = n[k]; F(c.t[k]) = t[k]; F(c.u[k]) = u[k]; }
