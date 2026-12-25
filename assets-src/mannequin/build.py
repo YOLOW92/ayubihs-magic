@@ -7,21 +7,43 @@ def form(sex, F):
     if os.path.exists(f): o = pickle.load(open(f, 'rb')); g = Form.__new__(Form); g.__dict__.update(o); g.F = F; g.P = F.P0; return g
     g = Form(F); d = dict(g.__dict__); d.pop('F'); pickle.dump(d, open(f, 'wb')); return g
 def area(v, t): return np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1).sum() / 2
+def far(v, t, nr, n):
+    """减到几十个面很容易塌：换几种步子各减一遍，挑离原外壳最近、没有翻面、没缩短的那个"""
+    import fast_simplification as fs; rng = np.random.RandomState(0); best = None; s0 = v[rng.permutation(len(v))[:1500]]; kd = KD(v); ext = np.ptp(v, axis=0)
+    for sch in ((1, 2, 3, 4, 5, 6, 7, 8), (2, 3, 4, 5, 6, 7), (3, 4, 5, 6, 7, 8), (4, 5, 6, 7), (5, 6, 7, 8), (7, 8, 9)):
+        for step in (.6, .35, .15):
+            a, b = v.astype(np.float32), t.astype(np.int32)
+            for g in sch:
+                for _ in range(3):
+                    if len(b) > n + 2: a, b = fs.simplify(a, b, target_count=int(min(max(n, len(b) * step), len(b) - 1)), agg=g)
+            if len(b) < 8 or len(b) > n * 1.12 + 2: continue
+            A = np.asarray(a, float)[b]; w = rng.dirichlet((1, 1, 1), (len(b), 40)); q = np.einsum('fkc,fcd->fkd', w, A).reshape(-1, 3); gn = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]); ar = np.linalg.norm(gn, axis=1) / 2; gn /= 2 * ar[:, None] + 1e-12; d1 = KD(q).query(s0)[0]; d2, i2 = kd.query(A.mean(1)); fl = (ar * ((gn * nr[i2]).sum(1) < -.1)).sum() / ar.sum(); e = d1.mean() + .3 * np.percentile(d1, 97) + (d2 * ar).sum() / ar.sum() + .3 * fl + .4 * np.abs(np.ptp(A.reshape(-1, 3), axis=0) - ext).max()
+            if best is None or e < best[0]: best = (e, np.asarray(a, float), np.asarray(b, int), fl)
+    if best is None: return simp(mk(v, t, 0, n=nr), n)
+    return mk(best[1], best[2], 0)
 def hull2(m, n, h=.011, off=.013):
     """最远一级：把一件里所有层并成一个外壳再减面，不会破、不会翻"""
     from skimage.measure import marching_cubes; from trimesh import Trimesh; p = m['v'][np.unique(m['t'])]; q = [m['v'][m['t']].mean(1), p] + [(m['v'][m['t'][:, a]] + m['v'][m['t'][:, (a + 1) % 3]]) / 2 for a in range(3)]; q = np.vstack(q); lo = p.min(0) - off * 2 - h; nn = np.ceil((p.max(0) + off * 2 + h - lo) / h).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[a] + np.arange(nn[a]) * h for a in range(3)], indexing='ij'), -1).reshape(-1, 3); d = KD(q).query(g, workers=4)[0].reshape(nn); oc = np.pad(d < off, 6); from scipy.ndimage import distance_transform_edt as EDT, binary_fill_holes as BF, gaussian_filter as GF; fw = lambda a, ax: np.maximum.accumulate(a, ax); bw = lambda a, ax: np.flip(np.maximum.accumulate(np.flip(a, ax), ax), ax); ins = fw(oc, 0).astype(int) + bw(oc, 0) + fw(oc, 2) + bw(oc, 2) >= 4; oc = oc | ins; sd = GF(np.where(oc, -EDT(oc) + .5, EDT(~oc) - .5), .7); v, t, _, _ = marching_cubes(sd, 0, spacing=(h,) * 3); v += lo - 6 * h; c = Trimesh(v, t, process=False).split(only_watertight=False); c = max(c, key=lambda z: len(z.faces)); v, t = np.array(c.vertices), np.array(c.faces); nr = vnormals(v, t)
     if ((v - v.mean(0)) * nr).sum() < 0: t = t[:, ::-1]; nr = -nr
-    v = v - nr * off * .85; r = simp(mk(v, t, 0, n=nr), n); fn = vnormals(r['v'], r['t']); fc = r['v'][r['t']].mean(1); gn = np.cross(r['v'][r['t'][:, 1]] - r['v'][r['t'][:, 0]], r['v'][r['t'][:, 2]] - r['v'][r['t'][:, 0]]); gn = norm(gn); C = m['v'][m['t']].mean(1); CN = m['n'][m['t']].mean(1); dd, ii = KD(C).query(fc, k=12); cost = dd + .03 * (1 - (CN[ii] * gn[:, None]).sum(2)); f = ii[np.arange(len(fc)), cost.argmin(1)]; zf = m['z'][m['t'][f, 0], 0]; V = r['v'][r['t']].reshape(-1, 3); N = fn[r['t']].reshape(-1, 3); o = mk(V, np.arange(len(V)).reshape(-1, 3), 0, m['uv'][m['t'][f]].reshape(-1, 2), N); o['z'][:, 0] = np.repeat(zf, 3); return o
+    v = v - nr * off * .85; r = far(v, t, nr, n); fn = vnormals(r['v'], r['t']); fc = r['v'][r['t']].mean(1); gn = np.cross(r['v'][r['t'][:, 1]] - r['v'][r['t'][:, 0]], r['v'][r['t'][:, 2]] - r['v'][r['t'][:, 0]]); gn = norm(gn); C = m['v'][m['t']].mean(1); CN = m['n'][m['t']].mean(1); dd, ii = KD(C).query(fc, k=12); cost = dd + .03 * (1 - (CN[ii] * gn[:, None]).sum(2)); f = ii[np.arange(len(fc)), cost.argmin(1)]; zf = m['z'][m['t'][f, 0], 0]; V = r['v'][r['t']].reshape(-1, 3); N = fn[r['t']].reshape(-1, 3); o = mk(V, np.arange(len(V)).reshape(-1, 3), 0, m['uv'][m['t'][f]].reshape(-1, 2), N); o['z'][:, 0] = np.repeat(zf, 3); return o
+def tuck(a, b):
+    """里层布料露到外层外面的地方，按回外层里面"""
+    from garment import boundary; edge = np.zeros(len(b.x), bool); [edge.__setitem__(l, True) for l in boundary(b.t)]; kd = KD(b.x); x = a.x.copy(); tot = np.zeros(len(x))
+    for it in range(3):
+        d, i = kd.query(x); h = ((x - b.x[i]) * b.n[i]).sum(1); k = (d < .045) & (h > -.0065) & ~edge[i] & ((a.n * b.n[i]).sum(1) > -.3); mv_ = np.where(k, np.minimum(h + .0065, .04), 0.)
+        if it == 0: n0 = k.sum()
+        x -= b.n[i] * mv_[:, None]
+    a.x = lap(x, a.t, 2, .4, np.clip(np.linalg.norm(x - a.x, axis=1) / .003, 0, 1)); a.n = vnormals(a.x, a.t); print('按回', int(n0), '点')
 def mv(m, d): return dict(m, v=m['v'] + d)
 def make(R, log=True):
-    t0 = time.time(); F = Fig(R['body'], R['pose']); K = Kit(F, form(R['body'], F)); K.outfit = R['outfit']; K.pose = R['pose']; fg = F.fg; up, o = K.up, K.o; UP, O = PART['hips'], PART['leg']; hd = pickle.load(open(W + f"head_{R['body']}.pkl", 'rb')); lib = pickle.load(open(W + 'shoes.pkl', 'rb')); P = {k: [] for k in range(1, 9)}     # 件号 -> [(网格, 重要度)]
+    t0 = time.time(); F = Fig(R['body'], R['pose']); K = Kit(F, form(R['body'], F)); K.outfit = R['outfit']; K.over = False; K.pose = R['pose']; fg = F.fg; up, o = K.up, K.o; UP, O = PART['hips'], PART['leg']; hd = pickle.load(open(W + f"head_{R['body']}.pkl", 'rb')); lib = pickle.load(open(W + 'shoes.pkl', 'rb')); P = {k: [] for k in range(1, 9)}     # 件号 -> [(网格, 重要度)]
     cloth = WEAR[R['outfit']](K); legbare = R['outfit'] in ('O5', 'O10'); G = []      # G: 每样东西 (给定面数和级别 -> [(件号, 面片组)], 面积权重)
     def route(kind, m):
         if kind == 'torso': return [(3, m)]
         if kind == 'skirt': return [(UP, m)]
-        if kind == 'bot': a, b = split(m, K.f_leg(m['X'], o)); return [(O, a), (UP, b)]
+        if kind == 'bot': over = split(m, K.f_leg(m['X'], o) + .07)[0] if K.over else None; a, b = split(m, K.f_leg(m['X'], o)); a = over if K.over else a; return [(O, a), (UP, b)]
         r = []
-        for c in 'LR': a, m = split(m, K.f_arm(m['X'], c)); r.append((PART['arm' + c], a))
+        for c in 'LR': ar_ = split(m, K.f_arm(m['X'], c) + .05)[0] if K.over else None; a, m = split(m, K.f_arm(m['X'], c)); r.append((PART['arm' + c], ar_ if K.over else a))
         return r + [(3, m)]
     mem = {}
     def conform(g, n):
@@ -33,6 +55,9 @@ def make(R, log=True):
         return o
     for kind, g, imp in cloth:
         G.append((lambda n, lv, g=g, kind=kind: [q for m in [g.level(n, lv == 0)] + (conform(g, n) if lv == 0 else [simpS(d, max(6, len(d['t']) // 5)) for d in g.det if np.ptp(d['v'], axis=0).max() > .11]) for q in route(kind, m)], area(g.x, g.t) * imp, sum(len(d['t']) for d in g.det), g))
+    outer = [g for kd, g, _ in cloth if kd == 'top'][0]
+    for kd, g, _ in cloth:
+        if kd in ('bot', 'skirt'): tuck(g, outer)
     K.top = next(g for kd, g, _ in cloth if kd == 'top'); K.pose = R['pose']
     # 头、脖子
     h = hd[R['face']]; X = h['v']; b = F.bind(X); v = b.end(); hm = S(X, v, h['t'], 'paint', h['uv'], vnormals(v, h['t'])); f = K.f_neck(X)
@@ -50,13 +75,15 @@ def make(R, log=True):
     for c in 'LR': one(PART['arm' + c], hand(K, c), 3.4)
     sole = 0; soles = []
     for c in 'LR':
-        s = shoe(K, SHOE[R['outfit']][R['body']], c, lib); soles.append(s['v']); one(UP if c == up else O, s, 1.5); sole = min(sole, s['v'][:, 1].min()); a = K.J('foot' + c); yt = a[1] + (.42 if legbare else .13); lg = K.body(lambda X: np.minimum(np.minimum(yt - X[:, 1], X[:, 1] - (a[1] - .012)), X[:, 0] * (1 if c == 'L' else -1) + .02), 'trim' if R['outfit'] == 'O10' else 'shoes'); lg['v'] = lg['v'] + lg['n'] * .002; one(UP if c == up else O, lg, .8)
+        s = shoe(K, SHOE[R['outfit']][R['body']], c, lib)
+        if SHOE[R['outfit']][R['body']] == 'boot' and not legbare: s = split(s, .098 - s['X'][:, 1])[0]
+        soles.append(s['v']); one(UP if c == up else O, s, 1.5); sole = min(sole, s['v'][:, 1].min()); a = K.J('foot' + c); yt = a[1] + (.42 if legbare else .13); lg = K.body(lambda X: np.minimum(np.minimum(yt - X[:, 1], X[:, 1] - (a[1] - .012)), X[:, 0] * (1 if c == 'L' else -1) + .02), 'trim' if R['outfit'] == 'O10' else 'shoes'); lg['v'] = lg['v'] + lg['n'] * .002; one(UP if c == up else O, lg, .8)
     K.lift = -sole; seat = fg['T']['seat']
     if seat is None: w_ = np.vstack(soles); K.lift = max(-sole, .008 - w_[np.hypot(w_[:, 0], w_[:, 2]) < .185][:, 1].min(initial=9))
     # 插接口
     caps = {k: [] for k in range(1, 7)}
     for c in 'LR':
-        sx = 1 if c == 'L' else -1; a = K.J('uparm' + c); n = norm(np.array([sx * .95, -.32, 0])); p = a + n * .006 + [0, -.012, 0]; caps[3].append(K.cap(p, n, 'clav' + c, .060, r0=.022)); caps[PART['arm' + c]].append(K.cap(p + n * .002, -n, 'uparm' + c, .058, r0=.022, depth=.05))
+        sx = 1 if c == 'L' else -1; a = K.J('uparm' + c); n = norm(np.array([sx * .95, -.32, 0])); p = a + n * .006 + [0, -.012, 0]; caps[3].append(K.cap(p, n, 'clav' + c, .060, r0=.028)); caps[PART['arm' + c]].append(K.cap(p + n * .002, -n, 'uparm' + c, .058, r0=.028, depth=.05))
     p = np.array([0, K.waist, K.J('spine1')[2]]); caps[3].append(K.cap(p + [0, .002, 0], [0, -1, 0], 'spine1', .17, r0=.012, seg=20, plate=.035)); caps[1].append(K.cap(p, [0, 1, 0], 'hips', .17, r0=.012, seg=20, plate=.035))
     sx = 1 if o == 'L' else -1; n = norm(np.array([sx * .62, -1, 0])); q = np.array([sx * .10, K.hp - .115 + .062, K.J('thigh' + o)[2]]); q = q - n * ((q - [0, K.hp - .115, 0]) @ n); caps[1].append(K.cap(q, n, 'hips', .082, r0=.010, plate=.028)); caps[2].append(K.cap(q + n * .002, -n, 'thigh' + o, .082, r0=.010, plate=.028))
     caps[4].append(K.cap(K.neckp + K.neckn * .001, -K.neckn, 'neck', .07, r0=.001, plate=.018, depth=.004)); caps[3].append(K.cap(K.neckp - K.neckn * .001, K.neckn, 'neck', .07, r0=.001, plate=.018, depth=.004))
@@ -66,21 +93,22 @@ def make(R, log=True):
     d = np.array([0, K.lift, 0]); L0, L1, L2 = {}, {}, {}; big = {}
     # 三级细节：按表面积和重要度分面
     fix = [sum(len(c['t']) for v in caps.values() for c in v) + sum(g[2] for g in G) * 1.06 + 260 + 500, sum(g[2] for g in G) * .16 + 110, 0]; pr = [sum(len(x['t']) for q in prs.values() for x in q['lod'][lv].values()) for lv in range(3)]; tw = sum(g[1] ** .9 for g in G); T0 = {}
-    for lv, (L, N) in enumerate(((L0, 13900), (L1, 2150))):
+    for lv, (L, N) in enumerate(((L0, 12600), (L1, 2150))):
         n = N - fix[lv] - pr[lv]; capn = sum(len(c['t']) for v in caps.values() for c in v)
         for tryn in range(4):                                     # 折边、裁线会多出些面，量一遍再收
             L.clear()
             for fn, w, _, _g in G:
                 for k, m in fn(max(int(n * w ** .9 / tw), 30), lv):
                     if len(m['t']): L.setdefault(k, []).append(tomesh(m))
-            got = sum(len(m['t']) for v in L.values() for m in v) + pr[lv] + (capn + 330 if lv == 0 else 75); lim = 13900 if lv == 0 else 2170
+            got = sum(len(m['t']) for v in L.values() for m in v) + pr[lv] + (capn + 330 if lv == 0 else 75); lim = 12600 if lv == 0 else 2170
             if got <= lim: break
             n -= (got - lim) * 1.12
     for k in caps:
         if k in L0: L0[k] += caps[k]
-    dense = {}
+    dense = {}; K.over = True
     for fn, w, _, _g in G:
         for k, m in fn(9000, 1): dense.setdefault(k, []).append(tomesh(m) if k != 3 else sub(tomesh(m), m['z'][m['t'][:, 0], 0] != 0))
+    K.over = False
     B2 = {4: 74, 3: 88, 5: 38, 6: 38, UP: 46, O: 40}; av = 372 - pr[2] - 5; sc_ = av / sum(B2.values())
     for k, v in dense.items(): L2[k] = [hull2(cat(v), B2[k] * sc_)]
     for (c, nme), q in prs.items():
@@ -94,10 +122,13 @@ def make(R, log=True):
     else:                                        # 坐姿：臀底抬到椅面
         pass
     occ = cat([v[0] for v in parts.values()]); occ1 = cat([v[1] for v in parts.values()])
-    for k, v in parts.items(): ao(v[0], occ); ao(v[1], occ); ao(v[2], occ1)
+    for k, v in parts.items(): ao(v[0], occ); ao(v[1], occ); 0
     PF = {}
     for fn, w, _, _g in G:
         for k, m in fn(int(1500 * w ** .9 / tw) + 40, 1): PF.setdefault(k, []).append(m)
+    allm = cat([v[0] for k_, v in parts.items() if k_]); kt = KD(allm['v'])            # 远级的遮蔽抄近级外表面的，别现算：胳膊伸进躯干那截会发黑
+    for k, v in parts.items():
+        if k and len(v[2]['v']): dd, ii = kt.query(v[2]['v'], k=8); v[2]['z'][:, 1] = np.maximum(allm['z'][ii, 1].max(1), .45)
     fr = frags(K, PF, None, d)
     for q in fr: ao(q[2], q[2], k=24, dist=.12)
     height = max(v[0]['v'][:, 1].max() for k, v in parts.items() if k in (3, 4)); rec = dict(parts=parts, frags=fr, clear=clear, height=height, pmass=pm, ptough=pt, pmat=pmat, com=fg['com'], lift=K.lift); print(R['id'], 'L0', sum(len(v[0]['t']) for v in parts.values()), 'L1', sum(len(v[1]['t']) for v in parts.values()), 'L2', sum(len(v[2]['t']) for v in parts.values()), '碎', [len(q[2]['t']) for q in fr], '抬 %.3f 高 %.3f %.0f 秒' % (K.lift, height, time.time() - t0), flush=True); return rec

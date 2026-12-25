@@ -191,3 +191,9 @@
 - Wood Crack 1 — corkscr3w — https://freesound.org/s/183453/ — CC0 1.0
 - Wood Crack 5 — corkscr3w — https://freesound.org/s/183450/ — CC0 1.0
 - 空心玻璃钢壳、钢底座、碎片、开裂、伞骨和伞面的声音按尺寸合成（assets-src/mannequin/audio/shell.py、build.py），自有。
+
+## 人偶（public/assets/mannequin）
+- 身体底模、变形目标、骨骼权重：MakeHuman 1.x 的 base.obj、targets/macrodetails、rigs/default — https://github.com/makehumancommunity/makehuman ，数据文件 CC0 1.0。加工：改尺寸到女 1.72 米、男 1.82 米，抹掉五官、手指并拢、拆成插接件。
+- 衣服、头发、鞋、配件、底座、织纹贴图：全部由 assets-src/mannequin 里的程序生成（版型、布料解算、有向距离场塑形），没有用别人的模型或贴图。试看过 MakeHuman 的 CC0 衣物包（suits01、shirts01、pants01、skirts01、hats01），没有采用。
+- 车站的立体字、招牌字（`assets-src/station/glyphs.json`、`plaza_glyphs.json`）：取自 Noto Sans CJK JP Bold 的字形轮廓，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用字形，没有分发字体文件）
+- 车站广场的铜像「電車を聴く鹿」、地面补丁和全部家具：本项目自己写的程序生成，没有外来素材

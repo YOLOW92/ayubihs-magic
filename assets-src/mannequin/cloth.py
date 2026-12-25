@@ -126,6 +126,6 @@ class Cloth:
             s.v[s.w == 0] = 0; px = s.x.copy(); s.x += s.v * h
             if len(s.pin): s.x[s.pin] = pinf(t + (q + 1) * h)
             s_bend(s.x, s.w, s.b, s.bk, ab, s.bo); s_dist(s.x, s.w, s.e, L, al, s.eo); s_self(s.x, s.w, N, s.thick, s.out); s_body(s.x, px, s.w, cp, cn, cv, th, s.mu, h)
-            if floor is not None: k = (s.x[:, 1] < floor[0]) & (s.x[:, 2] < floor[1]) & (s.w > 0); s.x[k, 1] += np.minimum(floor[0] - s.x[k, 1], .002)
+            if floor is not None: k = (s.x[:, 1] < floor[0]) & (s.x[:, 2] < floor[1]) & (s.w > 0) & floor[2]; s.x[k, 1] += np.minimum(floor[0] - s.x[k, 1], .002)
             s.v = (s.x - px) / h
     def stretch(s): l = np.linalg.norm(s.x[s.e[:, 0]] - s.x[s.e[:, 1]], axis=1) / s.L; return np.percentile(l, [1, 50, 99]).round(3)

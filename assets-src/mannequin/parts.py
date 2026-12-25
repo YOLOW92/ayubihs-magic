@@ -58,7 +58,7 @@ class Kit:
 class Gar:
     """一件解算完的衣服，外加细部的贴法"""
     def __init__(s, g, x, zone, period=None):
-        s.g, s.X, s.t, s.x = g, g['X'], g['t'], x; s.n = vnormals(x, s.t); s.nX = vnormals(s.X, s.t); s.zone = zone; s.rm = RayMeshIntersector(trimesh.Trimesh(s.X, s.t, process=False)); s.det = []; s.zones = []; s.rim = None; s.lin = []; s.uv = np.zeros((len(s.X), 2))
+        s.g, s.X, s.t, s.x = g, g['X'], g['t'], x; s.n = vnormals(x, s.t); s.nX = vnormals(s.X, s.t); s.zone = zone; s.rm = RayMeshIntersector(trimesh.Trimesh(s.X, s.t, process=False)); s.det = []; s.zones = []; s.rim = None; s.lin = []; s.lin1 = []; s.uv = np.zeros((len(s.X), 2))
     def base(s, uv): return S(s.X, s.x, s.t, s.zone, uv, s.n)
     def hit(s, o, d):
         """从 o 沿 d 找版型表面第一个点 → (三角形, 重心坐标, 命中掩码)"""
@@ -100,14 +100,20 @@ class Gar:
             a, c = split(b, f(b['X'])); a['z'][:, 0] = ZONE[zn]; b = scat([a, c])
         o = [b]; s.last = b
         if rim and s.rim: o += rimS(b, **s.rim)
-        for f, off in s.lin: q = ssub(b, (f(b['X'])[b['t']] > 0).all(1)); q = dict(q, v=q['v'] - q['n'] * off, n=-q['n'], t=q['t'][:, ::-1], z=q['z'] * [1, .45, 1]); o.append(q)
+        for f, off in (s.lin if rim else s.lin1): q = ssub(b, (f(b['X'])[b['t']] > 0).all(1)); q = dict(q, v=q['v'] - q['n'] * off, n=-q['n'], t=q['t'][:, ::-1], z=q['z'] * [1, .45, 1]); o.append(q)
         return scat(o)
 def simpS(m, n):
+    """减面。减得太狠整只袖子会塌掉，所以量一遍面积，丢多了就放宽"""
     if len(m['t']) <= n: return m
-    v, t = m['v'].astype(np.float32), m['t'].astype(np.int32); import fast_simplification as fs
-    for a in (2, 4, 6, 9, 10):
-        v, t = fs.simplify(v, t, target_count=int(n), agg=a)
-        if len(t) <= n * 1.05: break
+    import fast_simplification as fs
+    ar = lambda v, t: np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1).sum(); A0 = ar(m['v'], m['t']); w = weldt(m)
+    for tryn in range(7):
+        v, t = m['v'].astype(np.float32), w.astype(np.int32); cur = len(t)
+        for a in (2, 3, 4, 5, 6, 7, 8, 9):
+            v, t = fs.simplify(v, t, target_count=int(min(max(n, cur * .35), cur - 1)), agg=a); cur = len(t)
+            if cur <= n * 1.05: break
+        if len(t) and ar(v, t) > .86 * A0: break
+        n = n * 1.35
     v = np.asarray(v, float); t = np.asarray(t, int); d, i = KD(m['v']).query(v, k=6); fn = vnormals(v, t); c = d + .02 * (1 - (m['n'][i] * fn[:, None]).sum(2)); j = i[np.arange(len(v)), c.argmin(1)]; nn = m['n'][j].copy(); bad = (nn * fn).sum(1) < .25; nn[bad] = fn[bad]; o = dict(v=v, t=t, n=nn, X=m['X'][j] + 0, uv=m['uv'][j].copy(), z=m['z'][j].copy()); return uvS(o)
 def uvS(m, jump=.20):
     """贴图接缝：同一三角形里跳太远的角拆点挪近"""

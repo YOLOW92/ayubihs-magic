@@ -1,12 +1,12 @@
 """十套衣服：版型 + 解算 + 细部。wear(K, 套名) 返回 [(件类, 面片组)]，件类 top = 躯干加两袖，bot = 两腿，torso = 只归躯干"""
 import numpy as np, pickle, os
 from parts import *; from clothes import *; from garment import *
-CACHE = '/content/mqb/work/pat/'; VER = 4
+CACHE = '/content/mqb/work/pat/'; VER = 8
 def pat(K, name, fn):
     """版型只跟性别有关，存盘"""
     os.makedirs(CACHE, exist_ok=True); f = f'{CACHE}{name}_{K.sex}_{VER}.pkl'
     if os.path.exists(f): return pickle.load(open(f, 'rb'))
-    g = fn(K.F, K.G); pickle.dump(g, open(f + f'.{os.getpid()}', 'wb')); os.replace(f + f'.{os.getpid()}', f); return g
+    g = fn(K.F, K.G); g.pop('scale', None); pickle.dump(g, open(f + f'.{os.getpid()}', 'wb')); os.replace(f + f'.{os.getpid()}', f); return g
 def cyl_uv(K, X):
     """贴图坐标：躯干绕身体轴，袖子绕胳膊轴，按米"""
     P = K.J; u = np.arctan2(X[:, 0], X[:, 2] - .0) * .15 + .6; uv = np.c_[u, X[:, 1]]
@@ -18,7 +18,7 @@ def near_neck(K, X, y0): return np.where(X[:, 1] > y0)[0]
 def legs_out(K, k): F = K.F; F.extra = np.maximum(F.extra, k * np.clip(F.w[:, [IDX[q] for q in ('hips', 'thighL', 'thighR', 'calfL', 'calfR', 'spine1')]].sum(1), 0, 1))
 def torso_out(K, k, arms=0): F = K.F; w = np.clip(F.w[:, [IDX[q] for q in ('hips', 'spine1', 'spine2', 'chest', 'clavL', 'clavR')]].sum(1), 0, 1); F.extra = np.maximum(F.extra, k * w + arms * np.clip(F.isarm - F.ishand, 0, 1))
 def pants(K, name='slacks', zone='bottom', fly=True, belt=True, **k):
-    F = K.F; ft = F.w[:, [IDX[q] for q in ('footL', 'footR', 'toeL', 'toeR')]].sum(1); y0 = F.rest[:, 1]; F.extra = np.maximum(F.extra, .015 * np.clip(ft * 1.3, 0, 1) + (0.006 * np.clip((.22 - y0) / .08, 0, 1) if SHOE[K.outfit][K.sex] == 'boot' else 0) * (np.abs(F.rest[:, 0]) < .3)); g = pat(K, name, lambda F, G: trousers(F, G, **k)); x = dress(K.F, g, K.F.col(), log=name, floor=sit(K)); r = Gar(g, x, zone); r.rim = dict(th=.0025, depth=.03); r.uv = leg_uv(K, r.X); r.lin = [(lambda X: g['hemy'] + .045 - X[:, 1], .003)]; yw = g['yw']; hp = K.hp
+    F = K.F; ft = F.w[:, [IDX[q] for q in ('footL', 'footR', 'toeL', 'toeR')]].sum(1); y0 = F.rest[:, 1]; F.extra = np.maximum(F.extra, .014 * ss(.17, .07, y0) * (np.abs(F.rest[:, 0]) < .3) ); g = pat(K, name, lambda F, G: trousers(F, G, **k)); g['scale'] = lambda m, d: 1 + .022 * d[:, 1] ** 2; x = dress(K.F, g, K.F.col(), log=name, floor=sit(K)); r = Gar(g, x, zone); r.rim = dict(th=.0025, depth=.03); r.uv = leg_uv(K, r.X); r.lin = [(lambda X: g['hemy'] + .10 - X[:, 1], .003)]; yw = g['yw']; hp = K.hp
     if fly:
         r.patch([[-.012, yw - .16], [.014, yw - .17], [.017, yw - .005], [-.012, yw - .005]], off=0, th=.0012, step=.05, grid=.05)
     for sx in (1, -1):
@@ -43,13 +43,21 @@ def welt(r, x, y, w, h=.007, rot=0., flap=0., **k):
     """袋口：一条压线，flap>0 时下面带袋盖"""
     c, s = np.cos(rot), np.sin(rot); R = np.array([[c, -s], [s, c]]); q = lambda P: np.array(P) @ R.T + [x, y]; r.patch(q([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]), off=0, th=.0022, step=.04, grid=.05, **k)
     if flap: r.patch(q([[-w / 2 + .002, -flap + .004], [-w / 2 + .008, -flap], [w / 2 - .008, -flap], [w / 2 - .002, -flap + .004], [w / 2, 0], [-w / 2, 0]]), off=.0008, th=.003, step=.04, grid=.035, **k)
+def slack(K, k=.035):
+    """袖子顺长多给一点料，弯肘处才堆得出褶"""
+    ax = {s: (K.J('uparm' + s), norm(K.J('hand' + s) - K.J('uparm' + s))) for s in 'LR'}
+    def f(m, d):
+        o = np.ones(len(m))
+        for s, (a, u) in ax.items(): o += k * np.clip(((m - a) @ u - .06) / .08, 0, 1) * (np.abs(m[:, 0]) > abs(a[0]) + .02) * (m[:, 0] * a[0] > 0) * (d @ u) ** 2
+        return o
+    return f
 def pin_top(K, g, ny=.03, extra=None):
     """肩领钉住：衣领一圈和肩线跟身体走，其余自由"""
     X = g['X']; nk = K.J('neck'); a = K.J('uparmL'); k = (X[:, 1] > nk[1] - ny) & (np.abs(X[:, 0]) < .12)
     if extra is not None: k |= extra(X)
-    g['pin'] = np.where(k)[0]; return g
+    g['pin'] = np.where(k)[0]; g['scale'] = slack(K, .03 if g.get('B', 0) > 2e-4 else .045); return g
 def suit(K):
-    m = K.sex == 'm'; L = pants(K); hp, nk, yb = K.hp, K.J('neck'), None; g = pat(K, 'jacket', jacket); yb = g['yb']; hem = g['hem']; torso_out(K, .004, 0); pin_top(K, g, .035, lambda X: (X[:, 2] > 0) & ((np.hypot(X[:, 0], X[:, 1] - yb + .008) < .022) | ((X[:, 1] > yb) & (np.abs(X[:, 0]) < np.interp(X[:, 1], [yb, yb + .10, yb + .22, K.J('neck')[1] - .03], [.02, .075, .115, .12]))))); x = dress(K.F, g, K.F.col(), log='西装', settle=60, floor=sit(K)); r = Gar(g, x, 'top'); r.rim = dict(th=.0035, depth=.025); r.uv = cyl_uv(K, r.X); r.lin = [(lambda X: hp + .03 - X[:, 1], .0036)]
+    m = K.sex == 'm'; L = pants(K); hp, nk, yb = K.hp, K.J('neck'), None; g = pat(K, 'jacket', jacket); yb = g['yb']; hem = g['hem']; torso_out(K, .004, 0); pin_top(K, g, .035, lambda X: (X[:, 2] > 0) & ((np.hypot(X[:, 0], X[:, 1] - yb + .008) < .022) | ((X[:, 1] > yb) & (np.abs(X[:, 0]) < np.interp(X[:, 1], [yb, yb + .10, yb + .22, K.J('neck')[1] - .03], [.02, .075, .115, .12]))))); x = dress(K.F, g, K.F.col(), log='西装', settle=60, floor=sit(K)); r = Gar(g, x, 'top'); r.rim = dict(th=.0035, depth=.025); r.uv = cyl_uv(K, r.X); r.lin = [(lambda X: hp + .03 - X[:, 1], .0036)] + [(cuffline(K, c, .07), .003) for c in 'LR']
     r.rim['skip'] = VSKIP(yb); top = nk[1]; k = 1. if m else .86; V = lambda t: np.interp(t, [0, .1, .22, top - .03 - yb], [.004, .034, .066, .084])      # 前襟边离中线多远
     H = top - yb
     for sx in (1, -1):
@@ -75,7 +83,7 @@ def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t
 def sit(K): return (K.F.fg['P'][IDX['thigh' + K.up]][1] - (.085 if K.sex == 'f' else .092), K.F.fg['P'][IDX['calf' + K.up]][2] - .09) if K.F.fg['T']['seat'] else None
 def tops(K, name, fn, pins=None, ny=.03, settle=60, legs=.009, zone='top', rim=.003, lin=None, **k):
     """解算一件上衣，返回 Gar"""
-    g = pat(K, name, fn); pin_top(K, g, ny, pins); x = dress(K.F, g, K.F.col(), log=name, settle=settle, floor=sit(K), **k); r = Gar(g, x, zone); r.rim = dict(th=rim, depth=.02); r.uv = cyl_uv(K, r.X); y0 = K.hp + (.03 if lin is None else lin); r.lin = [(lambda X: y0 - X[:, 1], rim)]; return r
+    g = pat(K, name, fn); pin_top(K, g, ny, pins); x = dress(K.F, g, K.F.col(), log=name, settle=settle, floor=sit(K), **k); r = Gar(g, x, zone); r.rim = dict(th=rim, depth=.02); r.uv = cyl_uv(K, r.X); y0 = K.hp + (.03 if lin is None else lin); r.lin1 = [(lambda X: hem1 - X[:, 1], rim)] if g['hem'] < K.hp - .2 else []; hem1 = K.hp - .12; r.lin = [(lambda X: y0 - X[:, 1], rim)] + [(cuffline(K, c, .075), rim) for c in 'LR']; return r
 def cuffline(K, c, d):
     """离袖口 d 米处"""
     a, b = K.J('loarm' + c), K.J('hand' + c); u = norm(b - a); return lambda X: np.where(X[:, 0] * (1 if c == 'L' else -1) > .24, (X - b) @ u + d, -1.)
@@ -89,18 +97,18 @@ def puff(r, K, pitch=.078, h=.017):
     s = np.abs(np.sin(ph * np.pi)); th = np.arctan2(X[:, 0], X[:, 2]) * 9; wr = np.sin(X[:, 0] * 190 + 1.7 * np.sin(X[:, 1] * 60)) * np.cos(X[:, 2] * 170 + X[:, 1] * 30); r.x = r.x + r.n * (h * s ** .55 + .0022 * wr * np.exp(-(s / .5) ** 2))[:, None]; r.n = vnormals(r.x, r.t)
 def zipper(r, y0, y1, x=0., w=.011, zone='metal'):
     r.patch([[x - w * 1.6, y0], [x + w * 1.6, y0], [x + w * 1.6, y1], [x - w * 1.6, y1]], off=.0003, th=.0014, step=.06, grid=.04, zone='trim'); r.patch([[x - w * .35, y0 + .005], [x + w * .35, y0 + .005], [x + w * .35, y1 - .003], [x - w * .35, y1 - .003]], off=.0012, th=.0016, step=.06, grid=.05, zone=zone)
-def stand(K, zone, yb, yf, h, gap=.008, open_=4, th=.004, out=.004, seg=28, close=False, fold=None):
+def stand(K, zone, yb, yf, h, gap=.008, open_=4, th=.004, out=.004, seg=28, close=False, fold=None, fl=.014):
     """立领；fold = 翻下来的长度"""
     R = neck_ring(K, yb, yf, gap)
     def prof(p):
         if fold: return [(0, -.012), (.001, h * .6), (.004, h), (.012, h + .004), (.020, h - .008), (.025, h - fold * .6), (.030, h - fold)]
-        return [(0, -.014), (.001, h * .4), (out * .6, h * .8), (out, h), (out + th, h + .002), (out + th + .001, h * .55), (out + th + .002, .004), (out + th + .016, -.016)]
+        return [(0, -.014), (.001, h * .4), (out * .6, h * .8), (out, h), (out + th, h + .002), (out + th + .001, h * .55), (out + th + .002, .004), (out + th + fl, -.016 - .2 * (fl - .014))]
     return collar(K, R, prof, (open_, 360 - open_), zone, seg=seg, th=.0025, close=close)
 def hood_down(K, zone, yb, yf, size=1., gap=.010):
     R = neck_ring(K, yb, yf, gap); rng = np.random.RandomState(3)
     def prof(p): e = abs(((p + 180) % 360) - 180); f = ss(35, 150, e) * size; return [(0, -.012), (.004, .018 + .012 * f), (.018 + .012 * f, .034 + .022 * f), (.040 + .030 * f, .022 + .020 * f), (.050 + .048 * f, -.010 - .015 * f), (.050 + .052 * f, -.036 - .055 * f), (.040 + .040 * f, -.050 - .105 * f), (.018 + .016 * f, -.056 - .125 * f)]
     nz = lambda X: norm(X - [0, X[:, 1].mean(), 0]) * (.006 * np.sin(X[:, 1] * 95 + X[:, 0] * 55 + 2 * np.sin(X[:, 0] * 38)) + .004 * np.sin(X[:, 0] * 130 - X[:, 1] * 60))[:, None]
-    return collar(K, R, prof, (22, 338), zone, seg=40, th=.004, noise=nz)
+    return collar(K, R, prof, (22, 338), zone, seg=40, th=.004, noise=nz, bone='chest')
 def scarf(K, zone, yb, yf, r=1.):
     """围巾：绕脖子一大圈，斜着起褶"""
     R = neck_ring(K, yb, yf, .012)
@@ -125,7 +133,7 @@ def coat_collar(K, r, zone, open_=44, stand_=.032, leaf=.060, gap=.013):
     def prof(p): e = abs(((p + 180) % 360) - 180); f = ss(open_, open_ + 60, e); st = stand_ * (.35 + .65 * f); return [(0, -.008), (.002, st * .7), (.006, st), (.012, st + .003), (.019, st - .012), (.030, st - leaf * .65), (.038, st - leaf * (.75 + .25 * f))]
     r.det.append(collar(K, R, prof, (open_, 360 - open_), zone, seg=28, th=.0045))
 def trench(K):
-    m = K.sex == 'm'; L = pants(K, 'slim', thigh=.080, knee=.058, hem=.047, ease=.008); hp = K.hp; nk = K.J('neck')[1]; yw = hp + (.10 if m else .14); Vp = [(0, .004), (.35, .040), (.7, .070), (1, .080)]; vb = .21 if m else .235; torso_out(K, .006)
+    m = K.sex == 'm'; L = pants(K, 'slim', thigh=.080, knee=.058, hem=.053, ease=.008); hp = K.hp; nk = K.J('neck')[1]; yw = hp + (.10 if m else .14); Vp = [(0, .004), (.35, .040), (.7, .070), (1, .080)]; vb = .21 if m else .235; torso_out(K, .006)
     def fn(F, G):
         def ease(p): y = p[:, 1]; w = np.exp(-((y - yw) / .035) ** 2); lo = np.clip((yw - .03 - y) / .5, 0, 1); return .026 - .014 * w + .075 * lo + .010 * np.exp(-((y - J(F, 'chest')[1] - .05) / .10) ** 2)
         return top(F, G, -.40, ease, sleeve=(.064, .058, .056) if not m else (.074, .066, .062), wrist=.002, V=(vb, Vp), front=(-.12, .055), vent=(-.08, .035), rho=.30, B=1.3e-4, thick=.0055, mu=.35, off=.010)
@@ -142,9 +150,9 @@ def trench(K):
     return L + [('top', r, 1.), inner_front(K, hp + vb - .04)]
 def puffer(K):
     m = K.sex == 'm'; L = pants(K, 'jeans', thigh=.082 if not m else .088, knee=.064, hem=.056, ease=.009); hp = K.hp; nk = K.J('neck')[1]; torso_out(K, .006)
-    fn = lambda F, G: top(F, G, -.055, lambda p: .034 - .012 * np.exp(-((p[:, 1] - hp + .03) / .03) ** 2), dy_neck=.004, sleeve=(.070, .062, .052) if m else (.062, .055, .046), wrist=.0, rho=.20, B=1.6e-4, thick=.007, mu=.35, off=.012)
+    fn = lambda F, G: top(F, G, -.055, lambda p: .034 - .012 * np.exp(-((p[:, 1] - hp + .03) / .03) ** 2), dy_neck=.018, sleeve=(.070, .062, .052) if m else (.062, .055, .046), wrist=.0, rho=.20, B=1.6e-4, thick=.007, mu=.35, off=.012)
     r = tops(K, 'puffer', fn, lambda X: (np.abs(X[:, 0]) < .012) & (X[:, 2] > 0) & (X[:, 1] > hp + .05), rim=.005); puff(r, K); zipper(r, hp - .05, nk - .045); r.zones = [(lambda X: hp - .055 + .022 - X[:, 1], 'trim')] + [(cuffline(K, c, .026), 'trim') for c in 'LR']
-    r.det.append(stand(K, 'top', nk + .014, nk - .055, .052, gap=.012, open_=5, th=.012, out=.010))
+    r.det.append(stand(K, 'top', nk + .014, nk - .055, .052, gap=.012, open_=5, th=.012, out=.010, fl=.036))
     for sx in (1, -1): welt(r, sx * (.125 if m else .11), hp + .055, .14, h=.010, rot=sx * 1.2, zone='trim')
     return L + [('top', r, 1.1), inner_front(K, nk - .16, (.04, .06, .06, .05), crew=True, neck_h=.030)]
 def hoodie(K):
@@ -156,8 +164,8 @@ def hoodie(K):
     for sx in (1, -1): r.patch([[sx * .030, nk - .27], [sx * .035, nk - .27], [sx * .040, nk - .085], [sx * .034, nk - .085]], off=.004, th=.004, step=.05, grid=.09, zone='inner')
     return L + [('top', r, 1.), inner_front(K, nk - .15, (.04, .06, .06, .05))]
 def knit(K):
-    hp = K.hp; nk = K.J('neck')[1]; F = K.F; m = K.sex == 'm'; g = pat(K, 'longskirt', lambda F, G: skirt(F, G, .10, -.60, .115, rho=.20, B=4.5e-5, thick=.006, mu=.3, off=.006)); x = dress(F, g, F.col(), log='长裙', settle=90, floor=sit(K)); q = Gar(g, x, 'bottom'); q.rim = dict(th=.002, depth=.02); q.uv = np.c_[np.arctan2(q.X[:, 0], q.X[:, 2]) * .25 + 1., q.X[:, 1]]; q.lin = [(lambda X: hp - .22 - X[:, 1], .003)]; torso_out(K, .006); legs_out(K, .008)
-    fn = lambda F, G: top(F, G, .015, lambda p: .026 + .012 * np.exp(-((p[:, 1] - hp - .10) / .05) ** 2) - .012 * ss(.05, .015, p[:, 1] - hp), dy_neck=.004, sleeve=(.062, .058, .040), wrist=.012, rho=.32, B=1.2e-4, thick=.006, mu=.45, off=.006)
+    hp = K.hp; nk = K.J('neck')[1]; F = K.F; m = K.sex == 'm'; g = pat(K, 'longskirt', lambda F, G: skirt(F, G, .10, -.60, .165, rho=.20, B=3.2e-5, thick=.006, mu=.3, off=.006)); x = dress(F, g, F.col(), log='长裙', settle=90, floor=sit(K)); q = Gar(g, x, 'bottom'); q.rim = dict(th=.002, depth=.02); q.uv = np.c_[np.arctan2(q.X[:, 0], q.X[:, 2]) * .25 + 1., q.X[:, 1]]; q.lin = q.lin1 = [(lambda X: hp - .30 - X[:, 1], .003)]; torso_out(K, .006); legs_out(K, .008)
+    fn = lambda F, G: top(F, G, .015, lambda p: .026 + .012 * np.exp(-((p[:, 1] - hp - .10) / .05) ** 2) - .012 * ss(.05, .015, p[:, 1] - hp), dy_neck=.016, sleeve=(.062, .058, .040), wrist=.012, rho=.32, B=1.2e-4, thick=.006, mu=.45, off=.006)
     r = tops(K, 'knit', fn, lambda X: X[:, 1] < hp + .035, rim=.004); r.zones = [(lambda X: hp + .015 + .045 - X[:, 1], 'trim')] + [(cuffline(K, c, .055), 'trim') for c in 'LR']; r.det.append(stand(K, 'trim', nk + .012, nk - .050, .060, gap=.006, close=True, fold=.045, seg=28)); return [('skirt', q, 1.), ('top', r, 1.)]
 def office(K):
     m = K.sex == 'm'; L = pants(K); hp = K.hp; nk = K.J('neck')[1]; b = L[0][1]; yw = b.g['yw']; torso_out(K, .002)
@@ -186,7 +194,7 @@ def raincoat(K):
     for sx in (1, -1): welt(r, sx * .13, hp - .03, .16, rot=0, flap=.055)
     return L + [('top', r, 1.), inner_front(K, nk - .15, (.04, .06, .06, .05))]
 def wool(K):
-    m = K.sex == 'm'; L = pants(K, 'slim', thigh=.080, knee=.058, hem=.047, ease=.008); hp = K.hp; nk = K.J('neck')[1]; torso_out(K, .006); vb = .27; Vp = [(0, .004), (.35, .040), (.7, .068), (1, .080)]; V = lambda t: np.interp(t, *zip(*Vp))
+    m = K.sex == 'm'; L = pants(K, 'slim', thigh=.080, knee=.058, hem=.053, ease=.008); hp = K.hp; nk = K.J('neck')[1]; torso_out(K, .006); vb = .27; Vp = [(0, .004), (.35, .040), (.7, .068), (1, .080)]; V = lambda t: np.interp(t, *zip(*Vp))
     fn = lambda F, G: top(F, G, -.44 if not m else -.38, lambda p: .030 + .046 * np.clip((hp + .15 - p[:, 1]) / .6, 0, 1), sleeve=(.066, .060, .053) if not m else (.076, .067, .058), wrist=.0, V=(vb, Vp), front=(-.10, .045), vent=(-.12, .030), rho=.50, B=2.8e-4, thick=.0065, mu=.35, off=.012)
     r = tops(K, 'wool', fn, lambda X: (X[:, 2] > 0) & ((X[:, 1] > hp + vb) & (np.abs(X[:, 0]) < V((X[:, 1] - hp - vb) / (nk - hp - vb)) + .012 + .05 * ss(0, .08, X[:, 1] - hp - vb)) | (np.abs(X[:, 0]) < .012) & (X[:, 1] > hp + .02)), settle=80, rim=.004, lin=-.02); lapels(K, r, hp + vb, V, .125 if m else .108, .76, th=.005); coat_collar(K, r, 'top')
     for y in (hp + vb - .02, hp + vb - .13, hp + vb - .24): r.button(.012, y, r=.012, zone='trim' if 0 else 'shoes', off=.004, seg=8)
@@ -195,7 +203,7 @@ def wool(K):
     r.det.append(scarf(K, 'trim', nk + .022, nk - .045)); w = .052; r.patch([[.012, hp + .16], [.012 + 2 * w * .8, hp + .165], [.020 + 1.5 * w, nk - .06], [.022, nk - .06]], off=.008, th=.011, zone='trim', step=.035, grid=.03, lift=lambda q: .0035 * np.sin(q[:, 0] * 190))
     return L + [('top', r, 1.), inner_front(K, hp + vb - .03, (.06, .10, .10, .06), crew=False)]
 def shortjk(K):
-    hp = K.hp; nk = K.J('neck')[1]; F = K.F; g = pat(K, 'kneeskirt', lambda F, G: skirt(F, G, .10, -.44, .045, ease=.012, rho=.30, B=1.2e-4, thick=.006, mu=.35, off=.006)); x = dress(F, g, F.col(), log='及膝裙', settle=80, floor=sit(K)); q = Gar(g, x, 'bottom'); q.rim = dict(th=.0025, depth=.02); q.uv = np.c_[np.arctan2(q.X[:, 0], q.X[:, 2]) * .22 + 1., q.X[:, 1]]; q.lin = [(lambda X: hp - .10 - X[:, 1], .003)]; torso_out(K, .006); legs_out(K, .008)
+    hp = K.hp; nk = K.J('neck')[1]; F = K.F; g = pat(K, 'kneeskirt', lambda F, G: skirt(F, G, .10, -.44, .045, ease=.012, rho=.30, B=1.2e-4, thick=.006, mu=.35, off=.006)); x = dress(F, g, F.col(), log='及膝裙', settle=80, floor=sit(K)); q = Gar(g, x, 'bottom'); q.rim = dict(th=.0025, depth=.02); q.uv = np.c_[np.arctan2(q.X[:, 0], q.X[:, 2]) * .22 + 1., q.X[:, 1]]; q.lin = q.lin1 = [(lambda X: hp - .14 - X[:, 1], .003)]; torso_out(K, .006); legs_out(K, .008)
     fn = lambda F, G: top(F, G, .03, lambda p: .026 + .004 * np.sin(p[:, 0] * 3), dy_neck=.004, sleeve=(.062, .054, .047), wrist=-.004, rho=.46, B=2.4e-4, thick=.0065, mu=.35, off=.010)
     r = tops(K, 'shortjk', fn, lambda X: (np.abs(X[:, 0]) < .012) & (X[:, 2] > 0) & (X[:, 1] > hp + .06), rim=.004); placket(r, hp + .035, nk - .06, .0015)
     for j in range(4): r.button(.014, hp + .08 + j * .085, r=.010, zone='metal', off=.003, seg=8)
