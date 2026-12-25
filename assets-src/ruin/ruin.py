@@ -3,7 +3,7 @@
 包的格式（整个文件 gzip）：u32 头长、头 JSON {v, m:[[名字, 顶点数, 索引数]...]}，之后七段数组，每段把所有网格首尾相接、补齐 4 字节：
 位置 i16（1/4096 米，和前一个顶点的差；每个网格先全部 x 再 y 再 z）、法线 i8（1/24，同样分量排开）、贴图坐标 i16（差；米层 1/2000，图集层 27 到 29 是 1/32000）、
 层 u8（低 6 位层号，高 2 位投影轴：0 自带坐标，1..3 由位置算）、种子 u16、颜色 u8（分量排开）、索引 u16（离目前最大的差几）。
-用法：python3 ruin.py <输出目录> <楼名...>    DEMO=1 时另写新旧对照的摆放给 preview.sh"""
+用法：python3 ruin.py <输出目录> <楼名...>    DEMO=1 时另写新旧对照的摆放"""
 import gzip, json, os, struct, sys, time, zlib
 from multiprocessing import Pool
 import numpy as np

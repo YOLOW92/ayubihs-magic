@@ -71,7 +71,7 @@ npm run dev
 ```
 npm run build
 SLIM=1 tools/pack.sh . dist
-npm run preview
+npx vite preview
 ```
 
 `tools/pack.sh` 把几何先算好。装了 [KTX-Software](https://github.com/KhronosGroup/KTX-Software) 的 `ktx` 命令，还会把两张大的特效贴图转好。不做这一步也能玩，只是载入慢一些。

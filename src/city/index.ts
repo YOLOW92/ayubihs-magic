@@ -52,7 +52,7 @@ export function create(_: Ctx): System {
   return {
     name: 'city',
     async init(ctx) {
-      initPower(ctx); const B = ctx.bus, C = ctx.params.get('station') === '1' ? await import('../station/clear') : null; C?.prune(layout); // 车站：没验收，网址带 station=1 才让位
+      initPower(ctx); const B = ctx.bus, C = ctx.params.get('station') === '1' ? await import('../station/clear') : null; C?.prune(layout); // 开着车站才让位
       B.on('reset', () => { quiet = 0; for (const w of watch) w.deadAt = Infinity; for (const l of lamps) if (l.on) l.on.dead = Infinity; });
       const [g, n, f, place, boxes] = await Promise.all([buildGround(ctx, C), buildNear(ctx, C), buildFar(ctx), placeAll(ctx), json<{ boxes: number[][]; slots: Record<string, number[][]>; rest: Record<string, number[][]> }>(BASE + 'colliders.json')]);
       near = n; placed = all = place.placed; st.ground = g.tris; st.near = n.tris; st.far = f.tris;

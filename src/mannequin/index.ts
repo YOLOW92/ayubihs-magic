@@ -20,7 +20,7 @@ export function create(ctx: Ctx): System {
     // 霜和烤焦跟着真正的伤害走：法术报的 freeze 半径比实际冻脆的范围小（冰封碎城报 9 米、冻 27 米），听事件会出现"没结霜却一碰就碎"
     const D = ctx.destruction, dmg = D.damage.bind(D); D.damage = q => { dmg(q); if (q.kind === 'frost') near(1, q.pos, q.radius, Math.min(1.2, q.amount * 0.75), 0.05); else if (q.kind === 'heat' && link) { const y = q.to ? Math.max(Math.min(q.pos[1], q.to[1]), 1) : q.pos[1]; near(0, [q.pos[0], y, q.pos[2]], q.radius * 1.15, 1); } };
   };
-  /** 冻透的壳很脆：真物理算出它磕了一下（摔地上、被碎块砸中、玩家撞上），就在磕的地方补一记裂纹伤害。破坏模块自己也按脆不脆放低了门槛，但照走路的力气推倒冻透的，十个里只碎四个（phys/real.sh tip），一碰就碎还差这一下 */
+  /** 冻透的壳很脆：真物理算出它磕了一下（摔地上、被碎块砸中、玩家撞上），就在磕的地方补一记裂纹伤害。破坏模块自己也按脆不脆放低了门槛，但照走路的力气推倒冻透的，十个里只碎四个，一碰就碎还差这一下 */
   const crack = () => { const E = link!.ev; for (let i = 0, n = 0; i < link!.nEv && n < 6; i++) { const o = i * EV, d = E[o + 1]; if (E[o] !== 0 || E[o + 2] > 8 || look!.frost(d) < 0.35 || E[o + 6] < 1.1) continue; n++; ctx.destruction.damage({ shape: 'sphere', pos: [E[o + 3], E[o + 4], E[o + 5]], radius: 1.3, amount: Math.min(0.5, 0.2 + 0.06 * E[o + 6]), kind: 'crush', impulse: 0.8, upBias: 0.3 }); } };
   return {
     name: 'dummies',

@@ -73,7 +73,7 @@ For a build that loads faster (needs bash, so Linux, macOS or WSL):
 ```
 npm run build
 SLIM=1 tools/pack.sh . dist
-npm run preview
+npx vite preview
 ```
 
 `tools/pack.sh` prepares the geometry ahead of time. If the `ktx` command from [KTX-Software](https://github.com/KhronosGroup/KTX-Software) is installed, it also converts two large effect textures. The game works without this step, it just loads more slowly.
