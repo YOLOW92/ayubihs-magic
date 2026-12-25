@@ -5,8 +5,22 @@ from common import *
 import rail
 FL, TOPY, CABZ = 1.135, 3.02, 8.10; DZ = [-7.4, -2.47, 2.47, 7.4]; SEG = ('seg_b', 'seg_mb', 'seg_ma', 'seg_a'); ZC = (-7.39, -2.46, 2.46, 7.39)
 
+def crush(*a):
+    """压瘪的碎块再减到四成面：里外两层皮加座椅，不减的话一节车的碎块就要七万个顶点"""
+    f = crushbox(*a)
+    def fn(p, r):
+        f(p, r)
+        for c in p.chunks:
+            n = sum(len(q.A) - 2 for q in c['faces'])
+            if n > 260: k = [q for q in c['faces'] if q.lay == SIGN]; c['faces'] = k + decim([q for q in c['faces'] if q.lay != SIGN], int(max(220, n * .36)), 2 * float(np.linalg.norm(p.half)))
+    return fn
 def train_st():
     R = rail.train_car(); A = Asset('train_st'); A.dirt, A.light, A.cap, A.lamps, A.lights, A.size = R.dirt, R.light, R.cap, R.lamps, R.lights, R.size
+    A.weld = True   # 同一处的顶点取一样的明暗，地板、墙板不再一格亮一格暗
+    for p in R.protos.values():   # 车厢里的白墙板、隔板原来用塑料层，有颗粒，看着像石灰墙：换成光滑的烤漆层
+        for c in p.comps:
+            for f in c.f:
+                if f.lay == PLASTIC and abs(f.seed - sd(0)) < 1e-6: f.lay = CAR
     raw = lambda n: [c.xf(t=R.protos[n].c) for c in R.protos[n].comps]; G = {}
     def key(k, c):
         if c[1] > TOPY: return f'roof{k}'
@@ -29,7 +43,7 @@ def train_st():
     M = {'f': 2900, 'r': 900, 'w': 350, 'e': 1100}; KD = {'f': 'core', 'r': 'slab', 'w': 'wall', 'e': 'core'}; ids = {}
     for n in sorted(G):
         c = n[0]; cu = {'f': (.0,), 'r': (.0,), 'w': (), 'e': (.0,)}[c]; ax = (0, .05, 1) if c != 'e' else (1, .1, 0)
-        A.proto(n, KD[c], 'steel', G[n], {'f': 3., 'r': 1.8, 'w': 1.6, 'e': 2.6}[c], 'box', 2, mass=M[c], brk=crushbox(ax, cu, None, {'f': .05, 'r': .09, 'w': .08, 'e': .10}[c], {'f': .05, 'r': .16, 'w': .10, 'e': .26}[c], 1.1)); ids[n] = A.put(n)
+        A.proto(n, KD[c], 'steel', G[n], {'f': 3., 'r': 1.8, 'w': 1.6, 'e': 2.6}[c], 'box', 2, mass=M[c], brk=crush(ax, cu, None, {'f': .05, 'r': .09, 'w': .08, 'e': .10}[c], {'f': .05, 'r': .16, 'w': .10, 'e': .26}[c], 1.1)); ids[n] = A.put(n)
     L = lambda a, b, k: a in ids and b in ids and A.link(ids[a], ids[b], k)
     for k in range(4):
         L(f'floor{k}', f'floor{k + 1}', 260); L(f'roof{k}', f'roof{k + 1}', 170)

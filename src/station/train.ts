@@ -36,7 +36,7 @@ export function create(ctx: Ctx, plan: Plan): Train {
   function release(c: Car, now: number) { if (c.off !== Infinity) return; c.off = now; if (st.live) D.drive!(c.id, null); }
   /** 门扇滑到 u：先往夹层里让 3 厘米，再沿车身滑。物理里门仍在关着的位置 */
   function slide(c: Car, u: number) {
-    if (c.u === u || !view) return; c.u = u; const V = view; let last = -1; for (const l of c.leaves) { const o = V.owner[l.p]; if (o < 0 || o & SINGLE) continue; const i = l.p * 7; V.loc[i] = l.x + 0.03 * Math.min(1, u * 9); V.loc[i + 2] = l.z + l.sg * 0.62 * u; if (o !== last) { V.dirtyBodies.add(o); last = o; } }
+    if (c.u === u || !view) return; c.u = u; const V = view; let last = -1; for (const l of c.leaves) { const o = V.owner[l.p]; if (o === REST) { c.u = NaN; return; } /* 第一份快照还没到，下一帧再来 */ if (o < 0 || o & SINGLE) continue; const i = l.p * 7; V.loc[i] = l.x + 0.03 * Math.min(1, u * 9); V.loc[i + 2] = l.z + l.sg * 0.62 * u; if (o !== last) { V.dirtyBodies.add(o); last = o; } }
   }
   /** 车头前方 40 米，或任何一节的转向架底下，轨道还在不在。返回缺口的 z（最靠南的那个），没有就 -Infinity */
   function gap(z0: number, z1: number) { const V = view!; for (let i = rails.length - 2; i >= 0; i -= 2) { const z = rails[i + 1]; if (z > z1 || z < z0) continue; if (V.owner[rails[i]] !== REST) return z; } return -Infinity; }

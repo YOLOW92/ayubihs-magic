@@ -31,6 +31,7 @@ def lean(A):
     P('deck', 'slab', 'concrete', [box(-1.6, 1.6, D - .3, D, -2, 2, CON, 0, {'+x': BROKEN, '-x': BROKEN, '+z': BROKEN, '-z': BROKEN}).split('z', [-1.4, 1.4])], 2.6, 'box', 6, [((x, m, -1.97), (x, m, 1.97)) for x in np.linspace(-1.4, 1.4, 7)] + [((-1.57, m, z), (1.57, m, z)) for z in np.linspace(-1.8, 1.8, 8)], amp=.06, bar_r=.01)
     P('drain', 'prop', 'plastic', [cyl((0, .1, .12), (0, H, .12), .07, 7, PLASTIC, seed=sd(7))] + [box(-.09, .09, y, y + .04, 0, .2, GALV, 0, hide='-z') for y in (1.1, 4.)], .2, 'box', 0, mass=11); P('tubelight', 'prop', 'plastic', [box(-.09, .09, 0, .08, -.62, .62, PAINT, 0, seed=LIGHT_, hide='+y'), box(-.05, .05, -.035, 0, -.58, .58, BLANK, 0, em=1., hide='+y')], .2, 'box', 0, mass=4)
 
+def whole(c): c.thin = False; return c   # 导盲砖整块跟着最近的碎块走，不沿裂缝切：像粘在板上的真砖，也省一半顶点
 def base(A, zs=(-6, -2, 2, 6)):
     lean(A); A.protos['wires'] = rail_segment().protos['wires']
     A.proto('track', 'prop', 'concrete', track(), 1.8, 'box', 5, amp=.03, mass=5200)
@@ -57,7 +58,7 @@ def overhead(A, X, y0=12.0):
 def slabs(A, tag, s, xo, z0=-2., z1=2., hole=None):
     """站台板一块：混凝土板，上面一层铺装，边上留出笠石的位置，黄色点状砖和内方线"""
     f = lambda a, b: (min(s * a, s * b), max(s * a, s * b)); a, b = f(EDGE, xo); c, d = f(EDGE + .40, xo); L_ = z1 - z0; e, g = f(EDGE + .80, EDGE + 1.10); p, q = f(EDGE + 1.13, EDGE + 1.23)
-    C = [box(a, b, PY - .25, PY - .09, z0, z1, CON, 0, {'+y': ROUGH}), box(c, d, PY - .09, PY, z0, z1, PAVE, 0, o=(0, 0, 0), seed=sd(2), hide='-y').split('x', [s * (EDGE + 1.6)] + ([s * (xo - .5)] if xo > 6 else []))] + tactile(e, g, z0 + .004, z1 - .004, PY)
+    C = [box(a, b, PY - .25, PY - .09, z0, z1, CON, 0, {'+y': ROUGH}), box(c, d, PY - .09, PY, z0, z1, PAVE, 0, o=(0, 0, 0), seed=sd(2), hide='-y').split('x', [s * (EDGE + 1.6)] + ([s * (xo - .5)] if xo > 6 else []))] + [whole(k) for k in tactile(e, g, z0 + .004, z1 - .004, PY)]
     C.append(card([(p, PY + .003, z1 - .02), (q, PY + .003, z1 - .02), (q, PY + .003, z0 + .02), (p, PY + .003, z0 + .02)], PLASTIC, seed=YEL)); C[-1].f[0].A[:, 9] = .3
     nb = max(3, int((b - a) / .5)); A.proto('slab_' + tag, 'slab', 'concrete', C, 2.2, 'box', 6 if b - a > 2 else 4, [((x, PY - .15, z0 + .03), (x, PY - .15, z1 - .03)) for x in np.linspace(a + .15, b - .15, nb)] + [((a + .03, PY - .15, z), (b - .03, PY - .15, z)) for z in np.linspace(z0 + .2, z1 - .2, 7)], amp=.05, bar_r=.008)
 def platform(A, stair=False, zz=(-6, -2, 2, 6), posts=(-4, 4), end=False):
@@ -131,7 +132,7 @@ def platform(A, stair=False, zz=(-6, -2, 2, 6), posts=(-4, 4), end=False):
             if not hole: A.put('name_' + col, (0, 0, 0), 0, 1)
             A.put('board_' + col, (0, 0, -5.6 if hole else 2.2), 0, 1)
     overhead(A, 6.9, ROOF + .06)
-    A.lamps = [((s * 4.8, ROOF - .16, z + u), .62) for s in (-1, 1) for z in zz for u in (-.8, .8)] + [((x, D - .5, u), .5) for x in (-1.4, 1.4) for u in (-.4, .4)]; A.light, A.cap = 1.0, .30
+    A.lamps = [((s * 4.8, ROOF - .16, z + u), 1.45) for s in (-1, 1) for z in zz for u in (-.8, .8)] + [((x, D - .5, u), .5) for x in (-1.4, 1.4) for u in (-.4, .4)]; A.light, A.cap, A.weld = 1.0, .30, True
 GREENP = sd(1)
 def st_via(name='st_via', stair=False):
     A = Asset(name); base(A)
@@ -159,8 +160,8 @@ def st_via(name='st_via', stair=False):
     A.size = [14.8, 12.95, 16.0]; A.lights = []; return A
 def st_end():
     """北 4 米是站台收尾，柱在 z = -4；往南是普通高架：胸墙、电杆式架线梁"""
-    A = Asset('st_end'); base(A); platform(A, False, (-6,), (-4,), True); R = rail_segment()
-    for k in ('parapet',): A.protos[k] = R.protos[k]
+    A = Asset('st_end'); base(A); platform(A, False, (-6,), (-4,), True)
+    A.proto('parapet', 'wall', 'concrete', [box(4.62, 4.8, D, D + 1.1, -2, 2, CON, 0, {'+z': BROKEN, '-z': BROKEN}, o=(0, D + 1.1, 0)).split('y', [D + .5]), box(4.60, 4.83, D + 1.1, D + 1.16, -2, 2, CON, 0, hide='-y')] + [tube([(4.71, D + 1.62, -2), (4.71, D + 1.62, 2)], .024, 5, GALV), tube([(4.71, D + 1.4, -2), (4.71, D + 1.4, 2)], .016, 4, GALV)] + [box(4.69, 4.73, D + 1.16, D + 1.62, z - .02, z + .02, GALV, 0, hide='+y -y') for z in (-1.5, -.5, .5, 1.5)] + [box(4.8, 4.86, D + y, D + y + .08, -2, 2, PAINT, 0, seed=sd(7), hide='-x') for y in (.12, .24)], 1.4, 'box', 6, [((4.71, y, -1.95), (4.71, y, 1.95)) for y in (D + .2, D + .6, D + .95)], bar_r=.007)
     for z in (-2, 2, 6):
         for yw in (0, 180): A.put('parapet', (0, 0, z), yw, 1)
     # 站台端：栏杆、关闭的小门、禁止入内牌，端墙挡住板下
@@ -188,8 +189,14 @@ def st_endrail():
     A = Asset('st_endrail'); l = 1.78; c = [tube([(-l, y, 0), (l, y, 0)], r, 6, PAINT, WHT) for y, r in ((1.30, .022), (.14, .014))] + [tube([(x, .14, 0), (x, 1.30, 0)], .011, 3, PAINT, WHT, ends=False) for x in np.linspace(-l, l, 30)] + [k for x in (-l, 0, l) for k in (box(x - .025, x + .025, .012, 1.3, -.025, .025, PAINT, 0, seed=WHT, hide='-y'), box(x - .07, x + .07, 0, .012, -.2, .2, PAINT, 0, seed=DARK_, hide='-y'))]
     c += [box(-.5, .5, .66, 1.04, .024, .034, PLASTIC, 0, {'-z': PAINT}, seed=WHT), text('立入禁止', .20, 0, .85, .036, seed=sd(3))]
     A.proto('rail', 'prop', 'steel', c, .7, 'box', 2, mass=88, bend=22); A.put('rail'); return A
+def slim(A):
+    """省顶点：全城一批的容量只剩约五十万，三种高架的碎块原来就要占二十万。块数、格数、露出来的钢筋减到看得过去为止"""
+    for p in A.protos.values():
+        if p.brk != 'vor': continue
+        p.cells = 2; p.nchunk = {9: 6, 8: 6, 7: 5, 6: 4, 5: 4}.get(p.nchunk, p.nchunk); p.amp *= .9
+        if len(p.bars) > 6: p.bars = p.bars[::3 if len(p.bars) > 12 else 2]
 def group():
-    L_ = [st_via(), st_via('st_via_s', True), st_end()]; [keep_text(A) for A in L_]; save_group(L_)
+    L_ = [st_via(), st_via('st_via_s', True), st_end()]; [(keep_text(A), slim(A)) for A in L_]; save_group(L_)
     # 相邻两跨之间是伸缩缝：沿 Z 首尾相接的件，碰撞盒两头各缩 5 厘米（画面不变）。不缩的话一跨倒下时几百吨的块贴着邻跨磨，左右两跨跟着全塌（实测）
     for n in ('st_via', 'st_via_s', 'st_end'):
         f = os.path.join(OUT, n + '.json'); J = json.load(open(f))
