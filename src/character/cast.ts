@@ -36,7 +36,7 @@ const OFF = 0, HOLD = 1, GO = 2;
 export function createCast(k: Kit): Cast | null {
   const { ctx, rig } = k; if (!rig.clips.c_blast) return null; // 动作包没读到就走老的那套
   const Q = newPose(), M = newPose(), t: F32 = new Float32Array(32), w5: F32 = new Float32Array(5), way: F32 = new Float32Array(3), gr = { y: 0, sx: 0, sz: 0 }, hands = new Hands(rig);
-  let mode = OFF, id = 0, go: Go | Hold | null = null, clip: Take | null = null, T = 0, mir = false, palm: 0 | 1 = 0, legs = 0, pass = 1, /** 放掉老手势的快慢：刚松开倒流时手离得远，慢一点 */ ease = 22, swirl = 0, rest = 0, seen = -1, off = false, X: F32 | null = null, combo = 0, comboId = -1, comboAt = -99, sag = 0, shake = 0, gest: Sense['gest'] | null = null;
+  let mode = OFF, id = 0, go: Go | Hold | null = null, clip: Take | null = null, T = 0, mir = false, palm: 0 | 1 = 0, legs = 0, pass = 1, /** 放掉老手势的快慢：刚松开倒流时手离得远，慢一点 */ ease = 22, swirl = 0, grip = 0, rest = 0, seen = -1, off = false, X: F32 | null = null, combo = 0, comboId = -1, comboAt = -99, sag = 0, shake = 0, gest: Sense['gest'] | null = null;
   // 最近一次法术事件，用来认出手势是哪个法术的（火龙卷会自己收尾，那时玩家可能已经换了别的）
   let evId = -1, evAt = -99, evEnd = false; ctx.bus.on('spell', e => { if (ctx.time.rewinding) return; evId = IDS.indexOf(e.id); evAt = ctx.time.now; evEnd = e.phase === 'end'; }); ctx.bus.on('reset', () => stop(.1));
   // 手指要盖在 index.ts 的 fingers() 后面写，那之后第一件事就是 rig.fk()。拼装时可以改成在 fingers() 后直接调 hands.write()
@@ -79,7 +79,7 @@ export function createCast(k: Kit): Cast | null {
       // 走动时躯干少用一点：深弓步、单膝那种前倾边走边做会栽倒
       const up = 1 + ((go.walk ?? 1) - 1) * (1 - legs); const home = T > go.back ? 1 - smooth(go.back, clip.dur, T) : 1; w5[LEGS] = legs * home; w5[TORSO] = up; w5[ARML] = w5[ARMR] = 1; w5[HEAD] = up; blendParts(o.p, q, w5);
       if (legs > .5 && b.grounded) { o.foot = T > go.back ? 1 : go.foot; const a = mir ? 1 : 0; if (o.foot === 2) { o.plant[a] = planted(clip, 0, T); o.plant[1 - a] = planted(clip, 1, T); if (T < .02) o.plant[0] = o.plant[1] = 1; } o.resid = 0; o.warp = 1; b.heading = wrap(b.heading + wrap(s.yaw + Math.PI - b.heading) * (1 - Math.exp(-13 * dt))); }
-      handsOf(q, x); if (pass > .01) for (let i = 0; i < 20; i++) if (i % 10 !== 9) x[i] += (g.x[i] - x[i]) * pass; const A = mir ? 10 : 0, B = 10 - A, i1 = win(go.ik, T), i2 = win(go.ik2, T), fl = win(go.floor, T), held = mode === HOLD && n === 'hold', keep = id === 2 && held ? .85 * smooth(0, .25, g.age) + .1 : n === 'idle' && g.age > .08 ? .37 : .24; /* 留一点权重：上身朝准星靠它维持 */ x[A + 9] = Math.max(keep, i1, fl, g.x[A + 9] * pass); x[B + 9] = Math.max(keep, i2, go.both ? fl : 0, g.x[B + 9] * pass); x[30] = Math.max(i1, i2); o.handFree = 0; o.lean += -s.pitch * (go.pitch ?? 0) * (mode === HOLD ? smooth(0, .3, g.age) : 1);
+      handsOf(q, x); if (pass > .01) for (let i = 0; i < 20; i++) if (i % 10 !== 9) x[i] += (g.x[i] - x[i]) * pass; const A = mir ? 10 : 0, B = 10 - A, i1 = win(go.ik, T), i2 = win(go.ik2, T), fl = win(go.floor, T), held = mode === HOLD && n === 'hold', keep = grip = damp(grip, id === 2 && held ? .95 : n === 'idle' && g.age > .08 ? .37 : .24, 14, dt); /* 留一点权重：上身朝准星靠它维持 */ x[A + 9] = Math.max(keep, i1, fl, g.x[A + 9] * pass); x[B + 9] = Math.max(keep, i2, go.both ? fl : 0, g.x[B + 9] * pass); x[30] = Math.max(i1, i2); o.handFree = 0; o.lean += -s.pitch * (go.pitch ?? 0) * (mode === HOLD ? smooth(0, .3, g.age) : 1);
       // 按住时不许定住。引力：两掌绕着那一团越转越快；爆炎：弓越拉越满，肩往后拧
       if (held && id === 2) { const w = g.weight, c = smooth(0, .4, g.age), a = swirl += dt * (2.6 + 7 * w), e = .055 * (1 - .45 * w) * c; x[0] += Math.sin(a) * e; x[1] += Math.cos(a) * e * .6; x[2] += Math.cos(a) * e; x[10] -= Math.sin(a) * e; x[11] -= Math.cos(a) * e * .6; x[12] -= Math.cos(a) * e; o.twist += Math.sin(a * .5) * .075 * c; o.side += Math.cos(a * .5) * .04 * c; }
       if (held && id === 0) { const w = Math.min(1, g.weight / .55), c = s.clock; o.twist += (mir ? .13 : -.13) * w + Math.sin(c * 1.7) * .018; o.drop += .03 * w + Math.sin(c * 1.9) * .005; }
@@ -87,7 +87,7 @@ export function createCast(k: Kit): Cast | null {
       // 蓄力越满越抖；托着、抓着的时候也抖
       const hot = id === 8 ? smooth(.8, 2.0, T) * (1 - smooth(2.2, 2.5, T)) : id === 7 && mode === HOLD ? smooth(.9, 1.4, T) : mode === HOLD && id !== 4 && id !== 6 ? clamp(g.weight * (id === 0 ? 1.8 : 1), 0, 1) : 0; shake = damp(shake, hot, 9, dt); if (shake > .01) { const c = s.clock; o.lean += Math.sin(c * 47) * .0045 * shake; o.side += Math.sin(c * 39 + 1) * .0035 * shake; o.drop += Math.sin(c * 43) * .0016 * shake; }
       let h = go.hands[0]; for (const e of go.hands) if (T >= e[0]) h = e; hands.set(mir ? h[2] : h[1], mir ? h[1] : h[2]);
-    } else { sag = damp(sag, 0, 9, dt); o.drop += sag; shake = damp(shake, 0, 9, dt); if (pass > .5) fingersOf(g.x); else hands.set('rest', 'rest'); }
+    } else { grip = .24; sag = damp(sag, 0, 9, dt); o.drop += sag; shake = damp(shake, 0, 9, dt); if (pass > .5) fingersOf(g.x); else hands.set('rest', 'rest'); }
     const sn = go && clip && go.snap && T >= go.snap[0] && T < go.snap[1] ? 1 : 0; hands.step(dt, s.clock, smooth(2.3, 4.2, sp) * .42 * (on ? 0 : 1), shake, sn);
   }
   /** 掌根压到真实地面上（两肩位置用上一步的结果）。返回肩还高出多少米才够得着：由胯再沉一点补上，坡面上也贴得住 */
