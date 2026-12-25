@@ -19,7 +19,7 @@ export async function buildNear(ctx: Ctx, C: Clear = null): Promise<Near> {
       // 对角线叉乘，三角形退化成的四边形也算得出
       const a = i * 3, ax = pos[a + 6] - pos[a], ay = pos[a + 7] - pos[a + 1], az = pos[a + 8] - pos[a + 2], bx = pos[a + 9] - pos[a + 3], by = pos[a + 10] - pos[a + 4], bz = pos[a + 11] - pos[a + 5];
       const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = 127 / (Math.hypot(x, y, z) || 1); for (let k = 0; k < 4; k++) { nor[(i + k) * 4] = x * l; nor[(i + k) * 4 + 1] = y * l; nor[(i + k) * 4 + 2] = z * l; }
-      idx[j++] = i; idx[j++] = i + 1; idx[j++] = i + 2; idx[j++] = i; idx[j++] = i + 2; idx[j++] = i + 3; made = j;
+      idx[j++] = i; idx[j++] = i + 1; idx[j++] = i + 2; idx[j++] = i + 3; idx[j++] = i; idx[j++] = i + 2; /* 两个三角形最后一点相同：停电这类按末点取的值才整块一致，不会斜着半亮半灭 */ made = j;
     } if (C) idx = full.slice(0, made);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); g.computeBoundingBox();
     const m = new THREE.Mesh(g, c.kind === 'glass' ? win : ctx.render.cityMaterial('opaque')); m.name = c.key + '/' + c.kind; m.renderOrder = 1; m.matrixAutoUpdate = false; m.castShadow = c.kind === 'opaque'; m.receiveShadow = true; if (c.key.startsWith('scar_')) { m.name = c.key; m.castShadow = m.visible = false; m.userData.reflect = false; scars.set(c.key.slice(5), m); ctx.render.scene.add(m); continue; } group.add(m); tris += n / 2;

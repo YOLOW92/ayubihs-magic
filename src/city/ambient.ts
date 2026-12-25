@@ -12,7 +12,9 @@ export function buildIslands(ctx: Ctx, rings: [number, number][][], trees: [numb
     const inn = (p: [number, number], k: number): [number, number] => { const l = Math.hypot(p[0] - cx, p[1] - cz); return [cx + (p[0] - cx) * (1 - k / l), cz + (p[1] - cz) * (1 - k / l)]; };
     for (let i = 0; i < P.length; i++) {
       const b = P[i], a = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n: V3 = [-(b[1] - a[1]) / L, 0, (b[0] - a[0]) / L], flip = n[0] * ((a[0] + b[0]) / 2 - cx) + n[2] * ((a[1] + b[1]) / 2 - cz) < 0 && (n[0] *= -1, n[2] *= -1, true), ai = inn(a, 0.42), bi = inn(b, 0.42);
-      quad([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], n, 16, [[u, 0], [u + L, 0], [u + L, -0.45], [u, -0.45]], [0.5, 0.5, 1, 1]);
+      // 立面是一截截预制混凝土块，块与块之间一道缝；压顶才是花岗岩
+      const m = Math.max(1, Math.round(L / 0.9)), S = (t: number, y: number, o: number): V3 => [a[0] + (b[0] - a[0]) * t + n[0] * o, y, a[1] + (b[1] - a[1]) * t + n[2] * o]; quad([S(0, y0, 0), S(1, y0, 0), S(1, y1, 0), S(0, y1, 0)], n, 0, [[u, 0], [u + L, 0], [u + L, -0.45], [u, -0.45]], [0.5, 0.5, 1, 1]);
+      for (let k = 0; k < m; k++) { const t = k / m, w = 0.006 / L; quad([S(Math.max(0, t - w), y0, 0.003), S(t + w, y0, 0.003), S(t + w, y1 - 0.002, 0.003), S(Math.max(0, t - w), y1 - 0.002, 0.003)], n, 0, [[0, 0], [0.012, 0], [0.012, -0.45], [0, -0.45]], [0.12, 0.12, 0.2, 0.2]); }
       quad([[a[0], y1, a[1]], [b[0], y1, b[1]], [bi[0], y1, bi[1]], [ai[0], y1, ai[1]]], [0, 1, 0], 16, [[u, 0], [u + L, 0], [u + L, 0.4], [u, 0.4]], [1, 1, 1, 1]);
       quad([[bi[0], y1 - 0.12, bi[1]], [ai[0], y1 - 0.12, ai[1]], [ai[0], y1, ai[1]], [bi[0], y1, bi[1]]], [-n[0], 0, -n[2]], 16, [[u, 0], [u + L, 0], [u + L, 0.1], [u, 0.1]], [0.6, 0.6, 0.9, 0.9]);
       quad([[ai[0], y1 - 0.1, ai[1]], [bi[0], y1 - 0.1, bi[1]], [cx, y1 - 0.02, cz], [cx, y1 - 0.02, cz]], [0, 1, 0], 30, [[ai[0], ai[1]], [bi[0], bi[1]], [cx, cz], [cx, cz]], [0.55, 0.55, 0.75, 0.75], 0.25); void flip; u += L;
