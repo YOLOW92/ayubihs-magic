@@ -96,6 +96,20 @@ def save_group(L_, seed=6):
     for i, A in enumerate(L_):
         if i: A.share = L_[0].name
         A.write(OUT); fix_glb(A.name, L_[0].name); len(A.pieces) > 195 and print('   错误', A.name, len(A.pieces), '件，超过 195')
+def keep_text(A, hmin=.22):
+    """远处版里保住字：减面会把字形揉成乱码，25 米外站名就认不出了。存盘前调一次。字号高于 hmin 米的整字保留，更小的远处直接不画"""
+    from types import SimpleNamespace as NS
+    def low(p):
+        g = [c for c in p.comps if not c.convex and len(c.f) > 5 and all(len(f.A) == 3 or f.lay == PAINT for f in c.f) and any(len(f.A) == 3 for f in c.f)]; ids = {id(c) for c in g}
+        if not g: return lod(p)
+        rest = [c for c in p.comps if id(c) not in ids]; q = NS(name=p.name, half=p.half, comps=rest, faces=lambda: [f for c in rest for f in c.f if not f.hide]); o = (lod(q) if rest else None) or [f.copy() for f in q.faces()]
+        for c in g:
+            P = c.pts()
+            if np.sort(P.max(0) - P.min(0))[1] > hmin: o += [f.copy() for f in c.f if len(f.A) == 3]
+        return o
+    for p in A.protos.values():
+        if p.kind != 'glass': p.lowf = low
+
 def save(A, seed=6, floors=(0, 1)):
     """存到 public/assets/station。json 的 glb 写成反斜杠路径，破坏模块不用改就能读到；顺手查几条规矩"""
     A.small = True; n = len(A.pieces); bad = []
