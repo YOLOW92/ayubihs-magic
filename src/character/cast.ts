@@ -36,7 +36,7 @@ const OFF = 0, HOLD = 1, GO = 2;
 export function createCast(k: Kit): Cast | null {
   const { ctx, rig } = k; if (!rig.clips.c_blast) return null; // 动作包没读到就走老的那套
   const Q = newPose(), M = newPose(), t: F32 = new Float32Array(32), w5: F32 = new Float32Array(5), way: F32 = new Float32Array(3), gr = { y: 0, sx: 0, sz: 0 }, hands = new Hands(rig);
-  let mode = OFF, id = 0, go: Go | Hold | null = null, clip: Take | null = null, T = 0, mir = false, palm: 0 | 1 = 0, legs = 0, pass = 1, /** 放掉老手势的快慢：刚松开倒流时手离得远，慢一点 */ ease = 22, rest = 0, seen = -1, off = false, X: F32 | null = null, combo = 0, comboId = -1, comboAt = -99, last = -1, lastAt = -99, sag = 0, shake = 0, gest: Sense['gest'] | null = null;
+  let mode = OFF, id = 0, go: Go | Hold | null = null, clip: Take | null = null, T = 0, mir = false, palm: 0 | 1 = 0, legs = 0, pass = 1, /** 放掉老手势的快慢：刚松开倒流时手离得远，慢一点 */ ease = 22, swirl = 0, rest = 0, seen = -1, off = false, X: F32 | null = null, combo = 0, comboId = -1, comboAt = -99, sag = 0, shake = 0, gest: Sense['gest'] | null = null;
   // 最近一次法术事件，用来认出手势是哪个法术的（火龙卷会自己收尾，那时玩家可能已经换了别的）
   let evId = -1, evAt = -99, evEnd = false; ctx.bus.on('spell', e => { if (ctx.time.rewinding) return; evId = IDS.indexOf(e.id); evAt = ctx.time.now; evEnd = e.phase === 'end'; }); ctx.bus.on('reset', () => stop(.1));
   // 手指要盖在 index.ts 的 fingers() 后面写，那之后第一件事就是 rig.fk()。拼装时可以改成在 fingers() 后直接调 hands.write()
@@ -45,11 +45,11 @@ export function createCast(k: Kit): Cast | null {
   function play(g: Go | Hold, m: number, t0: number) { ease = 22; mode = m; go = g; clip = rig.clips[g.clip] as Take; T = t0; rest = 0; k.cut(g.cut); }
   /** 起手：认法术、定左右手、选段 */
   function begin(s: Sense) {
-    const g = s.gest, n = g.name, now = s.now, cur = Math.max(0, IDS.indexOf(ctx.spells?.current ?? 'blast')), ev = now - evAt < .1 && evAt <= now ? evId : -1, held = now - lastAt < 1.3 && lastAt <= now ? last : -1; let i = cur;
+    const g = s.gest, n = g.name, now = s.now, cur = Math.max(0, IDS.indexOf(ctx.spells?.current ?? 'blast')), ev = now - evAt < .1 && evAt <= now ? evId : -1, held = mode === HOLD ? id : -1; let i = cur;
     if (n === 'cast') i = ev >= 0 && evEnd && SHOW[IDS[ev]].hold && SHOW[IDS[ev]].go ? ev : held >= 0 && SHOW[IDS[held]].go ? held : cur; else if (n === 'slam') i = held >= 0 && SHOW[IDS[held]].slam ? held : SHOW[IDS[cur]].slam ? cur : 1; else if (n === 'raise') i = 8;
     const d = SHOW[IDS[i]], same = i === id && mode === HOLD; id = i; let g1: Go | Hold | undefined = n === 'hold' ? d.hold : n === 'cast' ? d.go : n === 'slam' ? d.slam : d.raise; if (!g1) g1 = n === 'hold' ? SHOW.blast.hold! : BLAST;
     if (!(same && n !== 'hold')) { combo = comboId === i && now - comboAt < 4.5 && now >= comboAt ? combo + 1 : 0; comboId = i; mir = d.swap && (i === 0 ? combo % 3 === 1 : combo % 2 === 1); } comboAt = now; palm = mir ? 1 : 0;
-    if (n === 'hold') { last = i; lastAt = now; play(g1, HOLD, 0); } else { const early = same && i === 0 && T < .3; play(g1, GO, (g1 as Go).from); if (early) k.cut(.02); }
+    if (n === 'hold') play(g1, HOLD, 0); else { const early = same && i === 0 && T < .3; play(g1, GO, (g1 as Go).from); if (early) k.cut(.02); }
     if (i === 0 && combo % 3 === 2) clip = rig.clips.c_jab as Take;
   }
   /** 片段里的手（朝准星的坐标系）抄进通道：位置、手指方向、掌心方向。这样反解权重只管"准不准"，不会把手拽去别处 */
@@ -68,7 +68,7 @@ export function createCast(k: Kit): Cast | null {
     // 走到段里第几秒
     if (go && clip) {
       if (calm) rest += dt; else rest = 0;
-      if (mode === HOLD) { const h = go as Hold; if (!calm) { const u = h.at(g.age, g.weight); T = clip.loop || g.age < .3 ? u : damp(T, u, 16, dt); lastAt = s.now; } else { T += dt; if (rest > h.stay) stop(.12); } }
+      if (mode === HOLD) { const h = go as Hold; if (!calm) { const u = h.at(g.age, g.weight); T = clip.loop || g.age < .3 ? u : damp(T, u, 16, dt); } else { T += dt; if (rest > h.stay) stop(.12); } }
       else { const wait = n === 'slam' && g.wait; if (wait) T = Math.min(T + dt, .13); else if (!calm && n !== 'guard') T = (go as Go).from + g.age; else T += dt; if (n === 'slam' && walking && !g.plant && !wait && !off) { off = true; } if (off) { stop(.13); } else if (T >= clip.dur || (walking && calm && T > (go as Go).from + 1.0 && id !== 8) || (id === 8 && walking && T > 4.0)) stop(.16); }
     }
     const on = go && clip ? 1 : 0, stand = on && b.grounded && !g.wait && (!walking || g.plant) ? 1 : 0; if (stand !== legs) { if (mode !== OFF || legs) k.cut(stand ? .05 : .08); legs = stand; } // 换不换腿是硬切，过渡交给惯性
@@ -79,7 +79,10 @@ export function createCast(k: Kit): Cast | null {
       // 走动时躯干少用一点：深弓步、单膝那种前倾边走边做会栽倒
       const up = 1 + ((go.walk ?? 1) - 1) * (1 - legs); const home = T > go.back ? 1 - smooth(go.back, clip.dur, T) : 1; w5[LEGS] = legs * home; w5[TORSO] = up; w5[ARML] = w5[ARMR] = 1; w5[HEAD] = up; blendParts(o.p, q, w5);
       if (legs > .5 && b.grounded) { o.foot = T > go.back ? 1 : go.foot; const a = mir ? 1 : 0; if (o.foot === 2) { o.plant[a] = planted(clip, 0, T); o.plant[1 - a] = planted(clip, 1, T); if (T < .02) o.plant[0] = o.plant[1] = 1; } o.resid = 0; o.warp = 1; b.heading = wrap(b.heading + wrap(s.yaw + Math.PI - b.heading) * (1 - Math.exp(-13 * dt))); }
-      handsOf(q, x); if (pass > .01) for (let i = 0; i < 20; i++) if (i % 10 !== 9) x[i] += (g.x[i] - x[i]) * pass; const A = mir ? 10 : 0, B = 10 - A, i1 = win(go.ik, T), i2 = win(go.ik2, T), fl = win(go.floor, T), keep = g.name === 'idle' && g.age > .08 ? .37 : .24; /* 留一点权重：上身朝准星靠它维持 */ x[A + 9] = Math.max(keep, i1, fl, g.x[A + 9] * pass); x[B + 9] = Math.max(keep, i2, go.both ? fl : 0, g.x[B + 9] * pass); x[30] = Math.max(i1, i2); o.handFree = 0; o.lean += -s.pitch * (go.pitch ?? 0) * (mode === HOLD ? smooth(0, .3, g.age) : 1);
+      handsOf(q, x); if (pass > .01) for (let i = 0; i < 20; i++) if (i % 10 !== 9) x[i] += (g.x[i] - x[i]) * pass; const A = mir ? 10 : 0, B = 10 - A, i1 = win(go.ik, T), i2 = win(go.ik2, T), fl = win(go.floor, T), held = mode === HOLD && n === 'hold', keep = id === 2 && held ? .85 * smooth(0, .25, g.age) + .1 : n === 'idle' && g.age > .08 ? .37 : .24; /* 留一点权重：上身朝准星靠它维持 */ x[A + 9] = Math.max(keep, i1, fl, g.x[A + 9] * pass); x[B + 9] = Math.max(keep, i2, go.both ? fl : 0, g.x[B + 9] * pass); x[30] = Math.max(i1, i2); o.handFree = 0; o.lean += -s.pitch * (go.pitch ?? 0) * (mode === HOLD ? smooth(0, .3, g.age) : 1);
+      // 按住时不许定住。引力：两掌绕着那一团越转越快；爆炎：弓越拉越满，肩往后拧
+      if (held && id === 2) { const w = g.weight, c = smooth(0, .4, g.age), a = swirl += dt * (2.6 + 7 * w), e = .055 * (1 - .45 * w) * c; x[0] += Math.sin(a) * e; x[1] += Math.cos(a) * e * .6; x[2] += Math.cos(a) * e; x[10] -= Math.sin(a) * e; x[11] -= Math.cos(a) * e * .6; x[12] -= Math.cos(a) * e; o.twist += Math.sin(a * .5) * .075 * c; o.side += Math.cos(a * .5) * .04 * c; }
+      if (held && id === 0) { const w = Math.min(1, g.weight / .55), c = s.clock; o.twist += (mir ? .13 : -.13) * w + Math.sin(c * 1.7) * .018; o.drop += .03 * w + Math.sin(c * 1.9) * .005; }
       sag = fl > .01 ? sag : damp(sag, 0, 9, dt); if (fl > .01) { let d = floor(A, fl, s, b, x); if (go.both) d = Math.max(d, floor(B, fl, s, b, x)); sag = clamp(sag + d * .5, 0, .15); } o.drop += sag * legs;
       // 蓄力越满越抖；托着、抓着的时候也抖
       const hot = id === 8 ? smooth(.8, 2.0, T) * (1 - smooth(2.2, 2.5, T)) : id === 7 && mode === HOLD ? smooth(.9, 1.4, T) : mode === HOLD && id !== 4 && id !== 6 ? clamp(g.weight * (id === 0 ? 1.8 : 1), 0, 1) : 0; shake = damp(shake, hot, 9, dt); if (shake > .01) { const c = s.clock; o.lean += Math.sin(c * 47) * .0045 * shake; o.side += Math.sin(c * 39 + 1) * .0035 * shake; o.drop += Math.sin(c * 43) * .0016 * shake; }
@@ -97,7 +100,7 @@ export function createCast(k: Kit): Cast | null {
   return {
     get palm() { return palm; }, pose,
     save(o, i) { o[i] = mode; o[i + 1] = id; o[i + 2] = T; o[i + 3] = mir ? 1 : 0; o[i + 4] = legs; o[i + 5] = pass; o[i + 6] = combo; o[i + 7] = go ? (go === SHOW[IDS[id]].hold ? 0 : go === SHOW[IDS[id]].slam ? 2 : go === SHOW[IDS[id]].raise ? 3 : 1) : -1; o[i + 8] = clip === rig.clips.c_jab ? 1 : 0; o[i + 9] = comboId; o[i + 10] = shake; o[i + 11] = sag; },
-    load(o, i) { mode = o[i]; id = o[i + 1]; T = o[i + 2]; mir = o[i + 3] > .5; legs = o[i + 4]; pass = o[i + 5]; combo = o[i + 6]; const d = SHOW[IDS[id]], w = o[i + 7]; go = (w === 0 ? d.hold : w === 1 ? d.go ?? BLAST : w === 2 ? d.slam : w === 3 ? d.raise : null) ?? null; clip = go ? rig.clips[o[i + 8] > .5 ? 'c_jab' : go.clip] as Take : null; if (!go) mode = OFF; comboId = o[i + 9]; shake = o[i + 10]; sag = o[i + 11]; palm = go && mir ? 1 : 0; rest = 0; off = false; pass = 1; ease = 7; if (gest) seen = gest.serial; comboAt = lastAt = evAt = -99; },
+    load(o, i) { mode = o[i]; id = o[i + 1]; T = o[i + 2]; mir = o[i + 3] > .5; legs = o[i + 4]; pass = o[i + 5]; combo = o[i + 6]; const d = SHOW[IDS[id]], w = o[i + 7]; go = (w === 0 ? d.hold : w === 1 ? d.go ?? BLAST : w === 2 ? d.slam : w === 3 ? d.raise : null) ?? null; clip = go ? rig.clips[o[i + 8] > .5 ? 'c_jab' : go.clip] as Take : null; if (!go) mode = OFF; comboId = o[i + 9]; shake = o[i + 10]; sag = o[i + 11]; palm = go && mir ? 1 : 0; rest = 0; off = false; pass = 1; ease = 7; if (gest) seen = gest.serial; comboAt = evAt = -99; },
     reset() { mode = OFF; go = null; clip = null; legs = 0; palm = 0; shake = sag = 0; if (gest) seen = gest.serial; },
     stats: () => go ? `${IDS[id]} ${go.clip}@${T.toFixed(2)}${mir ? ' 左' : ''}` : '',
   };
