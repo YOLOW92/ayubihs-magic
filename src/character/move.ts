@@ -70,7 +70,7 @@ export function createMove(kit: Kit): Move | null {
     } else if ((st === St.ROLL || st === St.LAND) && b.grounded) { const o = one[ci], rate = st === St.ROLL ? 1.6 : 1.15; tc += dt * rate; const q = look(o, o.v, tc) * rate * (st === St.ROLL ? dn : 1), a = st === St.ROLL ? h0 : h0 + (mir ? -1 : 1) * look(o, o.dir, tc) * .5; v.x = Math.sin(a) * q; v.z = Math.cos(a) * q; path = true; if (tc >= o.c.dur - .03) { ph(); go(St.LOCO, .12); } }
     else if (st === St.OVER || st === St.VAULT) { path = true; }
     else {
-      const f = b.hovering ? 7 : vm, tx = s.wx * f, tz = s.wz * f, ex = tx - v.x, ez = tz - v.z, e = Math.hypot(ex, ez) || 1; let acc = b.grounded ? any ? sp > 2 ? 6.5 : 8 : 9.5 : any ? 5 : .6; if (stag > 0) acc = b.grounded ? 5 : 1; else if (b.hovering) acc = 9; else if (b.grounded && any && off > 1.2) acc = 10;
+      const f = b.hovering ? 7 : vm, tx = s.wx * f, tz = s.wz * f, ex = tx - v.x, ez = tz - v.z, e = Math.hypot(ex, ez) || 1; let acc = b.grounded ? any ? sp > 2 ? 6.5 : 8 : 9.5 : any ? 5 : .6; if (stag > 0) acc = b.grounded ? 5 : 1; else if (b.hovering) acc = 9; else if (b.grounded && any && off > 1.2) acc = 10; else if (b.grounded && s.plant && !s.gest.wait) acc = 17; /* 跑着砸地：砸下去之前就刹住，不跪着往前滑 */
       if (st === St.STOP && sp > 1e-3 && !any) { const o = one[ci], vc = look(o, o.v, tc), dec = ci === C.STOPW ? 6 : 9.5, n = Math.max(0, Math.max(sp - dec * dt, Math.min(sp, vc))); v.x *= n / sp; v.z *= n / sp; tc += dt * clamp(sp / Math.max(vc, .3), 1, 2.3); }
       else { const q = Math.min(e, acc * dt); v.x += ex / e * q; v.z += ez / e * q; if (st === St.STOP) tc += dt; }
       if (st === St.STOP && tc >= one[ci].c.dur - .02) { ph(); go(St.LOCO, .14); }
