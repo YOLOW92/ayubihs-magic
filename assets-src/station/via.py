@@ -45,7 +45,7 @@ def base(A, zs=(-6, -2, 2, 6)):
     for x in (-1.4, 1.4): A.put('tubelight', (x, D - .38, 0), 0, 1)
 def overhead(A, X, y0=12.0):
     """架线梁：三弦桁架，两头腿立在雨棚柱顶；吊弦和绝缘子。放在 z = -4"""
-    yb, yt = 12.55, 12.88; tr = [tube([(-X, yt, z), (X, yt, z)], .035, 5, GALV) for z in (-.15, .15)] + [tube([(-X, yb, 0), (X, yb, 0)], .035, 5, GALV)]; n = 10; w = 2 * X / n
+    yb, yt = 12.55, 12.88; tr = [tube([(-X, yt, z), (X, yt, z)], .035, 5, GALV) for z in (-.15, .15)] + [tube([(-X, yb, 0), (X, yb, 0)], .035, 5, GALV)]; n = 8; w = 2 * X / n
     for i in range(n): x = -X + i * w; tr += [tube([(x, yb, 0), (x + w / 2, yt, s * .15), (x + w, yb, 0)], .013, 3, GALV, ends=False) for s in (-1, 1)]
     for s in (-1, 1): tr += [box(s * X - .06, s * X + .06, y0, yt + .03, -.06, .06, GALV, 0, hide='-y'), box(s * X - .14, s * X + .14, y0, y0 + .02, -.14, .14, GALV, 0)]
     for q in tr: q.body = True
@@ -76,7 +76,7 @@ def platform(A, stair=False, zz=(-6, -2, 2, 6), posts=(-4, 4), end=False):
     ib = lambda l: [box(7.23, 7.45, PY - .79, PY - .77, -l / 2, l / 2, PAINT, 0, seed=DARK_), box(7.23, 7.45, PY - .27, PY - .25, -l / 2, l / 2, PAINT, 0, seed=DARK_), box(7.33, 7.35, PY - .77, PY - .27, -l / 2, l / 2, PAINT, 0, seed=DARK_, hide='+y -y')]
     P('pe', 'beam', 'steel', ib(7.98), 2.4, 'box', 3, mass=860, bend=18); P('pe_h', 'beam', 'steel', ib(3.98), 2.4, 'box', 2, mass=430, bend=18)
     # 雨棚：方钢柱、变截面挑梁、压型板带檩条、檐口天沟、灯
-    pk = [box(-.10, .10, 0, ROOF - .22 - PY, -.10, .10, PAINT, .012, seed=LIGHT_, flat='+y -y').split('y', [1.05]), box(-.19, .19, 0, .025, -.19, .19, PAINT, 0, seed=DARK_, hide='-y'), box(-.107, .107, .05, 1.05, -.107, .107, PLASTIC, 0, seed=YEL, hide='+y -y')] + [box(x - .016, x + .016, .025, .05, z - .016, z + .016, GALV, 0, hide='-y') for x in (-.15, .15) for z in (-.15, .15)]
+    pk = [box(-.10, .10, 0, ROOF - .22 - PY, -.10, .10, PAINT, .012, seed=LIGHT_, flat='+y -y').split('y', [1.05]), box(-.19, .19, 0, .025, -.19, .19, PAINT, 0, seed=DARK_, hide='-y'), box(-.107, .107, .05, 1.05, -.107, .107, PLASTIC, 0, seed=YEL, hide='+y -y')]
     P('post', 'beam', 'steel', pk, 1.8, 'box', 2, mass=260, bend=22); P('post_e', 'beam', 'steel', [box(-.10, .10, -.25, ROOF - .22 - PY, -.10, .10, PAINT, .012, seed=LIGHT_, flat='+y -y').split('y', [1.0])], 1.8, 'box', 2, mass=250, bend=22)
     ya = ROOF - .05; P('brk', 'beam', 'steel', [prism([(3.15, ya - .10), (6.7, ya - .30), (7.46, ya - .24), (7.46, ya), (3.15, ya)], 'z', -.012, .012, PAINT, seed=LIGHT_), box(3.15, 7.46, ya - .015, ya, -.075, .075, PAINT, 0, seed=LIGHT_), prism([(3.15, ya - .115), (6.7, ya - .315), (6.7, ya - .30), (3.15, ya - .10)], 'z', -.075, .075, PAINT, seed=LIGHT_), box(6.68, 7.12, ya - .33, ya - .30, -.14, .14, PAINT, 0, seed=LIGHT_)], 1.5, 'box', 2, mass=175, bend=24)
     P('roof', 'slab', 'steel', [corr(3.12, 7.46, -1.99, 1.99, ROOF + .06)] + [box(x - .03, x + .03, ROOF - .05, ROOF + .06, -2, 2, PAINT, 0, seed=LIGHT_, hide='+y +z -z') for x in (3.6, 5.4, 7.2)] + [box(3.02, 3.12, ROOF - .08, ROOF + .16, -2, 2, PAINT, 0, seed=GREENP)], .8, 'box', 3, mass=310, bend=22)
@@ -172,9 +172,9 @@ def st_bench():
     A = Asset('st_bench'); sh = []
     for i in range(4):
         x = -.72 + i * .48; c = sd(4)
-        for a, b in (((.02, .42), (.40, .385)), ((.40, .385), (.45, .40)), ((-.02, .46), (-.10, .80)), ((.02, .42), (-.02, .46))):
+        for a, b in (((-.02, .43), (.44, .385)), ((-.02, .43), (-.10, .80))):
             d = np.array([b[1] - a[1], -(b[0] - a[0])]); d = d / np.linalg.norm(d) * .014; d = d if d[1] > 0 or d[0] > 0 else -d; sh.append(prism([(a[0], a[1]), (b[0], b[1]), (b[0] + d[0], b[1] + d[1]), (a[0] + d[0], a[1] + d[1])], 'x', x - .22, x + .22, PLASTIC, c))
-    fr = [box(-.96, .96, .33, .38, .12, .18, PAINT, .006, seed=DARK_)] + [box(x - .03, x + .03, .02, .33, .12, .18, PAINT, 0, seed=DARK_, hide='+y') for x in (-.7, .7)] + [box(x - .04, x + .04, 0, .02, -.14, .44, PAINT, .004, seed=DARK_) for x in (-.7, .7)] + [tube([(x, .40, .05), (x, .60, .07), (x, .60, .36), (x, .40, .38)], .012, 5, CAR, SILV) for x in (-.96, 0, .96)]
+    fr = [box(-.96, .96, .33, .38, .12, .18, PAINT, .006, seed=DARK_)] + [box(x - .03, x + .03, .02, .33, .12, .18, PAINT, 0, seed=DARK_, hide='+y') for x in (-.7, .7)] + [box(x - .04, x + .04, 0, .02, -.14, .44, PAINT, .004, seed=DARK_) for x in (-.7, .7)] + [tube([(x, .40, .05), (x, .60, .07), (x, .60, .36), (x, .40, .38)], .012, 4, CAR, SILV, ends=False) for x in (-.96, 0, .96)]
     A.proto('seat', 'prop', 'plastic', sh, .5, 'box', 3, mass=15); A.proto('frame', 'prop', 'steel', fr, .9, 'box', 2, mass=27); a = A.put('seat', (0, 0, -.13)); b = A.put('frame', (0, 0, -.13)); A.link(a, b, 9); return A
 def st_fence():
     """固定栅一段（两个车门之间，长 2.9 米），脚板压在站台上。沿 Z"""
@@ -183,7 +183,7 @@ def st_fence():
     A.proto('fence', 'prop', 'steel', c, .7, 'box', 3, mass=74, bend=26); A.put('fence'); return A
 def st_endrail():
     """路上空那一头的站台端栏杆：密立杆、禁止入内牌。沿 X，正面 +Z 朝站台里"""
-    A = Asset('st_endrail'); l = 1.78; c = [tube([(-l, y, 0), (l, y, 0)], r, 6, PAINT, WHT) for y, r in ((1.30, .022), (.14, .014))] + [tube([(x, .14, 0), (x, 1.30, 0)], .010, 4, PAINT, WHT, ends=False) for x in np.linspace(-l, l, 30)] + [k for x in (-l, 0, l) for k in (box(x - .025, x + .025, .012, 1.3, -.025, .025, PAINT, 0, seed=WHT, hide='-y'), box(x - .07, x + .07, 0, .012, -.2, .2, PAINT, 0, seed=DARK_, hide='-y'))]
+    A = Asset('st_endrail'); l = 1.78; c = [tube([(-l, y, 0), (l, y, 0)], r, 6, PAINT, WHT) for y, r in ((1.30, .022), (.14, .014))] + [tube([(x, .14, 0), (x, 1.30, 0)], .011, 3, PAINT, WHT, ends=False) for x in np.linspace(-l, l, 30)] + [k for x in (-l, 0, l) for k in (box(x - .025, x + .025, .012, 1.3, -.025, .025, PAINT, 0, seed=WHT, hide='-y'), box(x - .07, x + .07, 0, .012, -.2, .2, PAINT, 0, seed=DARK_, hide='-y'))]
     c += [box(-.5, .5, .66, 1.04, .024, .034, PLASTIC, 0, {'-z': PAINT}, seed=WHT), text('立入禁止', .20, 0, .85, .036, seed=sd(3))]
     A.proto('rail', 'prop', 'steel', c, .7, 'box', 2, mass=88, bend=22); A.put('rail'); return A
 def group():

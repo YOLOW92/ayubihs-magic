@@ -19,14 +19,15 @@ interface Car { id: number; z: number; leaves: Leaf[]; hide: [number, number]; /
 export interface Train {
   init(): Promise<void>; update(): void;
   /** 给灯、声音、发车标看的 */
-  readonly state: { s: number; v: number; door: number; /** 停稳、旋律响、起步的时刻 */ arr: number; chime: number; dep: number; why: Table['why']; /** 会动（接口到位了） */ live: boolean; wreck: boolean; dark: boolean };
+  readonly state: { s: number; v: number; door: number; /** 停稳、旋律响、起步的时刻 */ arr: number; chime: number; dep: number; /** 开始关门的时刻 */ shut: number; why: Table['why']; /** 会动（接口到位了） */ live: boolean; wreck: boolean; dark: boolean };
   /** 第 k 节的物理编号 */ ids: number[];
+  /** 第 k 节脱了轨、被掀走了 */ off(k: number): boolean;
   /** 第 k 节现在的位置朝向；藏在洞里或碎光了返回 false */
   pose(k: number, pos: THREE.Vector3, quat: THREE.Quaternion): boolean;
 }
 export function create(ctx: Ctx, plan: Plan): Train {
   const D = ctx.destruction as Drive, T = plan.timetable, R = plan.rail, dir: V3 = [0, 0, R.dir], cars: Car[] = [], ids: number[] = [], M: Motion = { s: 0, v: 0 }, log: Table[] = [timetable(plan)], P = new THREE.Vector3(), Q = new THREE.Quaternion();
-  const st: Train['state'] = { s: 0, v: 0, door: 1, arr: 0, chime: 0, dep: 0, why: 'plan', live: false, wreck: false, dark: false };
+  const st: Train['state'] = { s: 0, v: 0, door: 1, arr: 0, chime: 0, dep: 0, shut: 0, why: 'plan', live: false, wreck: false, dark: false };
   let view: View | null = null, tick = 0, darkAt = Infinity, was = false; /** 1 番线的轨道件，从北到南：[块号, 中心 z] */ let rails = new Float64Array(0);
   const top = () => log[log.length - 1];
   /** 从某一刻起换成新表，交给还在轨上的车 */
@@ -77,9 +78,10 @@ export function create(ctx: Ctx, plan: Plan): Train {
     },
     update() {
       if (!view) return; const now = ctx.time.now, rew = ctx.time.rewinding; if (rew) back(now); tick++; let q = top(); if (st.live) motion(q, now, M); else M.s = M.v = 0; st.s = M.s; st.v = M.v;
-      if (!rew && !was) { if (tick % 6 === 0) watch(now); if (tick % 4 === 0) power(now); } was = rew; q = top(); st.why = q.why; st.door = door(q, now); const i = stop(q, now) * 3; st.arr = q.stops[i]; st.chime = q.stops[i + 1]; st.dep = q.stops[i + 2];
+      if (!rew && !was) { if (tick % 6 === 0) watch(now); if (tick % 4 === 0) power(now); } was = rew; q = top(); st.why = q.why; st.door = door(q, now); const i = stop(q, now) * 3; st.arr = q.stops[i]; st.chime = q.stops[i + 1]; st.dep = q.stops[i + 2]; st.shut = st.dep - T.depart + T.doorsClose[0];
       for (const c of cars) { slide(c, c.off <= now ? door(q, c.off) : st.door); if (st.live && (st.v !== 0 || rew)) carry(c); else if (c.seen) c.seen = false; }
     },
+    off(k) { return !cars[k] || cars[k].off !== Infinity; },
     pose(k, pos, quat) { const c = cars[k]; return !!c && !(c.off === Infinity && hid(c)) && D.bodyPose!(c.id, pos, quat); },
   };
 }
