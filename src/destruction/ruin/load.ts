@@ -1,9 +1,10 @@
 // 断口网格的读取：public/assets/ruin/<楼名>.bin（assets-src/ruin/ruin.py 生成，格式写在那儿）。网格名和 public/assets/city 里的碎块一样，只换看的，碰撞盒、质量、块数不动。
 import * as THREE from 'three';
 
-const Q = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
-/** 网址带 fx2=1 才用新断口（没验收前默认关）。单看楼层、不带别的新特效时写 ruin=1，fx2=1 里单独关掉楼层写 ruin=0 */
-export const on = !!Q && (Q.get('ruin') ?? Q.get('fx2')) === '1';
+import { on as flag } from '../../core/flags';
+
+/** 新断口缺省开，网址写 ruin=0 关掉 */
+export const on = flag('ruin');
 
 /** 每栋楼的断茬表（assets-src/ruin/fringe.py 的 rows）：mesh 是 [网格名, 朝外的轴, 沿边的轴]，rows 每行 9 个数 */
 export const edges = new Map<string, { mesh: [string, number, number][]; rows: number[] }>();

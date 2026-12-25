@@ -4,13 +4,15 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BuildingAsset } from '../core/contracts';
 import { KINDS, MATS, type AssetDef } from './defs';
 import { testBuilding, testCar } from './testAsset';
+import { swap } from './ruin/load';
+import { bitsAsset, isBits } from './ruin/bits';
 
 export interface Loaded { json: BuildingAsset; def: AssetDef; geo: Map<string, THREE.BufferGeometry> }
 const cache = new Map<string, Promise<Loaded>>();
 export function loadAsset(name: string): Promise<Loaded> { let p = cache.get(name); if (!p) cache.set(name, p = read(name)); return p; }
 
 async function read(name: string): Promise<Loaded> {
-  let made: { asset: BuildingAsset; meshes: Map<string, THREE.BufferGeometry> } | null = name === 'testbuilding' ? testBuilding() : name === 'testcar' ? testCar() : null;
+  let made: { asset: BuildingAsset; meshes: Map<string, THREE.BufferGeometry> } | null = name === 'testbuilding' ? testBuilding() : name === 'testcar' ? testCar() : isBits(name) ? await bitsAsset() : null;
   if (!made) {
     try {
       const base = `${import.meta.env.BASE_URL}assets/city/`, r = await fetch(`${base}${name}.json`); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw new Error('没有这个资产'); const asset = await r.json() as BuildingAsset, meshes = new Map<string, THREE.BufferGeometry>();
@@ -21,7 +23,7 @@ async function read(name: string): Promise<Loaded> {
   }
   const { asset, meshes } = made, geo = new Map<string, THREE.BufferGeometry>(), get = (n: string) => meshes.get(n) ?? meshes.get(THREE.PropertyBinding.sanitizeNodeName(n));
   for (const p of Object.values(asset.protos)) for (const n of [p.mesh, ...(p.lod && get(p.lod) ? [p.lod] : []), ...p.chunks.map(c => c.mesh)]) { if (geo.has(n)) continue; const g = get(n); if (!g) { console.warn(`${asset.name}: GLB 里没有网格 ${n}`); geo.set(n, normalize(new THREE.BoxGeometry(...(p.half.map(h => h * 2) as [number, number, number])))); } else geo.set(n, normalize(g)); }
-  return { json: asset, def: toDef(asset, geo), geo };
+  await swap(asset.name, geo); return { json: asset, def: toDef(asset, geo), geo };
 }
 
 /** 统一顶点格式：同一个 BatchedMesh 里属性必须一样 */

@@ -39,7 +39,7 @@ export type Cmd =
   | { c: 'reset' };
 
 export type ToWorker =
-  | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean }
+  | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean; /** 楼层破坏那一套（fx2=1） */ ruin?: boolean }
   | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3; /** 镜头朝向 */ look?: V3 }
   | { k: 'sync'; id: number }
   | { k: 'warm'; def: AssetDef }
@@ -56,6 +56,7 @@ export interface Snap {
   /** 投射物外部号 → 体号，-1 表示没了 */ ext: [number, number][];
   oldest: number; rew: boolean; settled: boolean; /** 整个世界重来：画面先回到初始再套 ops */ reset: boolean;
   /** 成对：[楼号, 发抖程度] */ trem: number[];
+  /** 成对：[块号, 磨损 0..1]，fx2 才有 */ wear?: number[]; /** 拉着断板的钢筋，每根 12 个数（ruin/sim.ts），变了才带 */ rope?: number[];
   stats: Record<string, number>; /** 按时刻表走着的整件：成对 [件号, 体号] */ drv?: number[];
 }
 export type FromWorker = Snap | { k: 'ready' } | { k: 'warm'; per: number; ms: number } | { k: 'sync'; id: number } | { k: 'error'; msg: string };

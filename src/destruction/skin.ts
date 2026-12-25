@@ -1,6 +1,8 @@
 // 在渲染模块的城市材质外面包一层（不改它）：伤痕按离爆心的距离渐变、跨构件连续；离开原位的灯和招牌闪几下就灭。
 // 每个实例另存四个纹素：原位位姿、断电时刻、挨过哪几下；每一下的中心、半径、时刻在另一张表里。值都由 uNow 算，倒流自动退回去。
 import * as THREE from 'three';
+import { RUIN, VERT as RUINV, vmain } from './ruin/glsl';
+import { on as ruinOn } from './ruin/load';
 export const HITS = 512;
 /** 每一下：0 中心、半径  1 另一端、强度  2 时刻、种类（0 焦 1 霜）、种子 */
 export const hitData = new Float32Array(HITS * 3 * 4), hitTex = new THREE.DataTexture(hitData, HITS, 3, THREE.RGBAFormat, THREE.FloatType); hitTex.needsUpdate = true;
@@ -84,9 +86,9 @@ export function wrap(base: THREE.Material, lamp: boolean): { mat: THREE.Material
   m.onBeforeCompile = (s, r) => {
     base.onBeforeCompile(s, r); const sh = s as unknown as Shader; s.uniforms.tInst = u; s.uniforms.tDents = { value: dentTex }; s.uniforms.uSwayA = { value: swayA }; s.uniforms.uSwayB = { value: swayB }; s.uniforms.tHits = { value: hitTex }; const V0 = 'flat out vec4 vScar;', F0 = 'flat in vec4 vScar;', okV = sh.vertexShader.includes(V0) && sh.vertexShader.includes('#include <begin_vertex>'), okF = sh.fragmentShader.includes(F0) && /void main\(\)\s*\{/.test(sh.fragmentShader) && sh.fragmentShader.includes('sampler2D') && sh.fragmentShader.includes('tNoise');
     if (!okV || !okF) { console.warn('破坏：城市材质的写法变了，伤痕渐变没接上'); return; }
-    let v = sh.vertexShader.replace(V0, 'vec4 vScar;' + VERT.replace('uniform float uNow;', sh.vertexShader.includes('uniform float uNow') ? '' : 'uniform float uNow;')); if (lamp) v = '#define DESTR_LAMP\n' + v; if (/out vec3 vShift;/.test(v)) v = '#define DESTR_SHIFT\n' + v; sh.vertexShader = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n vScar0=vScar;\n${VMAIN}`);
-    sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();'); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, WRECK + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uDetail = detail; s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }
-  }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-destr'; return { mat: m, use(t) { u.value = t; } };
+    let v = sh.vertexShader.replace(V0, 'vec4 vScar;' + (ruinOn ? RUINV : '') + VERT.replace('uniform float uNow;', sh.vertexShader.includes('uniform float uNow') ? '' : 'uniform float uNow;')); if (lamp) v = '#define DESTR_LAMP\n' + v; if (/out vec3 vShift;/.test(v)) v = '#define DESTR_SHIFT\n' + v; sh.vertexShader = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n vScar0=vScar;\n${ruinOn ? vmain(VMAIN) : VMAIN}`);
+    sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();'); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, (ruinOn ? RUIN : WRECK) + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uDetail = detail; s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }
+  }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-destr' + (ruinOn ? '-ruin' : ''); return { mat: m, use(t) { u.value = t; } };
 }
 /** 碎石堆的面：在城市材质上把"一片起伏的泥"改成一颗颗石头。每颗有自己的明暗和朝向，缝里发黑 */
 export function pileMaterial(base: THREE.Material) {

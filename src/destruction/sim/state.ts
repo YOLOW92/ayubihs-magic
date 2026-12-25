@@ -6,6 +6,7 @@ import type { DamageQuery, ForceField } from '../../core/contracts';
 import { FILL, Heap, bulk } from './heap';
 import { Journal, Keys } from './history';
 import type { Fall } from './fall';
+import type { RuinSim } from '../ruin/sim';
 import { leave, riding, type Run } from '../drive';
 import { mulberry, obbExt, pmul, qrot, qmul, qrotInv, distObb } from './math';
 
@@ -90,8 +91,8 @@ export class State {
   }
   /** 全部写回摆好那一刻。物理世界换新的，地面和静态盒子由调用方放回去 */
   restore(rand: () => number) {
-    const n = this.nParts; this.rb.fill(null); this.col.fill(null, 0, n); this.newWorld(); this.shot.clear(); this.drives.clear(); this.extOf.clear(); this.fields.clear(); this.splitQueue.clear(); this.extraKeys.clear(); this.sendOnce.clear(); this.jr.clear(); this.keys.clear(); this.heap.clear(); this.falls.length = 0; this.fineKg = 0; this.eps = 0; this.wokeAny = false; this.undoing = false; this.rand = rand;
-    for (const L of [this.dep, this.dirtyParts, this.dirtyBodies, this.ops, this.ev, this.extOps, this.disturbed, this.remass, this.empty, this.freeB, this.act]) L.length = 0;
+    const n = this.nParts; this.rb.fill(null); this.col.fill(null, 0, n); this.newWorld(); this.shot.clear(); this.drives.clear(); this.extOf.clear(); this.fields.clear(); this.splitQueue.clear(); this.extraKeys.clear(); this.sendOnce.clear(); this.jr.clear(); this.keys.clear(); this.ruin?.clear(); this.heap.clear(); this.falls.length = 0; this.fineKg = 0; this.eps = 0; this.wokeAny = false; this.undoing = false; this.rand = rand;
+    for (const L of [this.wops, this.dep, this.dirtyParts, this.dirtyBodies, this.ops, this.ev, this.extOps, this.disturbed, this.remass, this.empty, this.freeB, this.act]) L.length = 0;
     this.owner.fill(HIDDEN, 0, n); this.colOwner.fill(HIDDEN, 0, n); this.attach.fill(-1, 0, n); this.st.fill(INTACT, 0, n); this.wear.fill(0, 0, n); this.over.fill(0, 0, n); this.brittle.fill(1, 0, n); this.awake.fill(0, 0, n); this.partFlag.fill(0, 0, n); this.linkOk.fill(1, 0, this.nLinks);
     for (const A of [this.alive, this.bst, this.falling, this.tipped, this.lump, this.bodyFlag, this.massDirty, this.velDirty, this.poseDirty, this.sendFlag, this.moved, this.solid, this.undone, this.ready, this.lv, this.av, this.lv1, this.av1, this.lv2, this.av2, this.still, this.quiet, this.cool, this.lively, this.nearT, this.born]) A.fill(0); this.fade.fill(Infinity); this.leanAt.fill(-1); this.actAt.fill(-1);
     // 体号从头重排：旧号可能早就让给别人用了，画面收到 reset 会把归属全清一遍，不认旧号
@@ -155,9 +156,11 @@ export class State {
   touchBody(b: number) { if (this.undoing) this.undone[b] = 1; if (!this.bodyFlag[b]) { this.bodyFlag[b] = 1; this.dirtyBodies.push(b); } }
   /** 一步开头做的改动（命令、断裂）记在这一刻之后一点点，步末的改动记在这一刻：倒到整步时刻才和当时看到的完全一样 */ eps = 0;
   log(k: number, i: number, old: number) { if (!this.undoing) this.jr.push(this.t + this.eps, k, i, old); }
-  setWear(p: number, v: number) { this.log(J.WEAR, p, this.wear[p]); this.wear[p] = v; }
+  /** 楼层破坏那一套开没开（fx2=1） */ ruin: RuinSim | null = null; /** 等着发给画面的磨损，成对 */ wops: number[] = []; private shownWear(p: number) { return Math.max(Math.min(1, this.wear[p]), this.over[p] > 0 ? 0.25 + 0.7 * Math.min(1, this.over[p]) : 0); }
+  private wearOp(p: number) { if (this.ruin) this.wops.push(p, this.shownWear(p)); }
+  setWear(p: number, v: number) { this.log(J.WEAR, p, this.wear[p]); this.wear[p] = v; this.wearOp(p); }
   setBrittle(p: number, v: number) { if (this.brittle[p] !== v) { this.log(J.BRITTLE, p, this.brittle[p]); this.brittle[p] = v; } }
-  setOver(p: number, v: number) { this.log(J.OVER, p, this.over[p]); this.over[p] = v; }
+  setOver(p: number, v: number) { const old = this.over[p]; this.log(J.OVER, p, old); this.over[p] = v; if (Math.floor(old * 16) !== Math.floor(v * 16)) this.wearOp(p); }
   setTrem(b: Bld, v: number) { if (Math.abs(b.trem - v) > 0.08 || (v === 0 && b.trem > 0)) { this.log(J.TREM, b.id, b.trem); b.trem = v; } }
   cutLink(l: number) { if (this.linkOk[l]) { this.log(J.LINK, l, 1); this.linkOk[l] = 0; } }
   setSt(p: number, v: number) { if (this.st[p] !== v) { this.log(J.ST, p, this.st[p]); const seen = this.st[p] === INTACT; this.st[p] = v; if (seen !== (v === INTACT)) this.op(p); this.touchPart(p); } }
@@ -352,7 +355,7 @@ export class State {
     this.undoing = true;
     switch (kind) {
       case J.OWNER: this.setOwner(i, old); break; case J.ST: this.setSt(i, old); break; case J.ATTACH: this.attach[i] = old; break;
-      case J.WEAR: this.wear[i] = old; break; case J.BRITTLE: this.brittle[i] = old; break; case J.OVER: this.over[i] = old; break; case J.LINK: this.linkOk[i] = 1; break; case J.TREM: this.blds[i].trem = old; break; case J.FINE: this.fineKg = old; break;
+      case J.WEAR: this.wear[i] = old; this.wearOp(i); break; case J.BRITTLE: this.brittle[i] = old; break; case J.OVER: this.over[i] = old; this.wearOp(i); break; case J.LINK: this.linkOk[i] = 1; break; case J.TREM: this.blds[i].trem = old; break; case J.FINE: this.fineKg = old; break;
       case J.BORN: { this.alive[i] = 0; this.nAlive--; this.dropAct(i); this.touchBody(i); this.keys.last[i] = -1; this.freeB.push(i); const e = this.extOf.get(i); if (e !== undefined) { this.extOps.push([e, -1]); this.extOf.delete(i); this.shot.delete(i); } break; }
       case J.DEAD: { this.alive[i] = 1; if (this.fade[i] === Infinity) this.nAlive++; this.bst[i] = 0; this.setBst(i, old, true); this.touchBody(i); this.sendFlag[i] = 1; const e = this.extOf.get(i); if (e !== undefined) this.extOps.push([e, i]); break; }
       case J.BST: this.setBst(i, old, true); break; case J.DRIVE: this.drives.get(i)!.on = true; break; case J.FADE: this.fade[i] = Infinity; this.nAlive++; this.sendFlag[i] = 1; this.touchBody(i); break;

@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier3d-simd-compat';
 import { type AssetDef, type FromWorker, type ToWorker } from './defs';
 import { Sim } from './sim/sim';
 import { mix } from './sim/state';
+import { RuinSim } from './ruin/sim';
 import { warmUp } from './sim/warm';
 
 let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false, said = 0, /** 这台机器带一个活动块大约几毫秒 */ unit = 0.012; const syncs: number[] = []; /** 弱机器：算完一步歇一会儿，把核让给画面，忙的时候物理慢一点 */ let free = 0; /** 最近一步从开始到下一步开始隔多久（毫秒，含歇的） */ let pace = 0;
@@ -42,5 +43,5 @@ function on(m: ToWorker) {
   else if (m.k === 'sync') { syncs.push(m.id); det = true; pump(); }
 }
 port.onmessage = async e => {
-  if (e.data.k === 'init') { const m = e.data; await RAPIER.init(); sim = new Sim(RAPIER, m.maxBodies, m.seed); if (m.log) sim.marks = []; port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);
+  if (e.data.k === 'init') { const m = e.data; await RAPIER.init(); sim = new Sim(RAPIER, m.maxBodies, m.seed); if (m.ruin) sim.s.ruin = new RuinSim(sim.s); if (m.log) sim.marks = []; port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);
 };

@@ -61,7 +61,7 @@ function hitSingle(s: State, p: number, b: number, e: number, dv: number) {
   if (dv > 4 && s.mass[p] > 250) dust(s, x, y - s.half[p * 3 + 1], z, 0.5 + s.rad[b], Math.min(0.8, dv / 14), 0, 0.6, 0); if ((m === M.steel || m === M.car) && dv > 5) spark(s, x, y, z, 0, 2, 0, 5);
   if (s.lump[b]) { // 钢筋拉着的几块：摔得够狠就散，不够狠就整块留着
     const h = s.parent[p] >= 0 ? s.parent[p] : p; if (s.t - s.born[b] > 0.08 && dv > (3.4 + 1.6 * s.tough[p] * s.brittle[p]) * (0.75 + 0.8 * s.rand()) && s.st[h] === PARTIAL && s.rand() < 0.15 + spare(s)) { /* 已经忙不过来时多半留着整块，照样是真刚体 */ fracture(s, x, y, z, 0.4 + 0.3 * s.rad[b], m, s.lv.subarray(b * 3, b * 3 + 3), 4); gone(s, h, true); } return; }
-  if (!s.chunkN[p] || s.t - s.born[b] < 0.05) return; const br = m === M.steel || m === M.car || m === M.plastic ? 14 : m === M.wood ? 7 : 3.6 + 1.2 * s.tough[p] * s.brittle[p];
+  if (s.ruin?.shatter(p, b, dv)) return; if (!s.chunkN[p] || s.t - s.born[b] < 0.05) return; const br = m === M.steel || m === M.car || m === M.plastic ? 14 : m === M.wood ? 7 : 3.6 + 1.2 * s.tough[p] * s.brittle[p];
   if (dv > br * (0.8 + 0.6 * s.rand()) && s.rand() < spare(s)) { for (let k = 0; k < 3; k++) { s.lv[b * 3 + k] = s.lv[b * 3 + k] * 0.6 + s.lv2[b * 3 + k] * 0.4; } breakPiece(s, p, {}); }
 }
 

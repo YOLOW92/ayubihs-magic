@@ -23,7 +23,7 @@ export function loose(s: State, p: number, add: boolean, spin: number, from = s.
   if (s.parent[p] >= 0) s.partPose2(p, Q, from); else s.partPose(p, Q); T.fill(0); if (from >= 0) { s.velAt(from, Q[0], Q[1], Q[2], T); }
   if (!add) V[0] = V[1] = V[2] = 0; const mx = 45; for (let k = 0; k < 3; k++) V[k] = Math.max(-mx, Math.min(mx, V[k] + T[k] * carry));
   const sz = Math.max(s.half[p * 3], s.half[p * 3 + 1], s.half[p * 3 + 2]); for (let k = 0; k < 3; k++) V[3 + k] = (s.rand() - 0.5) * spin / Math.max(0.35, sz) + (from >= 0 ? s.av[from * 3 + k] * carry : 0);
-  const b = s.newBody(s.bldOf[p], true, Q, 0, V); if (from === REST) s.disturbPart(p); if (b < 0) { s.setOwner(p, HIDDEN); return -1; } s.setOwner(p, b); return b;
+  const b = s.newBody(s.bldOf[p], true, Q, 0, V); if (from === REST) s.disturbPart(p); if (b < 0) { s.setOwner(p, HIDDEN); return -1; } s.setOwner(p, b); s.ruin?.left(p, b, from); return b;
 }
 /** 整件（或一块断茬）直接成细料：按体积落进石堆，扬一阵灰 */
 export function grind(s: State, p: number) {

@@ -11,6 +11,8 @@
 // 【窗后分间跟着楼走】知道构件原位的模块（破坏）在 begin_vertex 后面写一句 vShift=原位中心-batchingMatrix[3].xyz; 楼往下坐时窗里的屋子就不会滑，默认 0。
 // 【坍塌断电】收到 collapse 事件后，附近构件上烘的灯光和窗里的灯自己闪几下灭掉（vDead）。
 // 【自己的 MeshStandardMaterial】自动带格子灯、天穹遮蔽、贴花以外的全部光照；如果你自己写了 onBeforeCompile，在里面先调一次 patchStandard(shader)。
+import { on as flag } from '../core/flags';
+import { FROST_AT } from '../fx/v2/frost_glsl';
 import * as THREE from 'three';
 import { U, HASH, SKYVIS, LIGHTS_PARS, POWER, MAXD } from './shared';
 
@@ -139,6 +141,9 @@ void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3
    float gw=smoothstep(age*1.05,age*1.05-.08,qr); s*=gw*f; float t=uNow-e.x; al=mix(al,vec3(.014,.012,.011),s*.92); ro=mix(ro,.93,s*.8); wet*=1.-s*.7; em+=vec3(6.,1.25,.18)*hot*gw*f*exp(-t*1.55)*(1.-smoothstep(1.8,3.,t)); }
   else { float s=smoothstep(1.-age,1.08-age,m.r)*f; wet=max(wet,s); cPud2=max(cPud2,s*smoothstep(.5,.8,m.r)); } } } }
 `;
+/** fx2=1：霜先从接缝和棱边长（特效组给的 frostAt） */
+const FX2 = flag('fx2');
+const DECALS_ON = !FX2 ? DECALS : DECALS.replace('void decals(', FROST_AT + 'void decals(').replace('smoothstep(1.-age,1.13-age,m.r+(z0.b-.5)*.22+(z1.r-.5)*.10)*f, rim=', 'smoothstep(1.-age,1.24-age,m.r*.62+.16+(z0.b-.5)*.30+(z1.r-.5)*.16+frostAt(gn,nw,al))*f, rim=').replace('float cv=s*mix(mix(.64,.97,th),mix(.26,.94,th),fl);', 'th=mix(th,clamp(th*1.25-.42+.60*frostAt(gn,nw,al)+.10,0.,1.),fl); float cv=s*mix(mix(.52,.97,th),mix(.08,.93,th*sqrt(th)),fl); ro=mix(ro,.10,s*fl*(1.-th)); if(fl>.5&&px<.0075){ float k=fern(M*.62,px*2.4)*smoothstep(.0075,.004,px)*s; cv=min(.96,cv+k*.55*(1.-th*.6)); th=min(1.,th+k*.45); nw=normalize(nw+T*(k-.4)*.18*s); } /* 近处看得见冻住的水长出来的枝晶 */');
 const SURF = /* glsl */`
 #ifdef OFF_ALL
  gl_FragColor=vec4(.1); return;
@@ -250,7 +255,7 @@ const DBG = { vis: 'vec3(skyVis(wP,nW))', n: 'nW*.5+.5', rough: 'vec3(cR)', ao: 
 function patchCity(s: Shader, glass: boolean) {
   Object.assign(s.uniforms, U);
   s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL).replace('#include <project_vertex>', VERT_LATE); if (dbg) s.fragmentShader = `#define DBG ${DBG[dbg] ?? 'vec3(1.)'}\n` + s.fragmentShader; if (glass) { s.vertexShader = '#define CITY_GLASS\n' + s.vertexShader; s.fragmentShader = '#define CITY_GLASS\n' + s.fragmentShader; }
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS.replace('uniform vec4 uLay[32];', `const vec4 uLay[32]=vec4[32](${U.uLay.value.map(v => `vec4(${v.toArray().map(x => x.toFixed(5)).join(',')})`).join(',')});`) /* 层表写死进着色器：每换一次材质少传 32 个 vec4 */ + DECALS).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS.replace('uniform vec4 uLay[32];', `const vec4 uLay[32]=vec4[32](${U.uLay.value.map(v => `vec4(${v.toArray().map(x => x.toFixed(5)).join(',')})`).join(',')});`) /* 层表写死进着色器：每换一次材质少传 32 个 vec4 */ + DECALS_ON).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
     .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? GLASS_LIGHTS : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)

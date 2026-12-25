@@ -115,11 +115,11 @@ export function stepStructure(s: State) {
       if (N.lean < 90) for (let i = 0; i < st.cols.length; i++) {
         const p = st.cols[i]; if (!up(s, p)) continue; alive++; const w = Math.min(1, s.wear[p]), cap = st.cap[i] * Math.max(w < 0.8 ? 0.66 : 0, (1 - 0.5 * w) * (0.65 + 0.35 * s.brittle[p])) /* 轻伤加霜也还撑得住，伤重了才算数 */, r = Math.max(N.n[i] / cap, -N.n[i] / (st.cap[i] * 0.45));
         worst = Math.max(worst, r); if (r <= 1) continue; const o0 = s.over[p]; if (r < 1.15 && o0 >= 0.45) continue; /* 超一点点：掉灰、嘎吱响，但撑得住 */ const o = o0 + s.h * Math.min(9, Math.max(0.6, (r - 1) * 4.5)); s.setOver(p, o); b.hot = s.t + 0.5;
-        tre = Math.max(tre, 0.25 + 0.75 * Math.min(1, o)); if (s.rand() < s.h * 7) crack(s, p); if (o >= 1) fail.push(p);
+        s.ruin?.warn(p, Math.min(1, o)); tre = Math.max(tre, 0.25 + 0.75 * Math.min(1, o)); if (s.rand() < s.h * 7) crack(s, p); if (o >= 1) fail.push(p);
       }
       // 明显偏心：第一根要断的时候整层就算完了，剩下的一排当铰链。不偏心：断几根算几根，断光为止
       const tip = N.lean > st.lean + 1.1 || alive === 0 || (fail.length > 0 && (worst > 6 || Math.hypot(N.lx, N.lz) > 0.5)); if (!tip) for (const p of fail) { breakPiece(s, p, { crush: true }); b.dirty = true; }
-      if (tip) { topple(s, b, st, N.lean < 90 ? N.lx : 0, N.lean < 90 ? N.lz : 0); b.dirty = true; b.hot = s.t + 0.5; tre = 0; break; }
+      if (tip && s.ruin && !s.ruin.brink(b, st.cols, f, alive)) tre = Math.max(tre, 0.9); else if (tip) { topple(s, b, st, N.lean < 90 ? N.lx : 0, N.lean < 90 ? N.lz : 0); b.dirty = true; b.hot = s.t + 0.5; tre = 0; break; }
     }
     s.setTrem(b, tre); if (tre > 0.3 && s.rand() < s.h * 4) s.ev.push({ k: 'shake', e: { pos: [(b.min[0] + b.max[0]) / 2, b.min[1] + 2, (b.min[2] + b.max[2]) / 2], amount: 0.06 + 0.1 * tre, duration: 0.35 } });
   }

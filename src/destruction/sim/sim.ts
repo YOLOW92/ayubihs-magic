@@ -31,7 +31,7 @@ export class Sim {
   private place(c: Cmd) {
     const s = this.s, R = this.R;
     if (c.c === 'asset') s.assets[c.id] = c.def as AssetDef;
-    else if (c.c === 'spawn') { { const b = s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed), n = s.nb; initStructure(s, b); s.keep(b, n); } if (footOf(s.assets[c.asset], c.pos, c.yaw)) this.staticDirty = true; }
+    else if (c.c === 'spawn') { { const b = s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed), n = s.nb; initStructure(s, b); s.keep(b, n); s.ruin?.stock(); } if (footOf(s.assets[c.asset], c.pos, c.yaw)) this.staticDirty = true; }
     else if (c.c === 'static') { this.statics.push(...c.boxes); this.staticDirty = true; }
     else if (c.c === 'ground') for (const G of tiles(groundBoxes(c), g => g[0], g => g[1])) this.lay(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85).setCollisionGroups(GROUND));
   }
@@ -58,7 +58,7 @@ export class Sim {
     for (const b of takeShots()) this.shoot(b);
     mk?.push(performance.now()); stepStructure(s); stepFalls(s); if (s.fields.size) stepFields(s, this.step);
     mk?.push(performance.now()); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); s.settleDisturbed(); if (this.step % 3 === 0 || s.wokeAny) s.wokeAny = s.wakeCells();
-    mk?.push(performance.now()); s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b); if (s.drives.size) stepDrives(s, h);
+    mk?.push(performance.now()); s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b); if (s.drives.size) stepDrives(s, h); s.ruin?.step();
     s.lv2.set(s.lv1.subarray(0, s.nb * 3)); s.av2.set(s.av1.subarray(0, s.nb * 3)); s.lv1.set(s.lv.subarray(0, s.nb * 3)); s.av1.set(s.av.subarray(0, s.nb * 3));
     s.eps = 0;
     // 出生、醒来的那一刻先记一帧：静止段在倒流里才真的静止
@@ -121,7 +121,7 @@ export class Sim {
     obbExt(E3, KA, 3, h[i], h[i + 1], h[i + 2]); if (E3[1] < 0.22 || E3[1] < 4 * h[i + k]) return false; const l = Math.hypot(W3[0], W3[2]) || 1, g = (s.rand() < 0.5 ? 1 : -1) * (1.4 + 0.7 * s.tipped[b]) / Math.sqrt(Math.max(0.3, E3[1])); s.tipped[b]++; s.av[b * 3] += W3[2] / l * g; s.av[b * 3 + 2] -= W3[0] / l * g; s.lv[b * 3 + 1] += 0.3; s.velDirty[b] = 1; s.touchBody(b); s.still[b] = 0; s.ready[b] = 0; return true;
   }
   /** 真的挨着地面、楼或已经停住的东西才许停。石堆于是从下往上一层层停住，不会停在还在动的东西上然后悬空 */
-  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; s.worldCom(b, W3); const cy = W3[1];
+  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; if (s.ruin?.hung(b)) return true; s.worldCom(b, W3); const cy = W3[1];
     for (let i = 0; i < r.numColliders(); i++) {
       const c = r.collider(i); let ok = false; s.world.contactPairsWith(c, o => {
         if (ok) return; const p = s.colPart.get(o.handle), q = p === undefined ? -1 : s.owner[p]; if (q >= 0 ? s.bst[q] === ACTIVE || s.aabb[q * 6 + 1] > cy : p !== undefined && s.rest[p * 7 + 1] - s.lbox[p * 3 + 1] > cy) return; // 比自己还高的不算托着：两块互相“搁在对方身上”，底下的一走就一起挂在半空
@@ -144,7 +144,7 @@ export class Sim {
   private vel(b: number, a: number, n: number, f: number) { const s = this.s, k = s.keys, j = b * 3; for (let c = 0; c < 3; c++) { s.lv[j + c] = k.vel(a, c) * (1 - f) + k.vel(n, c) * f; s.av[j + c] = k.vel(a, 3 + c) * (1 - f) + k.vel(n, 3 + c) * f; } }
   /** 松手：从这一刻的位姿和速度接着走 */
   private release() {
-    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear(); while (this.waves.length && this.waves[this.waves.length - 1].t0 > s.t) this.waves.pop(); s.heap.undo(s.t); s.dep.length = 0; rewindFalls(s); for (const [b, o] of s.shot) if (o.doneAt > s.t && s.alive[b]) { o.doneAt = Infinity; s.rb[b]?.setLinearDamping(0.02); s.rb[b]?.setAngularDamping(0.15); }
+    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear(); while (this.waves.length && this.waves[this.waves.length - 1].t0 > s.t) this.waves.pop(); s.heap.undo(s.t); s.dep.length = 0; rewindFalls(s); s.ruin?.release(); for (const [b, o] of s.shot) if (o.doneAt > s.t && s.alive[b]) { o.doneAt = Infinity; s.rb[b]?.setLinearDamping(0.02); s.rb[b]?.setAngularDamping(0.15); }
     const V1 = s.lv1, V2 = s.lv2, W1 = s.av1, W2 = s.av2, L = s.lv, A = s.av; for (let b = 0; b < s.nb; b++) {
       if (!s.alive[b]) { s.undone[b] = 0; continue; } const j = b * 3, live = s.bst[b] === ACTIVE; if (s.massDirty[b]) { const x = L[j], y = L[j + 1], z = L[j + 2]; s.recalc(b); L[j] = x; L[j + 1] = y; L[j + 2] = z; }
       if (!live) for (let c = j; c < j + 3; c++) L[c] = A[c] = 0; else s.extraKeys.add(b); for (let c = j; c < j + 3; c++) { V1[c] = V2[c] = L[c]; W1[c] = W2[c] = A[c]; } s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.nearT[b] = s.t; if (live && s.parts[b].length > 1) s.regroup(b);
@@ -161,7 +161,7 @@ export class Sim {
     for (let i = 0; i < n; i++) { const b = list[i], o = i * STRIDE; f[o] = b; for (let k = 0; k < 7; k++) f[o + 1 + k] = s.pose[b * 7 + k]; f[o + 8] = s.fade[b] < Infinity ? Math.max(0, 1 - (s.t - s.fade[b]) / FADE) : 1; }
     const dep = this.rewinding ? [] : s.dep.splice(0); if (this.rewinding) s.dep.length = 0;
     const ops = new Int32Array(s.ops); s.ops.length = 0; const ev = this.rewinding ? [] : s.ev.splice(0); if (this.rewinding) s.ev.length = 0; const ext = s.extOps.splice(0), reset = this.wasReset; this.wasReset = false; const trem: number[] = []; for (const b of s.blds) if (b && b.trem > 0) trem.push(b.id, b.trem); let hot = false; for (const b of s.blds) if (b && !b.fixed && !b.car && (b.dirty || b.pending)) hot = true;
-    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, dep, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, trem, drv: rides(s), stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len(), walked: +this.walked.toFixed(2), budget: Math.round(s.budget) } };
+    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, dep, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, trem, ...(s.ruin ? { wear: s.wops.splice(0), rope: s.ruin.out(this.rewinding) } : {}), drv: rides(s), stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len(), walked: +this.walked.toFixed(2), budget: Math.round(s.budget) } };
     this.took = 0; return out;
   }
 }
