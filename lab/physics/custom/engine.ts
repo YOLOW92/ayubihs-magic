@@ -1,5 +1,5 @@
 // 自写解算器接进统一接口。wasm 有带线程和不带线程两份：有 SharedArrayBuffer 而且线程数大于 1 用前一份，否则退到后一份，算出来的结果逐位相同。
-// 选项（x=键:值）：sub 每步切几小步，inner 每片接触里来回解几遍，hz 接触硬度，push 挤出速度上限，slop，zeta，timers:1 分段计时，st:1 强制不带线程的那份。
+// 选项（x=键:值）：sub 每步切几小步，inner 每片接触里来回解几遍，hz 接触硬度，push 挤出速度上限，slop，zeta，gyro:0 关陀螺力矩，fric 每隔几小步多扫一遍摩擦（0 不扫），timers:1 分段计时，st:1 强制不带线程的那份。
 import type { Engine, Flat, Options, ShapeDef } from '../core/flat';
 import { MT, ST } from './wasm.gen';
 type X = Record<string, (...a: number[]) => number> & { __stack_pointer: WebAssembly.Global };
@@ -14,7 +14,7 @@ export async function pool(threads: number, st: boolean): Promise<Pool> {
     else { const w = new Worker(URL.createObjectURL(new Blob([`onmessage = e => { ${HELP} go(e.data, m => postMessage(m)); };`], { type: 'text/javascript' }))); up.push(new Promise((r, no) => { w.onmessage = () => r(); w.onerror = e => no(new Error(e.message)); })); w.postMessage(q); workers.push(w); }
   } await Promise.all(up); x.threads(T); return { x, mem, threads: T, workers };
 }
-const KEYS = ['sub', 'inner', 'hz', 'push', 'slop', 'zeta', 'rest', 'reuse', 'gap', 'relax'], TM = ['整理', '体和包围盒', '排序建树', '找对和接触', '跨步缓存', '分区', '拼组建约束', '解算', '写回'];
+const KEYS = ['sub', 'inner', 'hz', 'push', 'slop', 'zeta', 'rest', 'reuse', 'gap', 'relax', 'gyro', 'fric'], TM = ['整理', '体和包围盒', '排序建树', '找对和接触', '跨步缓存', '分区', '拼组建约束', '解算', '写回'];
 class Custom implements Flat {
   name = 'custom'; private f: Float32Array; private i: Int32Array; private io: number; private pp: number; private vp: number; private x: X;
   constructor(private p: Pool, private o: Options) { const x = this.x = p.x; this.f = new Float32Array(p.mem.buffer); this.i = new Int32Array(p.mem.buffer); this.io = x.ioPtr() >> 2; this.pp = x.posePtr() >> 2; this.vp = x.velPtr() >> 2; x.reset(); KEYS.forEach((k, n) => { if (o.extra[k]) x.param(n, +o.extra[k]); }); }

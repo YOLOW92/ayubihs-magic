@@ -4,11 +4,11 @@
 #include "pool.h"
 enum { MB = 16384, MS = 49152, MP = 1 << 17, MM = 1 << 15, HT = 1 << 18, MT = 16 };
 /** 体：编号就是外面看到的号 */
-struct alignas(16) Body { f4 p, q, v, w, com; float m, im, I[6], ld, ad, rad; int first, type; bool dirty, alive; };  // type 1 会动 0 不动
+struct alignas(16) Body { f4 p, q, v, w, com; float m, im, I[6], J[6], ld, ad, rad; int first, type; bool dirty, alive; };  // type 1 会动 0 不动
 struct alignas(16) Shape { f4 h, lp, lq; float mu, e, rep, m, I[3]; u32 groups; int body, next, ext, chain, kind, hull; u16 gen; bool alive, dirty; };
 struct alignas(16) Box { f4 lo, hi; };
 /** 一步里解算用的体：速度、角速度、这一步里挪了多少、转了多少。0 号是不动的世界，恒为零 */ struct alignas(64) SB { f4 v, w, dp, dt; };
-struct alignas(16) SX { f4 v0, w0; f4 c; float im, I[6], lk, ak; };
+struct alignas(16) SX { f4 v0, w0; f4 c; float im, I[6], lk, ak; int spin; /* 转得快，陀螺力矩要按小步算 */ };
 struct Pair { u64 key; int a, b, m; float ax[3]; u16 sa, sb; int deep; };
 struct alignas(16) MPt { float la[3], lam, lb[3], sep; };
 /** 一片接触，跨步留着：两边各自坐标里的点、法线、上一步的冲量 */ struct alignas(16) Mani { f4 n; float na[3], nb[3], f[3], tw, tot; int np, a, b; MPt p[4]; };
@@ -64,5 +64,5 @@ static bool isStatic(const Shape& s) { return s.body < 0 || B[s.body].type == 0;
 static void massOf(int i) { // 各形状合起来的质量、质心、惯量
   Body& b = B[i]; b.dirty = false; float m = 0; f4 c = S(0); for (int s = b.first; s >= 0; s = Sh[s].next) { m += Sh[s].m; c += Sh[s].lp * S(Sh[s].m); } b.m = m; c = m > 0 ? c * S(1 / m) : S(0); c[3] = 0; float J[6] = {0, 0, 0, 0, 0, 0}; float rad = 0; // xx yy zz xy xz yz
   for (int s = b.first; s >= 0; s = Sh[s].next) { Shape& q = Sh[s]; M3 R = mat(q.lq); f4 d = q.lp - c; float dd = dot(d, d); const f4* r = &R.x; auto at = [&](int x, int y) { float v = 0; for (int k = 0; k < 3; k++) v += r[k][x] * r[k][y] * q.I[k]; return v + q.m * ((x == y ? dd : 0) - d[x] * d[y]); }; J[0] += at(0, 0); J[1] += at(1, 1); J[2] += at(2, 2); J[3] += at(0, 1); J[4] += at(0, 2); J[5] += at(1, 2); rad = maxF(rad, len(d) + len(q.kind == 2 ? V(q.h[0], 0, 0) : q.h)); }
-  b.com = c; b.rad = rad; b.im = m > 0 ? 1 / m : 0; float a = J[0], e = J[1], f = J[2], x = J[3], y = J[4], z = J[5], A = e * f - z * z, D = y * z - x * f, E = x * z - e * y, det = a * A + x * D + y * E; if (!(det > 1e-20f)) { for (float& v : b.I) v = 0; return; } det = 1 / det; b.I[0] = A * det; b.I[1] = (a * f - y * y) * det; b.I[2] = (a * e - x * x) * det; b.I[3] = D * det; b.I[4] = E * det; b.I[5] = (x * y - a * z) * det;
+  b.com = c; b.rad = rad; b.im = m > 0 ? 1 / m : 0; for (int k = 0; k < 6; k++) b.J[k] = J[k]; float a = J[0], e = J[1], f = J[2], x = J[3], y = J[4], z = J[5], A = e * f - z * z, D = y * z - x * f, E = x * z - e * y, det = a * A + x * D + y * E; if (!(det > 1e-20f)) { for (float& v : b.I) v = 0; return; } det = 1 / det; b.I[0] = A * det; b.I[1] = (a * f - y * y) * det; b.I[2] = (a * e - x * x) * det; b.I[3] = D * det; b.I[4] = E * det; b.I[5] = (x * y - a * z) * det;
 }
