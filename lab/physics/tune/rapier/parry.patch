@@ -1,0 +1,42 @@
+diff --git a/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs b/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs
+index 5b36bed..913fd65 100644
+--- a/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs
++++ b/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs
+@@ -39,12 +39,14 @@ pub fn contact_manifold_cuboid_cuboid<'a, ManifoldData, ContactData: Default + C
+     let sep1 = sat::cuboid_cuboid_find_local_separating_normal_oneway(cuboid1, cuboid2, pos12);
+     if sep1.0 > prediction {
+         manifold.clear();
++        super::LAST_SEP.with(|c| c.set(sep1.0));
+         return;
+     }
+ 
+     let sep2 = sat::cuboid_cuboid_find_local_separating_normal_oneway(cuboid2, cuboid1, pos21);
+     if sep2.0 > prediction {
+         manifold.clear();
++        super::LAST_SEP.with(|c| c.set(sep2.0));
+         return;
+     }
+ 
+@@ -59,6 +61,7 @@ pub fn contact_manifold_cuboid_cuboid<'a, ManifoldData, ContactData: Default + C
+     let sep3 = sat::cuboid_cuboid_find_local_separating_edge_twoway(cuboid1, cuboid2, pos12);
+     if sep3.0 > prediction {
+         manifold.clear();
++        super::LAST_SEP.with(|c| c.set(sep3.0));
+         return;
+     }
+ 
+diff --git a/src/query/contact_manifolds/mod.rs b/src/query/contact_manifolds/mod.rs
+index 7fe44fb..03f1723 100644
+--- a/src/query/contact_manifolds/mod.rs
++++ b/src/query/contact_manifolds/mod.rs
+@@ -191,6 +191,10 @@ use {
+ };
+ 
+ mod contact_manifold;
++std::thread_local! {
++    /// Separation found by the last cuboid-cuboid test that ended without contact.
++    pub static LAST_SEP: core::cell::Cell<crate::math::Real> = const { core::cell::Cell::new(0.0) };
++}
+ mod contact_manifolds_ball_ball;
+ mod contact_manifolds_capsule_capsule;
+ mod contact_manifolds_convex_ball;

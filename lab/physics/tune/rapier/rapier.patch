@@ -1,0 +1,863 @@
+diff --git a/bindings/typescript/Cargo.toml b/bindings/typescript/Cargo.toml
+index d4ea70a..ef0920a 100644
+--- a/bindings/typescript/Cargo.toml
++++ b/bindings/typescript/Cargo.toml
+@@ -22,3 +22,4 @@ rapier3d = { path = "../../crates/rapier3d" }
+ # placed next to this repository during development.
+ #nalgebra = { path = "../../../nalgebra" }
+ #simba = { path = "../../../simba" }
++parry3d = { path = "../../../parry" }
+diff --git a/bindings/typescript/src/fast.rs b/bindings/typescript/src/fast.rs
+new file mode 100644
+index 0000000..cef30b4
+--- /dev/null
++++ b/bindings/typescript/src/fast.rs
+@@ -0,0 +1,132 @@
++//! Bulk access for one caller that knows what it is doing: arguments and results go through two flat
++//! buffers in wasm memory instead of one call and one garbage object per value.
++#![allow(static_mut_refs)]
++use crate::dynamics::*;
++use crate::geometry::*;
++use crate::math::RawVector;
++use crate::pipeline::RawPhysicsPipeline;
++use crate::utils::{body_handle, collider_handle, flat_handle, FlatHandle};
++use rapier::dynamics::{MassProperties, RigidBodyBuilder, RigidBodySet, RigidBodyType};
++use rapier::geometry::{ColliderBuilder, ColliderSet, ContactForceEvent, ContactPair};
++use rapier::math::{Pose, Rotation, Vector};
++use rapier::pipeline::{ActiveEvents, EventHandler};
++use wasm_bindgen::prelude::*;
++
++const FN: usize = 16384 * 13;
++const UN: usize = 32768;
++static mut F: [f32; FN] = [0.0; FN];
++static mut U: [u32; UN] = [0; UN];
++static mut EV: Vec<[f32; 6]> = Vec::new();
++
++struct Collect;
++impl EventHandler for Collect {
++    fn handle_collision_event(&self, _: &RigidBodySet, _: &ColliderSet, _: rapier::geometry::CollisionEvent, _: Option<&ContactPair>) {}
++    fn handle_soft_body_tear_event(&self, _: &rapier::dynamics::SoftBodySet, _: &rapier::dynamics::SoftBodyTearEvent) {}
++    fn handle_contact_force_event(&self, dt: f32, _: &RigidBodySet, _: &ColliderSet, pair: &ContactPair, mag: f32) {
++        let e = ContactForceEvent::from_contact_pair(dt, pair, mag);
++        unsafe { EV.push([f32::from_bits(e.collider1.into_raw_parts().0), f32::from_bits(e.collider2.into_raw_parts().0), mag, e.total_force.x, e.total_force.y, e.total_force.z]); }
++    }
++}
++
++#[wasm_bindgen] pub fn fast_f() -> *const f32 { unsafe { F.as_ptr() } }
++#[wasm_bindgen] pub fn fast_u() -> *const u32 { unsafe { U.as_ptr() } }
++#[wasm_bindgen] pub fn fast_events() -> *const f32 { unsafe { EV.as_ptr() as *const f32 } }
++#[wasm_bindgen] pub fn fast_events_len() -> usize { unsafe { EV.len() } }
++#[wasm_bindgen] pub fn fast_events_reserve(n: usize) { unsafe { EV.reserve(n); } }
++#[wasm_bindgen] pub fn fast_sizes() -> String { format!("RigidBody {} Collider {} {}", std::mem::size_of::<rapier::dynamics::RigidBody>(), std::mem::size_of::<rapier::geometry::Collider>(), rapier::tune::sizes()) }
++#[wasm_bindgen] pub fn set_tune(i: usize, v: f32) { unsafe { rapier::tune::T[i] = v; } }
++#[wasm_bindgen] pub fn tune_count(i: usize) -> u32 { unsafe { rapier::tune::N[i] } }
++
++#[wasm_bindgen]
++impl RawIntegrationParameters {
++    /// 0 clustering, 1 recycling, 2 recycle distance, 3 friction model (1 = Coulomb), 4 static contact frequency, 5 corrective speed
++    pub fn set_more(&mut self, i: usize, v: f32) {
++        let p = &mut self.0;
++        match i {
++            0 => p.contact_clustering = v != 0.0,
++            1 => p.contact_recycling = v != 0.0,
++            2 => p.normalized_contact_recycle_distance = v,
++            3 => p.friction_model = if v != 0.0 { rapier::dynamics::FrictionModel::Coulomb } else { rapier::dynamics::FrictionModel::Simplified },
++            4 => p.static_contact_softness.natural_frequency = v,
++            5 => p.normalized_max_corrective_velocity = v,
++            _ => {}
++        }
++    }
++}
++
++#[wasm_bindgen]
++impl RawRigidBodySet {
++    /// U[0..n] body indices → F[13 i ..]: position, rotation, linear and angular velocity
++    pub fn fast_read(&self, n: usize) {
++        let (f, u) = unsafe { (&mut F, &U) };
++        for i in 0..n {
++            let Some((rb, _)) = self.0.get_unknown_gen(u[i]) else { f[i * 13] = f32::NAN; continue; };
++            let (p, v, w) = (rb.position(), rb.linvel(), rb.angvel());
++            f[i * 13..i * 13 + 13].copy_from_slice(&[p.translation.x, p.translation.y, p.translation.z, p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w, v.x, v.y, v.z, w.x, w.y, w.z]);
++        }
++    }
++    /// U[0..n] body indices, F[6 i ..] linear and angular velocity
++    pub fn fast_write(&mut self, n: usize) {
++        let (f, u) = unsafe { (&F, &U) };
++        for i in 0..n {
++            if let Some((rb, _)) = self.0.get_unknown_gen_mut(u[i]) {
++                let k = i * 6;
++                rb.set_linvel(Vector::new(f[k], f[k + 1], f[k + 2]), true);
++                rb.set_angvel(Vector::new(f[k + 3], f[k + 4], f[k + 5]), true);
++            }
++        }
++    }
++    /// F: position 3, rotation 4, velocity 6, damping 2
++    pub fn fast_body(&mut self, fixed: bool, can_sleep: bool, ccd: bool) -> FlatHandle {
++        let f = unsafe { &F };
++        let mut b = RigidBodyBuilder::new(if fixed { RigidBodyType::Fixed } else { RigidBodyType::Dynamic })
++            .pose(Pose::from_parts(Vector::new(f[0], f[1], f[2]).into(), quat(&f[3..7])))
++            .can_sleep(can_sleep).linear_damping(f[13]).angular_damping(f[14]).ccd_enabled(ccd);
++        if !fixed { b = b.linvel(Vector::new(f[7], f[8], f[9])).angvel(Vector::new(f[10], f[11], f[12])); }
++        flat_handle(self.0.insert(b.build()).0)
++    }
++}
++fn quat(f: &[f32]) -> Rotation { Rotation::from_xyzw(f[0], f[1], f[2], f[3]) }
++
++#[wasm_bindgen]
++impl RawColliderSet {
++    /// F: position 3, rotation 4, half extents 3, mass, inertia 3, friction, restitution, force threshold
++    pub fn fast_box(&mut self, groups: u32, dynamic: bool, report: bool, parent: FlatHandle, bodies: &mut RawRigidBodySet) -> FlatHandle {
++        let f = unsafe { &F };
++        let mut b = ColliderBuilder::cuboid(f[7], f[8], f[9])
++            .position(Pose::from_parts(Vector::new(f[0], f[1], f[2]).into(), quat(&f[3..7])))
++            .friction(f[14]).restitution(f[15]).collision_groups(crate::geometry::unpack_interaction_groups(groups));
++        if dynamic {
++            b = b.mass_properties(MassProperties::with_principal_inertia_frame(Vector::ZERO, f[10], Vector::new(f[11], f[12], f[13]), Rotation::IDENTITY));
++            if report { b = b.active_events(ActiveEvents::CONTACT_FORCE_EVENTS).contact_force_event_threshold(f[16]); }
++            flat_handle(self.0.insert_with_parent(b.build(), body_handle(parent), &mut bodies.0).0)
++        } else { flat_handle(self.0.insert(b.build()).0) }
++    }
++}
++
++#[wasm_bindgen]
++impl RawNarrowPhase {
++    /// Indices of the colliders that have a contact point with this body → U; returns how many
++    pub fn fast_touching(&self, body: FlatHandle, bodies: &RawRigidBodySet) -> usize {
++        let u = unsafe { &mut U };
++        let mut n = 0;
++        let Some(rb) = bodies.0.get(body_handle(body)) else { return 0; };
++        for c in rb.colliders() {
++            for pair in self.0.contact_pairs_with(*c) {
++                let o = if pair.collider1 == *c { pair.collider2 } else { pair.collider1 };
++                if n < UN && pair.manifolds().iter().any(|m| !m.points.is_empty()) { u[n] = o.into_raw_parts().0; n += 1; }
++            }
++        }
++        n
++    }
++}
++
++#[wasm_bindgen]
++impl RawPhysicsPipeline {
++    /// One step; force events land in the event buffer: collider index 1, 2 (bits), magnitude, force 3
++    pub fn fast_step(&mut self, gravity: &RawVector, params: &RawIntegrationParameters, islands: &mut RawIslandManager, broad: &mut RawBroadPhase, narrow: &mut RawNarrowPhase, bodies: &mut RawRigidBodySet, colliders: &mut RawColliderSet, soft: &mut RawSoftBodySet, joints: &mut RawImpulseJointSet, multi: &mut RawMultibodyJointSet, ccd: &mut RawCCDSolver) {
++        unsafe { EV.clear(); }
++        self.0.step(gravity.0, &params.0, &mut islands.0, &mut broad.0, &mut narrow.0, &mut bodies.0, &mut colliders.0, &mut joints.0, &mut multi.0, &mut soft.0, &mut ccd.0, &(), &Collect);
++    }
++}
++#[allow(dead_code)] fn _unused(h: FlatHandle) { let _ = collider_handle(h); }
+diff --git a/bindings/typescript/src/lib.rs b/bindings/typescript/src/lib.rs
+index 132809d..4bb1ec7 100644
+--- a/bindings/typescript/src/lib.rs
++++ b/bindings/typescript/src/lib.rs
+@@ -26,6 +26,8 @@ pub fn reserve_memory(extra_bytes_count: u32) {
+ 
+ pub mod control;
+ pub mod dynamics;
++#[cfg(feature = "dim3")]
++pub mod fast;
+ pub mod geometry;
+ pub mod math;
+ pub mod pipeline;
+diff --git a/src/dynamics/ccd/ccd_solver.rs b/src/dynamics/ccd/ccd_solver.rs
+index 68e496f..f71866e 100644
+--- a/src/dynamics/ccd/ccd_solver.rs
++++ b/src/dynamics/ccd/ccd_solver.rs
+@@ -30,6 +30,8 @@ pub struct CCDSolver {
+     /// the scene-change flag — re-scanning every collider each step dominated CCD on large scenes.
+     #[cfg_attr(feature = "serde-serialize", serde(skip))]
+     fixed_targets_cache: Option<FixedTargetsCache>,
++    #[cfg_attr(feature = "serde-serialize", serde(skip))]
++    grid: super::sweeps::FixedGrid,
+ }
+ 
+ /// The AABB loosening the cached fixed-target list was built with, paired with the list
+@@ -45,6 +47,11 @@ impl CCDSolver {
+     /// Discards the cached fixed-target list used by the non-bullet continuous pass.
+     /// This must be called any time the fixed targets change. If using the physics pipeline,
+     /// it is called for you. If not, it must be called manually.
++    /// Follow this step's added, moved, retyped and removed colliders in the fixed-target grid.
++    pub(crate) fn update_fixed_targets(&mut self, prediction: Real, modified: &[ColliderHandle], removed: &[ColliderHandle], bodies: &RigidBodySet, colliders: &ColliderSet) {
++        self.grid.update(prediction, modified, removed, bodies, colliders);
++    }
++
+     pub fn invalidate_fixed_targets_cache(&mut self) {
+         self.fixed_targets_cache = None;
+     }
+@@ -204,7 +211,7 @@ impl CCDSolver {
+             // Non-bullet fast bodies only hit fixed targets: sweep against the (small) cached
+             // fixed-collider list instead of the full BVH.
+             let prediction = params.prediction_distance();
+-            let cache_valid = self
++            let cache_valid = crate::tune::on(4) || self
+                 .fixed_targets_cache
+                 .as_ref()
+                 .is_some_and(|(p, _)| *p == prediction);
+@@ -217,10 +224,12 @@ impl CCDSolver {
+             // Soft-body meshes deform every step without any scene change, so they are
+             // gathered fresh (one AABB per mesh, not a collider scan).
+             let soft = collect_soft_targets(soft_bodies, colliders, prediction);
+-            let targets = match &self.fixed_targets_cache.as_ref().unwrap().1 {
+-                Some(fixed) => CcdTargets::Lists { fixed, soft: &soft },
++            let targets = if crate::tune::on(4) {
++                CcdTargets::Lists { fixed: &[], soft: &soft, grid: Some(&self.grid) }
++            } else { match &self.fixed_targets_cache.as_ref().unwrap().1 {
++                Some(fixed) => CcdTargets::Lists { fixed, soft: &soft, grid: None },
+                 None => CcdTargets::FullBvh(bvh),
+-            };
++            } };
+             let results = map_bodies_parallel(&non_bullets, hooks, |handle, hooks| {
+                 sweep_fast_body(
+                     handle,
+diff --git a/src/dynamics/ccd/sweeps.rs b/src/dynamics/ccd/sweeps.rs
+index 3f576af..91d3bb7 100644
+--- a/src/dynamics/ccd/sweeps.rs
++++ b/src/dynamics/ccd/sweeps.rs
+@@ -144,11 +144,83 @@ pub(super) enum CcdTargets<'a> {
+         fixed: &'a [(ColliderHandle, Aabb)],
+         /// The soft-body collision meshes.
+         soft: &'a [(ColliderHandle, Aabb)],
++        /// Where the fixed colliders are, when the list is too long to walk for every body.
++        grid: Option<&'a FixedGrid>,
+     },
+     /// The full broad-phase BVH.
+     FullBvh(&'a Bvh),
+ }
+ 
++/// The fixed targets hashed into 4 m columns (ground plane coordinates), so a fast body only looks at
++/// its own neighbourhood. Kept up to date from the step's change lists instead of being collected
++/// again from every collider whenever anything changed. Targets spanning many columns stay in a list.
++#[derive(Clone, Default)]
++pub(super) struct FixedGrid {
++    cells: Vec<Vec<u32>>,
++    large: Vec<u32>,
++    entries: Vec<Option<(ColliderHandle, Aabb)>>,
++    prediction: Real,
++}
++const GRID: i32 = 64;
++const COLUMN: Real = 4.0;
++#[inline]
++fn columns(aabb: &Aabb) -> [i32; 4] {
++    let c = |v: Real| ((v / COLUMN).floor() as i32 + GRID / 2).clamp(0, GRID - 1);
++    [c(aabb.mins.x), c(aabb.mins[crate::math::DIM - 1]), c(aabb.maxs.x), c(aabb.maxs[crate::math::DIM - 1])]
++}
++fn spans_many(c: &[i32; 4]) -> bool { (c[2] - c[0] + 1) * (c[3] - c[1] + 1) > 36 }
++impl FixedGrid {
++    fn drop_entry(&mut self, i: usize) {
++        let Some((_, aabb)) = self.entries.get_mut(i).and_then(|e| e.take()) else { return; };
++        let c = columns(&aabb);
++        let id = i as u32;
++        let take = |l: &mut Vec<u32>| { if let Some(k) = l.iter().position(|v| *v == id) { l.swap_remove(k); } };
++        if spans_many(&c) { take(&mut self.large); return; }
++        for z in c[1]..=c[3] { for x in c[0]..=c[2] { take(&mut self.cells[(z * GRID + x) as usize]); } }
++    }
++    fn refresh(&mut self, h: ColliderHandle, bodies: &RigidBodySet, colliders: &ColliderSet) {
++        let i = h.into_raw_parts().0 as usize;
++        self.drop_entry(i);
++        let Some(co) = colliders.get(h).filter(|co| co.is_enabled()) else { return; };
++        if !is_fixed_target(co.parent.and_then(|p| bodies.get(p.handle))) { return; }
++        let aabb = co.shape.compute_aabb(&co.pos).loosened(self.prediction);
++        if i >= self.entries.len() { self.entries.resize(i + 1, None); }
++        self.entries[i] = Some((h, aabb));
++        let c = columns(&aabb);
++        if spans_many(&c) { self.large.push(i as u32); return; }
++        for z in c[1]..=c[3] { for x in c[0]..=c[2] { self.cells[(z * GRID + x) as usize].push(i as u32); } }
++    }
++    pub fn update(&mut self, prediction: Real, modified: &[ColliderHandle], removed: &[ColliderHandle], bodies: &RigidBodySet, colliders: &ColliderSet) {
++        if self.cells.is_empty() || self.prediction != prediction {
++            *self = Self { cells: alloc::vec![Vec::new(); (GRID * GRID) as usize], large: Vec::new(), entries: Vec::new(), prediction };
++            for (h, _) in colliders.iter_enabled() { self.refresh(h, bodies, colliders); }
++            return;
++        }
++        for h in removed {
++            let i = h.into_raw_parts().0 as usize;
++            if self.entries.get(i).copied().flatten().is_some_and(|e| e.0 == *h) { self.drop_entry(i); }
++        }
++        for h in modified { self.refresh(*h, bodies, colliders); }
++    }
++    /// Calls `f` once per fixed target whose AABB meets `aabb`.
++    #[inline]
++    fn query(&self, aabb: &Aabb, mut f: impl FnMut(ColliderHandle)) {
++        if self.cells.is_empty() { return; }
++        let q = columns(aabb);
++        for z in q[1]..=q[3] { for x in q[0]..=q[2] {
++            for i in &self.cells[(z * GRID + x) as usize] {
++                let Some((h, b)) = &self.entries[*i as usize] else { continue; };
++                if b.intersects(aabb) {
++                    // Reported by the first column the two share.
++                    let c = columns(b);
++                    if x == q[0].max(c[0]) && z == q[1].max(c[1]) { f(*h); }
++                }
++            }
++        } }
++        for i in &self.large { if let Some((h, b)) = &self.entries[*i as usize] { if b.intersects(aabb) { f(*h); } } }
++    }
++}
++
+ /// Maximum number of fixed colliders stored in the flat list before falling back to the
+ /// full broad-phase BVH.
+ const FIXED_TARGETS_LIST_MAX: usize = 512;
+@@ -202,9 +274,9 @@ pub(super) fn collect_soft_targets(
+ struct FastSubShape<'a> {
+     proxy: ToiProxy<'a>,
+     sweep: Sweep,
+-    /// The piece's centroid in its sweep's local frame, used for the initial-overlap core
+-    /// ball.
+-    local_centroid: Vector,
++    /// The piece itself; its centroid (used for the initial-overlap core ball) is only computed
++    /// when a composite target asks for it: for a hull that is a full mass-properties pass.
++    shape: &'a dyn Shape,
+     /// The piece's smallest extent (inner radius).
+     min_extent: Real,
+ }
+@@ -250,7 +322,7 @@ impl<'a> FastColliderInfo<'a> {
+             FastShapeKind::Convex(FastSubShape {
+                 proxy,
+                 sweep: Sweep::from_poses(start, end, local_com),
+-                local_centroid: shape.mass_properties(1.0).local_com,
++                shape,
+                 min_extent: shape.ccd_thickness(),
+             })
+         } else if let TypedShape::Compound(compound) = shape.as_typed_shape() {
+@@ -266,7 +338,7 @@ impl<'a> FastColliderInfo<'a> {
+                             &(*end * *child_pose),
+                             child_pose.inverse_transform_point(local_com),
+                         ),
+-                        local_centroid: child_shape.mass_properties(1.0).local_com,
++                        shape: child_shape.as_ref(),
+                         min_extent: child_shape.ccd_thickness(),
+                     })
+                 })
+@@ -386,6 +458,47 @@ fn cast_collider_pair(
+     best
+ }
+ 
++/// Conservative reject: the whole sweep stays on the outer side of one face plane of a box target
++/// (point paths bulge past their end points by at most `r * (1 - cos(angle / 2))`).
++fn stays_outside(sub: &FastSubShape, shape2: &dyn Shape, target_pose: &Pose, linear_slop: Real) -> bool {
++    let Some(target) = shape2.as_cuboid() else { return false; };
++    let (lo, hi) = swept_box(sub, target_pose, linear_slop);
++    let h = target.half_extents;
++    ((lo - h).max(-hi - h)).max_element() > 0.0
++}
++
++/// The box, in the target's axes, that contains the piece during its whole sweep, grown by the
++/// distance at which a sweep counts as a hit.
++fn swept_box(sub: &FastSubShape, target_pose: &Pose, linear_slop: Real) -> (Vector, Vector) {
++    let (w0, w1) = (sub.sweep.transform_at(0.0), sub.sweep.transform_at(1.0));
++    let (p0, p1) = (target_pose.inv_mul(&w0), target_pose.inv_mul(&w1));
++    let (mut lo, mut hi, mut r2) = (Vector::splat(Real::MAX), Vector::splat(-Real::MAX), 0.0 as Real);
++    for p in sub.proxy.points() {
++        let (a, b) = (p0 * *p, p1 * *p);
++        lo = lo.min(a).min(b);
++        hi = hi.max(a).max(b);
++        r2 = r2.max((*p - sub.sweep.local_center).length_squared());
++    }
++    let q = p0.rotation.inverse() * p1.rotation;
++    #[cfg(feature = "dim3")]
++    let half_cos = q.w.abs();
++    #[cfg(feature = "dim2")]
++    let half_cos = q.cos().min(1.0) - 1.0;
++    let margin = Vector::splat(r2.sqrt() * (1.0 - half_cos).max(0.0) + sub.proxy.radius + linear_slop * 1.5 + 1.0e-4);
++    (lo - margin, hi + margin)
++}
++
++/// Same reject against every box of a compound the sweep comes near to.
++fn stays_outside_compound(sub: &FastSubShape, shape2: &dyn Shape, target_pose: &Pose, linear_slop: Real) -> bool {
++    let Some(compound) = shape2.as_compound() else { return false; };
++    let (lo, hi) = swept_box(sub, target_pose, linear_slop);
++    let near = Aabb::new(lo.into(), hi.into());
++    compound.bvh().intersect_aabb(&near).all(|i| {
++        let (pose, shape) = &compound.shapes()[i as usize];
++        stays_outside(sub, shape.as_ref(), &(*target_pose * *pose), linear_slop)
++    })
++}
++
+ /// Casts one convex piece of the fast collider against the target collider's shape and
+ /// returns the accepted impact fraction (see [`cast_collider_pair`]), or `None`.
+ fn cast_sub_shape(
+@@ -399,6 +512,11 @@ fn cast_sub_shape(
+ ) -> Option<Real> {
+     let output = match target {
+         TargetKind::Proxy(target_proxy) => {
++            crate::tune::count(6);
++            if crate::tune::on(2) && stays_outside(sub, shape2, target_pose, linear_slop) {
++                crate::tune::count(7);
++                return None;
++            }
+             let target_sweep = Sweep::constant(target_pose, Vector::ZERO);
+             sweep_time_of_impact(
+                 target_proxy,
+@@ -410,6 +528,11 @@ fn cast_sub_shape(
+             )
+         }
+         TargetKind::Composite => {
++            crate::tune::count(6);
++            if crate::tune::on(2) && stays_outside_compound(sub, shape2, target_pose, linear_slop) {
++                crate::tune::count(7);
++                return None;
++            }
+             // Heightfields are treated as one-sided in 3D; oriented polylines and
+             // oriented meshes enable the one-sided early-outs from their own flags inside
+             // the composite dispatch.
+@@ -421,7 +544,7 @@ fn cast_sub_shape(
+             let fast_desc = SweepCompositeFastShape {
+                 proxy: &sub.proxy,
+                 sweep: &sub.sweep,
+-                local_centroid: sub.local_centroid,
++                local_centroid: sub.shape.mass_properties(1.0).local_com,
+                 min_extent: sub.min_extent,
+             };
+             sweep_time_of_impact_composite(
+@@ -458,7 +581,7 @@ fn cast_sub_shape(
+         // Fallback to the TOI of a small core circle around the fast shape centroid,
+         // so a body already touching a surface isn't pinned at fraction 0.
+         if let TargetKind::Proxy(target_proxy) = target {
+-            let core = ToiProxy::point(sub.local_centroid, CORE_FRACTION * sub.min_extent);
++            let core = ToiProxy::point(sub.shape.mass_properties(1.0).local_com, CORE_FRACTION * sub.min_extent);
+             let target_sweep = Sweep::constant(target_pose, Vector::ZERO);
+             let output = sweep_time_of_impact(
+                 target_proxy,
+@@ -629,7 +752,14 @@ pub(super) fn sweep_fast_body(
+         };
+ 
+         match targets {
+-            CcdTargets::Lists { fixed, soft } => {
++            CcdTargets::Lists { fixed, soft, grid: Some(grid) } => {
++                let _ = fixed;
++                grid.query(&swept_aabb, |h| handle_candidate(h, &colliders[h]));
++                for (ch2, aabb2) in soft.iter() {
++                    if aabb2.intersects(&swept_aabb) { handle_candidate(*ch2, &colliders[*ch2]); }
++                }
++            }
++            CcdTargets::Lists { fixed, soft, grid: None } => {
+                 for (ch2, aabb2) in fixed.iter().chain(soft.iter()) {
+                     if aabb2.intersects(&swept_aabb) {
+                         handle_candidate(*ch2, &colliders[*ch2]);
+diff --git a/src/dynamics/island_manager/manager.rs b/src/dynamics/island_manager/manager.rs
+index c80e1b4..9347e36 100644
+--- a/src/dynamics/island_manager/manager.rs
++++ b/src/dynamics/island_manager/manager.rs
+@@ -299,14 +299,31 @@ impl IslandManager {
+         handle: RigidBodyHandle,
+         bodies: &mut RigidBodySet,
+     ) {
+-        self.bump_active_set_epoch();
+         let Some(rb) = bodies.get_mut(handle) else {
++            self.bump_active_set_epoch();
+             return;
+         };
++        // The epoch makes the narrow phase rebuild its solver graph from every pair. A mere velocity
++        // or force change on a body that is already in the awake island changes nothing in there.
++        if !(crate::tune::on(6)
++            && rb.ids.active_island_id != u32::MAX
++            && Some(rb.ids.active_island_id as usize) == self.awake_island
++            && !rb.activation.sleeping
++            && !rb.changes.intersects(RigidBodyChanges::SLEEP | RigidBodyChanges::TYPE | RigidBodyChanges::DOMINANCE | RigidBodyChanges::ENABLED_OR_DISABLED))
++        {
++            self.bump_active_set_epoch();
++        }
+ 
+         if rb.is_fixed() {
+             // A body turned fixed leaves the persistent islands (fixed bodies
+             // are never island members).
++            // ...nor should it stay in the awake island: it would be loaded, integrated and tested
++            // for contacts every step as if it still moved.
++            if crate::tune::on(6) && rb.ids.active_island_id != u32::MAX {
++                let ids = rb.ids;
++                self.rigid_body_removed_or_disabled(handle, &ids, bodies);
++                return;
++            }
+             self.persistent.remove_body(bodies, handle);
+             return;
+         }
+diff --git a/src/geometry/contact_pair.rs b/src/geometry/contact_pair.rs
+index a7dc3b0..b951441 100644
+--- a/src/geometry/contact_pair.rs
++++ b/src/geometry/contact_pair.rs
+@@ -364,6 +364,9 @@ pub(crate) struct ContactRecycleState {
+     /// precomputed at the last full update (it depends on whether the pair had
+     /// active contacts, which recycling doesn't change).
+     pub max_drift: Real,
++    /// `pos12` holds the inverse relative pose (drift measured on collider 1).
++    #[cfg_attr(feature = "serde-serialize", serde(default))]
++    pub flip: bool,
+ }
+ 
+ /// `cos Δθ` between two world rotations (in 3D, computed from the quaternion dot
+diff --git a/src/geometry/narrow_phase/contacts.rs b/src/geometry/narrow_phase/contacts.rs
+index 65d72b0..0be1549 100644
+--- a/src/geometry/narrow_phase/contacts.rs
++++ b/src/geometry/narrow_phase/contacts.rs
+@@ -155,11 +155,92 @@ impl NarrowPhase {
+         {
+             let mut process_pair = process_pair;
+             let edges = &mut self.contact_graph.graph.edges;
++            let fast = crate::tune::on(0) && contact_recycle_distance > 0.0;
++            let table = &mut self.table;
++            table.epoch = table.epoch.wrapping_add(1);
++            if fast && table.slots.len() < edges.len() {
++                table.slots.resize(edges.len(), crate::tune::Table::empty());
++            }
++            let epoch = table.epoch;
+             for (i, id) in update_candidates.iter().enumerate() {
++                if fast {
++                    use crate::tune::*;
++                    count(0);
++                    let slot = &mut table.slots[*id as usize];
++                    if slot.kind & VALID != 0 {
++                        let mut load = |h: ColliderHandle| -> Option<Col> {
++                            let k = h.into_raw_parts().0 as usize;
++                            if let Some(c) = table.cols.get(k) { if c.epoch == epoch { return Some(*c); } }
++                            let co = colliders.get(h)?;
++                            let safe = crate::geometry::ColliderChanges::IN_MODIFIED_SET
++                                | crate::geometry::ColliderChanges::POSITION
++                                | crate::geometry::ColliderChanges::LOCAL_MASS_PROPERTIES;
++                            let awake = co.parent.as_ref().is_some_and(|p| awake_body_mask.get(p.handle.into_raw_parts().0 as usize).copied().unwrap_or(false));
++                            let boxed = co.contact_skin() == 0.0 && !co.is_deformable_collider();
++                            let (mid, half) = if let Some(c) = co.shape.as_cuboid() { (Default::default(), c.half_extents) } else if boxed && on(5) {
++                                let b = co.shape.compute_local_aabb();
++                                ((b.mins + b.maxs) * 0.5, (b.maxs - b.mins) * 0.5)
++                            } else { Default::default() };
++                            let c = Col { pos: *co.pos, mid, half, epoch, flags: if boxed && half.is_finite() { BOX } else { 0 } | if awake { AWAKE } else { 0 }
++                                | if co.changes.needs_narrow_phase_update() { CHANGED } else { 0 }
++                                | if !(co.changes & !safe).is_empty() || !co.flags.active_hooks.is_empty() { UNSAFE } else { 0 } };
++                            if k >= table.cols.len() { table.cols.resize(k + 1, Col { epoch: epoch.wrapping_sub(1), ..c }); }
++                            table.cols[k] = c;
++                            Some(c)
++                        };
++                        if let (Some(a), Some(b)) = (load(slot.c1), load(slot.c2)) {
++                            let f = a.flags | b.flags;
++                            if f & (AWAKE | CHANGED) == 0 {
++                                count(1);
++                                continue;
++                            }
++                            let hint = self.pair_solver_hints[*id as usize] & super::PAIR_HINT_COUNT_MASK;
++                            if slot.kind & STATE != 0 && f & UNSAFE == 0 && (hint != 0 || slot.kind & TOUCHING == 0) {
++                                let rel = if slot.kind & FLIP != 0 { b.pos.inv_mul(&a.pos) } else { a.pos.inv_mul(&b.pos) };
++                                if crate::geometry::contact_pair::relative_pose_drift(&slot.base, &rel, slot.extent) <= slot.drift
++                                    && (slot.kind & TOUCHING == 0 && on(1)
++                                        || crate::geometry::contact_pair::relative_rot_cos(&slot.rot1, &a.pos.rotation)
++                                            .min(crate::geometry::contact_pair::relative_rot_cos(&slot.rot2, &b.pos.rotation)) > 0.98)
++                                {
++                                    count(2);
++                                    continue;
++                                }
++                            }
++                            // No contact so far and both are boxes: one test over all 15 axes tells whether
++                            // there still is none, and how far the pair can move before asking again.
++                            if on(5) && slot.kind & TOUCHING == 0 && a.flags & b.flags & BOX != 0 {
++                                let rel = a.pos.inv_mul(&b.pos);
++                                let gap = box_gap(a.half, b.half, &crate::math::Pose::from_parts(rel * b.mid - a.mid, rel.rotation));
++                                if gap > prediction_distance {
++                                    let (ra, rb) = ((a.half + a.mid.abs()).length(), (b.half + b.mid.abs()).length());
++                                    let flip = ra < rb;
++                                    slot.base = if flip { rel.inverse() } else { rel };
++                                    slot.extent = ra.min(rb);
++                                    slot.drift = contact_recycle_distance.min(prediction_distance).max(gap - prediction_distance);
++                                    slot.kind = VALID | STATE | if flip { FLIP } else { 0 };
++                                    count(8);
++                                    continue;
++                                }
++                            }
++                        }
++                    }
++                }
+                 if let Some(next_id) = update_candidates.get(i + PREFETCH_AHEAD) {
+                     crate::utils::prefetch_read::<2, _>(&edges[*next_id as usize]);
+                 }
+-                match process_pair(&mut edges[*id as usize], *id) {
++                if fast && table.slots[*id as usize].kind & crate::tune::VALID == 0 { crate::tune::count(15); }
++                let outcome = process_pair(&mut edges[*id as usize], *id);
++                if fast {
++                    let slot = &table.slots[*id as usize];
++                    let pair = &edges[*id as usize].weight;
++                    crate::tune::count(if outcome == pair_update::OUTCOME_RECYCLED { 10 } else if outcome == pair_update::OUTCOME_SKIPPED { 11 } else { 12 });
++                    if outcome == pair_update::OUTCOME_SKIPPED {
++                        let (c1, c2) = (&colliders[pair.collider1], &colliders[pair.collider2]);
++                        if c1.changes.needs_narrow_phase_update() || c2.changes.needs_narrow_phase_update() { crate::tune::count(13); }
++                        if slot.kind & crate::tune::VALID == 0 { crate::tune::count(14); }
++                    }
++                }
++                match outcome {
+                     OUTCOME_RECYCLED_REQUALIFIED | OUTCOME_FULL => {
+                         solver_graph_dirty.push(*id);
+                     }
+@@ -169,6 +250,13 @@ impl NarrowPhase {
+                     }
+                     _ => {}
+                 }
++                if fast {
++                    crate::tune::count(3);
++                    let pair = &edges[*id as usize].weight;
++                    let st = pair.rigid().and_then(|r| r.recycle_state.as_ref());
++                    let points = pair.manifolds().iter().any(|m| !m.points.is_empty());
++                    table.store(*id as usize, pair.collider1, pair.collider2, st, points || pair.has_any_active_contact());
++                }
+             }
+ 
+             // Canonical order, matching what the parallel path's fold + sort produces.
+diff --git a/src/geometry/narrow_phase/mod.rs b/src/geometry/narrow_phase/mod.rs
+index 8d13be8..1c85edb 100644
+--- a/src/geometry/narrow_phase/mod.rs
++++ b/src/geometry/narrow_phase/mod.rs
+@@ -357,6 +357,8 @@ pub struct NarrowPhase {
+     /// dynamic body, low bits = qualified solver-manifold count. Maintained incrementally
+     /// (count-cleared on sleep, mirrored on removals) so selection never re-walks every pair.
+     pair_solver_hints: Vec<u16>,
++    #[cfg_attr(feature = "serde-serialize", serde(skip))]
++    table: crate::tune::Table,
+     /// Persistent per-color buckets of the solver-active contact manifolds,
+     /// maintained by [`Self::maintain_solver_contact_graph`];
+     /// the solver consumes them directly — no re-selection, re-qualification, or counting sort.
+@@ -440,6 +442,7 @@ impl NarrowPhase {
+             body_qualify_info: Vec::new(),
+             awake_body_mask: Vec::new(),
+             pair_solver_hints: Vec::new(),
++            table: Default::default(),
+             solver_contact_graph: SolverContactGraph::new(),
+             solver_graph_valid: false,
+             solver_graph_epoch: 0,
+diff --git a/src/geometry/narrow_phase/pair_management.rs b/src/geometry/narrow_phase/pair_management.rs
+index 2eb99b2..976f640 100644
+--- a/src/geometry/narrow_phase/pair_management.rs
++++ b/src/geometry/narrow_phase/pair_management.rs
+@@ -165,6 +165,7 @@ impl NarrowPhase {
+         self.solver_graph_valid = false;
+         self.force_list_valid = false;
+         let pair_solver_hints = &mut self.pair_solver_hints;
++        let table = &mut self.table;
+         // Persistent islands can't be rebuilt lazily like the tables above:
+         // unlink each removed edge and mirror each swap-remove exactly.
+         let mut edges_len = self.contact_graph.graph.edges.len();
+@@ -172,6 +173,7 @@ impl NarrowPhase {
+         if let Some(replacement) = self
+             .contact_graph
+             .remove_node_with(contact_graph_id, &mut |e| {
++                table.removed(e.index());
+                 // Mirror the edges vec's swap_remove on the solver hints (on length
+                 // mismatch — deserialized state — drop them; they rebuild lazily).
+                 if e.index() < pair_solver_hints.len() {
+@@ -433,6 +435,7 @@ impl NarrowPhase {
+                     let force_list = &mut self.force_event_pairs;
+                     let force_pos = &mut self.force_event_pos;
+                     let pair_solver_hints = &mut self.pair_solver_hints;
++                    let table = &mut self.table;
+                     let num_edges = self.contact_graph.graph.edges.len();
+                     let edges_ptr = self.contact_graph.graph.edges.as_mut_ptr();
+                     let mut removed_index = usize::MAX;
+@@ -442,6 +445,7 @@ impl NarrowPhase {
+                         gid2.contact_graph_index,
+                         &mut |e| {
+                             removed_index = e.index();
++                            table.removed(e.index());
+                             // Mirror the edges vec's swap_remove on the solver hints
+                             // (on length mismatch — deserialized state — drop them
+                             // and fall back to a full solver-graph rebuild).
+@@ -657,6 +661,7 @@ impl NarrowPhase {
+                         self.force_event_pairs.clear();
+                         self.force_list_valid = false;
+                     }
++                    self.table.added(self.contact_graph.graph.edges.len(), pair.collider1, pair.collider2);
+                     let _ = self.contact_graph.add_edge(
+                         gid1.contact_graph_index,
+                         gid2.contact_graph_index,
+diff --git a/src/geometry/narrow_phase/pair_update.rs b/src/geometry/narrow_phase/pair_update.rs
+index f4cc5de..5f6b46c 100644
+--- a/src/geometry/narrow_phase/pair_update.rs
++++ b/src/geometry/narrow_phase/pair_update.rs
+@@ -123,7 +123,7 @@ pub(super) fn process_pair(
+             let hooks_involved = !(co1.flags.active_hooks | co2.flags.active_hooks).is_empty();
+ 
+             if ((co1.changes | co2.changes) & !recycle_safe).is_empty() && !hooks_involved {
+-                let pos12 = co1.pos.inv_mul(&co2.pos);
++                let pos12 = if state.flip { co2.pos.inv_mul(&co1.pos) } else { co1.pos.inv_mul(&co2.pos) };
+                 // Conservative bound on how far any contact point moved in
+                 // the pair's local space since the last full update (chord
+                 // form, no `atan2`; see `relative_pose_drift`).
+@@ -436,6 +436,7 @@ pub(super) fn process_pair(
+         }
+ 
+         // Rigid-vs-rigid and soft-vs-rigid collisions.
++        if crate::tune::on(1) { parry::query::details::LAST_SEP.with(|s| s.set(0.0)); }
+         let _ = query_dispatcher.contact_manifolds(
+             &pos12,
+             &*co1.shape,
+@@ -722,17 +723,44 @@ pub(super) fn process_pair(
+             // A pair without contacts has an (unknown) separation larger than
+             // the prediction distance. Cap its recycle window by the
+             // prediction distance so an incoming contact can't be missed.
+-            let max_drift = if rigid.has_any_active_contact() {
++            crate::tune::count(4);
++            let mut max_drift = if rigid.has_any_active_contact() {
+                 contact_recycle_distance
+             } else {
+-                contact_recycle_distance.min(prediction_distance)
++                crate::tune::count(5);
++                let near = contact_recycle_distance.min(prediction_distance);
++                // Known to be `sep` apart: nothing can come within the prediction distance before
++                // the pair moved by the difference.
++                if crate::tune::on(1) && co1.shape.as_cuboid().is_some() && co2.shape.as_cuboid().is_some() {
++                    near.max(parry::query::details::LAST_SEP.with(|s| s.get()) - effective_prediction_distance)
++                } else {
++                    near
++                }
+             };
++            // Measured in the other body's frame, only the moving side's own extent matters:
++            // use the side that bounds the drift tighter (a box on a 800 m ground slab).
++            let (mut flip, mut max_extent, mut pos12) = (false, max_extent, pos12);
++            if crate::tune::on(3) {
++                let radius = |co: &crate::geometry::Collider| {
++                    if let Some(c) = co.shape.as_cuboid() { c.half_extents.length() } else {
++                        let aabb = co.shape.compute_local_aabb();
++                        aabb.mins.abs().max(aabb.maxs.abs()).length()
++                    }
++                };
++                let (r1, r2) = (radius(co1), radius(co2));
++                flip = r1 < r2;
++                // Against a slab the old bound practically meant "any rotation": keep a shorter leash there.
++                if crate::tune::val(3) >= 2.0 && r1.max(r2) > 4.0 * r1.min(r2) && rigid.has_any_active_contact() { max_drift = max_drift.min(0.01 * crate::tune::val(3)); }
++                max_extent = r1.min(r2);
++                if flip { pos12 = pos12.inverse(); }
++            }
+             rigid.recycle_state = Some(crate::geometry::ContactRecycleState {
+                 pos12,
+                 rot1: co1.pos.rotation,
+                 rot2: co2.pos.rotation,
+                 max_extent,
+                 max_drift,
++                flip,
+             });
+         }
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+index 6834fc3..70a245c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -152,6 +152,8 @@ pub mod dynamics;
+ pub mod geometry;
+ pub mod pipeline;
+ pub mod utils;
++#[cfg(feature = "dim3")]
++pub mod tune;
+ 
+ /// Elementary mathematical entities (vectors, matrices, isometries, etc).
+ pub mod math {
+diff --git a/src/pipeline/physics_pipeline/substep.rs b/src/pipeline/physics_pipeline/substep.rs
+index 913cc7a..ce9f2c2 100644
+--- a/src/pipeline/physics_pipeline/substep.rs
++++ b/src/pipeline/physics_pipeline/substep.rs
+@@ -393,6 +393,9 @@ impl PhysicsPipeline {
+             || !removed_colliders.is_empty()
+             || !modified_bodies.is_empty()
+         {
++            if crate::tune::on(4) {
++                ccd_solver.update_fixed_targets(integration_parameters.prediction_distance(), &modified_colliders, &removed_colliders, bodies, colliders);
++            }
+             ccd_solver.invalidate_fixed_targets_cache();
+         }
+ 
+diff --git a/src/tune.rs b/src/tune.rs
+new file mode 100644
+index 0000000..3ddb860
+--- /dev/null
++++ b/src/tune.rs
+@@ -0,0 +1,99 @@
++//! Single-threaded hot-path switches (all off = upstream behaviour, bit for bit).
++#![allow(static_mut_refs)]
++use crate::geometry::{ColliderHandle, contact_pair::ContactRecycleState};
++use crate::alloc_prelude::*;
++use crate::math::{Pose, Real, Rotation};
++/// 0 compact recycle table, 1 separation-based recycle window, 2 plane reject before CCD sweeps, 3 drift bound from the smaller side
++pub static mut T: [Real; 16] = [0.0; 16];
++/// Counters: 0 pairs visited, 1 skipped, 2 recycled from the table, 3 slow path, 4 full updates, 5 full updates without contact, 6 sweeps, 7 sweeps rejected, 8 graph rebuilds, 9 composite updates
++pub static mut N: [u32; 16] = [0; 16];
++#[inline(always)]
++pub fn on(i: usize) -> bool { unsafe { T[i] != 0.0 } }
++#[inline(always)]
++pub fn val(i: usize) -> Real { unsafe { T[i] } }
++#[inline(always)]
++pub fn count(i: usize) { unsafe { N[i] = N[i].wrapping_add(1) } }
++
++/// Collider pose and state bits, loaded at most once per step.
++#[derive(Clone, Copy)]
++pub(crate) struct Col { pub pos: Pose, /// Bounding box in the collider's axes: centre and half extents
++    pub mid: crate::math::Vector, pub half: crate::math::Vector, pub epoch: u32, pub flags: u32 }
++pub(crate) const AWAKE: u32 = 1;
++pub(crate) const CHANGED: u32 = 2;
++pub(crate) const UNSAFE: u32 = 4;
++/// A plain box, no skin: `half` is valid
++pub(crate) const BOX: u32 = 8;
++/// Copy of a pair's recycle state, next to the other pairs' instead of inside each contact pair.
++#[derive(Clone, Copy)]
++pub(crate) struct Slot { pub c1: ColliderHandle, pub c2: ColliderHandle, pub base: Pose, pub rot1: Rotation, pub rot2: Rotation, pub extent: Real, pub drift: Real, pub kind: u32 }
++/// `kind` bits
++pub(crate) const VALID: u32 = 1;
++pub(crate) const TOUCHING: u32 = 2;
++/// Has a recycle state (without one the entry only lets sleeping pairs be skipped)
++pub(crate) const STATE: u32 = 8;
++/// `base` is the pose of collider 1 seen from collider 2.
++pub(crate) const FLIP: u32 = 4;
++#[derive(Default, Clone)]
++pub(crate) struct Table { pub cols: Vec<Col>, pub slots: Vec<Slot>, pub epoch: u32 }
++impl Table {
++    pub fn empty() -> Slot { Slot { c1: ColliderHandle::invalid(), c2: ColliderHandle::invalid(), base: Pose::IDENTITY, rot1: Rotation::IDENTITY, rot2: Rotation::IDENTITY, extent: 0.0, drift: 0.0, kind: 0 } }
++    /// Mirror the edge vector: a new edge at index `len`, a swap-removed one.
++    pub fn added(&mut self, len: usize, c1: ColliderHandle, c2: ColliderHandle) { if on(0) { self.slots.resize(len, Self::empty()); self.slots.push(Slot { c1, c2, kind: VALID, ..Self::empty() }); } }
++    pub fn removed(&mut self, edge: usize) { if edge < self.slots.len() { self.slots.swap_remove(edge); } }
++    pub fn store(&mut self, edge: usize, c1: ColliderHandle, c2: ColliderHandle, st: Option<&ContactRecycleState>, touching: bool) {
++        if edge >= self.slots.len() { self.slots.resize(edge + 1, Self::empty()); }
++        let s = &mut self.slots[edge];
++        match st {
++            Some(r) => *s = Slot { c1, c2, base: r.pos12, rot1: r.rot1, rot2: r.rot2, extent: r.max_extent, drift: r.max_drift, kind: VALID | STATE | if touching { TOUCHING } else { 0 } | if r.flip { FLIP } else { 0 } },
++            None => *s = Slot { c1, c2, kind: VALID, ..Self::empty() },
++        }
++    }
++}
++
++/// Struct sizes in bytes, for the notes
++pub fn sizes() -> String {
++    alloc::format!("ContactPair {} ContactManifold {} TrackedContact {} SolverContact {} Slot {}", core::mem::size_of::<crate::geometry::ContactPair>(), core::mem::size_of::<crate::geometry::ContactManifold>(), core::mem::size_of::<parry::query::TrackedContact<crate::geometry::ContactData>>(), core::mem::size_of::<crate::geometry::SolverContact>(), core::mem::size_of::<Slot>())
++}
++
++/// Largest separation of two boxes over all 15 axes (a lower bound of their distance).
++/// `h1`, `h2` half extents, `rel` the pose of box 2 seen from box 1.
++#[cfg(target_arch = "wasm32")]
++#[inline]
++pub(crate) fn box_gap(h1: crate::math::Vector, h2: crate::math::Vector, rel: &Pose) -> Real {
++    use core::arch::wasm32::*;
++    #[inline(always)] fn sum(a: v128, b: v128, c: v128) -> v128 { f32x4_add(f32x4_add(a, b), c) }
++    let q = rel.rotation;
++    let (x2, y2, z2) = (q.x + q.x, q.y + q.y, q.z + q.z);
++    let (xx, yy, zz, xy, xz, yz, wx, wy, wz) = (q.x * x2, q.y * y2, q.z * z2, q.x * y2, q.x * z2, q.y * z2, q.w * x2, q.w * y2, q.w * z2);
++    let r = [f32x4(1.0 - (yy + zz), xy - wz, xz + wy, 0.0), f32x4(xy + wz, 1.0 - (xx + zz), yz - wx, 0.0), f32x4(xz - wy, yz + wx, 1.0 - (xx + yy), 0.0)];
++    let t = [rel.translation.x, rel.translation.y, rel.translation.z];
++    let h = [h1.x, h1.y, h1.z];
++    let a = [f32x4_abs(r[0]), f32x4_abs(r[1]), f32x4_abs(r[2])];
++    let v2 = f32x4(h2.x, h2.y, h2.z, 0.0);
++    // the three face axes of box 2
++    let d2 = f32x4_abs(sum(f32x4_mul(f32x4_splat(t[0]), r[0]), f32x4_mul(f32x4_splat(t[1]), r[1]), f32x4_mul(f32x4_splat(t[2]), r[2])));
++    let r1 = sum(f32x4_mul(f32x4_splat(h[0]), a[0]), f32x4_mul(f32x4_splat(h[1]), a[1]), f32x4_mul(f32x4_splat(h[2]), a[2]));
++    let mut best = f32x4_replace_lane::<3>(f32x4_sub(f32x4_sub(d2, v2), r1), Real::MIN);
++    // of box 1
++    let c = [f32x4_mul(a[0], v2), f32x4_mul(a[1], v2), f32x4_mul(a[2], v2)];
++    let (p, s) = (i32x4_shuffle::<0, 4, 1, 5>(c[0], c[1]), i32x4_shuffle::<2, 6, 3, 7>(c[0], c[1]));
++    let r2 = sum(i32x4_shuffle::<0, 1, 4, 7>(p, c[2]), i32x4_shuffle::<2, 3, 5, 7>(p, c[2]), i32x4_shuffle::<0, 1, 6, 7>(s, c[2]));
++    let f1 = f32x4_sub(f32x4_sub(f32x4_abs(f32x4(t[0], t[1], t[2], 0.0)), f32x4(h[0], h[1], h[2], 0.0)), r2);
++    best = f32x4_pmax(best, f32x4_replace_lane::<3>(f1, Real::MIN));
++    // edge i of box 1 against the three edges of box 2
++    let (hy, hz) = (i32x4_shuffle::<1, 2, 0, 3>(v2, v2), i32x4_shuffle::<2, 0, 1, 3>(v2, v2));
++    for i in 0..3 {
++        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
++        let d = f32x4_abs(f32x4_sub(f32x4_mul(f32x4_splat(t[k]), r[j]), f32x4_mul(f32x4_splat(t[j]), r[k])));
++        let ra = f32x4_add(f32x4_mul(f32x4_splat(h[j]), a[k]), f32x4_mul(f32x4_splat(h[k]), a[j]));
++        let (ay, az) = (i32x4_shuffle::<1, 2, 0, 3>(a[i], a[i]), i32x4_shuffle::<2, 0, 1, 3>(a[i], a[i]));
++        let rb = f32x4_add(f32x4_mul(hy, az), f32x4_mul(hz, ay));
++        let l2 = f32x4_sub(f32x4_splat(1.0), f32x4_mul(r[i], r[i]));
++        let ok = v128_and(f32x4_gt(l2, f32x4_splat(1.0e-3)), i32x4(-1, -1, -1, 0));
++        let e = f32x4_div(f32x4_sub(f32x4_sub(d, ra), rb), f32x4_sqrt(f32x4_pmax(f32x4_splat(1.0e-3), l2)));
++        best = f32x4_pmax(best, v128_bitselect(e, f32x4_splat(Real::MIN), ok));
++    }
++    f32x4_extract_lane::<0>(best).max(f32x4_extract_lane::<1>(best)).max(f32x4_extract_lane::<2>(best))
++}
++#[cfg(not(target_arch = "wasm32"))]
++pub(crate) fn box_gap(_: crate::math::Vector, _: crate::math::Vector, _: &Pose) -> Real { Real::MIN }

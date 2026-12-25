@@ -1,0 +1,84 @@
+diff --git a/src/destruction/sim/sim.ts b/src/destruction/sim/sim.ts
+index 0b0b3f3..3be4b34 100644
+--- a/src/destruction/sim/sim.ts
++++ b/src/destruction/sim/sim.ts
+@@ -13,2 +13,3 @@ import { groundBoxes, tiles } from './ground';
+ import { obbExt, qrot } from './math';
++import { knobs } from './knobs';
+ import { carve, footOf, type SBox } from '../carve';
+@@ -31,2 +32,3 @@ export class Sim {
+     else if (c.c === 'static') { this.statics.push(...c.boxes); this.staticDirty = true; }
++    else if (c.c === 'ground' && knobs.split) for (const g of groundBoxes(c)) s.world.createCollider(R.ColliderDesc.cuboid(g[2], 0.5, g[3]).setTranslation(g[0], g[4] - 0.5, g[1]).setFriction(0.85).setCollisionGroups(GROUND));
+     else if (c.c === 'ground') for (const G of tiles(groundBoxes(c), g => g[0], g => g[1])) s.world.createCollider(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85).setCollisionGroups(GROUND));
+@@ -37,2 +39,3 @@ export class Sim {
+     this.staticDirty = false; const s = this.s, R = this.R; for (const k of this.staticCol) s.world.removeCollider(k, false); this.staticCol.length = 0; const B0 = carve(this.statics, s.blds.filter(b => b).map(b => footOf(b.def, [b.pose[0], b.pose[1], b.pose[2]], 2 * Math.atan2(b.pose[4], b.pose[6]))).filter(f => f !== null));
++    if (knobs.split) { for (const b of B0) this.staticCol.push(s.world.createCollider(R.ColliderDesc.cuboid(b.half[0], b.half[1], b.half[2]).setTranslation(b.pos[0], b.pos[1], b.pos[2]).setRotation({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }).setFriction(0.8).setCollisionGroups(0x0040_ffff))); return; }
+     for (const B of tiles(B0, b => b.pos[0], b => b.pos[2])) this.staticCol.push(s.world.createCollider(R.ColliderDesc.compound(B.map(b => new R.Cuboid(b.half[0], b.half[1], b.half[2])), B.map(b => ({ x: b.pos[0], y: b.pos[1], z: b.pos[2] })), B.map(b => ({ x: 0, y: Math.sin((b.yaw ?? 0) / 2), z: 0, w: Math.cos((b.yaw ?? 0) / 2) }))).setFriction(0.8).setCollisionGroups(0x0040_ffff)));
+@@ -83,3 +86,3 @@ export class Sim {
+   private solveStep(w: RAPIER.World, q: RAPIER.EventQueue) {
+-    if (this.step % 24 === 0) { w.step(q); return; } w.physicsPipeline.step(w.gravity as RAPIER.Vector3, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, q);
++    if (knobs.fast || (this.step % 24 === 0 && !knobs.js)) { w.step(q); return; } w.physicsPipeline.step(w.gravity as RAPIER.Vector3, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, q);
+   }
+@@ -115,3 +118,3 @@ export class Sim {
+   /** 真的挨着地面、楼或已经停住的东西才许停。石堆于是从下往上一层层停住，不会停在还在动的东西上然后悬空 */
+-  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; 
++  private resting(b: number) { const s = this.s, r = s.rb[b]; if (!r) return false; if (knobs.fast) { const T = (s.world as any).touching(r) as Uint32Array, H = (s.world as any).handles as Float64Array; for (let k = 0; k < T.length; k++) { const p = s.colPart.get(H[T[k]]), q = p === undefined ? -1 : s.owner[p]; if (q < 0 || s.bst[q] !== ACTIVE) return true; } return false; }
+     for (let i = 0; i < r.numColliders(); i++) {
+diff --git a/src/destruction/sim/state.ts b/src/destruction/sim/state.ts
+index 3e1ca68..7c6f1e7 100644
+--- a/src/destruction/sim/state.ts
++++ b/src/destruction/sim/state.ts
+@@ -8,2 +8,3 @@ import { Journal, Keys } from './history';
+ import type { Fall } from './fall';
++import { knobs } from './knobs';
+ import { mulberry, obbExt, pmul, qrot, qmul, qrotInv, distObb } from './math';
+@@ -75,3 +76,3 @@ export class State {
+     this.world?.free(); this.q?.free(); const w = this.world = new this.R.World({ x: 0, y: -9.81, z: 0 }); this.q = new this.R.EventQueue(true);
+-    w.integrationParameters.contact_natural_frequency = 22; w.integrationParameters.maxCcdSubsteps = 1;
++    setParams(w.integrationParameters);
+     this.colPart.clear(); this.shotCol.clear(); this.groundCol = null;
+@@ -221,3 +222,3 @@ export class State {
+   settleDisturbed() {
+-    const D = this.disturbed, a = this.aabb, g = 0.06; if (!D.length || this.act.length >= this.maxBodies) return; if (D.length > 6 * 400) D.splice(0, D.length - 6 * 400); const n = this.nb;
++    const D = this.disturbed, a = this.aabb, g = 0.06; if (!D.length || this.act.length >= this.maxBodies) return; if (D.length > 6 * 400) D.splice(0, D.length - 6 * 400); const n = this.nb; if (knobs.near) { this.settleNear(D); D.length = 0; return; }
+     for (let b = 0; b < n; b++) {
+@@ -231,2 +232,13 @@ export class State {
+   }
++  /** 和上面一段结果一样，只是先把停稳的体按 4 米一格摊开，不再每处都和全场每一件比 */
++  private settleNear(D: number[]) {
++    const a = this.aabb, g = 0.06, n = this.nb, S = SG, I = SI; let m = 0; S.fill(0); const box = (i: number, e: number) => { G4[0] = cl((a[i] - e) / 4 + 32); G4[1] = cl((a[i + 2] - e) / 4 + 32); G4[2] = cl((a[i + 3] + e) / 4 + 32); G4[3] = cl((a[i + 5] + e) / 4 + 32); };
++    for (let b = 0; b < n; b++) if (this.alive[b] && this.bst[b] === FROZEN) { box(b * 6, 0); for (let z = G4[1]; z <= G4[3]; z++) for (let x = G4[0]; x <= G4[2]; x++) S[z * 64 + x + 1]++; }
++    for (let k = 0; k < 4096; k++) S[k + 1] += S[k]; m = S[4096]; if (m > SI.length) SI = new Int32Array(m * 2); const J = m > I.length ? SI : I, At = SA; At.set(S);
++    for (let b = 0; b < n; b++) if (this.alive[b] && this.bst[b] === FROZEN) { box(b * 6, 0); for (let z = G4[1]; z <= G4[3]; z++) for (let x = G4[0]; x <= G4[2]; x++) J[At[z * 64 + x]++] = b; }
++    const hit = HITS, L: number[] = []; for (let d = 0; d < D.length; d += 6) { const x0 = cl((D[d] - g) / 4 + 32), z0 = cl((D[d + 2] - g) / 4 + 32), x1 = cl((D[d + 3] + g) / 4 + 32), z1 = cl((D[d + 5] + g) / 4 + 32), y0 = (D[d + 1] + D[d + 4]) / 2 - g; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) for (let k = S[z * 64 + x]; k < S[z * 64 + x + 1]; k++) { const b = J[k], i = b * 6; if (!hit[b] && a[i] < D[d + 3] + g && a[i + 3] > D[d] - g && a[i + 1] < D[d + 4] + g && a[i + 4] > y0 && a[i + 2] < D[d + 5] + g && a[i + 5] > D[d + 2] - g) { hit[b] = 1; L.push(b); } } }
++    L.sort((x, y) => x - y); for (const b of L) { hit[b] = 0; const i = b * 6, my = (a[i + 1] + a[i + 4]) / 2; let under = a[i + 1] < 0.25 ? 2 : 0; box(i, 0); const x0 = G4[0], z0 = G4[1], x1 = G4[2], z1 = G4[3];
++      for (let z = z0; z <= z1 && under < 3; z++) for (let x = x0; x <= x1 && under < 3; x++) for (let k = S[z * 64 + x]; k < S[z * 64 + x + 1] && under < 3; k++) { const c = J[k]; if (c === b || this.bst[c] !== FROZEN) continue; const j = c * 6; if (Math.max(x0, cl(a[j] / 4 + 32)) !== x || Math.max(z0, cl(a[j + 2] / 4 + 32)) !== z) continue; if (a[j + 1] + a[j + 4] < 2 * my - 0.05 && a[j + 4] > a[i + 1] - g && a[j] < a[i + 3] && a[j + 3] > a[i] && a[j + 2] < a[i + 5] && a[j + 5] > a[i + 2]) under++; }
++      if (under < (this.parts[b].length > 1 ? 3 : 2)) this.setBst(b, ACTIVE); }
++  }
+   /** 每隔几步看一次：活动体附近的层放进物理世界，两秒没人靠近就拿出来 */
+@@ -266,8 +278,10 @@ export class State {
+     for (const b of this.dirtyBodies) {
+-      const r = this.rb[b], live = this.alive[b] && this.fade[b] === Infinity && (this.bst[b] === ACTIVE || this.solid[b] === 1);
+-      if (r && !live) { for (const p of this.parts[b]) if (this.col[p] && this.colOwner[p] === b) { this.colPart.delete(this.col[p]!.handle); this.col[p] = null; this.colOwner[p] = HIDDEN; } if (this.shot.has(b)) for (const [k, q] of this.shotCol) if (q === b) this.shotCol.delete(k); w.removeRigidBody(r); this.rb[b] = null; }
++      let r = this.rb[b]; const live = this.alive[b] && this.fade[b] === Infinity && (this.bst[b] === ACTIVE || this.solid[b] === 1);
++      if (r && !live) { for (const p of this.parts[b]) if (this.col[p] && this.colOwner[p] === b) { this.colPart.delete(this.col[p]!.handle); this.col[p] = null; this.colOwner[p] = HIDDEN; } if (this.shot.has(b)) for (const [k, q] of this.shotCol) if (q === b) this.shotCol.delete(k); if (knobs.js && !knobs.fast) dropBody(w, r); else w.removeRigidBody(r); this.rb[b] = null; }
+       else if (live) {
++        // 自带的引擎里，动体改成不动的以后仍留在“醒着”的名单里，每步照样搬来搬去。拆了重建成不动的就出去了
++        if (r && knobs.refix && this.bst[b] === FROZEN && r.bodyType() === R.RigidBodyType.Dynamic) { for (const p of this.parts[b]) { if (this.col[p] && this.colOwner[p] === b) { this.colPart.delete(this.col[p]!.handle); this.col[p] = null; this.colOwner[p] = HIDDEN; } } if (knobs.js && !knobs.fast) dropBody(w, r); else w.removeRigidBody(r); this.rb[b] = r = null; }
+         const i = b * 7, j = b * 3, fixed = this.bst[b] === FROZEN, P = this.pose;
+         if (!r) {
+-          const d = (fixed ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.dynamic()).setTranslation(P[i], P[i + 1], P[i + 2]).setRotation({ x: P[i + 3], y: P[i + 4], z: P[i + 5], w: P[i + 6] }).setCanSleep(false).setLinearDamping(0.02).setAngularDamping(0.15); const s = this.shot.get(b); if (s && s.doneAt < Infinity) d.setLinearDamping(1.6).setAngularDamping(2);
++          const d = (fixed ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.dynamic()).setTranslation(P[i], P[i + 1], P[i + 2]).setRotation({ x: P[i + 3], y: P[i + 4], z: P[i + 5], w: P[i + 6] }).setCanSleep(knobs.sleep === 1).setLinearDamping(0.02).setAngularDamping(0.15); const s = this.shot.get(b); if (s && s.doneAt < Infinity) d.setLinearDamping(1.6).setAngularDamping(2);
+           if (!fixed) d.setLinvel(this.lv[j], this.lv[j + 1], this.lv[j + 2]).setAngvel({ x: this.av[j], y: this.av[j + 1], z: this.av[j + 2] });
+@@ -324,4 +338,7 @@ export class State {
+ }
++/** 自带的 removeRigidBody 每删一个体都把全世界的碰撞体包装过一遍（unmapRemovedColliders）。这里只摘掉这个体自己的 */
++function dropBody(w: RAPIER.World, r: RAPIER.RigidBody) { const B = w.bodies as any, C = w.colliders as any, h = r.handle; for (let i = 0, n = B.raw.rbNumColliders(h); i < n; i++) C.unmap(B.raw.rbCollider(h, i)); B.raw.remove(h, (w.islands as any).raw, C.raw, (w as any).softBodies.raw, (w.impulseJoints as any).raw, (w.multibodyJoints as any).raw); B.map.delete(h); }
+ /** 物理用的质量压缩过：几百吨的大块压着几十公斤的碎块，原样给解算器会抖会炸。能量按真实质量另算 */
+ /** 轻于这么多公斤的、外加三分之一的碎块，互相之间不碰：堆里看不出来，接触对少三成 */ const LIGHT = 200; /** 碎块里互相不碰的占百分之几，弱机器调高 */ export const mix = { v: 35 };
++const SG = new Int32Array(4097), SA = new Int32Array(4097), G4 = new Int32Array(4), HITS = new Uint8Array(MAX_BODIES); let SI = new Int32Array(16384);
+ const cl = (v: number) => (v < 0 ? 0 : v > 63 ? 63 : v | 0);
+@@ -333 +350,3 @@ const R7 = new Float64Array([0, 0, 0, 0, 0, 0, 1]); const REL = (s: State, c: nu
+ export { qmul, distObb, K };
++/** 引擎参数，按开关 */
++export function setParams(ip: RAPIER.IntegrationParameters) { ip.contact_natural_frequency = knobs.freq; ip.maxCcdSubsteps = 1; if (knobs.iters !== 4) ip.numSolverIterations = knobs.iters; if (knobs.pgs !== 1) ip.numInternalPgsIterations = knobs.pgs; if (knobs.pred !== 0.02) ip.normalizedPredictionDistance = knobs.pred; if (knobs.err !== 0.005) ip.normalizedAllowedLinearError = knobs.err; const more = (ip as any).raw.set_more?.bind((ip as any).raw); if (more) { if (!knobs.cluster) more(0, 0); if (!knobs.recyc) more(1, 0); else if (knobs.recyc !== 0.05) more(2, knobs.recyc); if (knobs.coulomb) more(3, 1); } }
