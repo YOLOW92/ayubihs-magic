@@ -468,4 +468,5 @@ if __name__ == '__main__':
         for p in A.protos.values():
             if p.name[:2] == 'fl' and p.name[2:].isdigit(): p.lowf = floorlow
             elif p.name in ('gondola', 'cooler', 'mag'): p.lowf = goodslow
+            elif p.name == 'clock': p.lowf = lambda p: [f.copy() for c in p.comps[:2] for f in c.f if not f.hide]  # 减面会把圆盘啃成月牙
         save(A, floors=(0, 1, 20, 21) if n == 'st_shed' else (0, 1))
