@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 
 /** 三档：[视角加几度, 往后退几米, 抖几度, 抖多久（秒，衰减到三分之一）, 平时的份量（慢放时升到 1）, 多远减半] */
-const TIER = [[4, .15, .9, .13, .45, 34], [6.2, .26, 1.7, .22, .6, 60], [9, .4, 2.7, .42, .75, 120]] as const;
+const TIER = [[4, .15, .7, .12, .45, 34], [6.4, .26, 2.6, .22, .7, 60], [9, .4, 3.7, .42, .85, 120]] as const;
 const SPAN = 1.6, MAXFOV = 9.5;
 interface Hit { on: boolean; /** 游戏时刻 */ t: number; /** 真实时刻 */ r: number; k: number; tier: number; x: number; y: number; z: number; seed: number }
 const ss = (a: number, b: number, x: number) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };

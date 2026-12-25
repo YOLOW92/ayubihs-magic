@@ -27,10 +27,10 @@ export interface Ui extends System {
 
 export function create(ctx: Ctx): Ui {
   const root = document.getElementById('ui')!, app = document.getElementById('app')!; root.className = 'off';
-  root.innerHTML = `<div class="rew"><p><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 6v12l-8-6zM20 6v12l-8-6z"/></svg><b>0.0</b><i> 秒</i></p></div>
+  root.innerHTML = `<div class="rew"><p><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 6v12l-8-6zM20 6v12l-8-6z"/></svg><b>0.0</b><span> 秒</span></p></div>
 <div class="aim"><svg class="dot" viewBox="0 0 64 64"><circle cx="32" cy="32" r="2.4" fill="#000" fill-opacity=".35"/><circle cx="32" cy="32" r="1.4" fill="currentColor"/></svg><div class="ret"></div><svg class="ring" viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="17" stroke="#fff" stroke-opacity=".16" stroke-width="1.6"/><circle class="arc" cx="32" cy="32" r="17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg><div class="fly"><b></b></div></div>
 <div class="bar"><p class="now"><b></b><span></span></p><div class="cells"></div></div><p class="tip"></p><p class="fps"></p>`;
-  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!, rew = $('.rew'), rewN = $('.rew b'), rewI = $('.rew i'), ret = $('.ret'), aim = $('.aim'), arc = $<SVGCircleElement>('.arc'), fly = $('.fly'), flyB = $('.fly b'), bar = $('.bar'), cells = $('.cells'), nowB = $('.now b'), nowS = $('.now span'), tip = $('.tip'), fps = $('.fps');
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!, rew = $('.rew'), rewN = $('.rew b'), rewI = $('.rew span'), ret = $('.ret'), aim = $('.aim'), arc = $<SVGCircleElement>('.arc'), fly = $('.fly'), flyB = $('.fly b'), bar = $('.bar'), cells = $('.cells'), nowB = $('.now b'), nowS = $('.now span'), tip = $('.tip'), fps = $('.fps');
   const stop = document.createElement('section'); stop.className = 'pause'; stop.innerHTML = `<div><h2>暂停</h2><button class="go">继续</button><dl>${KEYS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><p class="err"></p></div>`; root.append(stop); const err = stop.querySelector<HTMLElement>('.err')!;
 
   // 自己登记的旋钮

@@ -2,15 +2,17 @@
 # 打包：构建 → 拼成 release/（程序 + public 的拷贝）→ 在云上的真显卡 Chrome 里按真人的方式点一遍。
 #   tools/release.sh              全套
 #   tools/release.sh --no-test    只打包，不测（没有云机器时用）
+#   HEAD=1 tools/release.sh       只打已提交的版本：别人手上没提交的半成品（代码和素材）都不进包，可以和 --no-test 一起用
 #   tools/release.sh --test       不重新打包，只测现有的 release/
 #   tools/release.sh --cover      测完后把出生点实拍存成加载图 public/assets/ui/cover.webp（下次打包生效）
 set -o pipefail; cd "$(dirname "$(readlink -f "$0")")/.." || exit 1; R=release; O=.run/out/release; C=.run/ssh_config
 if [ "$1" != --test ]; then
   [ -d node_modules ] || { echo '先跑 npm install'; exit 1; }
-  npx tsc --noEmit || { echo '类型检查没过'; exit 2; }
-  N=.release-new; rm -rf $N; NOPUBLIC=1 OUT=$PWD/$N npx vite build --logLevel error || { rm -rf $N; echo '构建失败'; exit 2; }
+  B=.; if [ -n "$HEAD" ]; then B=.run/release-src; rm -rf $B; mkdir -p $B; git archive HEAD src public index.html vite.config.ts package.json tsconfig.json | tar x -C $B || exit 2; ln -s "$PWD/node_modules" $B/node_modules; fi
+  (cd $B && npx tsc --noEmit) || { echo '类型检查没过'; exit 2; }
+  N=.release-new; rm -rf $N; O2=$PWD/$N; (cd $B && NOPUBLIC=1 OUT=$O2 npx vite build --logLevel error) || { rm -rf $N; echo '构建失败'; exit 2; }
   # dist 自己也有 assets/，所以是合并不是替换。真拷一份（约 200MB）：用硬链接的话，别人原地改素材会把打好的包也改了
-  cp -aT public $N || exit 3
+  cp -aT $B/public $N || exit 3; [ "$B" = . ] || rm -rf $B
   echo "$(date +%m%d-%H%M)-$(git rev-parse --short HEAD 2>/dev/null || echo x)" > $N/version.txt
   rm -rf $R && mv $N $R || exit 3; echo "打好了：$PWD/$R（$(du -sh $R | cut -f1)，版本 $(cat $R/version.txt)）"
 fi

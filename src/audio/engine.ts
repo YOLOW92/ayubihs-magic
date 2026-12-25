@@ -18,8 +18,8 @@ const slowable = (m: Meta) => m.bus !== 'ui' && m.bus !== 'amb';
 const setT = (p: AudioParam, v: number, t: number, tau: number) => p.setTargetAtTime(v, t, tau);
 
 export class Engine {
-  voices: Voice[] = []; bus: Record<string, GainNode> = {}; master: GainNode; tone: BiquadFilterNode; ear: BiquadFilterNode; conv: ConvolverNode; private wet = false; pre: GainNode; volFx: GainNode; volAmb: GainNode; private inS: AudioNode; private inF: AudioNode; comp: DynamicsCompressorNode; lim: DynamicsCompressorNode;
-  /** 0 全开；1 关 HRTF、少几条声部；2 再关卷积，只留延迟线的长尾 */ lite = 0; cap = CAP; lx = 0; ly = 1.6; lz = 0; rate = 1; nStart = 0; nSteal = 0; nDrop = 0; /** 上次 start 没出声是因为素材还没解码 */ miss = false; private ids = 1; private rnd = mulberry(4242); private last = new Map<string, number>(); private warned = new Set<string>(); private ring: { o: OscillatorNode[]; g: GainNode } | null = null; private rx = 1; private rz = 0; private fx = 0; private fz = -1;
+  voices: Voice[] = []; bus: Record<string, GainNode> = {}; master: GainNode; tone: BiquadFilterNode; ear: BiquadFilterNode; conv: ConvolverNode; private wet = false; private hp: BiquadFilterNode; private thin: GainNode; pre: GainNode; volFx: GainNode; volAmb: GainNode; private inS: AudioNode; private inF: AudioNode; comp: DynamicsCompressorNode; lim: DynamicsCompressorNode;
+  /** 0 全开；1 关 HRTF 和卷积（只留延迟线的长尾）、省一级压缩、少几条声部；2 再少几条 */ lite = 0; cap = CAP; lx = 0; ly = 1.6; lz = 0; rate = 1; nStart = 0; nSteal = 0; nDrop = 0; /** 上次 start 没出声是因为素材还没解码 */ miss = false; private ids = 1; private rnd = mulberry(4242); private last = new Map<string, number>(); private warned = new Set<string>(); private ring: { o: OscillatorNode[]; g: GainNode } | null = null; private rx = 1; private rz = 0; private fx = 0; private fz = -1;
   /** first：先建几条声部，其余等 grow() 分批补，点击那一下不卡 */
   constructor(public ctx: BaseAudioContext, public bank: Bank, first = POOL) {
     const c = ctx, G = (v: number, to?: AudioNode) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
@@ -29,7 +29,7 @@ export class Engine {
     const half = G(0.5, clip); // WaveShaper 的输入域是 ±1，曲线按 ±2 建
     const mk = (th: number, knee: number, ratio: number, att: number, rel: number, to: AudioNode) => { const d = c.createDynamicsCompressor(); d.threshold.value = th; d.knee.value = knee; d.ratio.value = ratio; d.attack.value = att; d.release.value = rel; d.connect(G(1 / makeup(th, knee, ratio), to)); return d; };
     this.lim = mk(-3, 0, 20, 0.001, 0.07, G(1.12, half)); this.comp = mk(-15, 10, 2, 0.02, 0.22, this.lim);
-    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 22; hp.Q.value = 0.6; hp.connect(this.comp); this.pre = G(1, hp);
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 22; hp.Q.value = 0.6; hp.connect(this.comp); this.hp = hp; this.thin = G(1, this.lim); this.pre = G(1, hp);
     this.ear = c.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = 21000; this.ear.Q.value = 0.3; this.ear.connect(this.pre);
     this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 21000; this.tone.Q.value = 0.4; this.tone.connect(this.ear);
     this.volFx = G(1, this.tone); this.volAmb = G(1, this.tone); for (const b of ['fx', 'low', 'rev', 'bed']) this.bus[b] = G(1, this.volFx); // bed：碎石铺底和小撞击，大块砸地时让路
@@ -37,9 +37,10 @@ export class Engine {
     this.conv = c.createConvolver(); this.conv.normalize = false; this.conv.buffer = streetIR(c.sampleRate); this.conv.connect(G(WET, this.volFx));
     // 送混响前先切掉超低频，不然尾巴糊成一片
     const cut = (hz: number, to: AudioNode) => { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hz; f.Q.value = 0.5; f.channelCount = 1; f.channelCountMode = 'explicit'; f.connect(to); return f; }; 
-    // 长尾：四根互相喂的延迟线（哈达玛矩阵），每圈过一次低通，高频先没、低频在楼群里滚两三秒
-    const T = [.0913, .1187, .1471, .1789], L4 = T.map(x => { const n = c.createDelay(.25); n.delayTime.value = x; return n; }), F4 = L4.map(n => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1150; f.Q.value = -3; n.connect(f); return f; }), S4 = [[1, 1, 1, 1], [1, -1, 1, -1], [1, 1, -1, -1], [1, -1, -1, 1]];
-    F4.forEach((f, i) => L4.forEach((n, j) => { const g = G(S4[i][j] * .5 * Math.pow(10, -3 * T[i] / T60), n); f.connect(g); })); const pair = c.createChannelMerger(2); F4.forEach((f, i) => f.connect(pair, 0, i & 1)); pair.connect(G(TAIL, this.volFx)); const feed = (v: number) => { const g = G(v); for (const n of L4) g.connect(n); return g; };
+    // 长尾：四根互相喂的延迟线，每圈过一次低通，高频先没、低频在楼群里滚两三秒
+    const T = [.0913, .1187, .1471, .1789], L4 = T.map(x => { const n = c.createDelay(.25); n.delayTime.value = x; return n; }), F4 = L4.map(n => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1150; f.Q.value = -3; n.connect(f); return f; }), mixed = G(-.5);
+    // 每根的输出减去四根之和的一半再喂回去（豪斯霍尔德矩阵，能量守恒），比四乘四全连少十一个增益节点
+    F4.forEach((f, i) => { const k = G(Math.pow(10, -3 * T[i] / T60)); f.connect(k); k.connect(L4[i]); k.connect(mixed); }); for (const n of L4) mixed.connect(n); const pair = c.createChannelMerger(2); F4.forEach((f, i) => f.connect(pair, 0, i & 1)); pair.connect(G(TAIL, this.volFx)); const feed = (v: number) => { const g = G(v); for (const n of L4) g.connect(n); return g; };
     this.inS = cut(150, feed(.36)); this.inF = cut(55, feed(1)); this.inS.connect(this.conv); this.wet = true;
     const slow = (...a: AudioParam[]) => { for (const p of a) try { p.automationRate = 'k-rate'; } catch { /* 不支持就算了 */ } }; const L = c.listener; if (L.positionX) slow(L.positionX, L.positionY, L.positionZ, L.forwardX, L.forwardY, L.forwardZ, L.upX, L.upY, L.upZ); slow(this.tone.frequency, this.ear.frequency);
     this.grow(first);
@@ -93,7 +94,7 @@ export class Engine {
     const a = this.atten(meta, d); v.lp.frequency.setValueAtTime(this.cutoff(d, occ), t); this.sends(v, d, t, 0);
     if (pos && v.pan) { const P = v.pan; for (const [q, x] of [[P.positionX, pos[0]], [P.positionY, pos[1]], [P.positionZ, pos[2]]] as [AudioParam, number][]) { q.cancelScheduledValues(0); q.setValueAtTime(x, t); } }
     if (fin) { v.g.gain.setValueAtTime(0, t); setT(v.g.gain, lvl * a, t, fin / 3); /* 用指数趋近而不是斜坡：之后每帧改目标值也不会跳 */ } else v.g.gain.setValueAtTime(lvl * a, t);
-    src.connect(v.lp); src.onended = v.onEnd; const off = o.left !== undefined ? Math.max(0, buf.duration - o.left) : o.offset ?? (loop && inf.loop ? inf.loop[0] + this.rnd() * (inf.loop[1] - inf.loop[0]) * 0.8 : 0);
+    src.connect(!loop && buf.duration / v.rate < 2.5 && this.cutoff(d, occ) > 15000 ? v.g : v.lp); /* 近处的短声本来就不用滤 */ src.onended = v.onEnd; const off = o.left !== undefined ? Math.max(0, buf.duration - o.left) : o.offset ?? (loop && inf.loop ? inf.loop[0] + this.rnd() * (inf.loop[1] - inf.loop[0]) * 0.8 : 0);
     if (o.dur) src.start(t, off, o.dur); else src.start(t, off); this.nStart++; return v;
   }
   /** 混响送出：越远直达越小而混响损失慢，听感就远 */
@@ -137,7 +138,7 @@ export class Engine {
     for (const o of this.ring.o) o.stop(t + 6);
     const g = this.ring.g.gain; g.cancelScheduledValues(t); setT(g, 0.0042 * k, t + 0.2, 0.12); setT(g, 0, t + 0.7, 0.9);
   }
-  setLite(l: number) { this.lite = l; this.cap = [CAP, 14, 10][l]; const on = l < 2; if (on !== this.wet) { this.wet = on; if (on) this.inS.connect(this.conv); else this.inS.disconnect(this.conv); } }
+  setLite(l: number) { this.lite = l; this.cap = [CAP, 11, 8][l]; const on = l < 1; if (on === this.wet) return; this.wet = on; if (on) { this.inS.connect(this.conv); this.hp.disconnect(this.thin); this.hp.connect(this.comp); } else { this.inS.disconnect(this.conv); this.hp.disconnect(this.comp); this.hp.connect(this.thin); } }
   active() { let n = 0; for (const v of this.voices) if (v.state === 1) n++; return n; }
 }
 /** 浏览器压限器会自动补偿增益 (1/满幅输出)^0.6，这里算出来好除掉。软拐点按 Blink 的指数曲线近似 */

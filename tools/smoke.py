@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """打包冒烟：用 serve.py 起 release，真显卡的无头 Chrome 像真人一样走一遍（真鼠标真键盘，不走 __game 注入）。由 tools/release.sh 在云机器上调用。
-用法：smoke.py <目录> <输出目录> [只跑哪几段，逗号隔开：main,game,cold,soft,nogl,lost]。soft（软件渲染提示）要在没有显卡的机器上跑，有显卡的机器强开不出软件渲染"""
+用法：smoke.py <目录> <输出目录> [只跑哪几段，逗号隔开：main,rules,game,cold,soft,nogl,lost]。soft（软件渲染提示）要在没有显卡的机器上跑，有显卡的机器强开不出软件渲染"""
 import sys,os,json,time,subprocess,fcntl,re
 from playwright.sync_api import sync_playwright
-app,out=sys.argv[1:3]; only=set((sys.argv[3] if len(sys.argv)>3 else 'main,game,nogl,lost').split(',')); os.makedirs(out,exist_ok=True); here=os.path.dirname(os.path.abspath(__file__))
+app,out=sys.argv[1:3]; only=set((sys.argv[3] if len(sys.argv)>3 else 'main,rules,game,nogl,lost').split(',')); os.makedirs(out,exist_ok=True); here=os.path.dirname(os.path.abspath(__file__))
 slots=[open(f'/tmp/gpu{i}.lock','a') for i in (0,1)]
 def grab(f,nb=True):
     try: fcntl.flock(f,fcntl.LOCK_EX|(fcntl.LOCK_NB if nb else 0)); return True
@@ -70,13 +70,24 @@ def game(p):  # 整局：点击进入 → 九个法术各放一遍 → 塌楼 �
     g.wait_for_timeout(2500); shot(g,'g18_fallen'); u1=up(); n=st()['now']; g.keyboard.down('r'); g.wait_for_timeout(1000); shot(g,'g19_back_a'); g.wait_for_timeout(1200); shot(g,'g19_back_b'); g.wait_for_timeout(2800); g.keyboard.up('r'); g.wait_for_timeout(900); shot(g,'g20_stood'); u2=up()
     ok('整局：塌了的楼倒流后立回来',len(ev().get('big',[]))>big and u2 and u0 and abs(u2['d']-u0['d'])<1.5 and u2['kind']=='piece',[k,n,st()['now'],u0,u1,u2])
     d=g.evaluate('__game.stats().destruction.error||""'); ok('整局：物理没报错',not d,d); b.close()
+def rules(p):  # 第一轮审查抓到过的几样，别再坏回去
+    b,g=page(p,GPU); g.goto(url); g.wait_for_function('window.__game&&window.__game.ready',timeout=240000); g.wait_for_timeout(1500); st=lambda:g.evaluate(S); g.mouse.click(960,540); g.wait_for_timeout(1800)
+    g.evaluate("(()=>{const L=window.__ev=[];for(const k of ['spell','rewind','explosion'])__game.ctx.bus.on(k,e=>L.push([k,k==='spell'?e.id+':'+e.phase:k==='rewind'?e.active:e.strength]))})()"); ev=lambda:g.evaluate('window.__ev.splice(0)'); pose=lambda:g.evaluate('__game.stats().player.pose'); w=g.wait_for_timeout; M=g.mouse; K=g.keyboard
+    for _ in range(14): M.down(); w(40); M.up(); w(150)
+    w(1200); n=sum(1 for e in ev() if e==['spell','blast:release']); ok('狂点爆炎 14 下，出手 8 发以上',n>=8,n)
+    K.down('r'); w(9000); a=st()['now']; w(3000); c=st()['now']; K.up('r'); w(400); r=[e for e in ev() if e[0]=='rewind']; ok('按住 R 到头停住，倒流事件只有两次',a==c and len(r)==2,[a,c,len(r)])
+    o={}
+    for k,h in (('1',900),('3',1200),('5',1200),('7',1200),('9',1200)): K.press(k); w(200); M.down(); w(h); K.press('Backspace'); w(500); o[k]=pose(); M.up(); w(900)
+    ok('蓄力途中重置，手放下来',set(o.values())=={'idle'},o); K.press('1'); w(200); ev(); M.down(); w(900); g.evaluate("window.dispatchEvent(new Event('blur'))"); w(600); M.up(); e1=ev(); ok('蓄力时失焦不出手',['spell','blast:release'] not in e1 and not any(x[0]=='explosion' for x in e1),e1)
+    K.press('3'); w(200); M.down(); w(1400); g.evaluate('document.exitPointerLock()'); w(700); M.up(); g.locator('.pause .go').click(); w(1800); e2=ev(); ok('按住引力时暂停再继续，不砸出去',['spell','gravity:release'] not in e2,e2)
+    K.press('Tab'); w(700); q=st()['cur']; x=g.locator('.panel .body').bounding_box(); M.move(x['x']+100,x['y']+300); M.wheel(0,300); w(300); M.wheel(0,300); w(300); ok('面板里滚轮不换法术',st()['cur']==q,[q,st()['cur']]); b.close()
 def cold(p):  # 第二次打开：素材走缓存
     b,g=page(p,GPU); g.goto(url); g.wait_for_function('window.__game&&window.__game.ready',timeout=240000); t=time.time(); g.reload(); g.wait_for_function('window.__game&&window.__game.ready',timeout=240000); res['t']['reload_s']=round(time.time()-t,1); b.close()
 with sync_playwright() as p:
     for n,args,want in (('nogl',NOGL,'打不开三维画面'),('soft',SOFT,'没有用上显卡')):
         if n not in only: continue
         b,g=page(p,args); g.goto(url); g.wait_for_timeout(2500); t=g.inner_text('#boot'); res[n+'_gl']=g.evaluate("(()=>{const x=document.createElement('canvas').getContext('webgl2');if(!x)return 'none';const d=x.getExtension('WEBGL_debug_renderer_info');return d?x.getParameter(d.UNMASKED_RENDERER_WEBGL):x.getParameter(x.RENDERER)})()"); ok({'nogl':'没有 WebGL2 有提示','soft':'软件渲染有提示'}[n],want in t,t[:60].replace('\n',' ')+' | '+res[n+'_gl']); shot(g,n); b.close()
-    for n,f in (('main',main),('game',game),('cold',cold)):
+    for n,f in (('main',main),('rules',rules),('game',game),('cold',cold)):
         if n in only:
             try: f(p)
             except Exception as e: ok(n+' 走完',False,str(e)[:500])

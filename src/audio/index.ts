@@ -26,7 +26,7 @@ export function create(g: Ctx): Audio3 & { lab: AudioLab } {
   /** 解锁前别的模块就要的循环声，先记着 */
   const early: { name: string; o: { pos?: V3; gain?: number; rate?: number }; h: { stop(f?: number): void } | null; dead: boolean }[] = [];
   function boot() {
-    if (en || !ready) return; ac = new AudioContext({ sampleRate: 48000, latencyHint: 0.05 }) /* 10 毫秒缓冲在核少的机器上会断续，50 毫秒听不出差别 */; en = new Engine(ac, bank, 8); en.setLite(floor); { const more = () => { if (en!.grow(4)) setTimeout(more, 90); }; setTimeout(more, 250); } en.master.gain.value = 0; di = new Director(en, { time: g.time, cars, occl }, g.bus); for (const x of early) if (!x.dead) x.h = di.loop(x.name, x.o.pos, x.o.gain, x.o.rate); early.length = 0;
+    if (en || !ready) return; ac = new AudioContext({ sampleRate: 48000, latencyHint: floor ? 0.1 : 0.05 }) /* 10 毫秒缓冲在核少的机器上会断续，50 毫秒听不出差别；四核以下抢得厉害，再宽一倍 */; en = new Engine(ac, bank, 8); en.setLite(floor); { const more = () => { if (en!.grow(4)) setTimeout(more, 90); }; setTimeout(more, 250); } en.master.gain.value = 0; di = new Director(en, { time: g.time, cars, occl }, g.bus); for (const x of early) if (!x.dead) x.h = di.loop(x.name, x.o.pos, x.o.gain, x.o.rate); early.length = 0;
     void ac.resume(); if (!lazy) { lazy = true; /* 其余变体晚一点再解，别和点击那一下挤在一起 */ setTimeout(() => void bank.loadAll({ par: 2 }).then(() => setTimeout(() => { settled = true; }, 1500)), 1800); }
     document.addEventListener('visibilitychange', () => { if (document.hidden) void ac!.suspend(); else if (!held) void ac!.resume(); });
   }

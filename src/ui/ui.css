@@ -21,7 +21,8 @@
 /* 底部 */
 /* 底下的暗影单独一层：换法术时只重画那几个图标，不连着重画整条渐变 */
 #ui .bar { position: absolute; left: 50%; width: 900px; margin-left: -450px; bottom: 0; padding: 90px 0 26px; text-align: center; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; will-change: opacity; }
-#ui .bar::before { content: ''; position: absolute; inset: 0; background: radial-gradient(50% 100% at 50% 100%, rgba(4, 7, 10, .8), rgba(4, 7, 10, .5) 45%, rgba(4, 7, 10, 0) 100%); will-change: transform; } #ui .bar > * { position: relative; }
+/* 通栏压暗，不用椭圆：落雷整屏发白时，椭圆会露出一块灰斑 */
+#ui .bar::before { content: ''; position: absolute; left: 50%; width: 100vw; margin-left: -50vw; bottom: 0; height: 230px; background: linear-gradient(0deg, rgba(4, 7, 10, .74) 0%, rgba(4, 7, 10, .58) 28%, rgba(4, 7, 10, .3) 58%, rgba(4, 7, 10, .09) 82%, rgba(4, 7, 10, 0) 100%); will-change: transform; } #ui .bar > * { position: relative; }
 #ui .bar.on { opacity: 1; visibility: visible; transition: opacity .16s; }
 .bar .now { margin-bottom: 16px !important; } .bar .now b { font-weight: 500; font-size: 20px; letter-spacing: .14em; margin-right: 14px; } .bar .now span { font-size: 14px; opacity: .82; }
 .cells { display: inline-flex; gap: 14px; will-change: transform; }

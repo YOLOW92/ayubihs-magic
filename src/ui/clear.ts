@@ -28,7 +28,7 @@ export function createClear(ctx: Ctx) {
     /** 倒流中每帧：楼要立回来了，把人平滑推出占地 */
     update() {
       const t = ctx.time, p = ctx.player.pos; if (!t.rewinding) return; if (!from) { const l = where(p, .6); if (!l || !l.fell.some(q => q <= t.now + .5)) return; from = l; goal = nearest(l, p.x, p.z); ax = p.x; az = p.z; }
-      if (!goal) return; const dx = goal[0] - ax, dz = goal[2] - az, L = Math.hypot(dx, dz); if (L < .08 || !inside(from, ax, az, 1)) { goal = from = null; return; } const s = Math.min(1, SPEED * t.realDt / L); ax += dx * s; az += dz * s; p.x = ax; p.z = az; p.y = Math.max(ctx.destruction.groundHeight(ax, az), p.y - 3 * t.realDt);
+      if (!goal) return; const dx = goal[0] - ax, dz = goal[2] - az, L = Math.hypot(dx, dz); if (L < .08 || !inside(from, ax, az, 1)) { goal = from = null; warp([ax, ctx.destruction.groundHeight(ax, az), az]); /* 站稳：不然腿还以为自己在往下掉 */ return; } const s = Math.min(1, SPEED * t.realDt / L); ax += dx * s; az += dz * s; p.x = ax; p.z = az; p.y = Math.max(ctx.destruction.groundHeight(ax, az), p.y - 3 * t.realDt);
     },
   };
 }
