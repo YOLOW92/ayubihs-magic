@@ -77,11 +77,11 @@ def st_subway():
     A.proto('cross', 'beam', 'steel', [box(-PX + .05, PX - .05, H + .03, H + .12, -.03, .03, PAINT, 0, seed=DG)], 1.1, 'box', 2, bend=18)
     for z in PZ: A.put('cross', (0, 0, z), floor=1)
     P_ = 2.27; tilt = rot('x', 90)  # 顶上的夹胶玻璃，铝压条
-    A.proto('g_roof', 'glass', 'glass', gpane(-1.36, 1.36, -P_ / 2 + .02, P_ / 2 - .02, 0, .008, .76, R=rot('x', -90)), .1, 'none'); A.proto('bar', 'prop', 'steel', [box(-1.40, 1.40, H + .13, H + .165, -.03, .03, CAR, 0, seed=SILV)], .4, 'box', 1, mass=5)
+    A.proto('g_roof', 'glass', 'glass', gpane(-1.36, 1.36, -P_ / 2 + .02, P_ / 2 - .02, 0, .008, .86, R=rot('x', -90)), .1, 'none'); A.proto('bar', 'prop', 'steel', [box(-1.40, 1.40, H + .13, H + .165, -.03, .03, CAR, 0, seed=SILV)], .4, 'box', 1, mass=5)
     for i in range(3): A.put('g_roof', (0, H + .148, 2.42 - i * P_), floor=1)
     for z in (3.56, 1.285, -.985, -3.25): A.put('bar', (0, 0, z), floor=1)
     W_ = 2.09 - .10
-    A.proto('rails', 'prop', 'steel', [box(-W_ / 2, W_ / 2, y, y + .04, -.022, .022, PAINT, 0, seed=DG, hide='+x -x') for y in (.26, 1.94)], .5, 'box', 1, mass=11); A.proto('g_side', 'glass', 'glass', gpane(-W_ / 2, W_ / 2, .30, 1.94, 0, .005, .86), .1, 'none')
+    A.proto('rails', 'prop', 'steel', [box(-W_ / 2, W_ / 2, y, y + .04, -.022, .022, PAINT, 0, seed=DG, hide='+x -x') for y in (.26, 1.94)], .5, 'box', 1, mass=11); A.proto('g_side', 'glass', 'glass', gpane(-W_ / 2, W_ / 2, .30, 1.94, 0, .005, .93), .1, 'none')
     for i in range(3):
         for x in (-PX, PX): z = (PZ[i] + PZ[i + 1]) / 2; A.put('rails', (x, 0, z), 90); A.put('g_side', (x, 0, z), 90)
     A.proto('back', 'wall', 'steel', [box(-1.19, 1.19, .172, H, -3.02, -2.97, PANEL, .004, seed=sd(4)).split('y', [1.2]).split('x', [0])] + [k.xf(t=(x, .62, -2.97)) for x, f in ((-.62, 'p_travel'), (.62, 'p_movie')) for k in ad(.74, 1.44, f, .55, .06)] + [card([(-.5, 0, 0), (.5, 0, 0), (.5, 1, 0), (-.5, 1, 0)], sub('p_map', 0, .09, 1, .55, .3)).xf(rot('y', 180), (0, 1.0, -3.024))], .8, 'box', 2, mass=85, bend=14); A.put('back')
@@ -89,7 +89,19 @@ def st_subway():
     A.proto('sign', 'sign', 'steel', fc, .6, 'box', 1, mass=58); A.put('sign', floor=1); A.proto('tube', 'prop', 'plastic', [q.xf(t=(0, H + .03, 0)) for q in battens(1.5, .14)], .2, 'box', 1, mass=4); [A.put('tube', (0, 0, z), floor=1) for z in (2.1, -.2)]
     A.proto('tube_w', 'prop', 'plastic', [q.xf(t=(0, YB + 2.26, -2.55)) for q in battens(1.3, .14, 'x')] + [box(-.65, .65, YB + 2.26, YB + 2.32, -2.90, -2.5, PAINT, 0, seed=LIGHT_)], .2, 'box', 1, mass=5); A.put('tube_w')
     for k, (s, f) in enumerate(((1, 'p_live'), (-1, 'p_travel'))): A.proto(f'ad{k}', 'prop', 'plastic', [q.xf(rot('y', -90 * s), (s * X0, YB + .75, -2.05)) for q in ad(.62, 1.1, f, .5, .04)], .3, 'box', 1, mass=9); A.put(f'ad{k}')
-    A.lamps = [((0, 2.36, z), 1.1) for z in (2.6, 1.6, .3, -.7)] + [((0, YB + 2.05, -2.5), 1.0), ((0, YB + 2.05, -1.9), .6)]; A.cap = .34; return A
+    A.lamps = [((0, 2.36, z), 1.1) for z in (2.6, 1.6, .3, -.7)] + [((0, YB + 2.05, -2.5), 1.0), ((0, YB + 2.05, -1.9), .6)]; A.cap = .34; base = A.bake
+    def bake(**k):
+        """井壁内侧的明暗按离踏步的高度算：海报、扶手贴得近，逐点射线会把整格算成全黑"""
+        base(**k)
+        for nm, p in A.protos.items():
+            if not nm.startswith('well'): continue
+            n = np.array([-1. if nm[-1] == 'r' else 1., 0, 0])
+            for f in p.comps[0].f:
+                if f.tag != '-x': continue
+                W3 = f.A[:, :3] + p.c; h = W3[:, 1] - np.clip((W3[:, 2] - ZN) * UP / RUN, YB, 0); up_ = np.maximum(h, 0); li = np.zeros(len(W3))
+                for c, I in A.lamps: d = np.array(c) - W3; q = np.linalg.norm(d, axis=1); li += I * (np.clip(d @ n / q, 0, 1) * .7 + .3) / (1.2 + q * q)
+                f.A[:, 8] = np.where(h < -.03, .30, np.clip(.50 + .42 * up_ / .8, 0, .92)); f.A[:, 9] = .10 + .26 * np.exp(-up_ / .20); f.A[:, 10] = np.clip(li * .7, 0, A.cap); f.A[:, 11] = np.clip(.22 + W3[:, 1] * .12, .03, .22)
+    A.bake = bake; return A
 
 def st_kiosk():
     """报刊亭：开着，里头有灯。正面 +Z 是柜台"""
@@ -177,7 +189,7 @@ def st_taxi():
     A.proto('arm', 'beam', 'steel', [prism([(-.52, H), (.52, H + .07), (.52, H + .10), (-.52, H + .13)], 'x', -.03, .03, PAINT, DG)], 1.2, 'box', 2, bend=14); [A.put('arm', (x, 0, 0), floor=1) for x in (-1.25, 1.25)]
     A.proto('roof', 'slab', 'steel', roof_(w, 1.16, H + .13), .9, 'box', 3, mass=125, bend=12); A.put('roof', floor=1)
     A.proto('sign', 'sign', 'plastic', [box(-1.12, 1.12, H + .10, H + .36, .56, .64, PAINT, .006, seed=DG), box(-1.08, 1.08, H + .13, H + .33, .64, .644, BLANK, 0, {'+z': S(None, .75, BLANK, [0, 0, 2, .2])}, seed=.5), text('タクシーのりば', .165, .16, H + .232, .646, PLASTIC, BLK_, gap=.01), card([(-1.05, H + .14, .646), (-.68, H + .14, .646), (-.68, H + .32, .646), (-1.05, H + .32, .646)], sub('h_taxi', .0, .0, .5, 1, .8))], .4, 'box', 1, mass=22); A.put('sign', floor=1)
-    A.proto('rails', 'prop', 'steel', [box(-1.2, 1.2, y, y + .04, -.40, -.36, PAINT, 0, seed=DG, hide='+x -x') for y in (.36, 1.96)], .5, 'box', 1, mass=12); A.put('rails'); A.proto('g_back', 'glass', 'glass', gpane(-1.2, 1.2, .40, 1.96, -.38, .005, .86), .1, 'none'); A.put('g_back')
+    A.proto('rails', 'prop', 'steel', [box(-1.2, 1.2, y, y + .04, -.40, -.36, PAINT, 0, seed=DG, hide='+x -x') for y in (.36, 1.96)], .5, 'box', 1, mass=12); A.put('rails'); A.proto('g_back', 'glass', 'glass', gpane(-1.2, 1.2, .40, 1.96, -.38, .005, .93), .1, 'none'); A.put('g_back')
     A.proto('tube', 'prop', 'plastic', [q.xf(t=(0, H + .13, 0)) for q in battens(1.5, .12, 'x')], .2, 'box', 1, mass=4); A.put('tube', floor=1); A.proto('perch', 'prop', 'steel', [tube([(-1.2, .70, -.20), (1.2, .70, -.20)], .030, 8, CAR, SILV)] + [tube([(x, .70, -.20), (x, .66, -.38)], .014, 5, CAR, SILV) for x in (-1.0, 1.0)], .5, 'box', 1, mass=14); [setattr(c, 'body', True) for c in A.protos['perch'].comps]; A.put('perch'); A.lamps = [((x, H, 0), .8) for x in (-.6, .6)]; A.cap = .3; return A
 
 def st_shelter():
@@ -185,7 +197,7 @@ def st_shelter():
     A = Asset('st_shelter'); w = 4.1; H = 2.34; X = (-1.9, 0, 1.9); [foot(A, x, -.42, .15, d=.45) for x in X]; A.proto('post', 'column', 'steel', post(H + .015, .045, PAINT, DG, .015), 1.5, 'box', 2, bend=18); [A.put('post', (x, 0, -.42)) for x in X]
     A.proto('arm', 'beam', 'steel', [prism([(-.50, H), (.55, H + .06), (.55, H + .09), (-.50, H + .12)], 'x', -.028, .028, PAINT, DG)], 1.2, 'box', 2, bend=14); [A.put('arm', (x, 0, 0), floor=1) for x in X]
     A.proto('roof', 'slab', 'steel', roof_(w, 1.12, H + .12), .9, 'box', 3, mass=150, bend=12); A.put('roof', floor=1); g = 1.9 - .09
-    A.proto('rails', 'prop', 'steel', [box(-g / 2, g / 2, y, y + .04, -.44, -.40, PAINT, 0, seed=DG, hide='+x -x') for y in (.30, 1.98)], .5, 'box', 1, mass=9); A.proto('g_back', 'glass', 'glass', gpane(-g / 2, g / 2, .34, 1.98, -.42, .005, .86), .1, 'none'); [(A.put('rails', (x, 0, 0)), A.put('g_back', (x, 0, 0))) for x in (-.95, .95)]
+    A.proto('rails', 'prop', 'steel', [box(-g / 2, g / 2, y, y + .04, -.44, -.40, PAINT, 0, seed=DG, hide='+x -x') for y in (.30, 1.98)], .5, 'box', 1, mass=9); A.proto('g_back', 'glass', 'glass', gpane(-g / 2, g / 2, .34, 1.98, -.42, .005, .93), .1, 'none'); [(A.put('rails', (x, 0, 0)), A.put('g_back', (x, 0, 0))) for x in (-.95, .95)]
     A.proto('ad', 'sign', 'steel', [box(-.42, .42, .16, 2.14, -.09, .09, PAINT, .012, seed=DG)] + [k.xf(rot('y', a), (0, 0, 0)) for a, n in ((0, 'p_travel'), (180, 'p_movie')) for k in (box(-.37, .37, .34, 2.06, .085, .094, BLANK, 0, {'+z': S(n, .95)}, seed=.5),)] + [box(-.30, -.22, 0, .16, -.05, .05, GALV, 0), box(.22, .30, 0, .16, -.05, .05, GALV, 0)], .8, 'box', 2, mass=88, bend=14); A.put('ad', (1.90, 0, .12), 90)
     b = [box(-1.05, 1.05, .40, .435, z, z + .10, WOOD, 0, seed=sd(4)) for z in (-.30, -.18, -.06)] + [k for x in (-.8, .8) for k in (box(x - .02, x + .02, .36, .40, -.32, .06, PAINT, 0, seed=DG), tube([(x, .37, -.13), (x, .02, -.13)], .024, 5, PAINT, DG, ends=False), box(x - .07, x + .07, 0, .02, -.20, -.06, PAINT, 0, seed=DG))] + [tube([(x, .43, -.28), (x, .62, -.26), (x, .62, .02), (x, .43, .04)], .012, 5, CAR, SILV) for x in (0,)]
     A.proto('bench', 'prop', 'wood', b, .5, 'box', 3, mass=36); A.put('bench', (-.45, 0, 0)); A.proto('time', 'sign', 'steel', [box(-.30, .30, 1.0, 1.72, -.405, -.375, CAR, .004, seed=SILV), card([(-.27, 1.03, -.373), (.27, 1.03, -.373), (.27, 1.69, -.373), (-.27, 1.69, -.373)], sub('p_timetable', 0, 0, 1, .62, .30))], .3, 'box', 1, mass=5); A.put('time', (.95, 0, 0))
