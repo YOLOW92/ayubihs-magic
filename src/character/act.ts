@@ -15,11 +15,11 @@ export const LEGS = 0, TORSO = 1, ARML = 2, ARMR = 3, HEAD = 4;
 const PART = [0, 1, 1, 1, 4, 4, 2, 2, 2, 2, 0, 0, 0, 0, 3, 3, 3, 3, 0, 0, 0, 0];
 
 /** 一段动作。way：每帧 [x, z, 朝向]，从第 0 帧算起的行进轨迹（姿势里的胯已经扣掉它）；at：打点的时刻（秒）；plant：左右脚踩实的时段 [起,止,起,止…]（秒） */
-export interface Take extends Clip { way: F32 | null; at: Record<string, number>; plant: [number[], number[]] }
-export interface PackJson { bones: string[]; clips: Record<string, ClipsJson['clips'][string] & { way?: number; at?: Record<string, number>; plant?: [number[], number[]] }> }
+export interface Take extends Clip { way: F32 | null; /** 循环段的行进方向和身体朝向的夹角（度）：0 前 90 左 -90 右 180 后 */ dir: number; at: Record<string, number>; plant: [number[], number[]] }
+export interface PackJson { bones: string[]; clips: Record<string, ClipsJson['clips'][string] & { way?: number; dir?: number; at?: Record<string, number>; plant?: [number[], number[]] }> }
 /** 读一个动作包（<名>.json + <名>.bin，assets-src/character/pack.py 产出），并进 rig.clips。段名全局唯一：m_ c_ f_ 开头分别是移动、施法、受力闲置 */
 export function loadPack(rig: Rig, j: PackJson, bin: ArrayBuffer) {
-  for (const [k, v] of Object.entries(j.clips)) { const q = v.off + v.n * 12, t: Take = { n: v.n, dur: v.dur, speed: v.speed, loop: v.loop, root: new Float32Array(bin, v.off, v.n * 3), q: new Int16Array(bin, q, v.n * 88), con: v.con ? [v.con.L, v.con.R].flatMap(([a, b]) => [(a + b) / 2, (b - a) / 2]) : [], way: v.way === undefined ? null : new Float32Array(bin, v.way, v.n * 3), at: v.at ?? {}, plant: v.plant ?? [[], []] }; rig.clips[k] = t; }
+  for (const [k, v] of Object.entries(j.clips)) { const q = v.off + v.n * 12, t: Take = { n: v.n, dur: v.dur, speed: v.speed, loop: v.loop, root: new Float32Array(bin, v.off, v.n * 3), q: new Int16Array(bin, q, v.n * 88), con: v.con ? [v.con.L, v.con.R].flatMap(([a, b]) => [(a + b) / 2, (b - a) / 2]) : [], way: v.way === undefined ? null : new Float32Array(bin, v.way, v.n * 3), dir: v.dir ?? 0, at: v.at ?? {}, plant: v.plant ?? [[], []] }; rig.clips[k] = t; }
 }
 /** 按秒取一帧姿势 */
 export const take = (rig: Rig, c: Clip, sec: number, o: Pose) => rig.sample(c, sec / c.dur * (c.loop ? c.n : c.n - 1), o);
