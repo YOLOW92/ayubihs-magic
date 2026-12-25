@@ -1,3 +1,200 @@
-// 移动层。规格见 docs/HERO.md，接口见 act.ts。没写完前返回 null，index.ts 用老的那套。
-import type { Kit, Move } from './act';
-export function createMove(_k: Kit): Move | null { return null; }
+// 移动层：按键 → 胶囊速度 → 全身动作。起步、停步、掉头、跳、落地、翻滚、跨越用动捕片段，按走过的距离放（脚不滑）；走跑侧退蹲是一个连续混合的步态空间。
+// 规格 docs/HERO.md 第 4.1、5、6 节；片段由 assets-src/character/move.py 生成。姿势里的倾身直接写进 Out.p，不用 Out.lean/side/tf/ts。
+import { Vector3 } from 'three';
+import { BI, planted, type Body, type Kit, type Move, type Out, type Sense, type Take } from './act';
+import { createHover } from './move_air';
+import { look, phaseAt, prepare, reach, sample, tilt, turnBone, yawAt, type One } from './move_clip';
+import type { Ground } from './legs';
+import { clamp, damp, noise1, qnlerp, smooth, wrap } from './qmath';
+import { newPose, type Pose } from './rig';
+
+export const enum St { LOCO, START, STOP, TURN, SPIN, AIR, LAND, ROLL, HOVER, OVER, VAULT }
+const NAME = ['走跑', '起步', '停步', '转向', '原地转', '腾空', '落地', '翻滚', '悬停', '跨过', '翻越'], G = 9.81, D90 = Math.PI / 2;
+/** 一次性的段，存盘用下标 */
+const ONES = ['m_run0', 'm_walk0', 'm_stop', 'm_stop1', 'm_stopw', 'm_u180', 'm_t135', 'm_t90', 'm_jump', 'm_rjump', 'm_drop', 'm_land', 'm_land2', 'm_roll', 'm_over', 'm_vault', 'm_spin'] as const;
+const enum C { RUN0, WALK0, STOP, STOP1, STOPW, U180, T135, T90, JUMP, RJUMP, DROP, LAND, LAND2, ROLL, OVER, VAULT, SPIN }
+/** 转向段：从哪一秒切入的窗口、放到哪一秒接回跑步 */
+const TURN: Record<number, [number, number, number]> = { [C.U180]: [.1, .42, 1.93], [C.T135]: [.08, .4, 1.82], [C.T90]: [.08, .42, 1.5] };
+
+export function createMove(kit: Kit): Move | null {
+  const { rig, cut } = kit, R = rig.clips; if (!R.m_stop) return null;
+  const A = newPose(), B = newPose(), idle0 = newPose(), con = new Float32Array(4), gr: Ground = { y: 0, sx: 0, sz: 0 }, rc = (n: string) => R[n] as Take, hover = createHover(rig);
+  rig.sample(R.idle, 0, idle0); const one: One[] = ONES.map((n, i) => prepare(rig, n, rc(i === C.WALK0 || i === C.STOPW || i === C.OVER ? 'walk' : 'run'), A));
+  // ---- 状态（save/load 存的就是这些）
+  let st: St = St.LOCO, ci = 0, tc = 0, mir = false, phase = 0, h0 = 0, ho = 0, k0 = 1, dn = 0, t0 = 0, cr = 0, idleT = 0, slow = 0, wS = 0, wB = 0, resid = 0;
+  // ---- 过一会儿自己会恢复的
+  let hv = 0, sgn = 1, bk = false, stag = 0, lvx = 0, lvz = 0, wasE = false, fresh = true, lF = 0, lS = 0, cS = 0, cF = 0, nS = 0, ax = 0, az = 0, warp = 1, sq = 0, sqv = 0, peak = 0, kind = 0, lead = 0, tgo = 1, tick = 0, still = 0, slope = 0, spinW = 0, since = 0, rough = 0, roughV = 0, rside = 0, y0 = 0, y1 = 0, arc = 0, len = 1, gone = 0, tdir = 0, rx = 0, ry = 0, rz = 0;
+  const go = (n: St, hl: number) => { st = n; since = 0; cut(hl); }, enter = (n: St, c: number, t: number, m: boolean, hl: number) => { ci = c; tc = t0 = t; mir = m; go(n, hl); };
+  const cyc = (x: number) => x - Math.round(x), ph = () => { phase = phaseAt(one[ci], tc) + (mir ? .5 : 0); phase -= Math.floor(phase); };
+  /** 在窗口里挑一帧（连同左右镜像），双脚的位置和现在最接近 */
+  let bt = 0, bm = false; const pick = (c: number, a: number, b: number, like = (a + b) / 2) => { const o = one[c], f = (o.c.n - 1) / o.c.dur; let e = 1e9; for (let i = Math.round(a * f); i <= Math.round(b * f); i++) for (let m = 0; m < 2; m++) { const q = Math.abs(cyc(o.ph[i] + m * .5 - phase)) + Math.abs(i / f - like) * .22; if (q < e) { e = q; bt = i / f; bm = m === 1; } } return bt; };
+  const spring = (b: Body, tgt: number, w: number, dt: number) => { const e = wrap(tgt - b.heading); hv += (e * w * w - 2 * w * hv) * Math.min(dt, .04); hv = clamp(hv, -11, 11); b.heading = wrap(b.heading + hv * dt); };
+  /** 段内朝向 → 世界：以进入时的行进方向为准，转角按需要缩放 */
+  const mapped = (t: number) => { const o = one[ci], s = mir ? -1 : 1; return h0 + s * k0 * (yawAt(o, t) - look(o, o.dir, t0)); };
+  const clipHeading = (b: Body, dt: number, rate = 9) => { ho *= Math.exp(-rate * dt); const h = wrap(mapped(tc) + ho); hv = dt > 0 ? clamp(wrap(h - b.heading) / dt, -11, 11) : 0; b.heading = h; };
+  const hold = (b: Body) => { ho = wrap(b.heading - mapped(tc)); };
+
+  // ================================================================ 移动
+  function drive(dt: number, s: Sense, b: Body) {
+    const v = b.vel, any = s.wx !== 0 || s.wz !== 0, busy = s.busy > .35, D = kit.ctx.destruction; b.landT += dt; since += dt; tick++; if (fresh) { fresh = false; hv = 0; lvx = v.x; lvz = v.z; }
+    // 外面推了一把（气浪）：先踉跄着，半秒内收回控制
+    if (Math.hypot(v.x - lvx, v.z - lvz) > .45) { stag = .55; if (st === St.START || st === St.STOP || st === St.TURN || st === St.SPIN) { ph(); go(St.LOCO, .08); } } if (stag > 0) stag -= dt;
+    const sp = Math.hypot(v.x, v.z), want = Math.atan2(s.wx, s.wz), mh = sp > .2 ? Math.atan2(v.x, v.z) : b.heading, free = !busy && stag <= 0 && !s.plant, off = any && sp > .2 ? Math.abs(wrap(want - mh)) : 0, eDown = s.hoverKey && !wasE; wasE = s.hoverKey;
+    // ---- 蹲
+    const low = s.crouch || (cr > .5 && b.grounded && tick % 4 === 0 && s.ray(b.pos.x, b.pos.y + 1.0, b.pos.z, 0, 1, 0, .8) >= 0) || (cr > .5 && lead === 9); lead = low && !s.crouch ? 9 : 0; cr = damp(cr, low && b.grounded && st !== St.ROLL ? 1 : 0, 9, dt);
+    // ---- 起跳、翻越、腾空
+    const locked = (st === St.ROLL && tc < 1.25) || (st === St.LAND && since < .12) || st === St.VAULT || st === St.OVER;
+    if (s.jump && b.grounded && !s.plant && !locked) { if (!(any && probe(s, b, true))) { ph1(); kind = sp > 1.6 ? 1 : 0; if (kind) { pick(C.RJUMP, .16, .27, .27); enter(St.AIR, C.RJUMP, .27, bm, .05); } else enter(St.AIR, C.JUMP, .5, false, .045); h0 = b.heading; v.y = 4.9; b.grounded = false; b.airT = 0; b.landT = 9; b.launch = -1; peak = 0; y0 = b.pos.y; } }
+    if (eDown && b.grounded && b.energy > .3 && !s.plant && !(st === St.ROLL && since < .3)) { b.launch = 0; enter(St.HOVER, C.JUMP, .3, false, .045); hover.reset(v.x, v.z); }
+    if (b.launch >= 0) { b.launch += dt; if (b.launch > .17) { b.launch = -1; b.grounded = false; b.airT = 0; v.y = Math.max(v.y, 7.5); s.splash(1); cut(.09); } }
+    b.hovering = s.hoverKey && !s.gest.wait && !b.grounded && st !== St.VAULT; if (b.hovering && st !== St.HOVER) { go(St.HOVER, .11); hover.reset(v.x, v.z); }
+    // ---- 地面上换状态
+    if (b.grounded && b.launch < 0) {
+      if (st === St.HOVER) go(St.LOCO, .1);
+      if (st === St.LOCO || st === St.START || st === St.STOP || st === St.SPIN || (st === St.LAND && since > .12 && any) || (st === St.ROLL && tc > 1.25 && any)) {
+        const ok = free && cr < .4;
+        if (!any) { if ((st === St.LOCO || st === St.START) && ok && sp > (st === St.START ? 1.2 : .9) && Math.abs(wrap(mh - b.heading)) < .8) { const c = sp > 4.3 ? C.STOP : sp > 2.5 ? C.STOP1 : C.STOPW; if (st === St.START) ph(); if (c === C.STOP) pick(c, .07, .47, .24); else if (c === C.STOP1) pick(c, .1, .7, .35); else pick(c, .7, 1.3, 1.1); enter(St.STOP, c, bt, bm, .07); h0 = mh; k0 = 1; hold(b); } else if (st === St.START && sp < .9) { ph(); go(St.LOCO, .1); } }
+        else if (off > 1.05 && sp > 2.5 && ok) { const d = wrap(want - mh), a = Math.abs(d), c = a > 2.72 ? C.U180 : a > 1.95 ? C.T135 : C.T90, w = TURN[c]; if (st !== St.LOCO) ph(); pick(c, w[0], w[1]); const o = one[c], full = look(o, o.dir, w[2]) - look(o, o.dir, bt); /* 段本身往哪边转定了镜像，别被相位挑反 */ const m = Math.sign(full) !== Math.sign(d); if (m !== bm) { let e = 9; const f = (o.c.n - 1) / o.c.dur; for (let i = Math.round(w[0] * f); i <= w[1] * f; i++) { const q = Math.abs(cyc(o.ph[i] + (m ? .5 : 0) - phase)); if (q < e) { e = q; bt = i / f; } } } enter(St.TURN, c, bt, m, .06); h0 = mh; k0 = a / Math.abs(look(o, o.dir, w[2]) - look(o, o.dir, bt)); dn = sp / Math.max(.5, look(o, o.v, bt)); tdir = want; hold(b); }
+        else if (ok && sp < 1.3 && (st === St.LOCO || st === St.SPIN || st === St.LAND || (st === St.STOP && sp < 1.3))) { if (sp < .55 || st !== St.LOCO) { const c = s.run ? C.RUN0 : C.WALK0; enter(St.START, c, c === C.RUN0 ? .1 + sp * .4 : .06 + sp * .5, false, .06); if (Math.abs(wrap(want - b.heading)) > .5) mir = wrap(want - b.heading) < 0; } }
+        else if (st === St.ROLL || st === St.LAND || st === St.STOP || st === St.SPIN) { if (st !== St.SPIN) ph(); go(St.LOCO, .1); }
+      }
+      if (st === St.START && (!free || cr > .4 || (s.run && ci === C.WALK0) || off > 1.05)) { ph(); go(St.LOCO, .1); }
+      if (st === St.STOP && (busy || cr > .4)) { ph(); go(St.LOCO, .12); }
+      if (st === St.LOCO && any && sp > 1 && cr < .3 && stag <= 0 && !s.plant && tick % 3 === 0) probe(s, b, false);
+    }
+    // ---- 水平速度
+    let vm = any ? cr > .5 ? 1.4 : s.run ? busy ? 3.3 : 5.6 : busy ? 1.65 : 2 : 0; if (s.plant && b.grounded) vm = 0; if (stag > 0) vm *= .3; else if (!s.run && b.grounded) vm *= 1 - .22 * smooth(.3, .5, Math.abs(slope)); const px = b.pos.x, pz = b.pos.z, ox = v.x, oz = v.z; let path = false;
+    if (st === St.TURN && b.grounded) { // 位置跟着片段的路线走：急转要先踩住再蹬出去
+      const o = one[ci], end = TURN[ci][2], u = smooth(t0, end, tc), k = dn + ((any ? Math.max(vm, 2) : 1.6) / Math.max(1, look(o, o.v, end)) - dn) * u, rate = clamp(k / 1.12, .95, 2.4); tc += dt * rate; const a = h0 + (mir ? -1 : 1) * k0 * (look(o, o.dir, tc) - look(o, o.dir, t0)), q = look(o, o.v, tc) * Math.min(k, rate * 1.25); v.x = Math.sin(a) * q; v.z = Math.cos(a) * q; path = true;
+      if (tc >= end || !free || (any && since > .15 && Math.abs(wrap(want - tdir)) > 1.05) || (!any && since > .1 && tc < .6)) { ph(); go(St.LOCO, tc >= end ? .07 : .1); }
+    } else if ((st === St.ROLL || st === St.LAND) && b.grounded) { const o = one[ci], rate = st === St.ROLL ? 1.6 : 1.15; tc += dt * rate; const q = look(o, o.v, tc) * rate * (st === St.ROLL ? dn : 1), a = st === St.ROLL ? h0 : h0 + (mir ? -1 : 1) * look(o, o.dir, tc) * .5; v.x = Math.sin(a) * q; v.z = Math.cos(a) * q; path = true; if (tc >= o.c.dur - .03) { ph(); go(St.LOCO, .12); } }
+    else if (st === St.OVER || st === St.VAULT) { path = true; }
+    else {
+      const f = b.hovering ? 7 : vm, tx = s.wx * f, tz = s.wz * f, ex = tx - v.x, ez = tz - v.z, e = Math.hypot(ex, ez) || 1; let acc = b.grounded ? any ? sp > 2 ? 6.5 : 8 : 9.5 : any ? 5 : .6; if (stag > 0) acc = b.grounded ? 5 : 1; else if (b.hovering) acc = 9; else if (b.grounded && any && off > 1.2) acc = 10;
+      if (st === St.STOP && sp > 1e-3 && !any) { const o = one[ci], vc = look(o, o.v, tc), dec = ci === C.STOPW ? 6 : 9.5, n = Math.max(0, Math.max(sp - dec * dt, Math.min(sp, vc))); v.x *= n / sp; v.z *= n / sp; tc += dt * clamp(sp / Math.max(vc, .3), 1, 2.3); }
+      else { const q = Math.min(e, acc * dt); v.x += ex / e * q; v.z += ez / e * q; if (st === St.STOP) tc += dt; }
+      if (st === St.STOP && tc >= one[ci].c.dur - .02) { ph(); go(St.LOCO, .14); }
+      if (st === St.START) { const o = one[ci], n = Math.hypot(v.x, v.z), vc = look(o, o.v, tc); tc += dt * clamp(n / Math.max(vc, .22), .75, 3); if (tc >= o.c.dur - .05 || (ci === C.WALK0 && tc > 1.35)) { ph(); go(St.LOCO, .08); } }
+    }
+    // ---- 竖直、胶囊
+    if (st === St.OVER || st === St.VAULT) { cross(dt, s, b); lvx = v.x; lvz = v.z; ax = az = 0; return; }
+    if (b.hovering) { const up = b.energy > 0; v.y += clamp((up ? 9.5 : -1.9) - v.y, -30 * dt, (up ? 17 : 34) * dt); b.energy = Math.max(0, b.energy - dt / 3); } else if (!b.grounded) { v.y -= (s.gest.wait ? 46 : v.y < 0 ? 15.5 : 13) * dt; v.y = Math.max(v.y, -28); } if (b.grounded) b.energy = Math.min(1, b.energy + dt / 1.2);
+    // 摔得太快时魔法兜一下，但仍要翻滚才卸得掉
+    if (!b.grounded && !b.hovering && !s.gest.wait && v.y < -15 && tgo < .4) v.y = damp(v.y, -14, 9, dt);
+    if (b.grounded) v.y = Math.min(v.y, 0) - 2; const yb = b.pos.y, vy = v.y, was = b.grounded; dl.set(v.x * dt, v.y * dt, v.z * dt); const res = D.moveCapsule(b.pos, dl, .30, cr > .6 ? 1.15 : 1.70); b.grounded = res.grounded && v.y <= .5;
+    if (was && !b.grounded && v.y <= 0) { const h = s.ray(b.pos.x, b.pos.y + .3, b.pos.z, 0, -1, 0, .75); if (h >= 0 && s.rayN[1] > .5) { b.pos.y += .3 - h; b.grounded = true; } }
+    if (b.grounded) { if (!was) touch(s, b, -vy, any, want, sp); v.y = 0; b.airT = 0; } else {
+      if (was) { ph1(); if (st !== St.AIR && st !== St.HOVER) { enter(St.AIR, C.DROP, .3, b.lastFoot === 1, .12); kind = 2; peak = 0; y0 = yb; } } b.airT += dt; if (v.y > 0 && b.pos.y - yb < vy * dt * .2) v.y = 0; peak = Math.max(peak, b.pos.y);
+      if (tick % 2 === 0 || b.airT < .03) { const h = s.ray(b.pos.x, b.pos.y + .3, b.pos.z, 0, -1, 0, 18), d = h < 0 ? 18 : Math.max(0, h - .3); tgo = (v.y + Math.sqrt(Math.max(0, v.y * v.y + 2 * 15.5 * d))) / 15.5; } else tgo -= dt;
+      if (st === St.HOVER && !b.hovering && b.launch < 0) { enter(St.AIR, C.DROP, .3, hover.lead() === 1, .13); kind = 2; } if (st === St.AIR && kind < 2 && b.airT > .6 && tgo > .45) { enter(St.AIR, C.DROP, .3, mir, .15); kind = 2; }
+    }
+    if (dt > 0) { const qx = (b.pos.x - px) / dt, qz = (b.pos.z - pz) / dt, a = Math.hypot(qx, qz), n = Math.hypot(v.x, v.z); if (n > .3 && a < n * .6) { v.x = damp(v.x, qx, path ? 6 : 12, dt); v.z = damp(v.z, qz, path ? 6 : 12, dt); if (path && a < n * .25 && st === St.TURN) { ph(); go(St.LOCO, .1); } } const k = 1 - Math.exp(-22 * dt), sx = path || stag > 0 ? 0 : (v.x - ox) / dt, sz = path || stag > 0 ? 0 : (v.z - oz) / dt; ax += (sx - ax) * k; az += (sz - az) * k; }
+    if (b.pos.y < -30) { b.pos.set(0, 0, 0); v.set(0, 0, 0); }
+    lvx = v.x; lvz = v.z;
+  }
+  const dl = new Vector3();
+  /** 一次性的段中途离开，先记下相位 */
+  const ph1 = () => { if (st === St.START || st === St.STOP || st === St.TURN || st === St.LAND || st === St.ROLL) ph(); };
+  /** 着地 */
+  function touch(s: Sense, b: Body, lv: number, any: boolean, want: number, sp: number) {
+    b.landT = 0; b.landV = lv; if (lv > 3) { s.step(b.pos.x, b.pos.z, Math.min(1.4, lv / 7)); if (lv > 7) s.splash(lv / 14); s.punch(-Math.min(.9, lv * .05)); } if (s.gest.wait) { s.gest.wait = false; b.landV = 0; go(St.LOCO, .08); return; }
+    if (lv > 8 && any && !s.plant) { enter(St.ROLL, C.ROLL, .2, b.lastFoot === 1, .06); h0 = want; dn = clamp(sp / 3.4, .8, 1.5); k0 = 1; return; }
+    if (lv > 6.2) { enter(St.LAND, lv > 9 ? C.LAND : C.LAND2, lv > 9 ? .07 : .15, b.lastFoot === 1, .045); h0 = b.heading; k0 = 1; return; }
+    sqv += clamp(lv, 0, 7) * .19; if (sp > 1.1 || any) { if (kind === 1 && st === St.AIR && sp > 2) { tc = Math.max(tc, .74); ph(); b.lastFoot = mir ? 0 : 1; } go(St.LOCO, .07); return; }
+    enter(St.LAND, C.JUMP, .97, false, .05); h0 = b.heading; k0 = 1;
+  }
+
+  // ================================================================ 跨过、翻越
+  /** 正前方有没有能过去的东西。jump：按了空格，找齐腰的栏杆翻过去；否则只找小腿高的跨过去 */
+  function probe(s: Sense, b: Body, jump: boolean) {
+    const v = b.vel, sp = Math.hypot(v.x, v.z), { x, y, z } = b.pos, reach = jump ? .75 + sp * .16 : .85; let d = s.ray(x, y + (jump ? .62 : .27), z, s.wx, 0, s.wz, reach); if (d < 0 && jump) d = s.ray(x, y + .9, z, s.wx, 0, s.wz, reach); if (d < 0 || Math.abs(s.rayN[1]) > .5) return false;
+    if (s.ray(x, y + 1.32, z, s.wx, 0, s.wz, d + 1.2) >= 0) return false; const px = x + s.wx * d, pz = z + s.wz * d, down = (k: number) => { const h = s.ray(px + s.wx * k, y + 1.3, pz + s.wz * k, 0, -1, 0, 3.2); return h < 0 ? -9 : 1.3 - h; }; const top = Math.max(down(.04), down(.1)); if (jump ? top < .5 || top > 1.17 : top < .2 || top > .52) return false;
+    let far = 0, back = 0; for (let k = .15; k < 1; k += .15) { const h = down(k); if (h < top - .18) { far = k; back = h; break; } } if (!far || far > (jump ? .82 : .62) || back < -1.5 || back > .25) return false; back = down(far + .45); if (back < -1.5 || back > .3) return false;
+    if (jump) { pick(C.VAULT, .1, .27, .2); enter(St.VAULT, C.VAULT, .24, bm, .05); len = d + far + .5; gone = 0; y0 = y; y1 = y + back; arc = Math.max(.22, top - .32); k0 = 1; h0 = Math.atan2(s.wx, s.wz); hold(b); dn = clamp(Math.max(sp, 2.6) / 3, .95, 1.6); const e = mir ? -1 : 1; /* 撑在栏杆上的那一点：靠支撑手一侧 */ rx = px + s.wx * Math.min(.06, far * .5) + s.wz * .3 * e; ry = y + top + .03; rz = pz + s.wz * Math.min(.06, far * .5) - s.wx * .3 * e; }
+    else { const o = one[C.OVER], dist = d + far * .5; let e = 9; const f = (o.c.n - 1) / o.c.dur; for (let i = 1; i < .5 * f; i++) for (let m = 0; m < 2; m++) { const q = Math.abs(look(o, o.s, .56) - o.s[i] - dist) * 1.4 + Math.abs(cyc(o.ph[i] + m * .5 - phase)); if (q < e) { e = q; bt = i / f; bm = m === 1; } } enter(St.OVER, C.OVER, bt, bm, .07); len = Math.max(dist + .75, look(o, o.s, 1.05) - look(o, o.s, bt)); gone = 0; y0 = y; y1 = y + back; k0 = 1; h0 = Math.atan2(s.wx, s.wz); hold(b); dn = clamp(Math.max(sp, 1.4) / 2.1, .7, 1.7); }
+    return true;
+  }
+  function cross(dt: number, s: Sense, b: Body) {
+    const o = one[ci], vt = st === St.VAULT, end = vt ? .9 : 1.05, S0 = look(o, o.s, t0), S1 = look(o, o.s, end); tc += dt * dn; const g = clamp((look(o, o.s, tc) - S0) / (S1 - S0), 0, 1) * len, d = Math.max(0, g - gone); gone = g; const sx = Math.sin(h0), sz = Math.cos(h0), v = b.vel;
+    if (s.ray(b.pos.x, b.pos.y + 1.35, b.pos.z, sx, 0, sz, .34 + d) >= 0) { enter(St.AIR, C.DROP, .35, mir, .1); kind = 2; b.grounded = false; v.set(0, 0, 0); return; } // 突然有东西挡住：改成普通坠落
+    const u = clamp((tc - t0) / (end - t0), 0, 1), y = y0 + (y1 - y0) * smooth(.25, 1, u) + (vt ? arc * 4 * u * (1 - u) : 0); v.y = dt > 0 ? (y - b.pos.y) / dt : 0; b.pos.x += sx * d; b.pos.z += sz * d; b.pos.y = y; const q = dt > 0 ? d / dt : 0; v.x = sx * q; v.z = sz * q; b.grounded = !vt || u > .97; b.airT = 0; if (vt && b.hovering) { go(St.HOVER, .1); return; }
+    if (tc >= end) { ph(); const m = Math.max(1.6, Math.min(q, 5)); v.set(sx * m, 0, sz * m); if (vt) { sqv += .7; b.landT = 0; b.landV = 4; s.step(b.pos.x, b.pos.z, .9); } b.grounded = true; go(St.LOCO, .08); }
+  }
+
+  // ================================================================ 姿势
+  const FW: [string, number][] = [['idle', 0], ['walk', 1.45], ['brisk', 2], ['jog', 3.07], ['run', 4.04], ['sprint', 5.6]];
+  const mixCon = (c: ArrayLike<number>, w: number, first = false) => { for (let i = 0; i < 4; i++) { if (first) con[i] = c[i]; else { const d = c[i] - con[i]; con[i] += (i & 1 ? d : d - Math.round(d)) * w; } } }, sl = (n: string) => R[n].speed * R[n].dur;
+  /** 走、跑、侧移、后退、蹲：共用一个相位的连续混合 */
+  function loco(dt: number, s: Sense, b: Body, o: Out) {
+    const v = b.vel, sp = Math.hypot(v.x, v.z), p = o.p, ha = s.yaw + Math.PI, mh = sp > .2 ? Math.atan2(v.x, v.z) : b.heading, aim = s.busy > .3 && s.gest.name !== 'hover' && s.gest.name !== 'guard', fast = smooth(1.9, 2.7, slow); idleT += dt;
+    // 朝向：平时朝行进方向；瞄准时朝准星，胯按速度往行进方向拧一部分；被推着走时不转
+    if (sp > .25) {
+      still = 0; if (stag > 0) hv = damp(hv, 0, 14, dt); else if (aim || cr > .5 && aim) { const ra = wrap(mh - ha), b0 = bk; if (Math.abs(ra) > 1.9) bk = true; else if (Math.abs(ra) < 1.4) bk = false; if (bk !== b0 && fast > .5) cut(.1); const rb = bk ? wrap(ra + Math.PI) : ra, a = Math.abs(ra), side = smooth(.75, 1.15, a) * (1 - smooth(2.0, 2.4, a)) * (1 - fast); spring(b, ha + rb * (.62 - .52 * side), 11, dt); } else spring(b, mh, 11, dt);
+    } else { const e = wrap(ha - b.heading), a = Math.abs(e); still += dt; if (aim) { if (a > .8) spin(b, e); else hv = damp(hv, 0, 14, dt); } else { hv = damp(hv, 0, 14, dt); if (a > .95 && a < 2.1 && still > .5 && Math.abs(wrap(s.yaw - lead0)) < .004) spinW += dt; else spinW = 0; if (spinW > .45) { spinW = 0; spin(b, e); } } lead0 = s.yaw; b.heading = wrap(b.heading + hv * dt); if (st === St.SPIN) { spinPose(dt, b, o); return; } }
+    slow = damp(slow, sp, 14, dt); const rel = sp > .25 ? wrap(mh - b.heading) : 0, a = Math.abs(rel), q = fast * (1 - cr); if (a > .5 && a < 2.7 && Math.sign(rel) !== sgn && sp > .3) { sgn = Math.sign(rel); if (wS > .2) cut(.1); }
+    const tS = a > .25 ? smooth(.55, 1.1, a) * (1 - smooth(2.0, 2.5, a)) * (1 - q) * (1 - cr) : 0, tB = q > .5 || cr > .5 ? a > D90 ? 1 : 0 : smooth(2.0, 2.5, a); if (sp > .3) { wS = damp(wS, tS, 13, dt); wB = damp(wB, tB, 13, dt); } const wF = Math.max(0, 1 - wS - wB);
+    // 正向
+    let k = 0; const x = slow; while (k < FW.length - 2 && x > FW[k + 1][1]) k++; const c0 = FW[k], c1 = FW[k + 1], w = clamp((x - c0[1]) / (c1[1] - c0[1]), 0, 1), m = k === 0 ? .55 + .45 * w : 1; let S = k === 0 ? sl('walk') : sl(c0[0]) + (sl(c1[0]) - sl(c0[0])) * w, W = m; mixCon(R[k ? c0[0] : 'walk'].con, 1, true); mixCon(R[c1[0]].con, w);
+    let mv = k === 0 ? smooth(0, 1, w) : 1; if (wF > .01 || wS + wB < .5) { if (k === 0) rig.sample(R.walk, phase * R.walk.n, p); else { rig.sample(R[c0[0]], phase * R[c0[0]].n, A); rig.sample(R[c1[0]], phase * R[c1[0]].n, B); rig.mix(p, A, B, w); } }
+    // 侧移、后退叠进来
+    let dir = 0; if (wS > .01) { const c = rc(sgn > 0 ? 'm_rl' : 'm_rr'), u = wS / Math.max(.01, wF + wS), g = Math.pow(clamp(x / c.speed, .25, 3), .55); rig.sample(c, phase * c.n, A); rig.mix(p, p, A, u); mixCon(c.con, u); S += (c.speed * c.dur - S) * u; W += (Math.min(g, 1.35) - W) * u; mv += (smooth(0, 1, x / 1.1) - mv) * u; dir = Math.abs(c.dir) * Math.PI / 180 * u * sgn; }
+    if (wB > .01) { const c = rc('m_bw'), d = rc('m_br'), u = wB / Math.max(.01, wF + wS + wB), g = clamp((x - c.speed) / (d.speed - c.speed), 0, 1), z = clamp(x / c.speed, .4, 1); rig.sample(c, phase * c.n, A); rig.sample(d, phase * d.n, B); rig.mix(A, A, B, g); rig.mix(p, p, A, u); mixCon(c.con, u * (1 - g)); mixCon(d.con, u * g / Math.max(.01, 1 - u * (1 - g)) * 1); S += (c.speed * c.dur + (d.speed * d.dur - c.speed * c.dur) * g - S) * u; W += ((g > 0 ? 1.08 : z) - W) * u; mv += (smooth(0, 1, x / .9) - mv) * u; dir += ((rel < 0 ? -Math.PI : Math.PI) - dir) * u; }
+    // 蹲
+    if (cr > .01) { const c = rc('m_cw'), z = Math.pow(clamp(x / c.speed, .3, 2), .5); rig.sample(c, phase * c.n, A); rig.sample(c, 7, B); const sq = rc('m_squat'), D = tmp; rig.sample(sq, (Math.sin(idleT * 1.6) * .5 + .5) * (sq.n - 1), D); rig.mix(B, B, D, .42); rig.mix(A, B, A, smooth(0, .8, x)); mixCon(c.con, cr); S += (c.speed * c.dur - S) * cr; W += (z - W) * cr; rig.mix(p, p, A, cr * (mv + (1 - mv))); mv += (1 - mv) * cr; }
+    if (mv < .999) { rig.sample(R.idle, idleT / R.idle.dur * R.idle.n, A); rig.mix(p, A, p, mv); }
+    // 头颈前倾太多的动捕拉回来
+    const nk = 1 - cr * .3; qnlerp(p, 19, p, 19, idle0, 19, .55 * nk); qnlerp(p, 23, p, 23, idle0, 23, .7 * nk);
+    W *= (1 - .15 * clamp(rough * 3, 0, 1)) * (1 - .42 * smooth(.2, .5, Math.abs(slope))); phase += sp / (S * W) * dt; phase -= Math.floor(phase); warp = W; if (sp > .25) { let r = wrap(rel - dir); r = clamp(r, -.75, .75); resid += clamp(wrap(r - resid), -9 * dt, 9 * dt); } else resid = damp(resid, 0, 8, dt);
+    o.foot = 0; o.con.set(con); o.phase = phase; o.warp = warp; o.resid = resid; ground(dt, s, b, p); body(dt, b, p, 1);
+  }
+  let lead0 = 0; const tmp = newPose();
+  /** 原地转身：头先到，肩胯跟上，脚迈两步 */
+  function spin(b: Body, e: number) { ci = C.SPIN; t0 = tc = .02; mir = e < 0; h0 = b.heading; dn = clamp(Math.abs(e) * .97, .5, 2.2); st = St.SPIN; since = 0; cut(.07); }
+  function spinPose(dt: number, b: Body, o: Out) { const q = one[C.SPIN], end = 1.12, full = yawAt(q, end) - yawAt(q, .02); tc += dt * clamp(2.6 - dn * .35, 1.7, 2.4); b.heading = wrap(h0 + (mir ? -1 : 1) * dn * (yawAt(q, Math.min(tc, end)) - yawAt(q, .02)) / full); hv = 0; sample(rig, q, Math.min(tc, end), mir, o.p); feetOf(o, Math.min(tc, end)); body(dt, b, o.p, 1); if (tc >= end) go(St.LOCO, .12); }
+  const feetOf = (o: Out, t: number) => { const c = one[ci].c; o.foot = 2; o.plant[0] = planted(c, mir ? 1 : 0, t); o.plant[1] = planted(c, mir ? 0 : 1, t); o.warp = 1; o.resid = 0; o.phase = phase; o.con.set(con); };
+  /** 踩在碎石、坡、台阶上：重心下沉、往反方向晃、手臂找平衡、上坡前倾 */
+  let g0 = 0, was0 = 0; function ground(dt: number, s: Sense, b: Body, p: Pose) {
+    const v = b.vel, sp = Math.hypot(v.x, v.z); if (sp > .4) { const ux = v.x / sp, uz = v.z / sp, side = cyc(phase - con[0]) > -con[1] && cyc(phase - con[0]) < con[1] ? 1 : -1; if (side !== was0) { was0 = side; const sh = Math.sin(b.heading), ch = Math.cos(b.heading); s.ground(b.pos.x + ch * .1 * side + ux * .12, b.pos.z - sh * .1 * side + uz * .12, gr); const d = gr.y - g0 - clamp(slope, -.7, .7) * sp * .3; g0 = gr.y; const k = clamp(Math.abs(d) - .035, 0, .25) + clamp(Math.hypot(gr.sx, gr.sz) - .27, 0, .5) * .25; if (Math.abs(d) < .5) { roughV += k * 5; rside = side * (d < 0 ? 1 : -1); sqv += clamp(-d - .05, 0, .2) * 2.2; } }
+      if (tick % 5 === 0) { s.ground(b.pos.x + ux * .5, b.pos.z + uz * .5, gr); const y = gr.y; s.ground(b.pos.x - ux * .3, b.pos.z - uz * .3, gr); const k = clamp((y - gr.y) / .8, -.8, .8); slope += (k - slope) * .22; } } else slope = damp(slope, 0, 4, dt);
+    roughV += (-rough * 30 - roughV * 8) * dt; rough = clamp(rough + roughV * dt, 0, .5); const n = noise1(phase * 2 + idleT * .7, 7) * rough; if (rough > .005) { tilt(p, 0, rside * rough * .35 + n * .3, 0); turnBone(p, BI.uparmL, 0, 0, 1, (rside < 0 ? 1.8 : 1.1) * rough); turnBone(p, BI.uparmR, 0, 0, 1, -(rside > 0 ? 1.8 : 1.1) * rough); turnBone(p, BI.head, 1, 0, 0, rough * .5); }
+    if (Math.abs(slope) > .02) { const u = slope > 0 ? slope * .42 : slope * .2; turnBone(p, BI.spine1, 1, 0, 0, u * .6); turnBone(p, BI.spine2, 1, 0, 0, u * .4); turnBone(p, BI.neck, 1, 0, 0, -u * .5); }
+  }
+  /** 惯性：转弯整个人往里压，头先、肩后、胯最后；起步前倾；落地沉一下 */
+  function body(dt: number, b: Body, p: Pose, w: number) {
+    const sh = Math.sin(b.heading), ch = Math.cos(b.heading), af = ax * sh + az * ch, al = ax * ch - az * sh, tl = b.grounded ? clamp(Math.atan(al / G) * .85, -.38, .38) * smooth(1, 3.2, slow) * w : 0, tf = b.grounded ? clamp(af / G * .22, -.13, .15) * w : 0; nS = damp(nS, tl, 15, dt); cS = damp(cS, tl, 10, dt); lS = damp(lS, tl, 6.5, dt); cF = damp(cF, tf, 9, dt); lF = damp(lF, tf, 6, dt);
+    tilt(p, lF, lS, 1); turnBone(p, BI.spine2, 0, 0, 1, -(cS - lS) * .8 - cS * .12); turnBone(p, BI.chest, 1, 0, 0, (cF - lF) * .7 + cF * .3); turnBone(p, BI.neck, 0, 0, 1, cS * .35 - (nS - cS) * .5); turnBone(p, BI.head, 0, 0, 1, cS * .38 - (nS - cS) * .5);
+    sqv += (-sq * 160 - sqv * 17) * dt; sq = clamp(sq + sqv * dt, -.02, .22); if (sq !== 0) { p[1] -= sq; turnBone(p, BI.spine1, 1, 0, 0, sq * 1.1); turnBone(p, BI.uparmL, 0, 0, 1, sq * 1.2); turnBone(p, BI.uparmR, 0, 0, 1, -sq * 1.2); }
+  }
+  function pose(dt: number, s: Sense, b: Body, o: Out) {
+    const v = b.vel, p = o.p, ha = s.yaw + Math.PI, sp = Math.hypot(v.x, v.z), mh = sp > .25 ? Math.atan2(v.x, v.z) : b.heading, q = one[ci]; o.warp = 1; o.resid = 0; o.plant[0] = o.plant[1] = 0;
+    if (st !== St.LOCO && st !== St.SPIN) slow = damp(slow, sp, 14, dt);
+    switch (st) {
+      case St.LOCO: loco(dt, s, b, o); return; case St.SPIN: if (sp > .25) { ph(); go(St.LOCO, .1); loco(dt, s, b, o); } else spinPose(dt, b, o); return;
+      case St.START: { sample(rig, q, tc, mir, p); spring(b, sp > .5 ? mh : s.wx || s.wz ? Math.atan2(s.wx, s.wz) : b.heading, 12, dt); feetOf(o, tc); neck(p, .3); body(dt, b, p, .3); return; }
+      case St.STOP: { sample(rig, q, tc, mir, p); { const e = (yawAt(q, q.c.dur) - look(q, q.dir, t0)) * (mir ? -1 : 1), u = smooth(t0 + .3, q.c.dur, tc); ho *= Math.exp(-9 * dt); const h = wrap(mapped(tc) + ho - e * u); hv = 0; b.heading = h; } feetOf(o, tc); neck(p, .3); body(dt, b, p, .3); return; }
+      case St.TURN: { sample(rig, q, tc, mir, p); clipHeading(b, dt); feetOf(o, tc); body(dt, b, p, 0); return; }
+      case St.ROLL: { sample(rig, q, tc, mir, p); ho = 0; spring(b, h0, 16, dt); feetOf(o, tc); if (tc > .42 && tc < 1.22) o.foot = 3; body(dt, b, p, 0); return; }
+      case St.LAND: { sample(rig, q, tc, mir, p); if (ci !== C.JUMP) { const h = wrap(h0 + (mir ? -1 : 1) * yawAt(q, Math.min(tc, 1.75))); b.heading = wrap(b.heading + wrap(h - b.heading) * Math.min(1, 10 * dt)); } hv = 0; feetOf(o, tc); body(dt, b, p, 0); return; }
+      case St.OVER: { sample(rig, q, tc, mir, p); { const h = wrap(h0 + (mir ? -1 : 1) * (yawAt(q, tc) - look(q, q.dir, .5)) * .6); b.heading = wrap(b.heading + wrap(h - b.heading) * Math.min(1, 12 * dt)); hv = 0; } feetOf(o, tc); neck(p, .5); body(dt, b, p, 0); return; }
+      case St.VAULT: { sample(rig, q, tc, mir, p); spring(b, h0, 12, dt); o.foot = 3; tilt(p, 0, (mir ? -1 : 1) * .2 * smooth(.25, .5, tc) * (1 - smooth(.65, .9, tc)), 0); { const sh = Math.sin(b.heading), ch = Math.cos(b.heading), dx = rx - b.pos.x, dz = rz - b.pos.z; reach(rig, p, mir ? 1 : 0, dx * ch - dz * sh, ry - b.pos.y, dx * sh + dz * ch, smooth(.26, .4, tc) * (1 - smooth(.62, .76, tc))); } body(dt, b, p, 0); return; }
+      case St.HOVER: { if (b.launch >= 0) { sample(rig, one[C.JUMP], .28 + b.launch / .17 * .25, false, p); feetOf(o, .3); body(dt, b, p, 0); hv = damp(hv, 0, 14, dt); return; } const rel = sp > 1.5 ? wrap(mh - ha) : 0, tw = Math.abs(rel) < 1.9 ? rel * .4 : wrap(rel - Math.PI) * .25; spring(b, s.busy > .35 || sp > 1.5 ? ha + (s.busy > .35 ? tw * .4 : tw) : b.heading, 5, dt); sample(rig, one[C.JUMP], .64, false, A); hover.pose(dt, s, b, p, A, idle0); o.foot = 3; body(dt, b, p, 0); return; }
+      case St.AIR: air(dt, s, b, o);
+    }
+  }
+  const neck = (p: Pose, w: number) => { qnlerp(p, 19, p, 19, idle0, 19, w); qnlerp(p, 23, p, 23, idle0, 23, w); };
+  function air(dt: number, s: Sense, b: Body, o: Out) {
+    const p = o.p, vy = b.vel.y, q = one[ci], ha = s.yaw + Math.PI; if (s.gest.wait || s.busy > .5) spring(b, ha, 9, dt); else { hv = damp(hv, 0, 5, dt); b.heading = wrap(b.heading + hv * dt); } o.foot = 3;
+    if (kind < 2) { const up = q.c.at.up, dn = q.c.at.dn, fall = clamp(1 - tgo / .36, 0, 1), u = vy > 0 ? (1 - vy / 4.9) * .5 : .5 + .5 * fall, t = up + (dn - up) * u; tc = Math.max(tc, Math.min(t, dn)); sample(rig, q, tc, mir, p); neck(p, .3); }
+    else { // 往下掉：身体张开兜风，快落地时伸腿去够地
+      const t = tgo > .42 ? .3 + Math.min(.16, b.airT * .12) : .46 + (.68 - .46) * (1 - tgo / .42); tc += clamp(t - tc, -2 * dt, 2.2 * dt); sample(rig, q, tc, mir, p); neck(p, .4); const w = smooth(.25, .9, b.airT) * smooth(.12, .45, tgo), c = s.clock; for (const [i, k, f, e] of FLAIL) turnBone(p, i, k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0, noise1(c * f, i + 3) * e * w); tilt(p, .12 * w * clamp(-vy / 14, 0, 1), noise1(c * .9, 31) * .10 * w, 0); }
+    body(dt, b, p, 0);
+  }
+  const FLAIL: [number, number, number, number][] = [[BI.uparmL, 0, 1.7, .5], [BI.uparmR, 0, 1.5, .5], [BI.uparmL, 2, 1.1, .25], [BI.uparmR, 2, 1.3, .25], [BI.loarmL, 1, 1.9, .3], [BI.loarmR, 1, 1.6, .3], [BI.thighL, 0, 1.5, .28], [BI.thighR, 0, 1.4, .28], [BI.calfL, 0, 1.6, .25], [BI.calfR, 0, 1.8, .25], [BI.chest, 0, 1.0, .10]];
+  const layer: Move = {
+    drive, pose, reset() { st = St.LOCO; cr = slow = wS = wB = resid = stag = hv = lF = lS = cS = cF = nS = sq = sqv = ax = az = rough = roughV = slope = 0; tgo = 1; fresh = true; wasE = false; },
+    save(o, i) { o[i] = st; o[i + 1] = ci; o[i + 2] = tc; o[i + 3] = +mir; o[i + 4] = phase; o[i + 5] = h0; o[i + 6] = k0; o[i + 7] = dn; o[i + 8] = t0; o[i + 9] = cr; o[i + 10] = idleT; o[i + 11] = slow; o[i + 12] = wS * sgn; o[i + 13] = wB; o[i + 14] = kind; o[i + 15] = gone; },
+    load(o, i) { st = o[i] as St; ci = o[i + 1]; tc = o[i + 2]; mir = o[i + 3] > .5; phase = o[i + 4]; h0 = o[i + 5]; k0 = o[i + 6]; dn = o[i + 7]; t0 = o[i + 8]; cr = o[i + 9]; idleT = o[i + 10]; slow = o[i + 11]; wS = Math.abs(o[i + 12]); sgn = o[i + 12] < 0 ? -1 : 1; wB = o[i + 13]; kind = o[i + 14]; gone = o[i + 15]; ho = 0; since = 1; stag = 0; fresh = true; if (st === St.OVER || st === St.VAULT) st = St.LOCO; },
+    stats: () => `${NAME[st]} ${st === St.LOCO ? slow.toFixed(1) : ONES[ci] + ' ' + tc.toFixed(2)}`,
+  };
+  (rig as { layer?: Move }).layer = layer; return layer; // 自检从骨架上找到它
+}

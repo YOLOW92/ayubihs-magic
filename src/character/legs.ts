@@ -3,7 +3,7 @@
 import { clamp, damp, qaxis, qarc, qmul, qnlerp, qrot, smooth, wrap, type F32 } from './qmath';
 import type { Rig } from './rig';
 
-export interface Foot { k: 1 | -1; a: number; b: number; c: number; toe: number; /** 锁住的脚掌位置和朝向 */ x: number; z: number; yaw: number; on: boolean; w: number; skip: boolean; /** 小步进度 */ st: number; fx: number; fz: number; fyaw: number; /** 脚下地面相对角色脚底、坡度、靴底离地 */ g: number; sx: number; sz: number; h: number; cw: number; air: boolean; /** 脚掌世界位置（上一帧结果） */ ox: number; oz: number; lag: number; /** 脚下地面的世界高度（平滑过） */ gw: number; gok: boolean }
+export interface Foot { k: 1 | -1; a: number; b: number; c: number; toe: number; /** 锁住的脚掌位置和朝向 */ x: number; z: number; yaw: number; on: boolean; w: number; skip: boolean; /** 小步进度 */ st: number; fx: number; fz: number; fyaw: number; /** 脚下地面相对角色脚底、坡度、靴底离地 */ g: number; sx: number; sz: number; h: number; cw: number; air: boolean; /** 脚掌世界位置（上一帧结果） */ ox: number; oz: number; lag: number; /** 脚下地面的世界高度（平滑过） */ gw: number; gok: boolean; /** 锁不住了补一小步：1 → 0 */ hop: number; /** 踩实时整只靴子底下最高的那一点，和当时脚掌下的高度 */ sup: number; sy: number; /** 拉开多远才松开 */ give: number; /** 挪动落脚点时留下的差，几帧内收掉 */ ex: number; ez: number; /** 上一步这条腿差多少够不着 */ dn: number; /** 贴地把脚踝挪了多少（相对动作原样）：离地那一刻慢慢还回去，腿不弹 */ rx: number; ry: number; rz: number }
 export interface Ground { y: number; sx: number; sz: number }
 export interface LegEnv {
   px: number; py: number; pz: number; vx: number; vz: number; sp: number; grounded: boolean; heading: number;
@@ -15,7 +15,7 @@ export interface LegEnv {
 export class Legs {
   readonly feet: Foot[] = []; pelvis = 0; private sole: F32[] = []; private t = new Float32Array(48); private gr: Ground = { y: 0, sx: 0, sz: 0 };
   constructor(private rig: Rig, pos: ArrayLike<number>, idx: ArrayLike<number>, wt: ArrayLike<number>, n: number) {
-    for (const s of ['L', 'R']) { const f = rig.id['foot' + s], t = rig.id['toe' + s]; this.feet.push({ k: s === 'L' ? 1 : -1, a: rig.id['thigh' + s], b: rig.id['calf' + s], c: f, toe: t, x: 0, z: 0, yaw: 0, on: false, w: 0, skip: false, st: 1, fx: 0, fz: 0, fyaw: 0, g: 0, sx: 0, sz: 0, h: 0, cw: 0, air: false, ox: 0, oz: 0, lag: 0, gw: 0, gok: false }); this.sole.push(this.pick(f, t, pos, idx, wt, n)); }
+    for (const s of ['L', 'R']) { const f = rig.id['foot' + s], t = rig.id['toe' + s]; this.feet.push({ k: s === 'L' ? 1 : -1, a: rig.id['thigh' + s], b: rig.id['calf' + s], c: f, toe: t, x: 0, z: 0, yaw: 0, on: false, w: 0, skip: false, st: 1, fx: 0, fz: 0, fyaw: 0, g: 0, sx: 0, sz: 0, h: 0, cw: 0, air: false, ox: 0, oz: 0, lag: 0, gw: 0, gok: false, hop: 0, sup: -99, sy: 0, give: .24, ex: 0, ez: 0, dn: 0, rx: 0, ry: 0, rz: 0 }); this.sole.push(this.pick(f, t, pos, idx, wt, n)); }
   }
   /** 靴底挑 22 个点：脚骨局部坐标 3、趾骨局部坐标 3、趾骨权重 1 */
   private pick(f: number, toe: number, pos: ArrayLike<number>, idx: ArrayLike<number>, wt: ArrayLike<number>, n: number): F32 {
@@ -31,13 +31,13 @@ export class Legs {
     for (let i = 0; i < s.length; i += 7) { qrot(t, 40, G, f.c * 4, s[i], s[i + 1], s[i + 2]); qrot(t, 43, G, f.toe * 4, s[i + 3], s[i + 4], s[i + 5]); const w = s[i + 6], x = t[40] + (t[43] + o[0] - t[40]) * w, y = t[41] + (t[44] + o[1] - t[41]) * w, z = t[42] + (t[45] + o[2] - t[42]) * w, d = y - sx * (x - o[0]) - sz * (z - o[2]); if (d < m) m = d; }
     return m;
   }
-  reset() { for (const f of this.feet) { f.on = false; f.st = 1; f.w = f.h = f.cw = 0; f.skip = f.gok = false; } this.pelvis = 0; }
+  reset() { for (const f of this.feet) { f.on = false; f.st = 1; f.w = f.h = f.cw = 0; f.skip = f.gok = false; f.hop = f.rx = f.ry = f.rz = 0; } this.pelvis = 0; }
   step(dt: number, e: LegEnv) {
     const { rig, t } = this, { P, G, L } = rig, M = e.mode ?? 0, gr = e.grounded && M !== 3, still = gr && (M === 1 || (M === 0 && e.sp < .3)), cs = Math.cos(e.resid), sn = Math.sin(e.resid), ux = e.sp > .1 ? e.vx / e.sp : 0, uz = e.sp > .1 ? e.vz / e.sp : 0, sh = Math.sin(e.heading), ch = Math.cos(e.heading), K = clamp(e.kneel, 0, 1), Ks = K * K * (3 - 2 * K); let low = 0, need = 0; const ball = this.bl;
     for (let i = 0; i < 2; i++) {
-      const f = this.feet[i], o = this.feet[1 - i], c = f.c * 3, e3 = f.toe * 3; let x = P[e3] - P[0], z = P[e3 + 2] - P[2]; const yc = P[c + 1] - this.pelvis + e.drop;
+      const f = this.feet[i], o = this.feet[1 - i], c = f.c * 3, e3 = f.toe * 3; let x = P[e3] - P[0], z = P[e3 + 2] - P[2]; const yc = P[c + 1] - this.pelvis + e.drop, q0 = P[c], q1 = P[c + 1], q2 = P[c + 2];
       if (e.resid) { const a = x * cs + z * sn; z = -x * sn + z * cs; x = a; } if (e.warp !== 1 && gr) { const d = x * ux + z * uz; x += ux * d * (e.warp - 1); z += uz * d * (e.warp - 1); }
-      const wx = x + P[0] + e.px, wz = z + P[2] + e.pz; qrot(t, 0, G, f.c * 4, 0, 0, 1); const fy0 = Math.atan2(t[0], t[2]), fy = fy0 + e.resid * .6, hc = yc + this.low(f, 0, 0, ball);
+      const wx = x + P[0] + e.px, wz = z + P[2] + e.pz; qrot(t, 0, G, f.c * 4, 0, 0, 1); qrot(t, 3, G, f.c * 4, 0, 1, 0); /* 脚尖朝下、后踢时脚的水平朝向也稳，不会忽然翻 180 度 */ const fy0 = Math.atan2(t[0] * t[4] - t[3] * t[1], t[2] * t[4] - t[5] * t[1]), fy = fy0 + e.resid * .6, hc = yc + this.low(f, 0, 0, ball);
       if (!gr) { f.on = false; f.st = 1; f.w = damp(f.w, 0, 20, dt); f.h = Math.max(0, hc); f.cw = 0; f.air = true; } else {
         if (f.air && dt > 0) { f.air = false; f.on = false; f.w = 0; f.skip = false; }
         if (still) {
@@ -47,26 +47,31 @@ export class Legs {
           f.h = Math.max(arc, damp(f.h, 0, 24, dt)); if (f.h < 1e-4) f.h = 0; f.cw = 1;
         } else {
           const d = e.phase - e.con[i * 2], ph = d - Math.round(d), con = M === 2 && e.plant ? e.plant[i] > .5 : Math.abs(ph) <= e.con[i * 2 + 1]; f.st = 1; if (!con) f.skip = false;
-          if (con && !f.on && !f.skip) { f.x = wx + (f.x - wx) * f.w; f.z = wz + (f.z - wz) * f.w; if (f.w < .3) e.step(f.x, f.z, clamp(.45 + e.sp * .13, .4, 1.15)); f.on = true; f.yaw = fy; f.w = 1; } else if (!con) f.on = false;
-          if (f.on && Math.hypot(wx - f.x, wz - f.z) > .24) { f.on = false; f.skip = true; } // 急转急停拉得太远就松开，慢慢还给动作
-          f.w = f.on ? 1 : damp(f.w, 0, 13, dt); f.cw = con ? damp(f.cw, 1, 60, dt) : damp(f.cw, 0, 70, dt); f.h = Math.max(0, hc) * (1 - f.cw); if (con && f.cw > .97) f.h = 0;
+          if (con && !f.on && !f.skip) { f.x = wx + (f.x - wx) * f.w; f.z = wz + (f.z - wz) * f.w; this.settle(f, e, fy, ux, uz); if (f.w < .3) e.step(f.x, f.z, clamp(.45 + e.sp * .13, .4, 1.15)); f.on = true; f.yaw = fy; f.w = 1; } else if (!con) { f.on = false; f.sup = -99; }
+          if (f.on && (Math.hypot(wx - f.x, wz - f.z) > f.give || Math.abs(wrap(fy - f.yaw)) > (o.on ? 1.0 : 1.6) || (e.sp > .5 && o.on && f.dn > .08 && f.gw < o.gw - .1))) { f.on = false; f.skip = true; f.hop = 1; f.sup = -99; } // 急转急停拉得太远就松开，抬起来补一小步
+          f.w = f.on ? 1 : damp(f.w, 0, 13, dt); if (!f.on) f.yaw = fy + clamp(wrap(f.yaw - fy), -1.1, 1.1); f.cw = con && f.hop <= 0 ? damp(f.cw, 1, 60, dt) : damp(f.cw, 0, 70, dt); f.h = Math.max(0, hc) * (1 - f.cw); if (con && f.cw > .97) f.h = 0; if (!con && e.sp > .4) f.h = Math.max(f.h, (M === 2 ? .03 : .018) * (1 - f.cw)); if (f.hop > 0) { f.hop = Math.max(0, f.hop - dt / .22); if (f.hop <= 0) f.skip = false; f.h = Math.max(f.h, Math.sin(f.hop * Math.PI) * .05); }
         }
       }
-      let tx = wx + (f.x - wx) * f.w, tz = wz + (f.z - wz) * f.w, yaw = fy + wrap(f.yaw - fy) * f.w, pitch = 0, h = f.h;
+      f.ex = damp(f.ex, 0, 22, dt); f.ez = damp(f.ez, 0, 22, dt); let tx = wx + (f.x - wx) * f.w + f.ex, tz = wz + (f.z - wz) * f.w + f.ez, yaw = fy + wrap(f.yaw - fy) * f.w, pitch = 0, h = f.h;
       if (Ks > .001) { const s = f.k > 0 ? .17 : -.11, d = f.k > 0 ? .43 : -.40, kx = e.px + ch * s + sh * d, kz = e.pz - sh * s + ch * d; tx += (kx - tx) * Ks; tz += (kz - tz) * Ks; yaw += wrap(e.heading + (f.k > 0 ? .22 : -.12) - yaw) * Ks; h += Math.sin(Ks * Math.PI) * .07; if (f.k < 0) pitch = .98 * Ks; }
       f.ox = tx; f.oz = tz;
       // 地面高度按世界坐标平滑：上坡上台阶时角色在升，锁住的脚不能跟着浮。摆动的脚看前面 0.15 秒的落点，抬得快、落得慢，不擦台阶沿
-      if (gr) { const sw = !still && !f.on ? .15 : 0; e.ground(tx + e.vx * sw, tz + e.vz * sw, this.gr); const y = clamp(this.gr.y, e.py - .42, e.py + .42); if (!f.gok) { f.gw = y; f.gok = true; } f.gw = damp(f.gw, y, y > f.gw ? 34 : sw ? 9 : 30, dt); f.g = f.gw - e.py; f.sx = damp(f.sx, clamp(this.gr.sx, -.5, .5), 14, dt); f.sz = damp(f.sz, clamp(this.gr.sz, -.5, .5), 14, dt); low = Math.min(low, f.g); } else { f.gok = false; f.g = damp(f.g, 0, 8, dt); f.sx = damp(f.sx, 0, 8, dt); f.sz = damp(f.sz, 0, 8, dt); }
+      if (gr) { const sw = !still && !f.on ? .15 : 0; e.ground(tx + e.vx * sw, tz + e.vz * sw, this.gr); let y = clamp(this.gr.y, e.py - .42, e.py + .42); if (sw && e.sp > .5) { /* 迈上台阶：鞋尖前面那一格也看，免得踢进去 */ const a = this.gr.sx, b = this.gr.sz; e.ground(tx + ux * .16, tz + uz * .16, this.gr); y = Math.max(y, clamp(this.gr.y, e.py - .42, e.py + .42)); this.gr.sx = a; this.gr.sz = b; } if (f.on && f.sup > -9) { if (Math.abs(this.gr.y - f.sy) > .12) f.sup = -99; else y = clamp(Math.max(y, f.sup), e.py - .42, e.py + .42); } if (f.gok && Math.abs(f.ex) + Math.abs(f.ez) > .03) y = Math.max(y, f.gw); if (!f.gok) { f.gw = y; f.gok = true; } f.gw = Math.min(damp(f.gw, y, y > f.gw ? sw ? 55 : 34 : sw ? 9 : 30, dt), f.gw + (2.4 + e.sp * .5) * dt); f.g = f.gw - e.py; f.sx = damp(f.sx, clamp(this.gr.sx, -.5, .5), 14, dt); f.sz = damp(f.sz, clamp(this.gr.sz, -.5, .5), 14, dt); low = Math.min(low, still ? f.g : f.g * .5 * f.cw); } else { f.gok = false; f.g = damp(f.g, 0, 8, dt); f.sx = damp(f.sx, 0, 8, dt); f.sz = damp(f.sz, 0, 8, dt); }
       // 朝向：保留动捕的俯仰，校正水平朝向，贴地时再按坡面倾斜
       for (let q = 0; q < 4; q++) t[8 + q] = G[f.toe * 4 + q]; qaxis(t, 12, 0, 1, 0, yaw - fy0); qmul(t, 16, t, 12, G, f.c * 4); qmul(t, 20, t, 12, t, 8); if (pitch) { qaxis(t, 24, Math.cos(yaw), 0, -Math.sin(yaw), pitch); qmul(t, 28, t, 24, t, 16); for (let q = 0; q < 4; q++) t[16 + q] = t[28 + q]; }
       const tilt = gr ? Math.max(f.cw, Ks) : 0; if (tilt > .01 && Math.abs(f.sx) + Math.abs(f.sz) > .004) { const sx = f.sx * tilt, sz = f.sz * tilt, l = 1 / Math.hypot(sx, 1, sz); qarc(t, 24, 0, 1, 0, -sx * l, l, -sz * l); qmul(t, 28, t, 24, t, 16); for (let q = 0; q < 4; q++) t[16 + q] = t[28 + q]; qmul(t, 28, t, 24, t, 20); for (let q = 0; q < 4; q++) t[20 + q] = t[28 + q]; }
       for (let q = 0; q < 4; q++) G[f.c * 4 + q] = t[16 + q]; qmul(G, f.toe * 4, t, 16, L, f.toe * 4); if (pitch) { for (let q = 0; q < 4; q++) t[28 + q] = G[f.toe * 4 + q]; qnlerp(G, f.toe * 4, t, 28, t, 20, Ks); }
-      if (!gr && K < .05) { rig.fkOne(f.c); rig.fkOne(f.toe); continue; }
-      for (let q = 0; q < 4; q++) t[32 + q] = G[f.toe * 4 + q]; const m = this.low(f, f.sx * tilt, f.sz * tilt, ball), ty = f.g + h - m + .002, ax = tx - e.px - ball[0], az = tz - e.pz - ball[2];
-      const A = f.a * 3, mx = (rig.len[f.b] + rig.len[f.c]) * .997, hx = ax - P[A], hz = az - P[A + 2], hh = mx * mx - hx * hx - hz * hz, dn = P[A + 1] - ty - Math.sqrt(Math.max(.02, hh)); if (f.cw > .5 && dn > need) need = dn;
-      rig.leg(f.a, f.b, f.c, ax, ty, az, Math.sin(yaw), Math.cos(yaw)); rig.setG(f.c, t, 16); rig.setG(f.toe, t, 32); rig.fkP(f.toe);
+      if (!gr && K < .05) { const k = Math.exp(-16 * dt); f.rx *= k; f.ry *= k; f.rz *= k; if (Math.abs(f.rx) + Math.abs(f.ry) + Math.abs(f.rz) > .008) { for (let q = 0; q < 4; q++) t[32 + q] = G[f.toe * 4 + q]; rig.leg(f.a, f.b, f.c, q0 + f.rx, q1 + f.ry, q2 + f.rz, Math.sin(yaw), Math.cos(yaw)); rig.setG(f.c, t, 16); rig.setG(f.toe, t, 32); rig.fkP(f.toe); } else { rig.fkOne(f.c); rig.fkOne(f.toe); } continue; }
+      for (let q = 0; q < 4; q++) t[32 + q] = G[f.toe * 4 + q]; const m = this.low(f, f.sx * tilt, f.sz * tilt, ball), ty = (f.g > 0 && f.cw < 1 ? Math.max(h, f.g + Math.min(h, .04)) : f.g + h) - m + .002, /* 脚下比身体高（台阶、跨过的东西）：抬到刚好过去就行，不把抬脚高度再叠上去 */ ax = tx - e.px - ball[0], az = tz - e.pz - ball[2];
+      const A = f.a * 3, mx = (rig.len[f.b] + rig.len[f.c]) * .997, hx = ax - P[A], hz = az - P[A + 2], hh = mx * mx - hx * hx - hz * hz, dn = P[A + 1] - ty - Math.sqrt(Math.max(.02, hh)); f.dn = f.cw > .5 ? dn : 0; if (f.cw > .5 && dn > need) need = dn;
+      rig.leg(f.a, f.b, f.c, ax, ty, az, Math.sin(yaw), Math.cos(yaw)); rig.setG(f.c, t, 16); rig.setG(f.toe, t, 32); rig.fkP(f.toe); f.rx = P[c] - q0; f.ry = P[c + 1] - q1; f.rz = P[c + 2] - q2;
     }
     const goal = gr ? Math.min(clamp(low, -.34, 0), this.pelvis - need) : 0; this.pelvis = damp(this.pelvis, Math.max(goal, -.40), goal < this.pelvis ? 30 : 9, dt);
+  }
+  /** 落脚：靴子压在鞋尖、脚掌、鞋跟里最高的那一点上；骑在台阶沿上就往前挪一点踩实，别插进踢面 */
+  private settle(f: Foot, e: LegEnv, yaw: number, ux: number, uz: number) {
+    const sx = Math.sin(yaw), sz = Math.cos(yaw), g = this.gr; f.give = .24; const at = (k: number) => { e.ground(f.x + sx * k, f.z + sz * k, g); return Math.abs(g.sx) + Math.abs(g.sz) < .1 ? g.y : -99; };
+    for (let n = 0; ; n++) { const y = at(0); if (y < -9) { f.sup = -99; return; } const a = at(.12), b = at(-.22), hi = Math.max(a, b); if (n < 4 && e.sp > .5 && hi > y + .07 && hi < y + .4) { f.x += ux * .06; f.z += uz * .06; f.ex -= ux * .06; f.ez -= uz * .06; f.give += .06; continue; } f.sup = Math.max(y, Math.min(hi, y + .25)); f.sy = y; return; }
   }
   private bl = new Float32Array(3);
 }
