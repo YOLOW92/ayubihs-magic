@@ -46,7 +46,7 @@ void grains(vec2 q, float dens, float px, float k, inout vec3 al, inout vec3 nw)
  if(px>.6) return; vec2 c=floor(q); for(int j=0;j<=1;j++) for(int i=0;i<=1;i++){ vec2 g=c+vec2(i,j)-step(fract(q),vec2(.5)); vec3 h=h33(vec3(g,2.7)); if(h.x>dens) continue; vec2 d=q-g-.5-(h.yz-.5)*.7; float r=.13+.27*fract(h.z*7.3)*fract(h.y*5.1), a=h.y*6.28, l=max(max(abs(d.x*cos(a)+d.y*sin(a)),abs(d.y*cos(a)-d.x*sin(a))*1.25),abs(d.x*cos(a+.8)+d.y*sin(a+.8))*1.1)/r;
   float m=smoothstep(1.,1.-max(.12,px/r),l)*k, sh=smoothstep(1.5,1.,l)*(1.-m)*k; al*=1.-.55*sh; vec3 t=vec3(.33,.32,.30)*(.45+.9*fract(h.x*91.)); al=mix(al,t,m); vec2 e=vec2(cos(a),sin(a)); float s=dot(d,e)>0.?1.:-1.; nw=normalize(mix(nw,normalize(nw+vec3(e.x*s,0.,e.y*s)*.55),m)); } }
 void wreck(int li, float fr, vec3 gW, vec3 P, inout vec3 al, inout vec3 nw, inout float ro, inout vec3 em, inout float met){
- vec2 gx=dFdx(vM), gy=dFdy(vM); if(uDetail<.5||vBox.w<.01||!(li<8||li==17||li==22||li==23||li==24)) return; float k=vBox.w, hard=li==17||li==23?0.:1.;
+ vec2 gx=dFdx(vM), gy=dFdy(vM); if(uDetail<.5||vBox.w<.01||!(li<8||li==17||li==22||li==23||li==24)) return; float k=vBox.w, hard=li==17||li==23||li==24?0.:1.;
  if(li==2){ al=mix(al,vec3(dot(al,vec3(.36)))*vec3(1.42,1.36,1.27),.75*k); } // 断面：新露出来的水泥是灰白的，不是土黄
  float px=max(length(gx),length(gy));
  vec4 a1=textureGrad(tNoise,vM*.62+fr*3.,gx*.62,gy*.62), a2=textureGrad(tNoise,vM*.17+fr*5.,gx*.17,gy*.17), a3=textureGrad(tNoise,vM*2.7+fr,gx*2.7,gy*2.7);
@@ -54,12 +54,13 @@ void wreck(int li, float fr, vec3 gW, vec3 P, inout vec3 al, inout vec3 nw, inou
  float chip=0., lip=0.; if(vBox.x>0.){ vec3 e=vBox.xyz-abs(vLoc); float mn=min(e.x,min(e.y,e.z)), mx=max(e.x,max(e.y,e.z)), md=e.x+e.y+e.z-mn-mx, w=max(0.,a1.r*.55+a2.g*.75-.50)*.62+.018+.03*a3.r; chip=smoothstep(w+.006+px,w-.006-px,md); lip=smoothstep(w+.05,w,md)*(1.-chip); }
  chip=max(chip,smoothstep(.745,.76,a1.g*.55+a2.r*.5)*hard); // 板面中间也有剥落的坑
  vec2 cu=vM*1.05+(a1.rg-.5)*.55+fr*7.; vec2 c=crackAt(cu); float cw=.0022+.0085*a2.b*a2.b, cr=smoothstep(cw+px*1.2,cw*.3,c.x)*smoothstep(.36,.62,a2.b*.6+c.y*.45)*hard; c=crackAt(cu*2.9+3.7); cr=max(cr,smoothstep(.014+px*3.,.003,c.x)*smoothstep(.60,.80,a2.r*.7+c.y*.4)*.7*hard);
+ if(li==24){ vec2 q=vM/.6, c0=floor(q), f=abs(fract(q)-.5); vec3 h=h33(vec3(c0,fr*31.+3.)); float w=px/.6, gap=step(.70,h.x)*k; al*=1.-.55*smoothstep(.47-w,.49,max(f.x,f.y))*k; al*=mix(1.,.72+.4*h.y,k); al=mix(al,vec3(.022,.021,.020),gap*smoothstep(.485,.47-w,max(f.x,f.y))); em*=1.-gap; } /* 矿棉吊顶：掉了几块板，露出黑洞洞的龙骨格 */
  vec2 u=vM*uLay[2].x+fr; vec3 bc=textureGrad(tAlb,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).rgb*vec3(1.05,1.02,.97); float bh=textureGrad(tHgt,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).r; vec2 bn=textureGrad(tNrm,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).rg*2.-1.;
  chip*=k; cr*=k; al=mix(al,bc*(.55+.8*bh),chip); al*=1.-.35*lip*k; al*=1.-.93*cr; ro=mix(ro,.95,max(chip,cr)); met*=1.-chip; em*=1.-max(chip,cr);
  vec3 T=normalize(abs(gW.y)>.8?cross(gW,vec3(1.,0.,0.)):cross(vec3(0.,1.,0.),gW)), B=cross(gW,T); nw=normalize(nw+(T*bn.x+B*bn.y)*chip*1.1);
  // 朝上的面：灰铺底，上面散着碎渣，大小两档，成片聚着
- float up=smoothstep(.35,.8,gW.y)*k; if(up>.01){ float ds=smoothstep(.34,.70,a1.b*.45+a2.r*.4+a3.g*.25); al=mix(al,vec3(.31,.295,.27)*(.72+.56*a3.r),up*(.35+.45*ds)); ro=mix(ro,.96,up*.8);
-  grains(P.xz*6.5+a1.rg*.8,.40+.22*ds,px*6.5,up,al,nw); grains(P.xz*19.+a1.gb*.6,.30+.40*ds,px*19.,up,al,nw); }
+ float up=smoothstep(.35,.8,gW.y)*k; if(up>.01){ float ds=smoothstep(.34,.70,a1.b*.45+a2.r*.4+a3.g*.25); al=mix(al,vec3(.265,.25,.225)*(.5+.85*a3.r)*(.7+.6*a2.g),up*(.38+.45*ds)); /* 灰有厚有薄、有水渍，匀匀一层看着像白纸板 */ ro=mix(ro,.96,up*.8);
+  grains(P.xz*6.5+a1.rg*.8,.46+.28*ds,px*6.5,up,al,nw); grains(P.xz*19.+a1.gb*.6,.40+.42*ds,px*19.,up,al,nw); }
 }
 `;
 const ROOM = /* glsl */`
