@@ -1,5 +1,5 @@
 #!/bin/bash
-# 移动层一次看一批：mv.sh film 场景:角度[:隔几帧[:格数]] …  → .run/out/hero/mv_<场景>.jpg；mv.sh nums [场景…]；mv.sh lag
+# 移动层一次看一批：mv.sh film 场景:角度[:隔几帧[:格数]] …  → .run/out/hero/mv_<场景>.jpg；mv.sh nums [场景…]；mv.sh lag；mv.sh hand [项…] 手感
 cd "$HOME/try"; C=.run/ssh_config; H=/content/char/hero; m=$1; shift; f=.run/mv-$$.mjs
 npx rolldown assets-src/character/check_move.ts -p node --file $f --logLevel silent >/dev/null || exit 2
 S() { ssh -F $C sim "$@"; }; T=$H/.run/mv$$; S "mkdir -p $T/.run $H/public/assets"; rsync -e "ssh -F $C" -a $f sim:$T/check.mjs; rsync -e "ssh -F $C" -a public/assets/character sim:$H/public/assets/; rm -f $f
