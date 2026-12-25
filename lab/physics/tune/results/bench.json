@@ -1,0 +1,4706 @@
+{
+"w2|ext|nocut-meteor|8": {
+"batch": "w2",
+"variant": "ext",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:56:22.103Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.06
+],
+"others": 0,
+"active": 696,
+"peak": 3952,
+"mean": [
+6.64,
+6.69
+],
+"p95": [
+25.56,
+25.79
+],
+"p99": [
+29.47,
+29.81
+],
+"max": [
+32.07,
+33.16
+],
+"over8": [
+29.01,
+29.01
+],
+"over16": [
+21.73,
+21.98
+]
+},
+"w2|ext|snap-clump|8": {
+"batch": "w2",
+"variant": "ext",
+"scene": "snap-clump",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:01.104Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.92,
+1.78
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+9.95,
+9.98
+],
+"p95": [
+13.03,
+13.09
+],
+"p99": [
+14.11,
+14.91
+],
+"max": [
+46.55,
+46.66
+],
+"over8": [
+93.67,
+94.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"w2|ext|snap-rubble|8": {
+"batch": "w2",
+"variant": "ext",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:50.585Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.4,
+1.36
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+5.72,
+5.77
+],
+"p95": [
+7.33,
+7.34
+],
+"p99": [
+7.71,
+7.74
+],
+"max": [
+27.47,
+28.49
+],
+"over8": [
+0.33,
+0.33
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"w2|grid|nocut-meteor|8": {
+"batch": "w2",
+"variant": "grid",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:55:33.647Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.11,
+1.14
+],
+"others": 0,
+"active": 706,
+"peak": 3955,
+"mean": [
+7.34,
+7.5
+],
+"p95": [
+28.05,
+28.1
+],
+"p99": [
+31.95,
+33.97
+],
+"max": [
+36.94,
+47.79
+],
+"over8": [
+29.51,
+29.63
+],
+"over16": [
+22.84,
+22.84
+]
+},
+"w2|grid|snap-clump|8": {
+"batch": "w2",
+"variant": "grid",
+"scene": "snap-clump",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:52:38.482Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+2.4,
+2.18
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+10.56,
+10.57
+],
+"p95": [
+15.46,
+15.48
+],
+"p99": [
+16.67,
+17.54
+],
+"max": [
+46.21,
+48.17
+],
+"over8": [
+99.67,
+100
+],
+"over16": [
+0.67,
+1
+]
+},
+"w2|grid|snap-rubble|8": {
+"batch": "w2",
+"variant": "grid",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:36.905Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.51,
+1.43
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+6.46,
+6.47
+],
+"p95": [
+8.41,
+8.42
+],
+"p99": [
+8.9,
+9.02
+],
+"max": [
+27.13,
+27.71
+],
+"over8": [
+7.67,
+7.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"w2|lto|nocut-meteor|8": {
+"batch": "w2",
+"variant": "lto",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:fma,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:55:59.455Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.13,
+1.09
+],
+"others": 0,
+"active": 706,
+"peak": 3955,
+"mean": [
+7.64,
+7.68
+],
+"p95": [
+28.78,
+29.59
+],
+"p99": [
+33.04,
+33.18
+],
+"max": [
+40.76,
+42.48
+],
+"over8": [
+29.88,
+29.88
+],
+"over16": [
+22.84,
+23.21
+]
+},
+"w2|lto|snap-clump|8": {
+"batch": "w2",
+"variant": "lto",
+"scene": "snap-clump",
+"cores": 8,
+"x": "wasm:fma,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:52:50.145Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+2.18,
+2
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+10.61,
+10.63
+],
+"p95": [
+15.52,
+15.52
+],
+"p99": [
+16.72,
+17.75
+],
+"max": [
+45.08,
+46.58
+],
+"over8": [
+100,
+100
+],
+"over16": [
+1,
+1.67
+]
+},
+"w2|lto|snap-rubble|8": {
+"batch": "w2",
+"variant": "lto",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "wasm:fma,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:44.130Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.43,
+1.4
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+6.43,
+6.47
+],
+"p95": [
+8.4,
+8.48
+],
+"p99": [
+9.08,
+9.25
+],
+"max": [
+27.16,
+27.76
+],
+"over8": [
+6.33,
+8.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"w2|npm|nocut-meteor|8": {
+"batch": "w2",
+"variant": "npm",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:54:38.032Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.32,
+1.19
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+11.84,
+11.89
+],
+"p95": [
+38.48,
+38.63
+],
+"p99": [
+41.89,
+43.06
+],
+"max": [
+53.16,
+53.26
+],
+"over8": [
+38.02,
+38.27
+],
+"over16": [
+28.77,
+29.14
+]
+},
+"w2|npm|snap-clump|8": {
+"batch": "w2",
+"variant": "npm",
+"scene": "snap-clump",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:52:12.009Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+3.3,
+2.79
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+13.14,
+13.21
+],
+"p95": [
+18.64,
+19.12
+],
+"p99": [
+20.21,
+21.18
+],
+"max": [
+44.97,
+46.07
+],
+"over8": [
+100,
+100
+],
+"over16": [
+11.33,
+11.67
+]
+},
+"w2|npm|snap-rubble|8": {
+"batch": "w2",
+"variant": "npm",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:21.174Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.66,
+1.56
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+7.32,
+7.33
+],
+"p95": [
+10.13,
+10.34
+],
+"p99": [
+10.78,
+11.01
+],
+"max": [
+26.98,
+28.22
+],
+"over8": [
+29.67,
+29.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"w2|npmfix|nocut-meteor|8": {
+"batch": "w2",
+"variant": "npmfix",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:55:08.611Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.16,
+1.12
+],
+"others": 0.01,
+"active": 707,
+"peak": 3938,
+"mean": [
+9.05,
+9.1
+],
+"p95": [
+35.43,
+35.45
+],
+"p99": [
+39.34,
+39.91
+],
+"max": [
+45.36,
+45.86
+],
+"over8": [
+31.36,
+31.48
+],
+"over16": [
+24.94,
+24.94
+]
+},
+"w2|npmfix|snap-clump|8": {
+"batch": "w2",
+"variant": "npmfix",
+"scene": "snap-clump",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:52:26.851Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+2.79,
+2.4
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+13.41,
+13.52
+],
+"p95": [
+18.96,
+19.08
+],
+"p99": [
+20.5,
+20.79
+],
+"max": [
+44.57,
+49.25
+],
+"over8": [
+100,
+100
+],
+"over16": [
+12.67,
+13.33
+]
+},
+"w2|npmfix|snap-rubble|8": {
+"batch": "w2",
+"variant": "npmfix",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:29.655Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.56,
+1.51
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+7.48,
+7.51
+],
+"p95": [
+10.4,
+10.65
+],
+"p99": [
+11.02,
+11.04
+],
+"max": [
+26.71,
+27.94
+],
+"over8": [
+31.67,
+32.33
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"w2|refix|nocut-meteor|8": {
+"batch": "w2",
+"variant": "refix",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,refix:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:56:47.575Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.05,
+1.1
+],
+"others": 0,
+"active": 717,
+"peak": 3954,
+"mean": [
+7.49,
+7.52
+],
+"p95": [
+29.56,
+29.88
+],
+"p99": [
+34.08,
+34.34
+],
+"max": [
+41.24,
+41.56
+],
+"over8": [
+30.62,
+30.99
+],
+"over16": [
+23.33,
+23.95
+]
+},
+"w2|refix|snap-clump|8": {
+"batch": "w2",
+"variant": "refix",
+"scene": "snap-clump",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,refix:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:12.824Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.78,
+1.66
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+10.65,
+10.66
+],
+"p95": [
+15.52,
+15.55
+],
+"p99": [
+16.64,
+18.42
+],
+"max": [
+45.23,
+46.64
+],
+"over8": [
+100,
+100
+],
+"over16": [
+0.67,
+1.33
+]
+},
+"w2|refix|snap-rubble|8": {
+"batch": "w2",
+"variant": "refix",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "wasm:grid,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,refix:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T04:53:57.844Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.42,
+1.38
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+6.48,
+6.51
+],
+"p95": [
+8.44,
+8.46
+],
+"p99": [
+9.28,
+9.51
+],
+"max": [
+27.1,
+28.09
+],
+"over8": [
+7.67,
+9.33
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"z8|all|collapse|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:04:06.739Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+4.33,
+3.8
+],
+"others": 0.01,
+"active": 276,
+"peak": 695,
+"mean": [
+3.19,
+3.24
+],
+"p95": [
+6.57,
+6.85
+],
+"p99": [
+7.52,
+7.96
+],
+"max": [
+16.79,
+19.21
+],
+"over8": [
+0.62,
+0.62
+],
+"over16": [
+0.12,
+0.12
+]
+},
+"z8|all|gravity|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "gravity",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:04:43.937Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+3.18,
+2.56
+],
+"others": 0,
+"active": 202,
+"peak": 434,
+"mean": [
+2.02,
+2.09
+],
+"p95": [
+4.01,
+4.19
+],
+"p99": [
+5.19,
+5.95
+],
+"max": [
+7.4,
+8.07
+],
+"over8": [
+0,
+0
+],
+"over16": [
+0,
+0
+]
+},
+"z8|all|meteor|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:04:21.099Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+3.8,
+3.37
+],
+"others": 0,
+"active": 295,
+"peak": 1515,
+"mean": [
+2.63,
+2.74
+],
+"p95": [
+10.01,
+10.13
+],
+"p99": [
+11.65,
+12.91
+],
+"max": [
+19.45,
+22.64
+],
+"over8": [
+17.28,
+17.65
+],
+"over16": [
+0.12,
+0.12
+]
+},
+"z8|all|nocut-collapse|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "nocut-collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:05:40.103Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.86,
+1.67
+],
+"others": 0,
+"active": 408,
+"peak": 1776,
+"mean": [
+4.55,
+4.57
+],
+"p95": [
+15.73,
+16.34
+],
+"p99": [
+18.07,
+19.49
+],
+"max": [
+22.01,
+22.84
+],
+"over8": [
+17.04,
+17.28
+],
+"over16": [
+3.58,
+4.57
+]
+},
+"z8|all|nocut-meteor|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:06:20.353Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.57,
+1.34
+],
+"others": 0,
+"active": 729,
+"peak": 3954,
+"mean": [
+8,
+8.21
+],
+"p95": [
+30.06,
+30.79
+],
+"p99": [
+34.57,
+35.64
+],
+"max": [
+39.11,
+40.63
+],
+"over8": [
+31.98,
+32.47
+],
+"over16": [
+23.58,
+25.19
+]
+},
+"z8|all|nocut-rubble|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "nocut-rubble",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:07:51.046Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.33,
+1.22
+],
+"others": 0,
+"active": 929,
+"peak": 3135,
+"mean": [
+10.99,
+11.03
+],
+"p95": [
+30.66,
+31.15
+],
+"p99": [
+36.39,
+36.67
+],
+"max": [
+40.92,
+41.43
+],
+"over8": [
+43.5,
+43.5
+],
+"over16": [
+35.17,
+35.33
+]
+},
+"z8|all|rubble|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "rubble",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:05:16.964Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+2.43,
+1.93
+],
+"others": 0,
+"active": 356,
+"peak": 1133,
+"mean": [
+3.78,
+3.81
+],
+"p95": [
+9.57,
+9.92
+],
+"p99": [
+11.29,
+11.72
+],
+"max": [
+11.87,
+13.29
+],
+"over8": [
+11.33,
+12.5
+],
+"over16": [
+0,
+0
+]
+},
+"z8|all|snap-clump|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "snap-clump",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:08:27.346Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.22,
+1.16
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+10.93,
+11
+],
+"p95": [
+14.44,
+15.39
+],
+"p99": [
+15.83,
+18.09
+],
+"max": [
+46.3,
+47.35
+],
+"over8": [
+100,
+100
+],
+"over16": [
+0.67,
+1.33
+]
+},
+"z8|all|snap-collapse|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "snap-collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:07:57.738Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.29,
+1.26
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+3.72,
+3.76
+],
+"p95": [
+5.5,
+5.54
+],
+"p99": [
+5.91,
+5.97
+],
+"max": [
+15.65,
+16.37
+],
+"over8": [
+0.33,
+0.33
+],
+"over16": [
+0,
+0
+]
+},
+"z8|all|snap-meteor-nocut|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "snap-meteor-nocut",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:09:03.355Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.13,
+1.09
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+14.96,
+15.02
+],
+"p95": [
+22.3,
+22.38
+],
+"p99": [
+23.67,
+24.22
+],
+"max": [
+51.81,
+51.94
+],
+"over8": [
+100,
+100
+],
+"over16": [
+28.33,
+29
+]
+},
+"z8|all|snap-meteor|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "snap-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:08:08.565Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.26,
+1.22
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+6.09,
+6.23
+],
+"p95": [
+7.86,
+7.99
+],
+"p99": [
+8.07,
+8.17
+],
+"max": [
+19.4,
+20.2
+],
+"over8": [
+0.33,
+0.33
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"z8|all|snap-rubble|8": {
+"batch": "z8",
+"variant": "all",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:08:37.831Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.16,
+1.13
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+5.96,
+5.97
+],
+"p95": [
+7.68,
+7.72
+],
+"p99": [
+8.22,
+8.26
+],
+"max": [
+27.26,
+27.67
+],
+"over8": [
+0.67,
+0.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"n8|npmfix|collapse|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "collapse",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:09:21.951Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.06
+],
+"others": 0,
+"active": 249,
+"peak": 681,
+"mean": [
+3.6,
+3.62
+],
+"p95": [
+8.57,
+8.87
+],
+"p99": [
+9.82,
+10.34
+],
+"max": [
+19.8,
+20.61
+],
+"over8": [
+5.8,
+6.67
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"n8|npmfix|gravity|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "gravity",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:10:10.319Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.2,
+1.2
+],
+"others": 0,
+"active": 247,
+"peak": 478,
+"mean": [
+3.05,
+3.08
+],
+"p95": [
+5.38,
+5.47
+],
+"p99": [
+6.73,
+6.79
+],
+"max": [
+8.99,
+9.29
+],
+"over8": [
+0.15,
+0.15
+],
+"over16": [
+0,
+0
+]
+},
+"n8|npmfix|meteor|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "meteor",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:09:40.594Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.06,
+1.05
+],
+"others": 0,
+"active": 305,
+"peak": 1518,
+"mean": [
+3.46,
+3.78
+],
+"p95": [
+12.67,
+14.35
+],
+"p99": [
+14.26,
+17.43
+],
+"max": [
+18.66,
+25.31
+],
+"over8": [
+24.32,
+24.94
+],
+"over16": [
+0.12,
+1.98
+]
+},
+"n8|npmfix|nocut-collapse|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "nocut-collapse",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:11:25.560Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.25,
+1.16
+],
+"others": 0,
+"active": 436,
+"peak": 1810,
+"mean": [
+6.42,
+6.88
+],
+"p95": [
+22.64,
+25.4
+],
+"p99": [
+27.39,
+31.97
+],
+"max": [
+35.39,
+38.2
+],
+"over8": [
+20.99,
+21.48
+],
+"over16": [
+10.37,
+11.73
+]
+},
+"n8|npmfix|nocut-meteor|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:12:11.482Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.36,
+1.18
+],
+"others": 0,
+"active": 707,
+"peak": 3938,
+"mean": [
+9.08,
+9.39
+],
+"p95": [
+35.8,
+37.73
+],
+"p99": [
+39.84,
+40.94
+],
+"max": [
+46.71,
+55.97
+],
+"over8": [
+31.36,
+31.48
+],
+"over16": [
+24.94,
+25.31
+]
+},
+"n8|npmfix|nocut-rubble|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "nocut-rubble",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:14:04.596Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.21,
+1.04
+],
+"others": 0,
+"active": 976,
+"peak": 3144,
+"mean": [
+14.28,
+14.3
+],
+"p95": [
+40.84,
+41.91
+],
+"p99": [
+48.82,
+48.94
+],
+"max": [
+54.61,
+54.99
+],
+"over8": [
+46,
+46
+],
+"over16": [
+38.33,
+39
+]
+},
+"n8|npmfix|rubble|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "rubble",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:10:51.748Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.39,
+1.27
+],
+"others": 0,
+"active": 366,
+"peak": 1293,
+"mean": [
+4.49,
+4.51
+],
+"p95": [
+13.1,
+13.41
+],
+"p99": [
+15.67,
+15.9
+],
+"max": [
+17.13,
+17.53
+],
+"over8": [
+22.17,
+23.17
+],
+"over16": [
+0.17,
+0.5
+]
+},
+"n8|npmfix|snap-clump|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "snap-clump",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:14:50.375Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.03,
+1.02
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+13.97,
+14.3
+],
+"p95": [
+19.37,
+19.77
+],
+"p99": [
+20.68,
+21.18
+],
+"max": [
+46.89,
+48.28
+],
+"over8": [
+100,
+100
+],
+"over16": [
+20.33,
+26.33
+]
+},
+"n8|npmfix|snap-collapse|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "snap-collapse",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:14:12.893Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.03
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+4.6,
+4.65
+],
+"p95": [
+7.48,
+7.54
+],
+"p99": [
+7.96,
+8.44
+],
+"max": [
+15.68,
+16.8
+],
+"over8": [
+0.33,
+1
+],
+"over16": [
+0,
+0.33
+]
+},
+"n8|npmfix|snap-meteor-nocut|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "snap-meteor-nocut",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:15:35.081Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.05
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+18.02,
+18.7
+],
+"p95": [
+28.63,
+28.77
+],
+"p99": [
+29.63,
+30.62
+],
+"max": [
+52.43,
+55.24
+],
+"over8": [
+100,
+100
+],
+"over16": [
+44.67,
+49.33
+]
+},
+"n8|npmfix|snap-meteor|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "snap-meteor",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:14:26.840Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.03,
+1.03
+],
+"others": 0.01,
+"active": 0,
+"peak": 0,
+"mean": [
+7.93,
+8.08
+],
+"p95": [
+10.61,
+10.89
+],
+"p99": [
+11.17,
+11.46
+],
+"max": [
+19.61,
+20.87
+],
+"over8": [
+44.67,
+47.33
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"n8|npmfix|snap-rubble|8": {
+"batch": "n8",
+"variant": "npmfix",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "js:1,refix:1,near:1",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:15:03.857Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.1,
+1.08
+],
+"others": 0.01,
+"active": 0,
+"peak": 0,
+"mean": [
+7.7,
+7.73
+],
+"p95": [
+10.7,
+11.32
+],
+"p99": [
+11.58,
+13.23
+],
+"max": [
+27.2,
+28.54
+],
+"over8": [
+35,
+36.33
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"b8|base|collapse|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "collapse",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:15:59.390Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.09
+],
+"others": 0,
+"active": 274,
+"peak": 734,
+"mean": [
+4.69,
+4.82
+],
+"p95": [
+9.41,
+9.45
+],
+"p99": [
+11.14,
+12.83
+],
+"max": [
+20.75,
+22.39
+],
+"over8": [
+9.51,
+10.86
+],
+"over16": [
+0.25,
+0.37
+]
+},
+"b8|base|gravity|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "gravity",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:16:53.272Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.06,
+1.04
+],
+"others": 0,
+"active": 202,
+"peak": 461,
+"mean": [
+3.03,
+3.06
+],
+"p95": [
+5.7,
+5.79
+],
+"p99": [
+10.14,
+10.57
+],
+"max": [
+24.1,
+25.22
+],
+"over8": [
+2.12,
+2.42
+],
+"over16": [
+0.3,
+0.45
+]
+},
+"b8|base|meteor|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "meteor",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:16:19.752Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.07
+],
+"others": 0,
+"active": 297,
+"peak": 1517,
+"mean": [
+3.92,
+4
+],
+"p95": [
+12.47,
+13.36
+],
+"p99": [
+14.48,
+15.31
+],
+"max": [
+20.41,
+24.12
+],
+"over8": [
+24.57,
+24.69
+],
+"over16": [
+0.49,
+0.74
+]
+},
+"b8|base|nocut-collapse|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "nocut-collapse",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:18:12.021Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.24,
+1.14
+],
+"others": 0,
+"active": 395,
+"peak": 1721,
+"mean": [
+7.19,
+7.46
+],
+"p95": [
+23.65,
+24.11
+],
+"p99": [
+27.27,
+29.36
+],
+"max": [
+31.66,
+33.75
+],
+"over8": [
+36.91,
+38.02
+],
+"over16": [
+11.11,
+12.47
+]
+},
+"b8|base|nocut-meteor|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:19:07.793Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.12,
+1.1
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+11.15,
+11.33
+],
+"p95": [
+35.97,
+37.01
+],
+"p99": [
+40.76,
+41.89
+],
+"max": [
+52.48,
+55.79
+],
+"over8": [
+37.78,
+38.02
+],
+"over16": [
+28.15,
+28.27
+]
+},
+"b8|base|nocut-rubble|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "nocut-rubble",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:21:30.685Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.04
+],
+"others": 0,
+"active": 924,
+"peak": 3062,
+"mean": [
+17.52,
+17.71
+],
+"p95": [
+43.33,
+43.58
+],
+"p99": [
+54.64,
+57.18
+],
+"max": [
+86.13,
+88.74
+],
+"over8": [
+58,
+58.17
+],
+"over16": [
+44.67,
+44.83
+]
+},
+"b8|base|rubble|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "rubble",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:17:34.958Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.03,
+1.02
+],
+"others": 0.01,
+"active": 275,
+"peak": 1081,
+"mean": [
+4.14,
+4.28
+],
+"p95": [
+10.91,
+11.48
+],
+"p99": [
+12.87,
+13.42
+],
+"max": [
+13.81,
+14.15
+],
+"over8": [
+16.5,
+19.17
+],
+"over16": [
+0,
+0
+]
+},
+"b8|base|snap-clump|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "snap-clump",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:22:16.033Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.14,
+1.1
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+13.39,
+13.49
+],
+"p95": [
+18.55,
+19.37
+],
+"p99": [
+20.26,
+22.6
+],
+"max": [
+45.68,
+48.98
+],
+"over8": [
+100,
+100
+],
+"over16": [
+14.67,
+20.67
+]
+},
+"b8|base|snap-collapse|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "snap-collapse",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:21:39.066Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.2,
+1.18
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+4.64,
+4.71
+],
+"p95": [
+7.54,
+7.58
+],
+"p99": [
+8,
+8.58
+],
+"max": [
+15.97,
+17.21
+],
+"over8": [
+0.33,
+1
+],
+"over16": [
+0,
+0.33
+]
+},
+"b8|base|snap-meteor-nocut|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "snap-meteor-nocut",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:23:01.848Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.32,
+1.19
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+18.12,
+19.25
+],
+"p95": [
+28.09,
+30.71
+],
+"p99": [
+32.22,
+33.58
+],
+"max": [
+53.35,
+60
+],
+"over8": [
+100,
+100
+],
+"over16": [
+44.67,
+57.67
+]
+},
+"b8|base|snap-meteor|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "snap-meteor",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:21:53.119Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.18,
+1.14
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+8,
+8.06
+],
+"p95": [
+10.77,
+10.95
+],
+"p99": [
+11.99,
+12.35
+],
+"max": [
+19.82,
+22.04
+],
+"over8": [
+45.33,
+46.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"b8|base|snap-rubble|8": {
+"batch": "b8",
+"variant": "base",
+"scene": "snap-rubble",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:22:30.054Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.41,
+1.35
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+8.11,
+8.17
+],
+"p95": [
+11.83,
+12.27
+],
+"p99": [
+12.66,
+13.56
+],
+"max": [
+27.78,
+29.43
+],
+"over8": [
+37,
+39.33
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"z2|all|collapse|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "collapse",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:23:18.298Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.19,
+1.15
+],
+"others": 0,
+"active": 276,
+"peak": 695,
+"mean": [
+3.05,
+3.07
+],
+"p95": [
+6.34,
+6.55
+],
+"p99": [
+7.2,
+7.43
+],
+"max": [
+16.57,
+20.43
+],
+"over8": [
+0.25,
+0.49
+],
+"over16": [
+0,
+0.25
+]
+},
+"z2|all|gravity|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "gravity",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:23:54.858Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.18,
+1.14
+],
+"others": 0,
+"active": 202,
+"peak": 434,
+"mean": [
+1.91,
+1.96
+],
+"p95": [
+3.95,
+4.05
+],
+"p99": [
+5.05,
+5.17
+],
+"max": [
+7,
+12.82
+],
+"over8": [
+0,
+0.15
+],
+"over16": [
+0,
+0
+]
+},
+"z2|all|meteor|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "meteor",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:23:32.515Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.14,
+1.2
+],
+"others": 0.02,
+"active": 295,
+"peak": 1515,
+"mean": [
+2.63,
+2.66
+],
+"p95": [
+9.52,
+10.43
+],
+"p99": [
+12.28,
+13.58
+],
+"max": [
+16.74,
+19.44
+],
+"over8": [
+12.96,
+15.19
+],
+"over16": [
+0.12,
+0.12
+]
+},
+"z2|all|nocut-collapse|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "nocut-collapse",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:24:49.308Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.19,
+1.32
+],
+"others": 0,
+"active": 408,
+"peak": 1776,
+"mean": [
+4.29,
+4.32
+],
+"p95": [
+14.84,
+15.19
+],
+"p99": [
+17.52,
+18.02
+],
+"max": [
+20.08,
+20.44
+],
+"over8": [
+14.94,
+15.06
+],
+"over16": [
+2.22,
+2.72
+]
+},
+"z2|all|nocut-meteor|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "nocut-meteor",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:25:26.833Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.27,
+1.16
+],
+"others": 0,
+"active": 729,
+"peak": 3954,
+"mean": [
+7.33,
+7.44
+],
+"p95": [
+27.27,
+27.41
+],
+"p99": [
+30.96,
+33.14
+],
+"max": [
+34.12,
+35.9
+],
+"over8": [
+31.36,
+31.85
+],
+"over16": [
+23.09,
+23.46
+]
+},
+"z2|all|nocut-rubble|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "nocut-rubble",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:26:51.837Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.13,
+1.04
+],
+"others": 0,
+"active": 929,
+"peak": 3135,
+"mean": [
+10.18,
+10.21
+],
+"p95": [
+28.91,
+29.31
+],
+"p99": [
+34.64,
+34.75
+],
+"max": [
+39.56,
+40.2
+],
+"over8": [
+43.33,
+43.33
+],
+"over16": [
+34.17,
+34.67
+]
+},
+"z2|all|rubble|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "rubble",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:24:26.787Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.13,
+1.19
+],
+"others": 0,
+"active": 356,
+"peak": 1133,
+"mean": [
+3.54,
+3.64
+],
+"p95": [
+8.62,
+8.92
+],
+"p99": [
+10.17,
+10.32
+],
+"max": [
+10.63,
+10.96
+],
+"over8": [
+6.33,
+9
+],
+"over16": [
+0,
+0
+]
+},
+"z2|all|snap-clump|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "snap-clump",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:27:28.653Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.03,
+1.02
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+10.69,
+10.88
+],
+"p95": [
+14.37,
+14.67
+],
+"p99": [
+15.41,
+16.28
+],
+"max": [
+47.17,
+52.23
+],
+"over8": [
+100,
+100
+],
+"over16": [
+0.67,
+0.67
+]
+},
+"z2|all|snap-collapse|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "snap-collapse",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:26:58.724Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.03
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+3.7,
+3.78
+],
+"p95": [
+5.51,
+5.68
+],
+"p99": [
+5.89,
+5.97
+],
+"max": [
+15.8,
+18.13
+],
+"over8": [
+0.33,
+0.33
+],
+"over16": [
+0,
+0.33
+]
+},
+"z2|all|snap-meteor-nocut|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "snap-meteor-nocut",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:28:06.153Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.01
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+15.6,
+15.67
+],
+"p95": [
+23.69,
+24.62
+],
+"p99": [
+26.49,
+28.59
+],
+"max": [
+54.58,
+58.43
+],
+"over8": [
+100,
+100
+],
+"over16": [
+32,
+34.33
+]
+},
+"z2|all|snap-meteor|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "snap-meteor",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:27:09.894Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.03,
+1.03
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+6.21,
+6.34
+],
+"p95": [
+8.05,
+8.11
+],
+"p99": [
+8.25,
+8.62
+],
+"max": [
+19.84,
+20.2
+],
+"over8": [
+0.67,
+2
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"z2|all|snap-rubble|2": {
+"batch": "z2",
+"variant": "all",
+"scene": "snap-rubble",
+"cores": 2,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:27:39.613Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.02
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+6.08,
+6.12
+],
+"p95": [
+8.12,
+8.2
+],
+"p99": [
+8.76,
+9.42
+],
+"max": [
+28.05,
+30.04
+],
+"over8": [
+2,
+3.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"z16|all|collapse|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "collapse",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:28:22.399Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.01,
+1.01
+],
+"others": 0,
+"active": 276,
+"peak": 695,
+"mean": [
+3.07,
+3.12
+],
+"p95": [
+6.32,
+6.65
+],
+"p99": [
+7.13,
+7.74
+],
+"max": [
+16.39,
+17.73
+],
+"over8": [
+0.37,
+0.49
+],
+"over16": [
+0,
+0.25
+]
+},
+"z16|all|gravity|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "gravity",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:28:59.764Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1,
+1.3
+],
+"others": 0,
+"active": 202,
+"peak": 434,
+"mean": [
+1.99,
+2.01
+],
+"p95": [
+4.06,
+4.2
+],
+"p99": [
+5.23,
+5.6
+],
+"max": [
+7.62,
+8.71
+],
+"over8": [
+0,
+0.15
+],
+"over16": [
+0,
+0
+]
+},
+"z16|all|meteor|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "meteor",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:28:37.225Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.01,
+1
+],
+"others": 0,
+"active": 295,
+"peak": 1515,
+"mean": [
+2.74,
+2.76
+],
+"p95": [
+10.22,
+11.03
+],
+"p99": [
+12.31,
+14.58
+],
+"max": [
+16.96,
+21.14
+],
+"over8": [
+16.79,
+19.26
+],
+"over16": [
+0.12,
+0.12
+]
+},
+"z16|all|nocut-collapse|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "nocut-collapse",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:29:55.512Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.27,
+1.25
+],
+"others": 0,
+"active": 408,
+"peak": 1776,
+"mean": [
+4.68,
+4.77
+],
+"p95": [
+16.46,
+17.32
+],
+"p99": [
+20.29,
+21
+],
+"max": [
+23.22,
+23.66
+],
+"over8": [
+17.16,
+18.15
+],
+"over16": [
+4.32,
+5.43
+]
+},
+"z16|all|nocut-meteor|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "nocut-meteor",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:30:32.415Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.29,
+1.17
+],
+"others": 0,
+"active": 729,
+"peak": 3954,
+"mean": [
+7.31,
+7.39
+],
+"p95": [
+27.26,
+27.45
+],
+"p99": [
+30.93,
+31.74
+],
+"max": [
+37.32,
+39.99
+],
+"over8": [
+31.36,
+31.73
+],
+"over16": [
+22.84,
+23.21
+]
+},
+"z16|all|nocut-rubble|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "nocut-rubble",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:32:03.531Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.13,
+1.07
+],
+"others": 0,
+"active": 929,
+"peak": 3135,
+"mean": [
+11.41,
+11.54
+],
+"p95": [
+32.19,
+32.76
+],
+"p99": [
+38.55,
+39.46
+],
+"max": [
+43.44,
+45.46
+],
+"over8": [
+43.5,
+44.17
+],
+"over16": [
+35.83,
+36.17
+]
+},
+"z16|all|rubble|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "rubble",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:29:31.766Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.35,
+1.27
+],
+"others": 0,
+"active": 356,
+"peak": 1133,
+"mean": [
+3.59,
+3.71
+],
+"p95": [
+8.75,
+9.31
+],
+"p99": [
+10.29,
+11.15
+],
+"max": [
+10.86,
+11.87
+],
+"over8": [
+7.17,
+12
+],
+"over16": [
+0,
+0
+]
+},
+"z16|all|snap-clump|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "snap-clump",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:32:40.378Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.05,
+1.04
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+10.91,
+11
+],
+"p95": [
+13.83,
+14.89
+],
+"p99": [
+16,
+16.95
+],
+"max": [
+49.16,
+50.82
+],
+"over8": [
+100,
+100
+],
+"over16": [
+0.67,
+1
+]
+},
+"z16|all|snap-collapse|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "snap-collapse",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:32:10.350Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.07
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+3.8,
+3.84
+],
+"p95": [
+5.75,
+5.82
+],
+"p99": [
+6.24,
+6.39
+],
+"max": [
+15.98,
+17.27
+],
+"over8": [
+0.33,
+0.33
+],
+"over16": [
+0,
+0.33
+]
+},
+"z16|all|snap-meteor-nocut|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "snap-meteor-nocut",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:33:19.420Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.27,
+1.18
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+16.55,
+16.8
+],
+"p95": [
+24.13,
+25.31
+],
+"p99": [
+25.91,
+28.87
+],
+"max": [
+55.56,
+60.25
+],
+"over8": [
+100,
+100
+],
+"over16": [
+39,
+42.67
+]
+},
+"z16|all|snap-meteor|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "snap-meteor",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:32:21.724Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.06,
+1.05
+],
+"others": 0.01,
+"active": 0,
+"peak": 0,
+"mean": [
+6.52,
+6.56
+],
+"p95": [
+8.23,
+9.01
+],
+"p99": [
+9.32,
+12.95
+],
+"max": [
+20.15,
+22.37
+],
+"over8": [
+3.67,
+18
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"z16|all|snap-rubble|16": {
+"batch": "z16",
+"variant": "all",
+"scene": "snap-rubble",
+"cores": 16,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 5,
+"date": "2026-12-25T05:32:51.066Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.03
+],
+"others": 0,
+"active": 0,
+"peak": 0,
+"mean": [
+6.08,
+6.17
+],
+"p95": [
+8.1,
+8.28
+],
+"p99": [
+8.75,
+8.99
+],
+"max": [
+29.58,
+30.9
+],
+"over8": [
+3,
+4.67
+],
+"over16": [
+0.33,
+0.33
+]
+},
+"l1|fast|collapse|8": {
+"batch": "l1",
+"variant": "fast",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:37:38.469Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.31,
+1.34
+],
+"others": 0,
+"active": 274,
+"peak": 734,
+"mean": [
+4.36,
+4.46
+],
+"p95": [
+8.75,
+8.76
+],
+"p99": [
+9.78,
+10.15
+],
+"max": [
+19.03,
+24.12
+],
+"over8": [
+7.04,
+7.16
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"l1|fast|nocut-meteor|8": {
+"batch": "l1",
+"variant": "fast",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:36:19.733Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.01,
+1.01
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+9.78,
+9.82
+],
+"p95": [
+33.04,
+33.25
+],
+"p99": [
+37.32,
+37.95
+],
+"max": [
+42.08,
+42.89
+],
+"over8": [
+33.33,
+33.83
+],
+"over16": [
+25.19,
+25.19
+]
+},
+"l1|js|collapse|8": {
+"batch": "l1",
+"variant": "js",
+"scene": "collapse",
+"cores": 8,
+"x": "js:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:36:52.795Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.05
+],
+"others": 0,
+"active": 274,
+"peak": 734,
+"mean": [
+4.66,
+4.77
+],
+"p95": [
+9.34,
+9.48
+],
+"p99": [
+10.22,
+10.5
+],
+"max": [
+20.65,
+27.15
+],
+"over8": [
+9.14,
+9.38
+],
+"over16": [
+0.25,
+0.25
+]
+},
+"l1|js|nocut-meteor|8": {
+"batch": "l1",
+"variant": "js",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "js:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:34:34.519Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.05
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+10.45,
+10.54
+],
+"p95": [
+35.51,
+35.56
+],
+"p99": [
+40.01,
+40.2
+],
+"max": [
+46.61,
+55.61
+],
+"over8": [
+33.83,
+33.95
+],
+"over16": [
+26.05,
+26.91
+]
+},
+"l1|jsrefix|collapse|8": {
+"batch": "l1",
+"variant": "jsrefix",
+"scene": "collapse",
+"cores": 8,
+"x": "js:1,refix:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:37:05.640Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.13,
+1.12
+],
+"others": 0,
+"active": 249,
+"peak": 681,
+"mean": [
+3.56,
+3.69
+],
+"p95": [
+8.59,
+8.85
+],
+"p99": [
+10.16,
+10.34
+],
+"max": [
+19.68,
+22.49
+],
+"over8": [
+6.05,
+7.28
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"l1|jsrefix|nocut-meteor|8": {
+"batch": "l1",
+"variant": "jsrefix",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "js:1,refix:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:35:06.462Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.03
+],
+"others": 0,
+"active": 707,
+"peak": 3938,
+"mean": [
+9.52,
+9.62
+],
+"p95": [
+38.03,
+38.47
+],
+"p99": [
+43.17,
+43.52
+],
+"max": [
+48.72,
+53.09
+],
+"over8": [
+31.73,
+31.98
+],
+"over16": [
+25.31,
+25.56
+]
+},
+"l1|near|collapse|8": {
+"batch": "l1",
+"variant": "near",
+"scene": "collapse",
+"cores": 8,
+"x": "near:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:37:23.069Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.43,
+1.33
+],
+"others": 0,
+"active": 274,
+"peak": 734,
+"mean": [
+4.99,
+5.13
+],
+"p95": [
+10.25,
+10.34
+],
+"p99": [
+12.14,
+12.46
+],
+"max": [
+22.07,
+24.79
+],
+"over8": [
+14.44,
+14.69
+],
+"over16": [
+0.37,
+0.49
+]
+},
+"l1|near|nocut-meteor|8": {
+"batch": "l1",
+"variant": "near",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "near:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:35:46.683Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.01
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+11.8,
+12.06
+],
+"p95": [
+38.75,
+39.45
+],
+"p99": [
+44.13,
+44.19
+],
+"max": [
+59.39,
+60.18
+],
+"over8": [
+38.4,
+38.77
+],
+"over16": [
+29.14,
+29.14
+]
+},
+"l1|npm|collapse|8": {
+"batch": "l1",
+"variant": "npm",
+"scene": "collapse",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:36:36.417Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.09,
+1.07
+],
+"others": 0,
+"active": 274,
+"peak": 734,
+"mean": [
+4.79,
+4.86
+],
+"p95": [
+9.4,
+9.82
+],
+"p99": [
+11.29,
+11.65
+],
+"max": [
+20.62,
+24.42
+],
+"over8": [
+10.37,
+10.37
+],
+"over16": [
+0.25,
+0.37
+]
+},
+"l1|npm|nocut-meteor|8": {
+"batch": "l1",
+"variant": "npm",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:33:59.281Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.15,
+1.09
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+11.53,
+11.9
+],
+"p95": [
+37.18,
+39.22
+],
+"p99": [
+42.31,
+45.1
+],
+"max": [
+51.84,
+54.57
+],
+"over8": [
+38.15,
+38.64
+],
+"over16": [
+28.77,
+29.14
+]
+},
+"l2|ccdgrid|collapse|8": {
+"batch": "l2",
+"variant": "ccdgrid",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,ccdgrid:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:43:09.622Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.25,
+1.21
+],
+"others": 0.01,
+"active": 294,
+"peak": 689,
+"mean": [
+4.23,
+4.26
+],
+"p95": [
+7.7,
+7.88
+],
+"p99": [
+8.23,
+8.66
+],
+"max": [
+16.8,
+18.68
+],
+"over8": [
+0.86,
+1.85
+],
+"over16": [
+0.12,
+0.12
+]
+},
+"l2|ccdgrid|nocut-meteor|8": {
+"batch": "l2",
+"variant": "ccdgrid",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,ccdgrid:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:41:05.226Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.01,
+1.01
+],
+"others": 0,
+"active": 716,
+"peak": 3948,
+"mean": [
+9.82,
+10.4
+],
+"p95": [
+32,
+34.47
+],
+"p99": [
+36.51,
+37.41
+],
+"max": [
+42.05,
+48.59
+],
+"over8": [
+34.2,
+34.2
+],
+"over16": [
+25.31,
+26.91
+]
+},
+"l2|ext|collapse|8": {
+"batch": "l2",
+"variant": "ext",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,ext:2",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:42:40.275Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.21,
+1.18
+],
+"others": 0.01,
+"active": 280,
+"peak": 678,
+"mean": [
+4.08,
+4.1
+],
+"p95": [
+7.84,
+7.96
+],
+"p99": [
+8.71,
+9.01
+],
+"max": [
+17.96,
+18.61
+],
+"over8": [
+2.96,
+3.09
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"l2|ext|nocut-meteor|8": {
+"batch": "l2",
+"variant": "ext",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,ext:2",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:39:59.003Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.05,
+1.03
+],
+"others": 0,
+"active": 711,
+"peak": 3954,
+"mean": [
+9.19,
+9.25
+],
+"p95": [
+32.38,
+33.19
+],
+"p99": [
+37.02,
+38.69
+],
+"max": [
+45.84,
+46.2
+],
+"over8": [
+32.96,
+33.7
+],
+"over16": [
+25.19,
+25.31
+]
+},
+"l2|fast|collapse|8": {
+"batch": "l2",
+"variant": "fast",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:41:52.533Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.13
+],
+"others": 0.03,
+"active": 274,
+"peak": 734,
+"mean": [
+4.57,
+4.58
+],
+"p95": [
+8.86,
+9.12
+],
+"p99": [
+10.33,
+10.35
+],
+"max": [
+17.98,
+19.03
+],
+"over8": [
+8.77,
+9.26
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"l2|fast|nocut-meteor|8": {
+"batch": "l2",
+"variant": "fast",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:38:12.128Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.29,
+1.19
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+10.07,
+10.15
+],
+"p95": [
+33.49,
+35
+],
+"p99": [
+38.02,
+38.11
+],
+"max": [
+43.47,
+45.74
+],
+"over8": [
+33.33,
+34.32
+],
+"over16": [
+25.43,
+25.8
+]
+},
+"l2|gapsat|collapse|8": {
+"batch": "l2",
+"variant": "gapsat",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,gap:1,sat:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:42:25.842Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.16,
+1.14
+],
+"others": 0.03,
+"active": 274,
+"peak": 721,
+"mean": [
+4.66,
+4.73
+],
+"p95": [
+8.52,
+8.55
+],
+"p99": [
+10.43,
+11.3
+],
+"max": [
+18.86,
+21.3
+],
+"over8": [
+5.31,
+5.56
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"l2|gapsat|nocut-meteor|8": {
+"batch": "l2",
+"variant": "gapsat",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,gap:1,sat:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:39:28.015Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.09,
+1.05
+],
+"others": 0,
+"active": 723,
+"peak": 3937,
+"mean": [
+11.53,
+11.53
+],
+"p95": [
+35.93,
+36.28
+],
+"p99": [
+39.85,
+40.43
+],
+"max": [
+47.2,
+47.41
+],
+"over8": [
+37.78,
+38.27
+],
+"over16": [
+27.9,
+28.52
+]
+},
+"l2|island|collapse|8": {
+"batch": "l2",
+"variant": "island",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:43:22.315Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.19,
+1.16
+],
+"others": 0.04,
+"active": 276,
+"peak": 688,
+"mean": [
+3.58,
+3.65
+],
+"p95": [
+7.92,
+8.22
+],
+"p99": [
+8.95,
+9.08
+],
+"max": [
+16.69,
+20.19
+],
+"over8": [
+2.72,
+3.95
+],
+"over16": [
+0,
+0.25
+]
+},
+"l2|island|nocut-meteor|8": {
+"batch": "l2",
+"variant": "island",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,island:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:41:36.565Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.01,
+1.08
+],
+"others": 0,
+"active": 724,
+"peak": 3938,
+"mean": [
+9.5,
+9.65
+],
+"p95": [
+36.24,
+36.38
+],
+"p99": [
+41.4,
+41.73
+],
+"max": [
+45.93,
+46.81
+],
+"over8": [
+32.47,
+32.72
+],
+"over16": [
+25.93,
+26.05
+]
+},
+"l2|plane|collapse|8": {
+"batch": "l2",
+"variant": "plane",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,plane:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:42:54.838Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.32,
+1.27
+],
+"others": 0.05,
+"active": 274,
+"peak": 734,
+"mean": [
+4.15,
+4.2
+],
+"p95": [
+8.16,
+8.32
+],
+"p99": [
+8.91,
+8.91
+],
+"max": [
+17.2,
+19.12
+],
+"over8": [
+3.7,
+4.94
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"l2|plane|nocut-meteor|8": {
+"batch": "l2",
+"variant": "plane",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,plane:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:40:31.825Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.02
+],
+"others": 0.01,
+"active": 710,
+"peak": 3938,
+"mean": [
+9.73,
+10.06
+],
+"p95": [
+32.72,
+33.77
+],
+"p99": [
+36.59,
+37.74
+],
+"max": [
+41.42,
+44.03
+],
+"over8": [
+33.21,
+33.83
+],
+"over16": [
+25.19,
+26.05
+]
+},
+"l2|table|collapse|8": {
+"batch": "l2",
+"variant": "table",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:42:09.477Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.12,
+1.18
+],
+"others": 0.03,
+"active": 274,
+"peak": 734,
+"mean": [
+4.8,
+5
+],
+"p95": [
+9.51,
+9.61
+],
+"p99": [
+10.45,
+11.14
+],
+"max": [
+19.24,
+19.53
+],
+"over8": [
+9.38,
+12.1
+],
+"over16": [
+0.12,
+0.12
+]
+},
+"l2|table|nocut-meteor|8": {
+"batch": "l2",
+"variant": "table",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:38:49.580Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.16,
+1.1
+],
+"others": 0,
+"active": 710,
+"peak": 3938,
+"mean": [
+11.01,
+11.5
+],
+"p95": [
+36.19,
+37.04
+],
+"p99": [
+40.01,
+42.38
+],
+"max": [
+44.68,
+45.15
+],
+"over8": [
+35.31,
+36.79
+],
+"over16": [
+26.3,
+26.42
+]
+},
+"l3|all|collapse|8": {
+"batch": "l3",
+"variant": "all",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:45:30.126Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.16,
+1.15
+],
+"others": 0.02,
+"active": 276,
+"peak": 695,
+"mean": [
+3.11,
+3.18
+],
+"p95": [
+6.69,
+6.71
+],
+"p99": [
+7.67,
+7.76
+],
+"max": [
+16.16,
+17.74
+],
+"over8": [
+0.49,
+0.62
+],
+"over16": [
+0,
+0.12
+]
+},
+"l3|all|nocut-meteor|8": {
+"batch": "l3",
+"variant": "all",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:43:47.471Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.15,
+1.18
+],
+"others": 0.03,
+"active": 729,
+"peak": 3954,
+"mean": [
+7.45,
+7.5
+],
+"p95": [
+27.86,
+27.91
+],
+"p99": [
+31.2,
+31.32
+],
+"max": [
+34.53,
+36.01
+],
+"over8": [
+31.6,
+31.73
+],
+"over16": [
+23.09,
+23.46
+]
+},
+"l3|hz30i6|collapse|8": {
+"batch": "l3",
+"variant": "hz30i6",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,iters:6",
+"hz": "30",
+"reps": 3,
+"date": "2026-12-25T05:46:00.767Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.1,
+1.09
+],
+"others": 0.01,
+"active": 307,
+"peak": 719,
+"mean": [
+4.23,
+4.33
+],
+"p95": [
+8.97,
+8.98
+],
+"p99": [
+9.96,
+10.04
+],
+"max": [
+17.28,
+18.07
+],
+"over8": [
+8.89,
+9.88
+],
+"over16": [
+0.49,
+0.49
+]
+},
+"l3|hz30i6|nocut-meteor|8": {
+"batch": "l3",
+"variant": "hz30i6",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,iters:6",
+"hz": "30",
+"reps": 3,
+"date": "2026-12-25T05:44:54.055Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.11,
+1.16
+],
+"others": 0.03,
+"active": 689,
+"peak": 3921,
+"mean": [
+9.04,
+9.08
+],
+"p95": [
+33.94,
+34.05
+],
+"p99": [
+40.25,
+41.53
+],
+"max": [
+42.2,
+43.42
+],
+"over8": [
+31.6,
+32.35
+],
+"over16": [
+25.93,
+26.67
+]
+},
+"l3|it3|collapse|8": {
+"batch": "l3",
+"variant": "it3",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,iters:3",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:45:52.822Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.11,
+1.1
+],
+"others": 0.01,
+"active": 275,
+"peak": 667,
+"mean": [
+3.04,
+3.06
+],
+"p95": [
+6.29,
+6.35
+],
+"p99": [
+7.37,
+7.55
+],
+"max": [
+15.71,
+17.05
+],
+"over8": [
+0.25,
+0.37
+],
+"over16": [
+0,
+0.12
+]
+},
+"l3|it3|nocut-meteor|8": {
+"batch": "l3",
+"variant": "it3",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,iters:3",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:44:38.315Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.16,
+1.12
+],
+"others": 0.02,
+"active": 697,
+"peak": 3950,
+"mean": [
+7.58,
+7.8
+],
+"p95": [
+30.02,
+30.03
+],
+"p99": [
+34.66,
+35.44
+],
+"max": [
+39.63,
+47.68
+],
+"over8": [
+29.51,
+30.86
+],
+"over16": [
+22.84,
+22.96
+]
+},
+"l3|sleep|collapse|8": {
+"batch": "l3",
+"variant": "sleep",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,sleep:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:45:41.968Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.14,
+1.11
+],
+"others": 0.03,
+"active": 276,
+"peak": 695,
+"mean": [
+3.23,
+3.27
+],
+"p95": [
+7.08,
+7.33
+],
+"p99": [
+8.34,
+8.86
+],
+"max": [
+17.34,
+19.55
+],
+"over8": [
+1.11,
+1.23
+],
+"over16": [
+0.12,
+0.25
+]
+},
+"l3|sleep|nocut-meteor|8": {
+"batch": "l3",
+"variant": "sleep",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,sleep:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:44:12.772Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.25,
+1.18
+],
+"others": 0.04,
+"active": 729,
+"peak": 3954,
+"mean": [
+7.35,
+7.45
+],
+"p95": [
+26.83,
+27.32
+],
+"p99": [
+30.75,
+32.19
+],
+"max": [
+35.78,
+38.65
+],
+"over8": [
+31.48,
+32.1
+],
+"over16": [
+22.84,
+23.33
+]
+},
+"l3|split|collapse|8": {
+"batch": "l3",
+"variant": "split",
+"scene": "collapse",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,split:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:46:10.684Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.32,
+1.38
+],
+"others": 0.01,
+"active": 278,
+"peak": 704,
+"mean": [
+2.74,
+2.77
+],
+"p95": [
+5.74,
+5.82
+],
+"p99": [
+6.54,
+6.6
+],
+"max": [
+15.46,
+16.46
+],
+"over8": [
+0.37,
+0.37
+],
+"over16": [
+0,
+0
+]
+},
+"l3|split|nocut-meteor|8": {
+"batch": "l3",
+"variant": "split",
+"scene": "nocut-meteor",
+"cores": 8,
+"x": "wasm:all,fast:1,table:1,plane:1,gap:1,sat:1,ccdgrid:1,near:1,island:1,ext:2,split:1",
+"hz": "60",
+"reps": 3,
+"date": "2026-12-25T05:45:18.818Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.15,
+1.17
+],
+"others": 0.05,
+"active": 704,
+"peak": 3955,
+"mean": [
+7.23,
+7.44
+],
+"p95": [
+28.17,
+28.55
+],
+"p99": [
+32.53,
+33.2
+],
+"max": [
+35.66,
+37.23
+],
+"over8": [
+29.51,
+29.63
+],
+"over16": [
+23.09,
+23.46
+]
+}
+}
