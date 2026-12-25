@@ -29,6 +29,22 @@ def ledge(x0, x1, z1, r, k=1.):
         while q < x + w - .05: l = d + r.uniform(.12, .5); b = r.uniform(-.045, .035); v = q + r.uniform(-.09, .09); c.append(tube([(q, -.10, z1 + d * .4), (q, -.10, z1 + l * .6), (v, -.10 + b, z1 + l)][0 if r.random() < .4 else 1:] if l > d + .2 else [(q, -.10, z1 + d * .4), (v, -.10 + b, z1 + l)], .010, 3, REBAR, ends=False)); q += r.uniform(.3, .95) * k
         x += w + (0 if r.random() < .6 else r.uniform(.05, .3))
     return [q.detail() for q in c]
+def onwall(x0, x1, z, r):
+    """墙上的东西：白板、告示、钟、挂机空调、配电箱、消火栓。和核心墙一体，打不掉，只会熏黑"""
+    c = []; x = x0 + .7 + r.random()
+    while x < x1 - 1.6:
+        k = r.random(); b = lambda a, w, y0, y1, d, lay, sd_, f=None, **q: box(x + a, x + a + w, y0, y1, z, z + d, lay, 0, f, seed=sd(sd_), hide='-z', **q)
+        if k < .22: c += [b(0, 1.7, .95, 1.95, .025, PANEL, 0), b(.05, .9, .93, .95, .06, PAINT, 7), card([(x + 1.0, 1.35, z + .027), (x + 1.45, 1.35, z + .027), (x + 1.45, 1.85, z + .027), (x + 1.0, 1.85, z + .027)], S('p_timetable', .06))]; w = 1.9
+        elif k < .52:
+            w = 0.
+            for q in r.permutation(['p_job', 'p_travel', 'p_live', 'p_movie', 'p_recycle', 'p_hair'])[:int(r.integers(1, 4))]: h = r.uniform(.5, .85); y = 1.2 + r.uniform(0, .25); c.append(card([(x + w, y, z + .004), (x + w + h * .68, y, z + .004), (x + w + h * .68, y + h, z + .004), (x + w, y + h, z + .004)], S(str(q), .07))); w += h * .68 + r.uniform(.05, .3)
+        elif k < .68: c += [b(0, .82, 2.12, 2.42, .21, PLASTIC, 0), b(.04, .74, 2.11, 2.13, .22, PLASTIC, 2)]; w = .9
+        elif k < .80: c += [b(0, .52, 1.05, 1.78, .12, PAINT, 7), b(.2, .1, 1.78, 2.44, .05, PLASTIC, 0)]; w = .6
+        elif k < .90: c += [b(0, .75, .55, 1.65, .05, PAINT, 0), b(.3, .16, 1.72, 1.84, .07, CAR, 2, em=.5)]; w = .9
+        else: c += [cyl((x + .16, 2.05, z), (x + .16, 2.05, z + .04), .16, 10, PLASTIC, seed=sd(0)), cyl((x + .16, 2.05, z + .04), (x + .16, 2.05, z + .045), .14, 8, PLASTIC, seed=sd(7))]; w = .4
+        x += w + r.uniform(.8, 3.2)
+    for q in c: q.detail()
+    return c
 def core(name, h, x0, x1, z0, z1, hue=None, void=None):
     """void：吊顶以上没刷过漆的高度，露素混凝土"""
     f = {'+z': IWALL, '-z': BL, '-x': BL, '+x': IWALL if two else BL}; c = box(x0, x1, 0, h, z0, z1, BL, 0, f, seed=CT[1] if hue is None else hue); r = np.random.default_rng(sum(map(ord, name)))
@@ -43,8 +59,8 @@ def core(name, h, x0, x1, z0, z1, hue=None, void=None):
             if q.lay == IWALL and q.A[:, 1].mean() > void: q.lay = ROUGH; q.seed = sd(int(r.integers(8)))
     if two: e.append(box(x1, x1 + .012, 0, .1, z0 + .02, z1 - .02, PLASTIC, 0, seed=sd(2), hide='-x -y +z -z').detail())
     if name != 'core_0':
-        k = 1. if void else 1.8; e += ledge(x0, x1, z1, r, k)
-        if two: e += [q.xf(rot('y', 90), (x1, 0, 0)) for q in ledge(-z1, -z0, 0, r, k)]
+        k = 1. if void else 1.8; e += ledge(x0, x1, z1, r, k) + onwall(x0, x1, z1, r)
+        if two: e += [q.xf(rot('y', 90), (x1, 0, 0)) for q in ledge(-z1, -z0, 0, r, k) + onwall(-z1, -z0, 0, r)]
     A.proto(name, 'core', 'concrete', [c] + e, 1e6, 'box', 0, mass=55000)
 xl, xr, zb, zf = -W / 2, W / 2, -D / 2, D / 2; VOID = H - ST_ - .5 - .01; HUE = {'a': (2, 3, 4, 1, 5), 'b': (1, 5, 0, 4, 3), 'c': (7, 1, 3, 2, 6)}[T_]
 core('core_0', H1, xl, xr - DP * two, zb, zf - DP, None, H1 - ST_ - .51)
@@ -289,7 +305,7 @@ def deck(f, use):
         elif k == '桌': X('f_table', m - 1.0, -1.9); X('f_table', m + .9, -3.2, 90)
         elif k == '吧': X('f_counter', m, -3.7); X('f_table', m - .9, -1.7, 90)
         elif k == '衣': X('rack', m - 1.1, -1.8); X('rack', m + .9, -1.9, 12); X('display', m, -3.5)
-        elif k == '店': X('gondola', m - .95, -2.8, 90); X('gondola', m + .85, -2.8, 90); T_ == 'a' and X('cooler', m, -DP + .68)
+        elif k == '店': X('gondola', m - .95, -2.8, 90); X('gondola', m + .85, -2.8, 90); T_ == 'a' and (X('cooler', m, -DP + .68) if u > BAY * 1.5 else X('f_shelf', m, -DP + .24))
         elif k == '橱': X('case', m - .7, -.95, 5); X('rack', m + .9, -2.6); X('display', m - .6, -3.0)
         elif k == '厅': X('evd', m, -DP + .0); X('f_sofa', m - 1.2, -2.6, 90)
         elif k == '沙': X('f_sofa', m - .6, -3.9); X('f_table', m, -2.2, 90)
@@ -340,7 +356,7 @@ def roof(w_, z_, ls):
     A.proto('mast', 'prop', 'steel', [tube([(0, 0, 0), (0, 7.5, 0)], .05, 6, PAINT, sd(3)), lathe([(.05, 7.5), (.09, 7.52), (.09, 7.68), (0, 7.74)], n=8, lay=BLANK, seed=.3, em=0.)] + [tube([(0, 5, 0), (d[0], 0, d[1])], .008, 3, GALV, ends=False) for d in ((1.6, 1), (-1.6, 1), (0, -1.8))], .8, 'box', 2, mass=60, bend=14); A.put('mast', (w_ - 1.4, Y + 3.6, z_), 0, n)
 
 LT = lambda s, u, y, d, col, k, rg: A.lights.append(dict(pos=[round(float(v), 2) for v in SIDE[s][1](u, y, d)], color=col, intensity=k, range=rg)); A.lights = []
-A.proto('blind', 'wall', 'concrete', [q for q in streak(panel(DP - GAP - .02, H, .2, ext=BL, seed=sd(5)), [(1.2, 3.1, 1.8, .1, .5), (3.4, 3.1, 2.6, .14, .5)])], 1.2, 'box', 3, rb(DP - GAP, H, -.1, 6, 5), bar_r=.006)
+A.proto('blind', 'wall', 'concrete', [q for q in streak(panel(DP - GAP - .02, H, .2, ext=BL, seed=sd(5)), [(3.4, 3.1, 2.6, .14, .5)])], 1.2, 'box', 3, rb(DP - GAP, H, -.1, 6, 5), bar_r=.006)
 A.proto('blind0', 'wall', 'concrete', panel(DP - GAP - .02, H1, .2, ext=BL, seed=sd(5)), 1.2, 'box', 3, rb(DP - GAP, H1, -.1, 6, 5), bar_r=.006)
 A.proto('blind_u', 'wall', 'concrete', panel(DU - GAP - .02, H, .2, ext=BL, seed=sd(5)), 1.2, 'box', 4, rb(DU - GAP, H, -.1, 3, 5), bar_r=.006)
 def lintel(name, w, lay=PANEL, seed=DK): A.proto(name, 'wall', 'steel', [box(0, w, 0, .36, -GAP, -.02, lay, .004, {'-z': GALV, '+y': GALV, '-y': GALV}, flat='+x -x', seed=seed)], .7, 'box', 2, mass=70, bend=12)
