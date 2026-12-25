@@ -4,15 +4,20 @@ import * as THREE from 'three';
 export const HITS = 512;
 /** 每一下：0 中心、半径  1 另一端、强度  2 时刻、种类（0 焦 1 霜）、种子 */
 export const hitData = new Float32Array(HITS * 3 * 4), hitTex = new THREE.DataTexture(hitData, HITS, 3, THREE.RGBAFormat, THREE.FloatType); hitTex.needsUpdate = true;
+/** 车身的坑：一辆车一行，最多四个 */
+export const DENTS = 64; export const dentData = new Float32Array(DENTS * 16), dentTex = new THREE.DataTexture(dentData, 4, DENTS, THREE.RGBAFormat, THREE.FloatType); dentTex.needsUpdate = true;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 const VERT = /* glsl */`
-flat out vec4 vScar0; flat out vec4 vHit; out vec3 vRest; out vec3 vLoc; flat out vec4 vBox; uniform highp sampler2D tInst; uniform float uNow;
+flat out vec4 vScar0; flat out vec4 vHit; out vec3 vRest; out vec3 vLoc; flat out vec4 vBox; uniform highp sampler2D tInst, tDents; uniform float uNow; uniform vec4 uSwayA[4], uSwayB[4];
 vec4 instAt(int s,int k){ int w=textureSize(tInst,0).x/4; return texelFetch(tInst,ivec2((s%w)*4+k,s/w),0); }
 `, VMAIN = /* glsl */`
 { int s=int(getIndirectIndex(gl_DrawID)); vec4 a=instAt(s,0), q=instAt(s,1); vHit=instAt(s,2); vBox=instAt(s,3); vLoc=position; float dent=vBox.w; vec3 dp=vBox.xyz; if(dent>0.) vBox=vec4(0.); bool solo=vBox.x==0.; if(vBox.x<0.) vBox=vec4(0.); vBox.w=a.w<1e8?smoothstep(0.,.5,uNow-a.w):0.; if(!solo&&distance(a.xyz,batchingMatrix[3].xyz)<.02) vBox.w=0.; /* 只是停了电、还在原位的件（大楼整层灭灯）不算砸烂 */ vRest=position+2.*cross(q.xyz,cross(q.xyz,position)+q.w*position)+a.xyz;
-  if(dent>0.){ // 车被砸瘪：dp 是挨砸的那一点（原位坐标），附近的面朝车身中间塌进去，边上皱起来
-   vec3 c=a.xyz; if(dent>1.){ dent-=1.; c.y+=.55; } vec3 u=normalize(c-dp+vec3(0.,-.01,0.)); float d=length((vRest-dp)*(1.-.35*abs(u))), f=max(0.,1.-d/1.45); f=f*f*(3.-2.*f); float w=sin(vRest.x*9.1+vRest.z*5.3)*sin(vRest.z*8.3-vRest.y*7.7), low=smoothstep(.12,.55,vRest.y-(c.y-.62));
-   vec3 off=u*dent*f*(.86+.30*w)*low+vec3(w,0.,sin(vRest.x*7.+vRest.y*11.))*.055*dent*f*(1.-f)*4.*low; transformed+=off+2.*cross(-q.xyz,cross(-q.xyz,off)+q.w*off); }
+  if(dent>0.){ // 车被砸瘪：挨砸的那几点附近的面朝车身中间塌进去，边上皱起来
+   // dp.x 是这辆车在坑表里的行号，dp.y 有几个坑；每个坑：原位坐标加深度
+   vec3 c=a.xyz, sum=vec3(0.); if(dent>1.5) c.y+=.55; for(int k=0;k<int(dp.y);k++){ vec4 D=texelFetch(tDents,ivec2(k,int(dp.x)),0); vec3 u=normalize(c-D.xyz+vec3(0.,-.01,0.)); float d=length((vRest-D.xyz)*(1.-.35*abs(u))), f=max(0.,1.-d/(.95+.8*D.w)); f=f*f*(3.-2.*f); float w=sin(vRest.x*9.1+vRest.z*5.3)*sin(vRest.z*8.3-vRest.y*7.7), low=smoothstep(.12,.55,vRest.y-(c.y-.62));
+    vec3 off=u*D.w*f*(.86+.30*w)*low+vec3(w,0.,sin(vRest.x*7.+vRest.y*11.))*.055*D.w*f*(1.-f)*4.*low; sum+=off*(1.-min(.75,length(sum)*1.2)); } transformed+=sum+2.*cross(-q.xyz,cross(-q.xyz,sum)+q.w*sum); }
+  // 地震：还立着的楼整个晃，越高晃得越大。A 中心xz、开始、楼顶摆幅 | B 半径、楼高、快慢、多久
+  for(int k=0;k<4;k++){ vec4 A=uSwayA[k],B=uSwayB[k]; float t=uNow-A.z; if(t<=0.||t>B.w||a.w<uNow||distance(vRest.xz,A.xy)>B.x) continue; float h=clamp(vRest.y/B.y,0.,1.2); vec3 o=vec3(sin(t*B.z),0.,.7*sin(t*B.z*1.23+1.))*(A.w*h*(.35+.65*h)*smoothstep(0.,.2,t)*smoothstep(B.w,B.w*.5,t)); transformed+=o+2.*cross(-q.xyz,cross(-q.xyz,o)+q.w*o); }
 #ifdef DESTR_SHIFT
   vShift=a.xyz-batchingMatrix[3].xyz; // 楼往下坐时窗里的屋子跟着走
 #endif
@@ -28,7 +33,7 @@ vec4 scarHere(){
  for(int k=0;k<4;k++){ int id=int(vHit[k]); if(id<0) break; vec4 a=texelFetch(tHits,ivec2(id,0),0), b=texelFetch(tHits,ivec2(id,1),0), c=texelFetch(tHits,ivec2(id,2),0); float age=uNow-c.x; if(age<=0.) continue;
   vec3 u=b.xyz-a.xyz; float t=clamp(dot(vRest-a.xyz,u)/max(dot(u,u),1e-6),0.,1.), d=length(vRest-a.xyz-u*t)/a.w+(n.r-.5)*.5, f=clamp(1.-d,0.,1.);
   if(c.y<.5){ float g=1.-exp(-age*6.); s.r=max(s.r,min(.66,f*(.45+.6*f)*b.w)*g); s.a=max(s.a,min(.42,max(0.,f-.45)*1.1*b.w)*exp(-age*.8)*smoothstep(0.,.1,age)); }
-  else { float g=clamp(age/1.6-d*.7,0.,1.); s.g=max(s.g,min(1.,(f*1.5+.1*step(.001,f))*b.w)*g*g*(3.-2.*g)); } }
+  else { float g=clamp(age*(1.+c.w)/1.6-d*.7,0.,1.); s.g=max(s.g,min(1.,(f*1.5+.1*step(.001,f))*b.w)*g*g*(3.-2.*g)); } }
  return s; }
 `;
 /** 掉下来的混凝土、砖、抹灰面：沿边崩掉一圈露出骨料，板面裂开，朝上的面落着碎渣。只对离开原位的件，按断电时刻渐入，倒流自动复原。
@@ -65,11 +70,16 @@ float inRoom(vec3 p){ float s=0.; for(int i=0;i<uRoomN;i++){ vec4 a=uRoomA[i], b
 /** 断口、裂纹、碎石的细节开关（量显卡花多少用；0 关） */ export const detail = { value: 1 };
 /** 附近还亮着灯的楼：中心和朝向、半宽半深、多高、亮度。view.ts 每帧填 */
 export const rooms = { A: Array.from({ length: 6 }, () => new THREE.Vector4()), B: Array.from({ length: 6 }, () => new THREE.Vector4()), n: { value: 0 } };
+/** 让一栋楼晃起来（法术模块的地裂用）：只挪画面，不动物理；全由 now 求值，倒流自动倒放。同时最多四栋，多了顶掉最早的 */
+const swayA = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1e9, 0)), swayB = Array.from({ length: 4 }, () => new THREE.Vector4(0, 1, 0, 0));
+export function sway(x: number, z: number, radius: number, height: number, t0: number, amp: number, dur: number, freq: number) { let k = 0; for (let i = 1; i < 4; i++) if ((swayA[i].z > 1e8 ? -1 : swayA[i].z) < (swayA[k].z > 1e8 ? -1 : swayA[k].z)) k = i; swayA[k].set(x, z, t0, amp); swayB[k].set(radius, height, freq, dur); }
+/** 倒流松手、重置：晚于 now 的不算 */
+export function swayCut(now: number) { for (const a of swayA) if (a.z > now) a.z = 1e9; }
 /** 渲染那边如果改了 vScar 的写法，这里对不上就退回原来的每件一个数，并打一条警告 */
 export function wrap(base: THREE.Material, lamp: boolean): { mat: THREE.Material; use(t: THREE.Texture): void } {
   const m = (base as THREE.MeshStandardMaterial).clone(), u = { value: null as THREE.Texture | null }; m.name = base.name;
   m.onBeforeCompile = (s, r) => {
-    base.onBeforeCompile(s, r); const sh = s as unknown as Shader; s.uniforms.tInst = u; s.uniforms.tHits = { value: hitTex }; const V0 = 'flat out vec4 vScar;', F0 = 'flat in vec4 vScar;', okV = sh.vertexShader.includes(V0) && sh.vertexShader.includes('#include <begin_vertex>'), okF = sh.fragmentShader.includes(F0) && /void main\(\)\s*\{/.test(sh.fragmentShader) && sh.fragmentShader.includes('sampler2D') && sh.fragmentShader.includes('tNoise');
+    base.onBeforeCompile(s, r); const sh = s as unknown as Shader; s.uniforms.tInst = u; s.uniforms.tDents = { value: dentTex }; s.uniforms.uSwayA = { value: swayA }; s.uniforms.uSwayB = { value: swayB }; s.uniforms.tHits = { value: hitTex }; const V0 = 'flat out vec4 vScar;', F0 = 'flat in vec4 vScar;', okV = sh.vertexShader.includes(V0) && sh.vertexShader.includes('#include <begin_vertex>'), okF = sh.fragmentShader.includes(F0) && /void main\(\)\s*\{/.test(sh.fragmentShader) && sh.fragmentShader.includes('sampler2D') && sh.fragmentShader.includes('tNoise');
     if (!okV || !okF) { console.warn('破坏：城市材质的写法变了，伤痕渐变没接上'); return; }
     let v = sh.vertexShader.replace(V0, 'vec4 vScar;' + VERT.replace('uniform float uNow;', sh.vertexShader.includes('uniform float uNow') ? '' : 'uniform float uNow;')); if (lamp) v = '#define DESTR_LAMP\n' + v; if (/out vec3 vShift;/.test(v)) v = '#define DESTR_SHIFT\n' + v; sh.vertexShader = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n vScar0=vScar;\n${VMAIN}`);
     sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();'); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, WRECK + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uDetail = detail; s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }

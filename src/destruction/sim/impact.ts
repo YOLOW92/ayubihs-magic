@@ -2,7 +2,7 @@
 import { HIDDEN, K, M, REST } from '../defs';
 import { breakPiece, gone, grind, loose } from './damage';
 import { crush } from './fall';
-import { bounds, dust, impact, puff, spark } from './events';
+import { bounds, dust, fracture, impact, puff, spark } from './events';
 import { CP, distObb, qrotInv } from './math';
 import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, type State } from './state';
 import { splitBody, touch } from './structure';
@@ -30,9 +30,9 @@ export function handleContacts(s: State) {
     if (b < 0) { // 静止的构件挨撞或受压：按撞它的那个体的真实质量算
       if (ob < 0 || !s.alive[ob]) return; const r = s.bmass[ob] / s.pmass[ob]; let dv = J / s.pmass[ob]; if (dv > 0.8) dv = Math.min(dv, 1.2 * closing(p, b, ob)); if (dv > 0.8) todo.push({ p, b: ob, e: 0.5 * s.bmass[ob] * dv * dv, dv }); if (s.parts[ob].length > 1) press.set(p, (press.get(p) ?? 0) + mag * r); return;
     }
-    if (!s.alive[b]) return; if (s.falling[b]) { if (ob < 0 && op === undefined) s.leanAt[b] = s.t; if (J > 0.2 * s.pmass[b]) scrape.add(p); return; } if (s.parts[b].length === 1 && ob >= 0 && s.parts[ob].length > 1 && s.bmass[ob] > 15000) { heavy.set(p, ob); pinch.set(p, (pinch.get(p) ?? 0) + mag * s.bmass[ob] / s.pmass[ob]); } let dv = J / s.pmass[b]; if (dv > 1.1) dv = Math.min(dv, 1.25 * closing(p, b, ob));
-    if (s.bst[b] === FROZEN) { if (dv > 1.2 && ob >= 0) { s.setBst(b, ACTIVE); if (dv > 1.5 && s.parts[b].length > 1 && s.blds[s.bbld[b]].car) impact(s, CP[0], CP[1], CP[2], 0, 1, 0, 0.5 * s.bmass[b] * dv * dv, M.car), dv > 2.2 && smash.push(b, CP[0], CP[1], CP[2], dv); /* 停着的车挨砸：这一下也要响、要瘪 */ } if (s.parts[b].length === 1 && ob >= 0 && s.bmass[ob] > 20 * s.bmass[b] && dv > 6) todo.push({ p, b, e: 0, dv }); return; }
-    if (s.parts[b].length > 1) {
+    if (!s.alive[b]) return; if (s.falling[b]) { if (ob < 0 && op === undefined) s.leanAt[b] = s.t; if (J > 0.2 * s.pmass[b]) scrape.add(p); return; } if ((s.parts[b].length === 1 || s.lump[b]) && ob >= 0 && s.parts[ob].length > 1 && s.bmass[ob] > 15000) { heavy.set(p, ob); pinch.set(p, (pinch.get(p) ?? 0) + mag * s.bmass[ob] / s.pmass[ob]); } let dv = J / s.pmass[b]; if (dv > 1.1) dv = Math.min(dv, 1.25 * closing(p, b, ob));
+    if (s.bst[b] === FROZEN) { if (dv > 1.2 && ob >= 0) { s.setBst(b, ACTIVE); if (dv > 1.5 && s.parts[b].length > 1 && s.blds[s.bbld[b]].car) impact(s, CP[0], CP[1], CP[2], 0, 1, 0, 0.5 * s.bmass[b] * dv * dv, s.blds[s.bbld[b]].mat), dv > 2.2 && smash.push(b, CP[0], CP[1], CP[2], dv); /* 停着的车挨砸：这一下也要响、要瘪 */ } if (s.parts[b].length === 1 && ob >= 0 && s.bmass[ob] > 20 * s.bmass[b] && dv > 6) todo.push({ p, b, e: 0, dv }); return; }
+    if (s.parts[b].length > 1 && !s.lump[b]) {
       if (s.bmass[b] > 60000 && !s.blds[s.bbld[b]].car) bear.set(p, (bear.get(p) ?? 0) + mag * s.bmass[b] / s.pmass[b]);
       let k = big.get(b); if (!k) big.set(b, k = { j: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, parts: new Set(), t: s.t }); if (k.t !== s.t) { const q = 0.55; k.j *= q; k.x *= q; k.y *= q; k.z *= q; k.nx *= q; k.ny *= q; k.nz *= q; k.t = s.t; if (k.j < 0.3 * s.pmass[b]) k.parts.clear(); }
       s.partPose(p, P); let x = P[0], y = P[1], z = P[2]; if (op !== undefined && s.mass[op] < s.mass[p]) { s.partPose(op, P); x = P[0]; y = P[1]; z = P[2]; }
@@ -59,6 +59,8 @@ export function handleContacts(s: State) {
 function hitSingle(s: State, p: number, b: number, e: number, dv: number) {
   s.partPose(p, P); const x = P[0], y = P[1], z = P[2], m = s.mat[p]; if (e > 150 && dv > 2) impact(s, x, y, z, 0, 1, 0, e, m);
   if (dv > 4 && s.mass[p] > 250) dust(s, x, y - s.half[p * 3 + 1], z, 0.5 + s.rad[b], Math.min(0.8, dv / 14), 0, 0.6, 0); if ((m === M.steel || m === M.car) && dv > 5) spark(s, x, y, z, 0, 2, 0, 5);
+  if (s.lump[b]) { // 钢筋拉着的几块：摔得够狠就散，不够狠就整块留着
+    const h = s.parent[p] >= 0 ? s.parent[p] : p; if (s.t - s.born[b] > 0.08 && dv > (3.4 + 1.6 * s.tough[p] * s.brittle[p]) * (0.75 + 0.8 * s.rand()) && s.st[h] === PARTIAL) { fracture(s, x, y, z, 0.4 + 0.3 * s.rad[b], m, s.lv.subarray(b * 3, b * 3 + 3), 4); gone(s, h, true); } return; }
   if (!s.chunkN[p] || s.t - s.born[b] < 0.05) return; const br = m === M.steel || m === M.car || m === M.plastic ? 14 : m === M.wood ? 7 : 3.6 + 1.2 * s.tough[p] * s.brittle[p];
   if (dv > br * (0.8 + 0.6 * s.rand()) && s.rand() < spare(s)) { for (let k = 0; k < 3; k++) { s.lv[b * 3 + k] = s.lv[b * 3 + k] * 0.6 + s.lv2[b * 3 + k] * 0.4; } breakPiece(s, p, {}); }
 }
@@ -89,10 +91,11 @@ function squeeze(s: State, p: number, f: number) {
 /** 一大片连着的构件撞上东西 */
 function hitClump(s: State, b: number, k: Hit) {
   s.velAt(b, k.x / k.j, k.y / k.j, k.z / k.j, V, true); const dv = Math.min(k.j / s.pmass[b], 1.2 * Math.hypot(V[0], V[1], V[2])); if (dv < 1.6 || s.t < s.cool[b]) return; const bl = s.blds[s.bbld[b]], x = k.x / k.j, y = k.y / k.j, z = k.z / k.j, nl = Math.hypot(k.nx, k.ny, k.nz) || 1, nx = k.nx / nl, ny = k.ny / nl, nz = k.nz / nl, L = s.parts[b], M0 = s.bmass[b], E = 0.5 * M0 * dv * dv;
-  impact(s, x, y, z, nx, ny, nz, E, bl.car ? M.car : M.concrete);
+  impact(s, x, y, z, nx, ny, nz, E, bl.car ? bl.mat : M.concrete);
   if (bl.car) { // 车和街道物件：狠撞才掉零件
-    k.j = 0; s.cool[b] = s.t + 0.12; if (dv < 5) return; for (const p of L.slice()) { if (s.owner[p] !== b || s.parent[p] >= 0) continue; s.partPose(p, P); const d = Math.hypot(P[0] - x, P[1] - y, P[2] - z), a = (dv - 4) / 7 * Math.max(0, 1 - d / 3.2); if (a > s.tough[p] * s.brittle[p] * (0.6 + 0.8 * s.rand())) breakPiece(s, p, {}); }
-    if (dv > 6) spark(s, x, y, z, nx * 3, ny * 3 + 1, nz * 3, 14); splitBody(s, b); return;
+    k.j = 0; s.cool[b] = s.t + 0.12; let br = 1; for (const p of L) br = Math.min(br, s.brittle[p]); if (dv < 5 * Math.sqrt(br)) return; // 冻透的轻轻一摔就碎
+    for (const p of L.slice()) { if (s.owner[p] !== b || s.parent[p] >= 0) continue; s.partPose(p, P); const d = Math.hypot(P[0] - x, P[1] - y, P[2] - z), a = (dv - 4 * Math.sqrt(s.brittle[p])) / 7 * Math.max(0, 1 - d / 3.2); if (a > s.tough[p] * s.brittle[p] * (0.6 + 0.8 * s.rand())) breakPiece(s, p, {}); }
+    if (dv > 6 && (bl.mat === M.car || bl.mat === M.steel)) spark(s, x, y, z, nx * 3, ny * 3 + 1, nz * 3, 14); splitBody(s, b); return;
   }
   qrotInv(N, 0, s.pose, b * 7 + 3, nx, ny, nz); const hitParts = new Set(k.parts); savePre(s, b); k.j = 0; k.x = k.y = k.z = k.nx = k.ny = k.nz = 0; k.parts.clear(); s.cool[b] = s.t + 0.05;
   const cols: number[] = []; let lo = 99, hi = -99; for (const p of L) if ((s.kind[p] === K.column || s.kind[p] === K.core) && s.st[p] === INTACT && s.parent[p] < 0) { cols.push(p); lo = Math.min(lo, s.floor[p]); hi = Math.max(hi, s.floor[p]); }

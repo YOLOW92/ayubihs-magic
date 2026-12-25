@@ -10,12 +10,13 @@ import { kinds, type Kind } from './clutter';
 import { boxFaces, clip } from './testAsset';
 import type { View } from './view';
 
-const FLY = 3.2;
+/** 最久飞几秒：九十米高掉下来要四秒多。太短会停在半空 */ const FLY = 6;
 /** 不规则的小石块、薄片：方块随机削几刀，断面平直带棱角，像真的碎混凝土。几种形状轮着用，再靠缩放和朝向拉开差别 */
 function lump(seed: number, flat: number, layer: number, sharp: number, cuts = 3) {
   const r = mulberry(seed), pos: number[] = []; let F = boxFaces([0.55 + r() * 0.45, flat, 0.45 + r() * 0.4]);
   for (let k = 0; k < cuts; k++) { const a = r() * 6.283, b = sharp ? 0 : (r() - 0.5) * 2.2, n: V3 = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)]; let far = 0; for (const f of F) for (const v of f.v) far = Math.max(far, v[0] * n[0] + v[1] * n[1] + v[2] * n[2]); F = clip(F, n, far * (sharp ? 0.45 + 0.3 * r() : 0.62 + 0.25 * r())); }
-  for (const f of F) for (let i = 2; i < f.v.length; i++) pos.push(...f.v[0], ...f.v[i - 1], ...f.v[i]);
+  // 每个面从中心分开，中心往里或往外错一点：断面都是坑坑洼洼的，整片平的看着像水晶
+  for (const f of F) { const n = f.v.length, c: V3 = [0, 0, 0]; for (const v of f.v) for (let k = 0; k < 3; k++) c[k] += v[k] / n; const a = f.v[0], b = f.v[1], d = f.v[2], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], m: V3 = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...m) || 1, size = Math.sqrt(l), q = sharp || flat < 0.2 ? 0 : (r() - 0.62) * 0.3 * Math.min(1, size), s = r() * 0.3 - 0.15; for (let k = 0; k < 3; k++) c[k] += m[k] / l * q + u[k] * s; for (let i = 0; i < n; i++) pos.push(...c, ...f.v[i], ...f.v[(i + 1) % n]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const p = g.attributes.position, n = p.count; g.computeVertexNormals(); const uv = new Float32Array(n * 2), u1 = new Float32Array(n * 2), c = new Uint8Array(n * 4), s = r(); for (let i = 0; i < n; i++) { const N = g.attributes.normal, ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i)), k = ay >= ax && ay >= az ? 1 : ax > az ? 0 : 2; uv[i * 2] = (k === 0 ? p.getZ(i) : p.getX(i)) * 0.3 + s; uv[i * 2 + 1] = (k === 1 ? p.getZ(i) : p.getY(i)) * 0.3 + s * 3; // 贴图放大一些，小块上才看得出粗糙
      u1[i * 2] = layer; u1[i * 2 + 1] = s; c[i * 4] = 225; c[i * 4 + 1] = 70; c[i * 4 + 2] = 0; c[i * 4 + 3] = 150; }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(u1, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); return g;
@@ -61,8 +62,8 @@ class Pile {
 
 export function createGrit(ctx: Ctx, view: View, q: Query) {
   const hi = ctx.quality.level === 'high' ? 1 : ctx.quality.level === 'medium' ? 0.6 : 0.3, S = ctx.render.scene, M = ctx.render.cityMaterial('opaque'), G = ctx.render.cityMaterial('glass'), r = mulberry(99);
-  const rock = [new Pile(lump(1, 0.75, 2, 0), Math.round(1500 * hi)), new Pile(lump(2, 0.6, 2, 0), Math.round(1500 * hi)), new Pile(lump(3, 0.9, 1, 0), Math.round(1000 * hi))],
-    /** 石堆面上的碎石，5 到 40 厘米：填在大块和细料之间的那一档 */ stone = [new Pile(lump(11, 0.8, 2, 0, 5), Math.round(2200 * hi)), new Pile(lump(12, 0.42, 2, 0, 4), Math.round(2200 * hi)), new Pile(lump(13, 0.65, 1, 0, 4), Math.round(1500 * hi)), new Pile(lump(14, 0.3, 2, 0, 4), Math.round(1500 * hi))], tile = new Pile(lump(4, 0.13, 3, 0), Math.round(700 * hi)), brick = new Pile(lump(5, 0.7, 6, 0), Math.round(500 * hi)), shard = new Pile(lump(6, 0.07, 31, 1), Math.round(1800 * hi)), bits: { k: Kind; pile: Pile }[] = kinds().map(k => ({ k, pile: new Pile(k.geo, Math.round(k.cap * hi)) })), W = bits.reduce((a, b) => a + b.k.w, 0), all = [...rock, tile, brick, shard, ...stone, ...bits.map(b => b.pile)]; const solid = all.filter(p => p !== shard), sets = [new Bits(solid, M, ctx.render.renderer, ctx.render.camera), new Bits([shard], G, ctx.render.renderer, ctx.render.camera)]; solid.forEach((p, k) => p.join(sets[0], k)); shard.join(sets[1], 0); S.add(...sets); let budget = 0, frame = -1;
+  const rock = [new Pile(lump(1, 0.75, 2, 0), Math.round(1500 * hi)), new Pile(lump(2, 0.6, 2, 0), Math.round(1500 * hi)), new Pile(lump(3, 0.7, 2, 0), Math.round(1000 * hi))],
+    /** 石堆面上的碎石，5 到 25 厘米：填在大块和细料之间的那一档。再大的一律是真刚体，形状有凹凸、有钢筋 */ stone = [new Pile(lump(11, 0.8, 2, 0, 5), Math.round(2200 * hi)), new Pile(lump(12, 0.42, 2, 0, 4), Math.round(2200 * hi)), new Pile(lump(13, 0.5, 2, 0, 5), Math.round(1500 * hi)), new Pile(lump(14, 0.3, 2, 0, 4), Math.round(1500 * hi))], tile = new Pile(lump(4, 0.13, 3, 0), Math.round(700 * hi)), brick = new Pile(lump(5, 0.7, 6, 0), Math.round(500 * hi)), shard = new Pile(lump(6, 0.07, 31, 1), Math.round(1800 * hi)), bits: { k: Kind; pile: Pile }[] = kinds().map(k => ({ k, pile: new Pile(k.geo, Math.round(k.cap * hi)) })), W = bits.reduce((a, b) => a + b.k.w, 0), all = [...rock, tile, brick, shard, ...stone, ...bits.map(b => b.pile)]; const solid = all.filter(p => p !== shard), sets = [new Bits(solid, M, ctx.render.renderer, ctx.render.camera), new Bits([shard], G, ctx.render.renderer, ctx.render.camera)]; solid.forEach((p, k) => p.join(sets[0], k)); shard.join(sets[1], 0); S.add(...sets); let budget = 0, frame = -1;
   const throwOut = (P: (i: number) => Pile, n: number, pos: V3, vel: V3, spread: number, speed: number, size: number) => {
     if (ctx.time.frame !== frame) { frame = ctx.time.frame; budget = 110; } n = Math.min(Math.round(n * hi), budget); budget -= n;
     for (let i = 0; i < n; i++) {
@@ -80,7 +81,7 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
   /** 一笔细料落地：在石堆面上撒几块看得清形状的碎石，靠边的滚远一点 */
   const spill = (x: number, z: number, f: number, R: number) => {
     const n = Math.min(12, Math.round((1.2 + f * 24) * hi + r() * 0.9)); for (let i = 0; i < n; i++) {
-      const a = r() * 6.283, d = R * (0.2 + 1.15 * r()), px = x + Math.cos(a) * d * 0.5, pz = z + Math.sin(a) * d * 0.5, s = 0.035 + 0.3 * r() ** 3.2, far = r() < 0.18 ? 2.5 : 1, vx = Math.cos(a) * d * 0.9 * far, vz = Math.sin(a) * d * 0.9 * far, g0 = q.height(px, pz), lx = px + vx * 0.75, lz = pz + vz * 0.75;
+      const a = r() * 6.283, d = R * (0.2 + 1.15 * r()), px = x + Math.cos(a) * d * 0.5, pz = z + Math.sin(a) * d * 0.5, s = 0.035 + 0.14 * r() ** 2.4, far = r() < 0.18 ? 2.5 : 1, vx = Math.cos(a) * d * 0.9 * far, vz = Math.sin(a) * d * 0.9 * far, g0 = q.height(px, pz), lx = px + vx * 0.75, lz = pz + vz * 0.75;
       stone[(r() * 4) | 0].add(ctx.time.now, px, g0 + 0.35, pz, vx, 0.8 + r(), vz, q.height(lx, lz) - s * 0.25, s, r);
     }
   };

@@ -82,9 +82,10 @@ function push(s: State, b: number) { s.velDirty[b] = 1; s.touchBody(b); }
 export function crush(s: State, bl: Bld, p: number, own: number, vy: number) {
   const k = s.kind[p], m = s.mass[p]; if (s.parent[p] >= 0) { if (s.rand() < 0.5 || m < 60) grind(s, p); else { s.setAttach(p, -1); loose(s, p, false, 1.5, own, 0.1); } return; }
   if (k === K.glass || s.mat[p] === M.glass) { breakPiece(s, p, { crush: true }); return; }
-  s.partPose(p, P); const q = s.spare(), skin = s.skin[p]; if ((m < 45 && s.rand() > 0.25 * q) || s.rand() > 0.12 + 1.1 * q) { grind(s, p); return; }
+  // 忙的时候轻的才成渣；几百公斤的板、梁、墙整块掉下来压在一起，一件一个体，比碎成几块还省，堆里也才有一层层的楼板
+  s.partPose(p, P); const q = s.spare(), skin = s.skin[p], busy = s.rand() > 0.12 + 1.1 * q; if ((m < 45 && s.rand() > 0.25 * q) || (busy && (m < 260 || s.act.length > s.budget * 1.08))) { grind(s, p); return; }
   let ox = 0, oz = 0; if (skin) { const c = bl.pose, x = P[0] - c[0], z = P[2] - c[2], l = Math.hypot(x, z) || 1, v = (0.8 + 3.2 * s.rand() ** 1.5) * Math.min(1.2, 0.35 - vy * 0.09); ox = x / l * v; oz = z / l * v; }
-  const whole = !s.chunkN[p] || s.rand() < (k === K.slab ? 0.07 : k === K.beam ? 0.25 : m < 150 ? 0.6 : 0.04); breakPiece(s, p, { crush: true, whole, grind: (skin ? 0.3 : 0.42) + 0.5 * (1 - q), carry: 0.16, ox, oz, tumble: skin ? 2.4 : 0.9 });
+  const whole = !s.chunkN[p] || busy || s.rand() < (k === K.slab ? 0.16 : k === K.beam ? 0.25 : m < 150 ? 0.6 : 0.04); breakPiece(s, p, { crush: true, whole, grind: (skin ? 0.3 : 0.42) + 0.5 * (1 - q), carry: 0.16, ox, oz, tumble: skin ? 2.4 : 0.9 });
 }
 /** 一路往下掉的外墙、玻璃、招牌：掉得越久坏得越多 */
 function shed(s: State, bl: Bld, f: Fall) {

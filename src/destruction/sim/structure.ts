@@ -16,7 +16,7 @@ const bearing = (k: number) => k === K.column || k === K.core;
 export function initStructure(s: State, b: Bld) {
   const F = new Map<number, number[]>(); for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (bearing(s.kind[p])) { const f = s.floor[p]; if (!F.has(f)) F.set(f, []); F.get(f)!.push(p); } }
   let anchored = false; for (let i = 0; i < b.nP; i++) if (s.anchored[b.base + i]) anchored = true;
-  b.car = !anchored;
+  b.car = !anchored; { let h = -1; for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.mat[p] === M.car) { b.mat = M.car; break; } if (s.mass[p] > h) { h = s.mass[p]; b.mat = s.mat[p]; } } }
   if (b.mass > 30000) for (const f of [...F.keys()].sort((x, y) => x - y)) { // 灯杆、信号灯这类不按楼层算，只看连没连着
     const cols = F.get(f)!, n = cols.length; if (n < 3) continue; let y = 0, a = 0; for (const p of cols) { y += s.loc[p * 7 + 1] + 0.6 * s.half[p * 3 + 1]; a += s.half[p * 3] * s.half[p * 3 + 2]; }
     b.storeys.push({ cols, y: y / n, k: new Float32Array(cols.map(p => s.half[p * 3] * s.half[p * 3 + 2] / (a / n))), cap: new Float32Array(n), lean: 0 });
@@ -153,5 +153,5 @@ function release(s: State, b: Bld, set: Set<number>, big: boolean, lx = 0, lz = 
   }
 }
 /** 有东西没了：所在的楼要重算 */
-export function touch(s: State, p: number) { const b = s.blds[s.bldOf[p]]; if (s.owner[p] === REST) { b.dirty = true; b.hot = Math.max(b.hot, s.t + 0.5); } else if (s.owner[p] >= 0) s.splitQueue.add(s.owner[p]); }
+export function touch(s: State, p: number) { const b = s.blds[s.bldOf[p]]; if (s.owner[p] === REST) { b.sore = b.dirty = true; b.hot = Math.max(b.hot, s.t + 0.5); } else if (s.owner[p] >= 0) s.splitQueue.add(s.owner[p]); }
 export { PARTIAL, pmul };

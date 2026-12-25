@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Ctx, DamageQuery, Destruction, ForceField, GameEvents, MatKind, V3 } from '../core/contracts';
 import { loadAsset } from './asset';
-import { HIDDEN, MATS, REST, type Cmd, type FromWorker, type Snap, type ToWorker } from './defs';
+import { HIDDEN, MATS, REST, SINGLE, type Cmd, type FromWorker, type Snap, type ToWorker } from './defs';
 import { createGrit } from './grit';
 import { createRubble, type Rubble } from './rubble';
 import { Query } from './query';
@@ -19,7 +19,9 @@ export function create(ctx: Ctx): Destruction {
   send({ k: 'init', maxBodies: ctx.quality.maxBodies, seed: 7, log: ctx.params.has('test') });
   // 预热和别的模块的加载并行：先拿第一栋楼去物理线程里塌几遍，摆楼的时候等它跑完
   void loadAsset(ctx.params.get('b') === 'testbuilding' ? 'testbuilding' : 'zakkyo_a').then(L => send({ k: 'warm', def: L.def }), () => hot());
+  /** 按了重来、线程那边还没回话：在这之前的快照都是上一局的，只还缓冲，不派事件 */ let waiting = false;
   const eat = (s: Snap) => {
+    if (waiting) { if (!s.reset) { send({ k: 'buf', b: s.buf }, [s.buf]); return; } waiting = false; }
     view.consume(s); send({ k: 'buf', b: s.buf }, [s.buf]); oldest = s.oldest; settled = s.settled; lastStats = s.stats; if (trace) trace.push([+s.t.toFixed(2), s.stats.active, s.stats.last_ms, s.stats.hz, s.stats.walked]); for (const [k, b] of s.ext) if (b < 0) ext.delete(k); else ext.set(k, b);
     if (!s.rew && !ctx.time.rewinding) { if (s.dep.length) heap.add(s.dep, s.t); const t0 = performance.now(); for (const v of s.ev) { if (v.k === 'collapse') ashes(v.e as unknown as GameEvents['collapse'], s.t); else if (v.k === 'impact' && v.e.mat === 'car') view.dent(v.e.pos as V3, v.e.energy as number, s.t); ctx.bus.emit(v.k, v.e as GameEvents[typeof v.k]); } const ms = performance.now() - t0; evFrame += ms; }
   };
@@ -37,22 +39,25 @@ export function create(ctx: Ctx): Destruction {
     updateField(id, p) { const f = fields.get(id); if (!f) return; Object.assign(f, p); if (p.pos) f.pos = [...p.pos]; cmds.push({ c: 'field', id, f: { ...f } }); },
     removeField(id) { if (fields.delete(id)) cmds.push({ c: 'field', id, f: null }); },
     launch(o) { const e = ++nShot; cmds.push({ c: 'launch', ext: e, pos: [...o.pos], vel: [...o.vel], radius: o.radius, density: o.density, hit: o.onHitDamage }); return e; },
+    drive(id, o) { if (o) view.rides.set(id, o); cmds.push({ c: 'drive', id, o }); }, driven: id => view.riding.has(id),
     bodyPos(id, out) { return D.bodyPose!(id, out, QT); },
     bodyPose(id, pos, quat) {
       if (id >= 1000000) { const b = ext.get(id); if (b === undefined) return false; const j = b * 8, n = view.now; pos.set(n[j], n[j + 1], n[j + 2]); quat.set(n[j + 3], n[j + 4], n[j + 5], n[j + 6]); return true; }
       const i = view.insts[id]; if (!i) return false; let p = i.main; if (view.owner[p] === HIDDEN) { const c0 = view.chunk0[p]; for (p = c0; p < c0 + view.chunkN[i.main] && view.owner[p] === HIDDEN; p++); if (p >= c0 + view.chunkN[i.main]) return false; }
       view.partPose(p, PP); PL.fromArray(view.loc, p * 7); QL.fromArray(view.loc, p * 7 + 3); quat.set(PP[3], PP[4], PP[5], PP[6]).multiply(QL.invert()); pos.copy(PL).negate().applyQuaternion(quat); pos.x += PP[0]; pos.y += PP[1]; pos.z += PP[2]; return true;
     },
+    partPose(id, k, o) { const i = view.insts[id]; if (!i || k >= i.nParts) return false; const p = i.base + k, w = view.owner[p]; if (w === HIDDEN) return false; view.partPose(p, PP); for (let j = 0; j < 7; j++) o[j] = PP[j]; o[7] = w < 0 ? 1 : view.now[(w & ~SINGLE) * 8 + 7]; return true; },
     standing(id, at) {
       const n = view.insts[id]; if (!n) return false; const k = `${id}:${at[0].toFixed(1)},${at[1].toFixed(1)},${at[2].toFixed(1)}`; let p = nearP.get(k); if (p === undefined) { let bd = 1e9; p = n.base; for (let i = n.base; i < n.base + n.nP; i++) { const j = i * 7, h = i * 3, d = Math.max(0, Math.abs(view.loc[j] - at[0]) - view.half[h]) + Math.max(0, Math.abs(view.loc[j + 1] - at[1]) - view.half[h + 1]) + Math.max(0, Math.abs(view.loc[j + 2] - at[2]) - view.half[h + 2]); if (d < bd) { bd = d; p = i; } } nearP.set(k, p); } return view.owner[p] === REST;
     },
     raycast(o, d, max) { return q.cast(o, d, max); }, moveCapsule(p, d, r, h) { return q.move(p, d, r, h); }, groundHeight(x, z) { return q.height(x, z); },
     nearbyBodies(pos, radius, max) {
-      const out: { pos: V3; vel: V3; size: number; mat: MatKind }[] = [], n = view.now, dt = Math.max(1e-3, view.tB - view.tA); const one = (b: number) => { if (out.length >= max) return; const j = b * 8, L = view.parts[b]!; if ((n[j] - pos[0]) ** 2 + (n[j + 1] - pos[1]) ** 2 + (n[j + 2] - pos[2]) ** 2 > radius * radius) return; out.push({ pos: [n[j], n[j + 1], n[j + 2]], vel: [0, 1, 2].map(k => (view.b[j + k] - view.a[j + k]) / dt) as V3, size: view.rad[b], mat: mats[view.mat[L[0]]] }); };
+      const out: { pos: V3; vel: V3; size: number; mat: MatKind }[] = [], n = view.cen, dt = Math.max(1e-3, view.tB - view.tA); const one = (b: number) => { if (out.length >= max) return; const j = b * 3, L = view.parts[b]!; if ((n[j] - pos[0]) ** 2 + (n[j + 1] - pos[1]) ** 2 + (n[j + 2] - pos[2]) ** 2 > radius * radius) return; out.push({ pos: [n[j], n[j + 1], n[j + 2]], vel: view.speed(b, dt), size: view.rad[b], mat: mats[view.mat[L[0]]] }); };
       const cl = (v: number) => Math.max(0, Math.min(63, Math.floor(v / 4) + 32)); view.wide.forEach(one); for (let z = cl(pos[2] - radius), z1 = cl(pos[2] + radius); z <= z1; z++) for (let x = cl(pos[0] - radius), x1 = cl(pos[0] + radius); x <= x1; x++) view.grid[z * 64 + x]?.forEach(one); return out;
     },
     settled: () => settled && !cmds.length && !queue.length,
-    reset() { cmds = [{ c: 'reset' }]; grit.clear(); heap.clear(); fields.clear(); ext.clear(); },
+    /** 画面当帧就回到原样，不等线程；线程那边写回原样以后，车、贩卖机这些才重新交给它管 */
+    reset() { cmds = [{ c: 'reset' }]; grit.clear(); heap.clear(); fields.clear(); ext.clear(); view.reset(); view.tA = view.tB = ctx.time.now; oldest = ctx.time.now; settled = true; waiting = true; },
     get rewindDepth() { return Math.max(0, ctx.time.now - oldest); },
     setGround(g) { q.ground = g; send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'ground', ...g }] }); },
     addStatic(b) { q.addStatic(b); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'static', boxes: b }] }); },
@@ -63,6 +68,7 @@ export function create(ctx: Ctx): Destruction {
       const s = lastStats, o = { ...s, main_avg: +(mainSum / Math.max(1, mainN)).toFixed(2), main_max: +mainMax.toFixed(2), /** 本模块每帧各段：伤痕 石堆 碎石 收快照 摆放 零碎 */ seg: Array.from(seg, v => (v / Math.max(1, mainN)).toFixed(2)).join(' ') as never, /** 事件派给特效、声音等别的模块花的，不算本模块 */ ev_avg: +(evSum / Math.max(1, mainN)).toFixed(2), ev_max: +evMax.toFixed(2), work_max: +workMax.toFixed(1), delay_ms: +(delay * 1000).toFixed(1), underrun, warm_ms: hotInfo.ms, per_body: +hotInfo.per.toFixed(4), shown: view.batch.opaque.shown + view.batch.glass.shown, draws: Math.round((view.batch.opaque.draws + view.batch.glass.draws) / Math.max(1, mainN)), ktris: Math.round((view.batch.opaque.tris + view.batch.glass.tris) / 1000 / Math.max(1, mainN)), mverts: [view.batch.opaque, view.batch.glass].map(b => (b.inner._nextVertexStart / 1e6).toFixed(2) + '/' + (b.inner._nextIndexStart / 1e6).toFixed(2)).join(' ') as never, grit: grit.count(), heaps: heap.count(), depth_s: +D.rewindDepth.toFixed(1), settled: settled ? 1 : 0, parts: view.nParts, ...(err ? { error: err } : {}) }; seg.fill(0); mainMax = mainSum = mainN = workMax = underrun = evSum = evMax = 0; view.batch.opaque.draws = view.batch.glass.draws = view.batch.opaque.tris = view.batch.glass.tris = 0; return o;
     },
   };
+  /** 物理晚到时，画面最多顺着速度往前推多少秒 */ const AHEAD = 0.07;
   /** 测试时打印特别慢的帧花在哪 */
   const log = ctx.params.has('test'), mk = new Float64Array(8); let said = 0; const seg = new Float64Array(6);
   function step(c: Ctx) {
@@ -72,9 +78,9 @@ export function create(ctx: Ctx): Destruction {
     if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) { fields.clear(); grit.stop(); } }
     if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); grit.ride(t.now); grit.upload(); return; } grit.topping(t.now);
     // 画面比物理晚一点点：晚多少按最近的到达情况自动定，保证前后两个快照都在手里
-    const newest = queue.length ? queue[queue.length - 1].t : view.tB, lag = t.now - newest; if (det) delay = 1 / 60; else { const want = Math.min(0.12, Math.max(lag + 0.004, 0.018)); delay += (want - delay) * (want > delay ? 0.35 : 0.01); }
-    const at = t.now - delay; let n = 0; while (queue.length && (view.tB < at - 1e-6 || queue[0].reset || queue[0].rew)) { eat(queue.shift()!); n++; } if (view.tB < at - 0.001 && !settled) underrun++; mk[4] = performance.now();
-    const w = view.tB - view.tA; view.pose(w > 1e-6 ? Math.max(0, Math.min(1, (at - view.tA) / w)) : 1); mk[5] = performance.now(); grit.ride(t.now); grit.upload(); mk[6] = performance.now(); for (let k = 0; k < 6; k++) seg[k] += mk[k + 1] - mk[k]; seg[3] -= evFrame;
+    const newest = queue.length ? queue[queue.length - 1].t : view.tB, lag = t.now - newest; if (det) delay = 1 / 60; else { const want = Math.min(0.19, Math.max(lag + 0.004, 0.018)); delay += (want - delay) * (want > delay ? 0.35 : 0.01); }
+    const at = t.now - delay; let n = 0; while (queue.length && (waiting || view.tB < at - 1e-6 || queue[0].reset || queue[0].rew)) { eat(queue.shift()!); n++; } const starve = settled ? 0 : at - view.tB; if (starve > AHEAD) underrun++; mk[4] = performance.now();
+    const w = view.tB - view.tA, ahead = starve > 0 && w > 0.004 ? Math.min(AHEAD, starve) : 0; view.pose(w > 1e-6 ? Math.max(0, Math.min(1 + ahead / w, (at - view.tA) / w)) : 1); if (ahead) view.shownAt = view.tB + ahead; mk[5] = performance.now(); grit.ride(t.now); grit.upload(); mk[6] = performance.now(); for (let k = 0; k < 6; k++) seg[k] += mk[k + 1] - mk[k]; seg[3] -= evFrame;
     if (log && mk[5] - mk[0] - evFrame > 12 && t.frame > 60 && said++ < 20) console.log(`@慢帧 ${t.now.toFixed(2)} 伤痕 石堆 碎石 收快照(${n}，其中事件 ${evFrame.toFixed(0)}) 摆放 = ${[1, 2, 3, 4, 5].map(k => (mk[k] - mk[k - 1]).toFixed(0)).join(' ')}`);
   }
   // 自动检查要看里面：每块离原位多远、归谁
@@ -86,5 +92,5 @@ export function create(ctx: Ctx): Destruction {
 export async function rehearse(ctx: Ctx, step: (n: number, dt: number) => Promise<void>, frames = 100) {
   const v = (window as unknown as { __destr: { view: View } }).__destr.view, n = v.insts.find(i => i && i.nP > 200 && !i.fixed && i.L.json.pieces.some(p => i.L.json.protos[p.p].kind === 'column')); if (!n) return false; const J = n.L.json;
   J.pieces.forEach((p, i) => { if (J.protos[p.p].kind === 'column' && p.floor === 0) ctx.destruction.damage({ shape: 'sphere', pos: [...v.rest.subarray((n.base + i) * 7, (n.base + i) * 7 + 3)] as V3, radius: 0.7, amount: 30, kind: 'blast', impulse: 4 }); });
-  for (let k = 0; k < frames; k++) await step(1, 1 / 30); ctx.destruction.reset(); ctx.bus.emit('reset', {}); await step(3, 1 / 60); return true;
+  ctx.spells?.warm?.(); /* 塌楼的同时把爆炎、引力、地裂也真放一遍 */ for (let k = 0; k < frames; k++) await step(1, 1 / 30); ctx.destruction.reset(); ctx.bus.emit('reset', {}); await step(3, 1 / 60); return true;
 }

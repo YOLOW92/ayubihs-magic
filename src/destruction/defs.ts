@@ -1,5 +1,6 @@
 // 主线程和物理线程共用的编号、消息格式。改这里两边要一起改。
 import type { DamageQuery, ForceField, MatKind, V3 } from '../core/contracts';
+import type { Drive } from './drive';
 
 export const MATS: MatKind[] = ['concrete', 'tile', 'brick', 'steel', 'glass', 'wood', 'asphalt', 'plastic', 'car', 'fabric', 'soil'];
 export const M = { concrete: 0, tile: 1, brick: 2, steel: 3, glass: 4, wood: 5, asphalt: 6, plastic: 7, car: 8, fabric: 9, soil: 10 } as const;
@@ -32,6 +33,7 @@ export type Cmd =
   | { c: 'field'; id: number; f: ForceField | null }
   | { c: 'launch'; ext: number; pos: V3; vel: V3; radius: number; density: number; hit?: Partial<DamageQuery> }
   | { c: 'kill'; ext: number }
+  | { c: 'drive'; id: number; o: Drive | null }
   | { c: 'ground'; x0: number; z0: number; step: number; nx: number; nz: number; y: Int16Array | Float32Array; scale: number }
   | { c: 'static'; boxes: { pos: V3; half: V3; yaw?: number; mat?: MatKind }[] }
   | { c: 'reset' };
@@ -54,6 +56,6 @@ export interface Snap {
   /** 投射物外部号 → 体号，-1 表示没了 */ ext: [number, number][];
   oldest: number; rew: boolean; settled: boolean; /** 整个世界重来：画面先回到初始再套 ops */ reset: boolean;
   /** 成对：[楼号, 发抖程度] */ trem: number[];
-  stats: Record<string, number>;
+  stats: Record<string, number>; /** 按时刻表走着的整件：成对 [件号, 体号] */ drv?: number[];
 }
 export type FromWorker = Snap | { k: 'ready' } | { k: 'warm'; per: number; ms: number } | { k: 'sync'; id: number } | { k: 'error'; msg: string };

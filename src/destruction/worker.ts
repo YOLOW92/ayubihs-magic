@@ -6,7 +6,7 @@ import { Sim } from './sim/sim';
 import { mix } from './sim/state';
 import { warmUp } from './sim/warm';
 
-let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false, said = 0, /** 这台机器带一个活动块大约几毫秒 */ unit = 0.012; const syncs: number[] = []; /** 弱机器：算完一步歇一会儿，把核让给画面，忙的时候物理慢一点 */ let free = 0;
+let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false, said = 0, /** 这台机器带一个活动块大约几毫秒 */ unit = 0.012; const syncs: number[] = []; /** 弱机器：算完一步歇一会儿，把核让给画面，忙的时候物理慢一点 */ let free = 0; /** 最近一步从开始到下一步开始隔多久（毫秒，含歇的） */ let pace = 0;
 /** 只有两三个核的机器：物理线程和主线程、显卡进程抢核，预热时量的数字到真画面里要翻几倍 */ const weak = (navigator.hardwareConcurrency || 8) <= 4;
 const port = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const chan = new MessageChannel(); chan.port1.onmessage = () => { queued = false; pump(); };
@@ -21,8 +21,9 @@ function pump() {
       while (s.s.t < target - 1e-4 && n++ < 600) { s.advance(1 / 60); send(); } }
     else if (s.s.t < target - h * 0.5) {
       if (weak && performance.now() < free) { if (!queued) { queued = true; setTimeout(() => { queued = false; pump(); }, Math.max(1, free - performance.now())); } return; }
-      if (s.s.t < target - 0.12) s.s.t = target - 0.12; // 跟不上：跳过欠的时间，看着像慢动作，但不卡
-      const ms = s.advance(h); send(); if (weak && ms > 6) free = performance.now() + ms * 0.5; if (s.marks && ms > 70 && said++ < 24) { const M = s.marks; console.log(`@慢步 ${s.s.t.toFixed(2)} ${ms.toFixed(0)}ms 动${s.s.act.length} 命令 结构 分体 同步 解算 读回 撞击 = ${M.slice(1).map((v, i) => (v - M[i]).toFixed(0)).join(' ')}`); } if (s.s.act.length > 60) { const want = s.s.act.length * (h < 0.02 ? 11 : 20) / Math.max(1, s.cost), B = s.s; B.budget += (Math.max(130, Math.min(B.maxBodies * 0.6, want)) - B.budget) * (want < B.budget ? 0.08 : 0.02); } // 算不过来就少出碎块、多出细料，宽裕了再慢慢放开
+      // 偶尔慢一步：欠的时间后面补上。一直跟不上：不攒着，跳过欠的，看着像慢动作；攒着只会让画面永远差那一截，等不到新位置就一顿一顿的
+      const owe = pace > h * 1000 ? h * 1.25 : 0.12; if (s.s.t < target - owe) s.s.t = target - owe;
+      const ms = s.advance(h); send(); pace += ((weak && ms > 6 ? ms * 1.5 : ms) - pace) * 0.15; if (weak && ms > 6) free = performance.now() + ms * 0.5; if (s.marks && ms > 70 && said++ < 24) { const M = s.marks; console.log(`@慢步 ${s.s.t.toFixed(2)} ${ms.toFixed(0)}ms 动${s.s.act.length} 命令 结构 分体 同步 解算 读回 撞击 = ${M.slice(1).map((v, i) => (v - M[i]).toFixed(0)).join(' ')}`); } if (s.s.act.length > 60) { const want = s.s.act.length * (h < 0.02 ? 11 : 20) / Math.max(1, s.cost), B = s.s; B.budget += (Math.max(130, Math.min(B.maxBodies * 0.6, want)) - B.budget) * (want < B.budget ? 0.08 : 0.02); } // 算不过来就少出碎块、多出细料，宽裕了再慢慢放开
       if (s.s.act.length > 80) unit += (ms / s.s.act.length - unit) * 0.03; if (h < 0.02 && s.s.act.length > 80 && s.s.act.length * unit > 11) { h = 1 / 30; slow = fast = 0; } // 看个数就知道 60 步跑不动，别等慢了才降
       if (h < 0.02) { slow = ms > 14.5 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 8) { h = 1 / 30; slow = fast = 0; } } else { fast = ms < 8 ? fast + 1 : 0; if (fast > 45) { h = 1 / 60; fast = slow = 0; } }
       if (s.s.t < target - h * 0.5) later();

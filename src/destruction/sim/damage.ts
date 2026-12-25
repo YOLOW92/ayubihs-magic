@@ -2,7 +2,7 @@
 import type { DamageQuery } from '../../core/contracts';
 import { HIDDEN, K, M, REST } from '../defs';
 import { dust, fracture, glass, spark } from './events';
-import { CP, distObb, qrot } from './math';
+import { CP, distObb, pmul, qrot, qrotInv } from './math';
 import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, TOTAL, type State } from './state';
 import { touch } from './structure';
 
@@ -48,32 +48,53 @@ export function breakPiece(s: State, p: number, o: BreakOpt) {
     s.setSt(p, GONE); dropStubs(s, p); s.setNode(p, HIDDEN); stuck(s, p, o); glass(s, px, py, pz, T[0], T[1], T[2], 4 * hx * hy * hz / Math.min(hx, hy, hz), V); return;
   }
   const size = Math.cbrt(8 * hx * hy * hz), free = room(s, n + 1);
+  // 塌的时候整件掉下来的：磕掉一两个角，剩下的还是一整块，断口露出来。直角方板到处都是就假了
+  const chip = o.whole && o.grind !== undefined && n > 2 && free > 2 && stone(s, p);
   // 没有预切块，或位置不够：整件脱落
-  if (!n || o.whole || free < n + 2) {
+  if (!chip && (!n || o.whole || free < n + 2)) {
     if (own >= 0 && s.single[own]) { if (w) { kick(s, w, px, py, pz, s.mass[p]); for (let k = 0; k < 3; k++) s.lv[own * 3 + k] += V[k]; s.velDirty[own] = 1; s.touchBody(own); } return; }
     if (free < 2) { grind(s, p); return; }
     dropStubs(s, p); if (w) kick(s, w, px, py, pz, s.mass[p]); else { V[0] = o.ox ?? 0; V[1] = 0; V[2] = o.oz ?? 0; } if (o.grind !== undefined && stone(s, p)) s.drop(px + V[0] * 0.3, py, pz + V[2] * 0.3, s.mass[p], 0, 1.8); loose(s, p, !!w || o.ox !== undefined, w ? 2.5 : o.tumble ?? 0.8, own, o.carry ?? 1); if (!w) fracture(s, px, py, pz, size * 0.4, s.mat[p], V, 2); return;
   }
   // 哪些碎块飞、哪些当断茬留下
+  const st0 = stone(s, p);
   const fly: number[] = []; const frame = s.kind[p] === K.wall && s.mat[p] === M.steel && s.mass[p] < 80; /* 窗框：缺一截就整个掉，不留半根立在空窗洞里 */ const keepable = (own === REST || !s.single[own]) && !frame && !(o.grind !== undefined && own >= 0);
   for (let c = c0; c < c0 + n; c++) {
     let f = true; if (keepable && w) { s.partPose2(c, P, own); f = w.amount * (1 - Math.hypot(P[0] - w.x, P[1] - w.y, P[2] - w.z) / w.r) > 0.5 * s.tough[p] * s.brittle[p]; }
     else if (keepable && o.crush && s.kind[p] === K.column) f = s.rand() < 0.8; if (f) fly.push(c);
   }
-  if (!fly.length) { let best = c0, bd = 1e9; for (let c = c0; c < c0 + n; c++) { s.partPose2(c, P, own); const d = w ? Math.hypot(P[0] - w.x, P[1] - w.y, P[2] - w.z) : 0; if (d < bd) { bd = d; best = c; } } fly.push(best); }
-  const partial = fly.length < n * 0.45 && s.kind[p] !== K.column && s.kind[p] !== K.core;
-  s.setSt(p, partial ? PARTIAL : GONE); const flying = new Set(fly);
+  // 不全散：离力远的那几块还由钢筋连着，成一大块飞出去，摔狠了再散。所以一堆里大的占一半多，碎的填缝，不会个个一样大
+  if (chip) { fly.length = 0; const all: [number, number][] = []; for (let c = c0; c < c0 + n; c++) all.push([Math.hypot(s.loc[c * 7] - s.loc[p * 7], s.loc[c * 7 + 1] - s.loc[p * 7 + 1], s.loc[c * 7 + 2] - s.loc[p * 7 + 2]) * (0.7 + 0.6 * s.rand()), c]); all.sort((a, b) => b[0] - a[0]); for (let q = 0; q < (n > 5 && s.rand() < 0.5 ? 2 : 1); q++) fly.push(all[q][1]); }
+  const lump = chip ? all0(c0, n, fly) : st0 && !frame && n > 2 && fly.length > n * 0.7 ? clinch(s, p, own, fly, o) : [];
+  if (!fly.length && !lump.length) { let best = c0, bd = 1e9; for (let c = c0; c < c0 + n; c++) { s.partPose2(c, P, own); const d = w ? Math.hypot(P[0] - w.x, P[1] - w.y, P[2] - w.z) : 0; if (d < bd) { bd = d; best = c; } } fly.push(best); }
+  const partial = !lump.length && fly.length < n * 0.45 && s.kind[p] !== K.column && s.kind[p] !== K.core;
+  if (partial) s.boxed[p] = 0; s.setSt(p, partial ? PARTIAL : GONE); const flying = new Set(fly); for (const c of lump) flying.add(c);
   for (let c = c0; c < c0 + n; c++) if (!flying.has(c)) { const h = partial ? p : holder(s, p, c); if (h < 0) fly.push(c); else { s.setAttach(c, h); s.setOwner(c, own); } }
   // 断柱的料有一部分直接成粉，其余往旁边崩；不然五截碎块原样摞着还能把楼顶住
-  const col = s.kind[p] === K.column, st = stone(s, p); let fine = 0, solid = 0; if (col && o.grind === undefined && fly.length > 2) for (let q = 0, m = Math.round(fly.length * 0.35); q < m; q++) fine += s.mass[fly.splice(Math.floor(s.rand() * fly.length), 1)[0]];
-  const crowd = w && st && fly.length > 2 ? 0.9 * (1 - s.budget / Math.max(1, s.act.length)) : 0; if (crowd > 0) for (let q = fly.length - 1; q > 0; q--) if (s.rand() < crowd) fine += s.mass[fly.splice(q, 1)[0]]; // 在动的已经超了：炸出来的多数直接成渣，石堆照涨，只是少几块飞的
-  if (o.grind) for (let q = fly.length - 1; q >= 0; q--) if (s.rand() < o.grind) fine += s.mass[fly.splice(q, 1)[0]]; if (o.grind !== undefined) for (const c of fly) solid += s.mass[c]; if (st && fine + solid > 0) s.drop(px + (o.ox ?? 0) * 0.3, py, pz + (o.oz ?? 0) * 0.3, fine + solid, fine, o.grind === undefined ? 1.1 : 1.5 + 1.3 * s.rand());
+  const col = s.kind[p] === K.column, st = st0; let fine = 0, solid = 0; if (col && o.grind === undefined && fly.length > 2) for (let q = 0, m = Math.round(fly.length * 0.35); q < m; q++) fine += s.mass[fly.splice(Math.floor(s.rand() * fly.length), 1)[0]];
+  if (o.grind) for (let q = fly.length - 1; q >= 0; q--) if (s.rand() < o.grind) fine += s.mass[fly.splice(q, 1)[0]]; if (o.grind !== undefined) { for (const c of fly) solid += s.mass[c]; for (const c of lump) solid += s.mass[c]; } if (st && fine + solid > 0) s.drop(px + (o.ox ?? 0) * 0.3, py, pz + (o.oz ?? 0) * 0.3, fine + solid, fine, o.grind === undefined ? 1.1 : 1.5 + 1.3 * s.rand());
   let vx = 0, vy = 0, vz = 0; for (const c of fly) { s.partPose2(c, Q, own); if (w) kick(s, w, Q[0], Q[1], Q[2], s.mass[c]); else for (let k = 0; k < 3; k++) V[k] = (s.rand() - 0.5) * (o.grind !== undefined ? 1 : o.crush ? 2.4 : 1.2) + (k === 0 ? o.ox ?? 0 : k === 2 ? o.oz ?? 0 : 0); if (col && o.grind === undefined) { const a = s.rand() * 6.283; V[0] += Math.cos(a) * 2.6; V[2] += Math.sin(a) * 2.6; } loose(s, c, true, w ? 7 : o.tumble ?? 3, own, o.carry ?? 1); vx += V[0]; vy += V[1]; vz += V[2]; }
-  if (!partial) { dropStubs(s, p); s.setNode(p, HIDDEN); } else { s.touchBodyOf(p); trim(s, p); } const nf = Math.max(1, fly.length); T[0] = vx / nf; T[1] = vy / nf; T[2] = vz / nf;
+  if (lump.length) { dropStubs(s, p); s.setNode(p, HIDDEN); hold(s, p, own, lump, w, o); } else if (!partial) { dropStubs(s, p); s.setNode(p, HIDDEN); } else { s.touchBodyOf(p); trim(s, p); } const nf = Math.max(1, fly.length); T[0] = vx / nf; T[1] = vy / nf; T[2] = vz / nf;
   fracture(s, px, py, pz, size, s.mat[p], T, Math.max(2, fly.length)); if (s.mat[p] <= M.brick) dust(s, px, py, pz, 0.6 + size * 0.7, 0.55, T[0] * 0.4, T[1] * 0.4, T[2] * 0.4); else if (s.mat[p] === M.steel || s.mat[p] === M.car) spark(s, px, py, pz, T[0], T[1], T[2], 12);
 }
+const all0 = (c0: number, n: number, not: number[]) => { const L: number[] = []; for (let c = c0; c < c0 + n; c++) if (!not.includes(c)) L.push(c); return L; };
+/** 从要飞的里头挑出一串挨着的，留成一大块，并从 fly 里去掉。受力狠的地方挑不出来，全碎 */
+function clinch(s: State, p: number, own: number, fly: number[], o: BreakOpt): number[] {
+  const fall = o.grind !== undefined; if (s.rand() > (o.blow ? 0.55 : fall ? 0.85 : 0.62)) return []; const w = o.blow, need = 0.5 * s.tough[p] * s.brittle[p], hard = (c: number) => { if (!w) return 0; s.partPose2(c, P, own); return w.amount * (1 - Math.hypot(P[0] - w.x, P[1] - w.y, P[2] - w.z) / w.r) / need; };
+  const F = fly.map(c => ({ c, f: hard(c) })).filter(q => q.f < 4.5); if (F.length < 2) return []; F.sort((a, b) => a.f - b.f); const want = Math.max(2, Math.round(fly.length * ((fall ? 0.45 : 0.4) + 0.4 * s.rand()))), L = [w ? F[0].c : F[Math.floor(s.rand() * F.length)].c];
+  for (let more = true; more && L.length < want;) { more = false; for (const { c } of F) if (!L.includes(c) && L.some(x => s.apart(c, x) < 0.02)) { L.push(c); more = true; break; } } if (L.length < 2) return []; for (const c of L) fly.splice(fly.indexOf(c), 1); return L;
+}
+/** 把这几块装成一个体：坐标还是整件资产的，和楼里掉下来的一片用同一套 */
+function hold(s: State, p: number, own: number, L: number[], w: Blow | undefined, o: BreakOpt) {
+  const b = s.blds[s.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) s.cutLink(b.adjLink[a]);
+  if (own < 0) A7.set(b.pose); else if (!s.single[own]) A7.set(s.pose.subarray(own * 7, own * 7 + 7)); else { /* 单件的体用的是件自己的坐标，换回整件资产的 */ const l = s.loc, k = p * 7; qrotInv(I7, 0, l, k + 3, -l[k], -l[k + 1], -l[k + 2]); I7[3] = -l[k + 3]; I7[4] = -l[k + 4]; I7[5] = -l[k + 5]; I7[6] = l[k + 6]; pmul(A7, 0, s.pose, own * 7, I7, 0); }
+  let m = 0; Q[0] = Q[1] = Q[2] = 0; for (const c of L) { const q = s.mass[c]; m += q; for (let k = 0; k < 3; k++) Q[k] += q * s.loc[c * 7 + k]; } qrot(Q, 0, A7, 3, Q[0] / m, Q[1] / m, Q[2] / m); for (let k = 0; k < 3; k++) Q[k] += A7[k];
+  if (w) kick(s, w, Q[0], Q[1], Q[2], m); else { V[0] = (s.rand() - 0.5) * 0.8 + (o.ox ?? 0) * 0.8; V[1] = 0; V[2] = (s.rand() - 0.5) * 0.8 + (o.oz ?? 0) * 0.8; } const cr = o.carry ?? 1; if (own >= 0) { s.velAt(own, Q[0], Q[1], Q[2], T); for (let k = 0; k < 3; k++) V[k] += T[k] * cr; } for (let k = 0; k < 3; k++) { V[k] = Math.max(-45, Math.min(45, V[k])); V[3 + k] = (s.rand() - 0.5) * (w ? 3 : o.tumble ?? 1.2) + (own >= 0 ? s.av[own * 3 + k] * cr : 0); }
+  const n = s.newBody(b.id, false, A7, 0, V); if (n < 0) return; s.lump[n] = 1; s.boxed[p] = L.length > s.chunkN[p] * 0.74 ? 1 : 0; s.setSt(p, PARTIAL); s.setOwner(p, n); for (const c of L) { s.setAttach(c, p); s.setOwner(c, n); }
+}
+const A7 = new Float64Array(7), I7 = new Float64Array(7);
 /** 贴在玻璃上的招贴、贴纸：玻璃一碎就跟着碎 */
-function stuck(s: State, p: number, o: BreakOpt) { const b = s.blds[s.bldOf[p]], i = p - b.base; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if ((s.kind[q] === K.prop || s.kind[q] === K.sign) && s.mass[q] < 6 && s.half[q * 3] * s.half[q * 3 + 1] * s.half[q * 3 + 2] / Math.max(s.half[q * 3], s.half[q * 3 + 1], s.half[q * 3 + 2]) < 0.02 && s.st[q] === INTACT && s.owner[q] !== HIDDEN) breakPiece(s, q, o.blow ? { blow: { ...o.blow, amount: 40 } } : { crush: true }); } }
+function stuck(s: State, p: number, o: BreakOpt) { const b = s.blds[s.bldOf[p]], i = p - b.base; if (b.car) return; for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a]; if ((s.kind[q] === K.prop || s.kind[q] === K.sign) && s.mass[q] < 6 && s.half[q * 3] * s.half[q * 3 + 1] * s.half[q * 3 + 2] / Math.max(s.half[q * 3], s.half[q * 3 + 1], s.half[q * 3 + 2]) < 0.02 && s.st[q] === INTACT && s.owner[q] !== HIDDEN) breakPiece(s, q, o.blow ? { blow: { ...o.blow, amount: 40 } } : { crush: true }); } }
 /** 残缺的一件：够不着的连接断开，和谁都不挨着的残块掉下去 */
 function trim(s: State, p: number) {
   // 别的断茬挂在这件上的：它挨着的那一角没了，也掉
@@ -133,7 +154,7 @@ export function applyDamage(s: State, q: DamageQuery, near0 = 0, near1 = Infinit
       const r2 = s.rad[b] * s.rad[b] * 0.45 + 0.05, rx = tx - cx, ry = ty - cy, rz = tz - cz, wx = (ry * V[2] - rz * V[1]) * f / r2, wy = (rz * V[0] - rx * V[2]) * f / r2, wz = (rx * V[1] - ry * V[0]) * f / r2, wl = Math.hypot(wx, wy, wz), ws = wl > 9 ? 9 / wl : 1;
       s.av[j] += wx * ws; s.av[j + 1] += wy * ws; s.av[j + 2] += wz * ws; s.velDirty[b] = 1; s.touchBody(b);
     }
-    for (const p of L.slice()) { if (s.owner[p] !== b) continue; if (s.parent[p] >= 0) { if (s.attach[p] >= 0) { const h = s.parent[p]; if (erode(p, b) && s.st[h] === PARTIAL) { let l = 0; for (let c = s.chunk0[h]; c < s.chunk0[h] + s.chunkN[h]; c++) if (s.attach[c] === h) l++; if (l < s.chunkN[h] * 0.5) gone(s, h); else trim(s, h); } } continue; } if (s.st[p] !== INTACT) continue; s.partPose(p, Q7); test(p, Q7); }
+    for (const p of L.slice()) { if (s.owner[p] !== b) continue; if (s.parent[p] >= 0) { if (s.attach[p] >= 0) { const h = s.parent[p]; if (erode(p, b) && s.st[h] === PARTIAL) { s.unbox(h); let l = 0; for (let c = s.chunk0[h]; c < s.chunk0[h] + s.chunkN[h]; c++) if (s.attach[c] === h) l++; if (l < s.chunkN[h] * 0.5) gone(s, h); else trim(s, h); } } continue; } if (s.st[p] !== INTACT) continue; s.partPose(p, Q7); test(p, Q7); }
   }
 }
 const Q7 = new Float64Array(7);

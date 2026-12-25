@@ -10,7 +10,7 @@ export interface GameTime { now: number; dt: number; real: number; realDt: numbe
 
 export interface GameEvents {
   /** 爆炸光/冲击。strength 1 = 一枚爆炎 */
-  explosion: { pos: V3; radius: number; strength: number };
+  explosion: { pos: V3; radius: number; strength: number; /** 贴着墙炸时墙面的朝外方向，火往这边喷 */ normal?: V3 };
   /** 物体撞击：声音、粉尘、火花按 mat 和 energy（焦耳量级）取 */
   impact: { pos: V3; normal: V3; energy: number; mat: MatKind };
   /** 一个构件碎裂 */
@@ -55,7 +55,8 @@ export interface Hit { point: THREE.Vector3; normal: THREE.Vector3; distance: nu
 export interface ForceField {
   type: 'attract' | 'vortex' | 'wind' | 'uplift' | 'zeroG';
   pos: V3; radius: number; strength: number;
-  dir?: V3; height?: number; hold?: number; maxMass?: number; damping?: number;
+  dir?: V3; height?: number; hold?: number; maxMass?: number; damping?: number; /** attract：团抱多紧（默认 1.1，越小越紧）、转多快（弧度每秒，默认 .3） */ pack?: number; spin?: number; /** zeroG：给了就让里面的东西一起以这个速度走，不论轻重 */ vel?: V3;
+  /** vortex：四百公斤以上的大件（车）留在离地这段高度里绕圈，不飞出画面上沿 */ band?: [number, number];
 }
 export type DamageKind = 'blast' | 'quake' | 'crush' | 'cut' | 'frost' | 'heat' | 'wind';
 export interface DamageQuery {
@@ -80,6 +81,8 @@ export interface Destruction extends System {
   bodyPose?(id: number, pos: THREE.Vector3, quat: THREE.Quaternion): boolean;
   /** 楼（spawn 编号）上某处的构件还在不在原位，local 是资产本地坐标。楼上的招牌灯、射灯据此熄灭 */
   standing?(id: number, local: V3): boolean;
+  /** spawn 编号 id 的第 k 件（先是 json 的 pieces，再接各件的碎块）现在的位姿：out 写位置 3、四元数 4、缩放 1。看不见时返回 false。电线挂点、散开的人偶跟着件走 */
+  partPose?(id: number, k: number, out: Float64Array): boolean;
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null;
   /** 角色胶囊移动用：返回修正后的位移和是否着地 */
   moveCapsule(pos: THREE.Vector3, delta: THREE.Vector3, radius: number, height: number): { grounded: boolean };
@@ -90,6 +93,11 @@ export interface Destruction extends System {
   reset(): void;
   /** 可以倒流的秒数 */
   readonly rewindDepth: number;
+  /** 让一个没有地基的整件按时刻表沿直线滑行（电车）。rows 每行 [起始时刻, 起始路程, 速度, 加速度]，位置 = 摆放位置 + dir * 路程；period 为 0 时用绝对时间。
+   *  没人碰时不占物理；被打、被撞、被力场拉到，或传 null，当步变成普通动体，带着此刻的速度。hide：路程超出就不画、不碰撞。倒流到脱轨之前自动变回按表走 */
+  drive?(id: number, o: { dir: V3; rows: Float64Array; period: number; hide: [number, number] } | null): void;
+  /** 这一件现在是不是还在按表走 */
+  driven?(id: number): boolean;
   /** 测试步进用：等物理线程把刚才那一步算完并回传。必须实现，否则截图不可复现 */
   sync?(): Promise<void>;
   /** 真实路面高度（人行道、放坡）。y[iz*nx+ix] * scale 是米，格点在 (x0+ix*step, z0+iz*step)。不调用就是 y=0 平地。街区模块 init 时调一次 */
@@ -111,7 +119,7 @@ export interface Fx extends System { spawn(kind: FxKind, p: FxParams): FxHandle 
 export interface Lights extends System {
   flash(o: { pos: V3; color: V3; intensity: number; range: number; duration: number; curve?: (age: number) => number; shadow?: boolean; /** 聚光：照射方向和半角（弧度），不给就是点光 */ dir?: V3; angle?: number }): { pos: V3; intensity: number; stop(): void };
   /** 全屏瞬时照亮（落雷）。amount 1 = 街道接近全白 */
-  skyFlash(amount: number, duration: number, dir?: V3): void;
+  skyFlash(amount: number, duration: number, dir?: V3, /** 雷柱钻进云里的那一点：云底从那儿亮起来 */ top?: V3): void;
 }
 
 export interface Render extends System {
@@ -123,7 +131,7 @@ export interface Render extends System {
   /** 屏幕空间扭曲源（热浪、引力透镜、冲击波）。每帧 late 前登记，strength 可正可负 */
   distort(o: { pos: V3; radius: number; strength: number; kind: 'lens' | 'haze' | 'ring' }): void;
   /** 贴地/贴墙贴花：焦黑、霜、裂缝。birth 是 now，倒流到 birth 之前自动消失 */
-  decal(o: { pos: V3; normal: V3; radius: number; kind: 'scorch' | 'frost' | 'crack' | 'dust' | 'wet'; birth: number; grow?: number; seed?: number }): void;
+  decal(o: { pos: V3; normal: V3; radius: number; kind: 'scorch' | 'frost' | 'crack' | 'dust' | 'wet' | /** 雷劈出来的树枝状焦痕，先发红两秒 */ 'bolt'; birth: number; grow?: number; seed?: number }): void;
   /** 城市统一材质：贴图数组 + 顶点属性，见 docs/CONTRACTS.md */
   cityMaterial(kind: 'opaque' | 'glass'): THREE.Material;
   /** 供电 0..1，按位置衰减；落雷停电用 */
@@ -159,6 +167,8 @@ export interface Spells {
   cancel?(): void;
   /** 最近一次“还没好就点”的真实时刻，准星据此抖一下 */
   readonly dry?: number;
+  /** 加载排练用：把几个法术空放一遍，之后必须重置整局 */
+  warm?(): void;
 }
 
 export interface Ctx {
