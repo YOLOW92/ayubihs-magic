@@ -1,5 +1,5 @@
 #!/bin/bash
-# 打包：构建 → 拼成 release/（程序 + public 的硬链接，不多占硬盘）→ 在云上的真显卡 Chrome 里按真人的方式点一遍。
+# 打包：构建 → 拼成 release/（程序 + public 的拷贝）→ 在云上的真显卡 Chrome 里按真人的方式点一遍。
 #   tools/release.sh              全套
 #   tools/release.sh --no-test    只打包，不测（没有云机器时用）
 #   tools/release.sh --test       不重新打包，只测现有的 release/
@@ -9,8 +9,8 @@ if [ "$1" != --test ]; then
   [ -d node_modules ] || { echo '先跑 npm install'; exit 1; }
   npx tsc --noEmit || { echo '类型检查没过'; exit 2; }
   N=.release-new; rm -rf $N; NOPUBLIC=1 OUT=$PWD/$N npx vite build --logLevel error || { rm -rf $N; echo '构建失败'; exit 2; }
-  # dist 自己也有 assets/，所以是合并不是替换；硬链接不成（跨盘）就真拷
-  cp -alT public $N 2>/dev/null || cp -aT public $N || exit 3
+  # dist 自己也有 assets/，所以是合并不是替换。真拷一份（约 200MB）：用硬链接的话，别人原地改素材会把打好的包也改了
+  cp -aT public $N || exit 3
   echo "$(date +%m%d-%H%M)-$(git rev-parse --short HEAD 2>/dev/null || echo x)" > $N/version.txt
   rm -rf $R && mv $N $R || exit 3; echo "打好了：$PWD/$R（$(du -sh $R | cut -f1)，版本 $(cat $R/version.txt)）"
 fi
