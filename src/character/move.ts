@@ -26,8 +26,8 @@ export function createMove(kit: Kit): Move | null {
   // ---- 过一会儿自己会恢复的
   let hv = 0, sgn = 1, bk = false, stag = 0, lvx = 0, lvz = 0, wasE = false, fresh = true, lF = 0, lS = 0, cS = 0, cF = 0, nS = 0, ax = 0, az = 0, warp = 1, sq = 0, sqv = 0, peak = 0, kind = 0, tgo = 1, tick = 0, still = 0, slope = 0, spinW = 0, since = 0, rush = 0, throwW = 0, throwL = .3, rough = 0, roughV = 0, rside = 0, y0 = 0, y1 = 0, arc = 0, len = 1, gone = 0, tdir = 0, rx = 0, ry = 0, rz = 0, grace = 0;
   /** 按早了先记着的跳和起飞（剩几秒）、蹲起的速度、头顶有没有东西、停步时身体落在胶囊后面多少、停步那段的几个比例 */
-  let jb = 0, eb = 0, crv = 0, roof = 0, lag = 0, lagM = 0, r0 = 1, kap = 1, up2 = 0, first = 0; const from = newPose(); const push = new Push(rig), knob = (): number => kit.ctx.tuning['角色.出手后不减速']?.value ?? 0;
-  kit.ctx.tuning['角色.出手后不减速'] ??= { value: 0, min: 0, max: 1, label: '冲刺中点射，出手后马上回到全速' }; // 统筹没点头之前缺省照旧
+  let jb = 0, eb = 0, crv = 0, roof = 0, lag = 0, lagM = 0, r0 = 1, kap = 1, up2 = 0, first = 0; const from = newPose(); const push = new Push(rig), knob = (): number => kit.ctx.tuning['角色.出手后不减速']?.value ?? 1;
+  kit.ctx.tuning['角色.出手后不减速'] ??= { value: 1, min: 0, max: 1, label: '冲刺中点射，出手后马上回到全速' }; // 按住蓄力的照旧限速
   const go = (n: St, hl: number) => { st = n; since = first = 0; cut(hl); }, enter = (n: St, c: number, t: number, m: boolean, hl: number) => { ci = c; tc = t0 = t; mir = m; go(n, hl); };
   const cyc = (x: number) => x - Math.round(x), ph = () => { phase = phaseAt(one[ci], tc) + (mir ? .5 : 0); phase -= Math.floor(phase); };
   /** 在窗口里挑一帧（连同左右镜像），双脚的位置和现在最接近 */
@@ -77,7 +77,7 @@ if (cr > .5 && b.grounded) { if (tick % 4 === 0) { const h = (k: number) => s.ra
       if (st === St.LOCO && any && sp > 1 && cr < .3 && stag <= 0 && !s.plant && tick % 3 === 0) probe(s, b, false);
     }
     // ---- 水平速度
-    const free1 = busy && knob() > .5 && (s.gest.name === 'idle' || (s.gest.name === 'cast' && s.gest.age > .3)); let vm = any ? cr > .5 ? 1.4 : s.run ? busy && !free1 ? knob() > .5 && s.gest.name === 'cast' ? 4.4 : 3.3 : 5.6 : busy && !free1 ? 1.65 : 2 : 0; if (s.plant && b.grounded) vm = 0; if (stag > 0) vm *= .3; else if (!s.run && b.grounded) vm *= 1 - .22 * smooth(.3, .5, Math.abs(slope)); const px = b.pos.x, pz = b.pos.z, ox = v.x, oz = v.z; let path = false;
+    const q = kit.ctx.spells?.current, tapped = s.gest.name === 'cast' && q !== 'wind' && q !== 'firestorm' && q !== 'gravity'; /* 按住的那几个收势要转身、甩臂，仍限速 */ const free1 = busy && knob() > .5 && (s.gest.name === 'idle' || (tapped && s.gest.age > .3)); let vm = any ? cr > .5 ? 1.4 : s.run ? busy && !free1 ? knob() > .5 && tapped ? 4.4 : 3.3 : 5.6 : busy && !free1 ? 1.65 : 2 : 0; if (s.plant && b.grounded) vm = 0; if (stag > 0) vm *= .3; else if (!s.run && b.grounded) vm *= 1 - .22 * smooth(.3, .5, Math.abs(slope)); const px = b.pos.x, pz = b.pos.z, ox = v.x, oz = v.z; let path = false;
     if (st === St.TURN && b.grounded && (!free || !any || Math.abs(wrap(want - tdir)) > 1.05)) { ph(); go(St.LOCO, .1); } // 途中改主意：当帧就听
     if (st === St.ROLL && any && off > 1.9) k0 = damp(k0, .45, 9, dt); // 滚着时按反方向：往前冲得少一点
     if ((st === St.ROLL || st === St.LAND) && b.grounded) { const o = one[ci], rate = st === St.ROLL ? 1.75 : 1.15; tc += dt * rate; if (st === St.LAND && tick % 3 === 0) { const e = s.ray(b.pos.x + Math.sin(b.heading) * .45, b.pos.y + .5, b.pos.z + Math.cos(b.heading) * .45, 0, -1, 0, 1.2); up2 = e < 0 ? 1 : 0; } /* 前面是空的就原地缓冲，不许滑下楼顶 */ const q = ci === C.JUMP || (st === St.LAND && up2) ? 0 : look(o, o.v, tc) * rate * (st === St.ROLL ? dn * k0 : 1), a = st === St.ROLL ? h0 : h0 + (mir ? -1 : 1) * look(o, o.dir, tc) * .5; v.x = Math.sin(a) * q; v.z = Math.cos(a) * q; path = true; if (tc >= o.c.dur - .03) { ph(); go(St.LOCO, .12); } }

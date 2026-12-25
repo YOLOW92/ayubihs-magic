@@ -68,17 +68,19 @@ export interface Out {
 }
 /** 惯性过渡：换动作时不交叉淡化，直接换源，把上一刻的姿势差和速度当成一个会衰减的偏移 */
 export class Inert {
-  private x = new Float32Array(22 * 3 + 3); private v = new Float32Array(22 * 3 + 3); private a = new Float32Array(91); private b = new Float32Array(91); private n = 0; private dt = 1 / 60; private on = false; private hl = 0; private want = 0; private t = new Float32Array(16);
+  private x = new Float32Array(22 * 3 + 3); private v = new Float32Array(22 * 3 + 3); private a = new Float32Array(91); private b = new Float32Array(91); private n = 0; private dt = 1 / 60; private on = false; private hl = 0; private want = 0; private t = new Float32Array(16); private p0 = new Float32Array(91); private w = new Float32Array(3); private fresh = false;
   /** 这一步换了动作源：hl 是差值减半的秒数（0.04 快切，0.09 平常，0.16 松垮） */
   cut(hl = .09) { this.want = Math.max(this.want, hl); }
-  reset() { this.n = 0; this.on = false; this.want = 0; }
+  reset() { this.n = 0; this.on = this.fresh = false; this.want = 0; }
   /** 画面上的姿势是别处给的（倒带），记下来，接手时好从它过渡 */
-  see(p: Pose, dt: number) { this.on = false; this.b.set(this.a); this.a.set(p); this.dt = dt || 1 / 60; if (this.n < 2) this.n++; }
+  see(p: Pose, dt: number) { this.on = this.fresh = false; this.b.set(this.a); this.a.set(p); this.dt = dt || 1 / 60; if (this.n < 2) this.n++; }
   /** 把 q = a * b^-1 化成转动向量 */
   private log(a: F32, b: F32, i: number, o: F32, oi: number, k: number) { const t = this.t; t[4] = -b[i]; t[5] = -b[i + 1]; t[6] = -b[i + 2]; t[7] = b[i + 3]; qmul(t, 0, a, i, t, 4); const s = t[3] < 0 ? -1 : 1, l = Math.hypot(t[0], t[1], t[2]), g = l < 1e-6 ? 2 : 2 * Math.atan2(l, t[3] * s) / l; for (let z = 0; z < 3; z++) o[oi + z] = t[z] * s * g * k; }
   apply(p: Pose, dt: number) {
     const { x, v, a, b, t } = this; if (dt <= 0) return;
-    if (this.want > 0 && this.n > 0) { this.hl = this.want; this.on = true; for (let i = 0; i < 22; i++) { this.log(a, p, 3 + i * 4, x, i * 3, 1); if (this.n > 1) this.log(a, b, 3 + i * 4, v, i * 3, 1 / this.dt); else v.fill(0, i * 3, i * 3 + 3); for (let z = 0; z < 3; z++) v[i * 3 + z] = clamp(v[i * 3 + z], -14, 14); } for (let z = 0; z < 3; z++) { x[66 + z] = a[z] - p[z]; v[66 + z] = this.n > 1 ? clamp((a[z] - b[z]) / this.dt, -4, 4) : 0; } }
+    if (this.want > 0 && this.n > 0) { this.hl = this.want; this.on = true; for (let i = 0; i < 22; i++) { this.log(a, p, 3 + i * 4, x, i * 3, 1); if (this.n > 1) this.log(a, b, 3 + i * 4, v, i * 3, 1 / this.dt); else v.fill(0, i * 3, i * 3 + 3); for (let z = 0; z < 3; z++) v[i * 3 + z] = clamp(v[i * 3 + z], -14, 14); } for (let z = 0; z < 3; z++) { x[66 + z] = a[z] - p[z]; v[66 + z] = this.n > 1 ? clamp((a[z] - b[z]) / this.dt, -4, 4) : 0; } this.p0.set(p); this.fresh = true; }
+    else if (this.fresh) { this.fresh = false; // 新片段自己也在动：偏移只该带着“旧速度减新速度”，不然换动作那一下两份速度叠在一起，手脚会窜出去。片段开头自己猛甩的（狂风收势）只减一部分
+      const w = this.w, p0 = this.p0; if (this.on) for (let i = 0; i < 22; i++) { this.log(p, p0, 3 + i * 4, w, 0, 1 / dt); const m = Math.hypot(w[0], w[1], w[2]), k = m > 6 ? Math.max(0, 6 - (m - 6) * .5) / m : 1; for (let z = 0; z < 3; z++) v[i * 3 + z] -= w[z] * k; } if (this.on) for (let z = 0; z < 3; z++) v[66 + z] -= clamp((p[z] - p0[z]) / dt, -.8, .8); }
     this.want = 0;
     if (this.on) { const y = 2.7726 / this.hl / 2, e = Math.exp(-y * dt); let m = 0; for (let i = 0; i < 69; i++) { const j = v[i] + x[i] * y; x[i] = e * (x[i] + j * dt); v[i] = e * (v[i] - j * y * dt); const h = x[i] < 0 ? -x[i] : x[i]; if (h > m) m = h; } if (m < 4e-4) this.on = false;
       for (let i = 0; i < 22; i++) { const o = i * 3, l = Math.sqrt(x[o] * x[o] + x[o + 1] * x[o + 1] + x[o + 2] * x[o + 2]); if (l < 1e-5) continue; const s = Math.sin(l / 2) / l; t[8] = x[o] * s; t[9] = x[o + 1] * s; t[10] = x[o + 2] * s; t[11] = Math.cos(l / 2); qmul(t, 12, t, 8, p, 3 + i * 4); for (let z = 0; z < 4; z++) p[3 + i * 4 + z] = t[12 + z]; } for (let z = 0; z < 3; z++) p[z] += x[66 + z]; }
