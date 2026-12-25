@@ -4,11 +4,11 @@
 #include "pool.h"
 enum { MB = 16384, MS = 49152, MP = 1 << 17, MM = 1 << 15, HT = 1 << 18, MT = 16 };
 /** 体：编号就是外面看到的号 */
-struct alignas(16) Body { f4 p, q, v, w, com; float m, im, I[6], J[6], ld, ad, rad; int first, type; bool dirty, alive; };  // type 1 会动 0 不动
+struct alignas(16) Body { f4 p, q, v, w, com; float m, im, I[6], J[6], ld, ad, rad; int first, type; bool dirty, alive; };  // type 0 不动 1 会动 2 按表推着走（电车）：谁也推不动它，碰到的会被它推开
 struct alignas(16) Shape { f4 h, lp, lq; float mu, e, rep, m, I[3]; u32 groups; int body, next, ext, chain, kind, hull; u16 gen; bool alive, dirty; };
 struct alignas(16) Box { f4 lo, hi; };
 /** 一步里解算用的体：速度、角速度、这一步里挪了多少、转了多少。0 号是不动的世界，恒为零 */ struct alignas(64) SB { f4 v, w, dp, dt; };
-struct alignas(16) SX { f4 v0, w0; f4 c; float im, I[6], lk, ak; int spin; /* 转得快，陀螺力矩要按小步算 */ };
+struct alignas(16) SX { f4 v0, w0; f4 c; float im, I[6], lk, ak; int spin; /* 转得快，陀螺力矩要按小步算 */ int kin; /* 推着走的 */ };
 struct Pair { u64 key; int a, b, m; float ax[3]; u16 sa, sb; int deep; };
 struct alignas(16) MPt { float la[3], lam, lb[3], sep; };
 /** 一片接触，跨步留着：两边各自坐标里的点、法线、上一步的冲量 */ struct alignas(16) Mani { f4 n; float na[3], nb[3], f[3], tw, tot; int np, a, b; MPt p[4]; };

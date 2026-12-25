@@ -14,6 +14,11 @@ node .run/physcustom/tests.mjs         有标准答案的小实验（含空中�
 custom/real/                           12-25 晚补真实感时的量法：散堆（原考题和开局不重叠的）、随机形状自转、扰动五遍数还在动的件、整局汇总、测速
 ```
 
+## 在游戏里
+正式的接法在 `src/destruction/engine/`（`pool.ts` 线程池和退路，`world.ts` 包成 Rapier 的样子，`web.ts` 取文件，`helper.ts` 帮手线程），`build.sh` 编完会把两份 wasm 拷过去。C++ 只有这里一份，要改就改这里。node 里跑游戏那份接法：`SRC=work custom/bundle.sh cli`，`WASM=<目录> node cli.mjs full engine=game max=4200 budget=2940 mix=0`；破坏模块自己的断言：`ENVS="PHYS=new" src/destruction/test/run.sh check|check2|fields|link|junk`。
+- `rope`：钢筋吊板用的绳，只拉不推，主线程按编号次序解，最多 128 根。
+- 体的类型 2：按表推着走的件（电车），`setNext` 给下一步该到的位置；它推别人，别人推不动它。
+
 ## 怎么算的
 | 文件 | 内容 |
 |---|---|

@@ -12,6 +12,10 @@ from playwright.sync_api import sync_playwright
 root,out,spec=sys.argv[1],sys.argv[2],json.load(open(sys.argv[3])); os.makedirs(out,exist_ok=True)
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
+    def end_headers(self):  # 和正式的小服务器一样带这两个头，多线程才开得起来；场景里写 "iso":false 就不带，测退路
+        if spec.get('iso',True):
+            for k,v in (('Cross-Origin-Opener-Policy','same-origin'),('Cross-Origin-Embedder-Policy','require-corp'),('Cross-Origin-Resource-Policy','same-origin')): self.send_header(k,v)
+        super().end_headers()
     def translate_path(self,q):
         f=super().translate_path(q); alt='/content/public'+f[len(os.path.abspath(root)):]
         return f if os.path.exists(f) or not os.path.exists(alt) else alt

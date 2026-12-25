@@ -14,6 +14,7 @@ export const SINGLE = 1 << 20;
 /** 每个活动体在快照里占几个数：体号、位置 3、四元数 4、缩放（淡出用） */
 export const STRIDE = 9;
 export const MAX_BODIES = 16384;
+/** 网址没写 phys= 时用哪个物理：old 是 Rapier，new 是自写解算器（engine/） */ export const PHYS: 'old' | 'new' = 'old';
 
 export interface ProtoDef {
   kind: number; mat: number; half: V3; mass: number; toughness: number;
@@ -39,7 +40,7 @@ export type Cmd =
   | { c: 'reset' };
 
 export type ToWorker =
-  | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean; /** 楼层破坏那一套（fx2=1） */ ruin?: boolean }
+  | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean; /** 楼层破坏那一套（fx2=1） */ ruin?: boolean; /** 用自写解算器（网址 phys=new） */ fast?: boolean; /** 指定几条线程，测试用；0 是按机器定 */ threads?: number }
   | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3; /** 镜头朝向 */ look?: V3 }
   | { k: 'sync'; id: number }
   | { k: 'warm'; def: AssetDef } | { k: 'hurry' } | { k: 'drill'; on: boolean }
@@ -59,4 +60,4 @@ export interface Snap {
   /** 成对：[块号, 磨损 0..1]，fx2 才有 */ wear?: number[]; /** 拉着断板的钢筋，每根 12 个数（ruin/sim.ts），变了才带 */ rope?: number[];
   stats: Record<string, number>; /** 按时刻表走着的整件：成对 [件号, 体号] */ drv?: number[];
 }
-export type FromWorker = Snap | { k: 'ready' } | { k: 'warm'; per: number; ms: number } | { k: 'sync'; id: number } | { k: 'error'; msg: string };
+export type FromWorker = Snap | { k: 'ready'; /** 用的哪个引擎、几条线程 */ phys: string } | { k: 'warm'; per: number; ms: number } | { k: 'sync'; id: number } | { k: 'error'; msg: string };

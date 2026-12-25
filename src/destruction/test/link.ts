@@ -1,0 +1,27 @@
+// 自写解算器里后加的两样：按表推着走的件（电车）、只拉不推的绳（钢筋吊板）。PHYS=new 和不写各跑一遍，对着看
+import { RuinSim } from '../ruin/sim';
+import { ACTIVE } from '../sim/state';
+import { blast, make, phys, run } from './harness';
+declare const process: { exit(n: number): never };
+let bad = 0; const ok = (n: string, p: boolean, i: unknown = '') => { console.log(p ? '通过' : '不过', n, JSON.stringify(i)); if (!p) bad++; };
+{ // 一块 100 公斤的板用两米长的绳吊着，从侧上方放开：荡过去、慢慢停在正下方两米处
+  const R = await phys(), w = new R.World({ x: 0, y: -9.81, z: 0 }), q = new R.EventQueue(true), post = w.createRigidBody(R.RigidBodyDesc.fixed()), b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(1.2, 9.5, 0).setLinearDamping(0.02).setAngularDamping(0.15)); w.createCollider(R.ColliderDesc.cuboid(0.5, 0.1, 0.4).setMassProperties(100, { x: 0, y: 0, z: 0 }, { x: 5.7, y: 13.7, z: 8.7 }, { x: 0, y: 0, z: 0, w: 1 }), b);
+  const j = w.createImpulseJoint(R.JointData.rope(2, { x: 0, y: 10, z: 0 }, { x: 0, y: 0, z: 0 }), post, b, true); let far = 0, low = 99, side = 0; const p = { x: 0, y: 0, z: 0 }; for (let i = 0; i < 600; i++) { w.timestep = 1 / 60; w.step(q); const t = b.translation(p as never); far = Math.max(far, Math.hypot(t.x, t.y - 10, t.z)); low = Math.min(low, t.y); side = Math.min(side, t.x); }
+  ok('吊着的板最远不超过绳长 2 米加两厘米', far < 2.02, { 最远: +far.toFixed(4), 最低: +low.toFixed(3), 荡到对面: +side.toFixed(2) }); ok('真的荡过去了', side < -0.8 && Math.abs(low - 8) < 0.03); w.removeImpulseJoint(j, true); for (let i = 0; i < 45; i++) w.step(q); ok('剪断就掉', b.translation(p as never).y < 7, b.translation(p as never).y); ok('剪断后作废', !j.isValid());
+}
+{ // 真楼：炸几下，数钢筋、量拴点被拉开多少
+  const sim = await make(), s = sim.s; s.ruin = new RuinSim(s); s.ruin.stock(); run(sim, 0.3); let most = 0, over = 0, hung = 0, near = 0; const A = new Float64Array(3); for (let k = 0; k < 6; k++) { sim.push(blast({ pos: [-6 + 2.4 * k, 4 + 3 * (k % 4), s.blds[0].max[2]], radius: 3.2, amount: 2.6, impulse: 7 })); run(sim, 1.2, () => { let n = 0; for (const r of s.ruin!.ropes) if (r.cut === Infinity && r.j) { n++; const Q = s.pose, i = r.b * 7, [x, y, z] = r.a, qx = Q[i + 3], qy = Q[i + 4], qz = Q[i + 5], qw = Q[i + 6], tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x); A[0] = Q[i] + x + qw * tx + qy * tz - qz * ty; A[1] = Q[i + 1] + y + qw * ty + qz * tx - qx * tz; A[2] = Q[i + 2] + z + qw * tz + qx * ty - qy * tx; if (r.ho < 0) { const d = Math.hypot(A[0] - r.w[0], A[1] - r.w[1], A[2] - r.w[2]) - r.L; over = Math.max(over, d); if (Math.abs(d) < 0.05) near++; } } most = Math.max(most, n); }); }
+  hung = s.ruin.ropes.length; ok('有钢筋拉着，拴点不被拉开', most > 0 && over < 0.6, { 同时最多: most, 一共: hung, 最多拉过头米: +over.toFixed(3), 绷直的次数: near }); const t = s.t; while (s.t > 0.35) sim.rewindTo(s.t - 0.05); run(sim, 1); ok('倒回去再走不出错', s.t < t); run(sim, 6); ok('最后停得下来', s.act.length < 12, s.act.length);
+}
+{ // 推着走的大盒子撞开路上一排小箱子，自己一点不受影响
+  const R = await phys(), w = new R.World({ x: 0, y: -9.81, z: 0 }), q = new R.EventQueue(true), p = { x: 0, y: 0, z: 0 }; w.createCollider(R.ColliderDesc.cuboid(50, 1, 50).setTranslation(0, -1, 0).setFriction(0.8)); const k = w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 1, 0)); w.createCollider(R.ColliderDesc.cuboid(2, 0.9, 1), k);
+  const L = Array.from({ length: 12 }, (_, i) => { const b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(3 + 0.7 * (i % 3), 0.25 + 0.5 * (i >> 2 & 1), -0.6 + 0.6 * (i % 3))); w.createCollider(R.ColliderDesc.cuboid(0.25, 0.25, 0.25).setMassProperties(60, { x: 0, y: 0, z: 0 }, { x: 2.5, y: 2.5, z: 2.5 }, { x: 0, y: 0, z: 0, w: 1 }).setFriction(0.7), b); return b; });
+  let e = 0; for (let i = 1; i <= 120; i++) { k.setNextKinematicTranslation({ x: i * 5 / 60, y: 1, z: 0 }); w.step(q); e = Math.max(e, Math.abs(k.translation(p as never).x - i * 5 / 60)); } const inside = L.filter(b => { const t = b.translation(p as never); return Math.abs(t.x - 10) < 1.95 && Math.abs(t.z) < 0.95 && t.y < 1.8; }).length, moved = L.filter(b => b.translation(p as never).x > 6 || Math.abs(b.translation(p as never).z) > 1.1).length;
+  ok('推着走的走得准', e < 1e-3, +e.toFixed(5)); ok('箱子全被推开，没有穿进去的', inside === 0 && moved >= 10, { 里面: inside, 推开: moved }); for (let i = 0; i < 120; i++) w.step(q); ok('没人推就停住', Math.abs(k.translation(p as never).x - 10) < 1e-3);
+}
+{ // 车按表走、倒流、脱轨
+  const sim = await make(), s = sim.s, B = s.blds[1], c = s.owner[B.base], x0 = B.pose[0]; run(sim, 0.5); const t0 = s.t; sim.push({ c: 'drive', id: 1, o: { dir: [1, 0, 0], rows: new Float64Array([0, 0, 0, 0, t0 + 0.1, 0, 3, 0, t0 + 0.7, 1.8, 0, 0]), period: 0, hide: [-1e9, 1e9] } }); let e = 0, stay = true; run(sim, 0.8, () => { stay &&= s.bst[c] !== ACTIVE; e = Math.max(e, Math.abs(s.pose[c * 7] - x0 - 3 * Math.max(0, Math.min(0.6, s.t - t0 - 0.1)))); });
+  ok('车照表走', e < 1e-3 && stay, { 离表最多米: +e.toFixed(4), 走了: +(s.pose[c * 7] - x0).toFixed(2) }); while (s.t > t0) sim.rewindTo(Math.max(t0, s.t - 0.05)); ok('倒回去车回原位', Math.abs(s.pose[c * 7] - x0) < 0.01); run(sim, 0.1);
+  const t1 = s.t; sim.push({ c: 'drive', id: 1, o: { dir: [0, 0, 1], rows: new Float64Array([0, 0, 0, 0, t1 + 0.02, 0, 9, 0]), period: 0, hide: [-1e9, 1e9] } }); run(sim, 0.3); sim.push({ c: 'drive', id: 1, o: null }); run(sim, 1 / 60); const v = s.lv[c * 3 + 2]; ok('脱轨带着原来的速度', v > 7, +v.toFixed(2)); run(sim, 7); ok('脱轨后停得下来', Math.abs(s.lv[c * 3 + 2]) < 0.5, +s.lv[c * 3 + 2].toFixed(2));
+}
+console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);

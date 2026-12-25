@@ -86,7 +86,7 @@ export class Sim {
   private wave(w: { q: DamageQuery; t0: number }) { const s = this.s, v = front(w.q), r0 = w.t0 < s.t ? (s.t - w.t0) * v + 3 : 0, r1 = (s.t + s.h - w.t0) * v + 3; applyDamage(s, w.q, r0, r1); }
   /** world.step 末尾为软体把全部刚体、碰撞体的包装逐个过一遍，几千个时比不少步的解算还贵。这里没有软体，隔一阵过一遍就行 */
   private solveStep(w: RAPIER.World, q: RAPIER.EventQueue) {
-    if (this.step % 24 === 0) { w.step(q); return; } w.physicsPipeline.step(w.gravity as RAPIER.Vector3, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, q);
+    if (this.step % 24 === 0 || !w.physicsPipeline) { w.step(q); return; } w.physicsPipeline.step(w.gravity as RAPIER.Vector3, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, q);
   }
   private run(c: Cmd) {
     const s = this.s; if (c.c === 'damage') { if (c.q.radius > 7) { const w = { q: c.q, t0: s.t }; this.waves.push(w); this.wave(w); } else applyDamage(s, c.q); } else if (c.c === 'field') { if (c.f) s.fields.set(c.id, c.f); else s.fields.delete(c.id); }
@@ -161,7 +161,7 @@ export class Sim {
     for (let i = 0; i < n; i++) { const b = list[i], o = i * STRIDE; f[o] = b; for (let k = 0; k < 7; k++) f[o + 1 + k] = s.pose[b * 7 + k]; f[o + 8] = s.fade[b] < Infinity ? Math.max(0, 1 - (s.t - s.fade[b]) / FADE) : 1; }
     const dep = this.rewinding ? [] : s.dep.splice(0); if (this.rewinding) s.dep.length = 0;
     const ops = new Int32Array(s.ops); s.ops.length = 0; const ev = this.rewinding ? [] : s.ev.splice(0); if (this.rewinding) s.ev.length = 0; const ext = s.extOps.splice(0), reset = this.wasReset; this.wasReset = false; const trem: number[] = []; for (const b of s.blds) if (b && b.trem > 0) trem.push(b.id, b.trem); let hot = false; for (const b of s.blds) if (b && !b.fixed && !b.car && (b.dirty || b.pending)) hot = true;
-    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, dep, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, trem, ...(s.ruin ? { wear: s.wops.splice(0), rope: s.ruin.out(this.rewinding) } : {}), drv: rides(s), stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len(), walked: +this.walked.toFixed(2), budget: Math.round(s.budget) } };
+    const out: Snap = { k: 'snap', t: s.t, h: s.h, n, buf, ops, ev, ext, dep, oldest: this.oldest, rew: this.rewinding, settled: !hot && !s.act.length, reset, trem, ...(s.ruin ? { wear: s.wops.splice(0), rope: s.ruin.out(this.rewinding) } : {}), drv: rides(s), stats: { active: s.act.length, bodies: s.nAlive, slots: s.nb - s.freeB.length, step_ms: +this.cost.toFixed(2), solve_ms: +this.solve.toFixed(2), last_ms: +this.took.toFixed(1), hz: Math.round(1 / s.h), hist_mb: +((s.keys.bytes + s.jr.bytes) / 1048576).toFixed(1), keys: s.keys.n - s.keys.tail, journal: s.jr.size, colliders: s.world.colliders.len(), rb: s.world.bodies.len(), walked: +this.walked.toFixed(2), budget: Math.round(s.budget) } }; (s.world as unknown as { info?(o: Record<string, number>): void }).info?.(out.stats);
     this.took = 0; return out;
   }
 }

@@ -288,7 +288,7 @@ export class State {
   regroup(b: number) { for (const p of this.parts[b]) { this.touchPart(p); const c = this.col[p]; if (c && this.colOwner[p] === b) c.setCollisionGroups(this.group(p, b)); } }
   /** 碰撞组。1 站着的构件 2 重的 4 轻的 8 汽车和街道物件 16 正在往下坐的大块 32 地面 64 不可破坏的盒子。
    *  轻的杂物之间不互相碰；往下坐的大块只碰旁边的楼，和石堆、汽车的关系由 fall.ts 的压溃面管 */
-  private group(p: number, o: number) { return this.falling[o] ? 0x0010_0040 : this.blds[this.bbld[o]]?.car ? 0x0008_006f : this.parts[o].length === 1 && (this.mass[p] < LIGHT || (this.parent[p] >= 0 && (p * 7919) % 100 < mix.v)) ? 0x0004_006b : 0x0002_006f; }
+  private group(p: number, o: number) { return this.falling[o] ? 0x0010_0040 : this.blds[this.bbld[o]]?.car ? 0x0008_006f : this.parts[o].length === 1 && (this.mass[p] < (mix.v > 0 ? LIGHT : 0) || (this.parent[p] >= 0 && (p * 7919) % 100 < mix.v)) ? 0x0004_006b : 0x0002_006f; }
 
   sweep() { for (const b of this.empty) if (this.alive[b] && !this.parts[b].length && !this.shot.has(b)) this.kill(b); this.empty.length = 0; }
 
@@ -325,7 +325,7 @@ export class State {
   /** 从物理世界里拿掉一个体，连它的碰撞体。自带的 removeRigidBody 每删一个都把全世界的碰撞体包装过一遍，几百个一起删能卡五十多毫秒；这里只摘它自己的（物理试验组查出来的） */
   private drop1(b: number, r: RAPIER.RigidBody) {
     for (const p of this.parts[b]) if (this.col[p] && this.colOwner[p] === b) { this.colPart.delete(this.col[p]!.handle); this.col[p] = null; this.colOwner[p] = HIDDEN; } type Raw = { raw: { rbNumColliders(h: number): number; rbCollider(h: number, i: number): number; remove(...a: unknown[]): void }; map: { delete(h: number): void }; unmap(h: number): void }; const w = this.world as unknown as Record<string, Raw>, B = w.bodies, C = w.colliders, h = r.handle;
-    if (!B?.raw?.rbNumColliders) { this.world.removeRigidBody(r); this.rb[b] = null; return; } // 换成别的引擎时没有这些内部口子，走公开的
+    if (!B?.raw?.rbNumColliders) { for (let i = 0; i < r.numColliders(); i++) { const c = r.collider(i).handle, p = this.colPart.get(c); if (p !== undefined) { this.colPart.delete(c); this.col[p] = null; this.colOwner[p] = HIDDEN; } } this.world.removeRigidBody(r); this.rb[b] = null; return; } // 换成别的引擎时没有这些内部口子，走公开的
     for (let i = 0, n = B.raw.rbNumColliders(h); i < n; i++) { const c = B.raw.rbCollider(h, i), p = this.colPart.get(c); if (p !== undefined) { this.colPart.delete(c); this.col[p] = null; this.colOwner[p] = HIDDEN; } C.unmap(c); } B.raw.remove(h, w.islands.raw, C.raw, w.softBodies.raw, w.impulseJoints.raw, w.multibodyJoints.raw); B.map.delete(h); this.rb[b] = null;
   }
   pushVel(b: number) { this.velDirty[b] = 0; const r = this.rb[b], j = b * 3; if (!r || this.bst[b] !== ACTIVE) return; V.x = this.lv[j]; V.y = this.lv[j + 1]; V.z = this.lv[j + 2]; r.setLinvel(V, true); V.x = this.av[j]; V.y = this.av[j + 1]; V.z = this.av[j + 2]; r.setAngvel(V, true); }
@@ -366,7 +366,7 @@ export class State {
   evicted(kind: number, i: number) { if (kind === J.DEAD && !this.alive[i]) { this.freeB.push(i); this.shot.delete(i); this.extOf.delete(i); } }
 }
 /** 物理用的质量压缩过：几百吨的大块压着几十公斤的碎块，原样给解算器会抖会炸。能量按真实质量另算 */
-/** 轻于这么多公斤的、外加三分之一的碎块，互相之间不碰：堆里看不出来，接触对少三成 */ const LIGHT = 200; /** 碎块里互相不碰的占百分之几，弱机器调高 */ export const mix = { v: 35 };
+/** 轻于这么多公斤的、外加三分之一的碎块，互相之间不碰：堆里看不出来，接触对少三成 */ const LIGHT = 200; /** 碎块里互相不碰的占百分之几，弱机器调高；0 就是全都互相碰，轻的也碰（自写引擎多线程时用） */ export const mix = { v: 35 };
 const SG = new Int32Array(4097), SA = new Int32Array(4097), G4 = new Int32Array(4), HITS = new Uint8Array(MAX_BODIES); let SI = new Int32Array(16384);
 const cl = (v: number) => (v < 0 ? 0 : v > 63 ? 63 : v | 0);
 export const phys = (m: number) => 1000 * Math.pow(Math.max(m, 4) / 1000, 0.55);

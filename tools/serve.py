@@ -11,6 +11,8 @@ def version():
         with open(os.path.join(root, 'version.txt')) as f: return ''.join(c for c in f.read().strip() if c.isalnum() or c in '-_')[:40] or 'dev'
     except OSError: return 'dev'
 VER = version()
+# 这两个头让浏览器放开共享内存，物理和载入才能用多线程。素材全是自家的，不受影响；子线程的脚本自己也要带，所以每个回应都发
+ISO = (('Cross-Origin-Opener-Policy', 'same-origin'), ('Cross-Origin-Embedder-Policy', 'require-corp'), ('Cross-Origin-Resource-Policy', 'same-origin'))
 class H(http.server.SimpleHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.ktx2': 'image/ktx2', '.avif': 'image/avif', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.json': 'application/json', '.bin': 'application/octet-stream', '.opus': 'audio/ogg', '.ogg': 'audio/ogg', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml'}
@@ -34,6 +36,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if self._route(): super().do_HEAD()
     def send_response(self, code, message=None): self.code = code; super().send_response(code, message)
     def end_headers(self):
+        for k, v in ISO: self.send_header(k, v)
         self.send_header('Cache-Control', 'public, max-age=31536000, immutable' if getattr(self, 'keep', False) and self.code in (200, 304) else 'no-cache'); super().end_headers()
 class S(http.server.ThreadingHTTPServer):
     daemon_threads = True; allow_reuse_address = True; request_queue_size = 128

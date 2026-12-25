@@ -1,13 +1,12 @@
 // 第二组断言：倒的方向、细料守恒、不留整层、招贴不悬空、远历史、陨石重放、霜、多栋废墟不互相挤掉。不过就退出码 1
 declare const process: { argv: string[]; exit(n: number): never };
-import RAPIER from '@dimforge/rapier3d-simd-compat';
 import { toDef } from '../asset';
 import { HIDDEN, K, M, REST } from '../defs';
 import { Sim } from '../sim/sim';
 import { FROZEN, GONE, INTACT, PARTIAL, type State } from '../sim/state';
 import { components } from '../sim/structure';
 import { floating } from './check-util';
-import { blast, cut, make, real, report, run } from './harness';
+import { blast, cut, make, phys, real, report, run } from './harness';
 import { testBuilding } from '../testAsset';
 
 let bad = 0; const only = process.argv[2]; const ok = (n: string, pass: boolean, i: unknown = '') => { console.log(pass ? '通过' : '不过', n, typeof i === 'string' ? i : JSON.stringify(i)); if (!pass) bad++; };
@@ -54,7 +53,7 @@ await test('frost', async () => {
   const T: number[] = []; for (const cold of [0, 1]) { const sim = await make(), s = sim.s, b = s.blds[0], hz = b.def.size[2] / 2; run(sim, 0.2); if (cold) sim.push({ c: 'damage', q: { shape: 'capsule', pos: [b.min[0] - 2, 2, 0], to: [b.max[0] + 2, 2, 0], radius: 14, amount: 1, kind: 'frost', impulse: 0 } }); run(sim, 0.3); const t = s.t; const f = b.storeys[0].cols.filter(p => s.loc[p * 7 + 2] > hz * 0.5); for (const p of f) sim.push(blast({ pos: [s.rest[p * 7], s.rest[p * 7 + 1], s.rest[p * 7 + 2]], radius: 0.5, amount: 40, impulse: 2 })); let when = 99; run(sim, 12, () => { if (when > 98 && s.falls.length) when = s.t - t; }); T.push(when); } ok('冻住后断一排柱子，塌得更快', T[1] < T[0], T.map(v => +v.toFixed(2)));
 });
 await test('three', async () => {
-  await RAPIER.init(); const sim = new Sim(RAPIER, 1400, 7), def = toDef(real() ?? testBuilding().asset), s = sim.s; let base = 0, n = def.pieces.length / 9; for (let i = 0; i < def.pieces.length; i += 9) n += def.protos[def.pieces[i]].chunks.length; sim.push({ c: 'asset', id: 0, def }); for (let i = 0; i < 3; i++) { sim.push({ c: 'spawn', asset: 0, id: i, base, pos: [-60 + i * 60, 0, 0], yaw: 0, fixed: false }); base += n; } sim.start(0);
+  const sim = new Sim(await phys(), 1400, 7), def = toDef(real() ?? testBuilding().asset), s = sim.s; let base = 0, n = def.pieces.length / 9; for (let i = 0; i < def.pieces.length; i += 9) n += def.protos[def.pieces[i]].chunks.length; sim.push({ c: 'asset', id: 0, def }); for (let i = 0; i < 3; i++) { sim.push({ c: 'spawn', asset: 0, id: i, base, pos: [-60 + i * 60, 0, 0], yaw: 0, fixed: false }); base += n; } sim.start(0);
   const down = (id: number) => { const b = s.blds[id]; for (const p of b.storeys[0].cols) sim.push(blast({ pos: [s.rest[p * 7], s.rest[p * 7 + 1], s.rest[p * 7 + 2]], radius: 0.5, amount: 40, impulse: 2 })); }, seen = () => { let k = 0; const b = s.blds[0]; for (let p = b.base; p < b.base + b.nParts; p++) if (s.owner[p] !== HIDDEN && s.st[p] === INTACT && !(s.owner[p] >= 0 && s.fade[s.owner[p]] < Infinity)) k++; return k; };
   const N: number[] = []; let worst = 0; for (let i = 0; i < 3; i++) { down(i); run(sim, 14, () => { worst = Math.max(worst, s.act.length); }); N.push(seen()); } let frozen = 0; for (let q = 0; q < s.nb; q++) if (s.alive[q] && s.bst[q] === FROZEN) frozen++; ok('再塌两栋，第一栋的废墟不少', N[2] >= N[0] * 0.98, N); ok('在动的不超上限', worst <= s.maxBodies, { worst, 停稳的: frozen, 物理世界里的体: s.world.bodies.len() });
 });
