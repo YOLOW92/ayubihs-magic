@@ -17,7 +17,7 @@ type R3 = typeof RAPIER; const old = async () => { const m = (await import('@dim
 /** 自写的用几条线程，0 是在用 Rapier。它快几倍，在动的上限跟着放大：以前算不动才直接成渣、互相不碰的碎块都还回来。cap 预算最多占上限的几成，fix 步进测试时的定值 */ let R!: R3, team = 0, cap = 0.6, fix = 0.43;
 async function pick(m: Extract<ToWorker, { k: 'init' }>): Promise<string> {
   if (m.fast) try {
-    const p = await (m.threads ? own(m.threads) : early.own ?? own()); R = engine(p) as unknown as R3; team = p.threads; cap = 0.85; fix = 0.7; m.maxBodies = Math.round(m.maxBodies * (team > 1 ? 3 : 1.5)); if (team > 1) mix.v = 0; if (p.why) console.log('物理：' + p.why); return `new x${team}`;
+    const p = await (m.threads ? own(m.threads) : early.own ?? own()); R = engine(p) as unknown as R3; team = p.threads; cap = 0.85; fix = 0.7; m.maxBodies = Math.round(m.maxBodies * (weak ? 1.5 : 3)); if (!weak) mix.v = 0; /* 只看核数，不看这回有没有多线程：退回单线程时算出来的才一样 */ if (p.why) console.log('物理：' + p.why); return `new x${team}`;
   } catch (e) { console.warn('自写解算器起不来，改用 Rapier：' + String(e)); }
   R = await (early.old ?? old()); return 'old';
 }
