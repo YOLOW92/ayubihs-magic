@@ -111,7 +111,8 @@ export function createGrit(ctx: Ctx, view: View, q: Query) {
   /** 画面摆好以后调：垫在底下的那块动了，上面的跟着动 */
   const ride = (now: number) => {
     let w = 0; for (const R of riders) {
-      if (R.pile.born(R.n) !== R.t) { if (R.t <= now) continue; continue; } riders[w++] = R; const gone = view.owner[R.part] !== R.own; if (gone) { if (!R.off || !R.pile.landed(R.n, now)) { R.off = true; R.pile.pin(R.n, W7, 0); } continue; } // 还在往下飘的时候每帧都会被重画，要一直藏到它落定 view.partPose(R.part, P7); let d = 0; for (let k = 0; k < 7; k++) d += Math.abs(P7[k] - R.pose[k]); if (d < 1e-5 && !R.off || !R.pile.landed(R.n, now) && !R.off) continue; R.off = false; R.pose.set(P7); pmul(W7, 0, P7, 0, R.l, 0); R.pile.pin(R.n, W7, 1);
+      if (R.pile.born(R.n) !== R.t) { if (R.t <= now) continue; continue; } riders[w++] = R; const gone = view.owner[R.part] !== R.own; if (gone) { if (!R.off || !R.pile.landed(R.n, now)) { R.off = true; R.pile.pin(R.n, W7, 0); } continue; } // 刚放上去那半秒每帧都会被重画，要一直藏到它落定
+      view.partPose(R.part, P7); let d = 0; for (let k = 0; k < 7; k++) d += Math.abs(P7[k] - R.pose[k]); if (d < 1e-5 && !R.off || !R.pile.landed(R.n, now) && !R.off) continue; R.off = false; R.pose.set(P7); pmul(W7, 0, P7, 0, R.l, 0); R.pile.pin(R.n, W7, 1);
     } riders.length = w;
   };
   let turn = 0; const hAt = (x: number, z: number) => q.height(x, z), seat = () => { const k = turn++ % 4, b = bits[turn % bits.length]; b.pile.seat(hAt, 90); stone[k].seat(hAt, 380); };
