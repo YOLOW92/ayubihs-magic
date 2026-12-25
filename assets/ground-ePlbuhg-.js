@@ -1,4 +1,4 @@
-import{n as re}from"./bus-DASm48NR.js";import{t as M}from"./pool-Cv_FB8AG.js";import{$r as N,A,E as i,Fr as a,Hn as o,Lt as s,Ni as c,Qi as l,Rn as u,Rt as d,V,Wi as p,ar as m,fa as h,fn as ee,ft as g,j,ja as v,mr as y,pn as te,qt as ne,ro as b,ta as x,zi as S}from"./three.core-BYoksY3U.js";import{o as C,r as w}from"./shared-CxIrQv3g.js";import{r as T}from"./material-C-WfXEDp.js";var E=new Map,D=(e,t=!1)=>{let n=e+(t?`#2`:``),r=E.get(n);return r?(E.delete(n),r):M().run({k:t?`rg`:`px`,url:e}).catch(async()=>{let t=await fetch(e);if(!t.ok)throw Error(`${e} ${t.status}`);return createImageBitmap(await t.blob(),{colorSpaceConversion:`none`,premultiplyAlpha:`none`})})};function e(e,t=!1){let n=D(e,t);n.catch(()=>0),E.set(e+(t?`#2`:``),n)}function O(e){if(e instanceof ImageBitmap)return new v(e);if(e.bitmap)return new v(e.bitmap);let t=new g(e.data,e.w,e.h,e.data.length===e.w*e.h*2?c:N);return t.magFilter=u,t.minFilter=o,t.generateMipmaps=!0,t.unpackAlignment=1,t}var k=`./assets/skyline/`;async function P(e){let t=await fetch(k+e);if(!t.ok)throw Error(`${e} ${t.status}`);let n=await t.arrayBuffer(),r=new Uint8Array(n,0,2);return r[0]!==31||r[1]!==139?n:new Response(new Blob([n]).stream().pipeThrough(new DecompressionStream(`gzip`))).arrayBuffer()}async function _(e){let t=await fetch(e);if(!t.ok)throw Error(`${e} ${t.status}`);return t.json()}async function ie(e,t={}){let n=await fetch(e);if(!n.ok)throw Error(`${e} ${n.status}`);return createImageBitmap(await n.blob(),{colorSpaceConversion:`none`,premultiplyAlpha:`none`,...t})}var ae=`
+import{n as re}from"./bus-DASm48NR.js";import{t as M}from"./pool-Cv_FB8AG.js";import{$r as N,A,E as i,Fr as a,Hn as o,Lt as s,Ni as c,Qi as l,Rn as u,Rt as d,V,Wi as p,ar as m,fa as h,fn as ee,ft as g,j,ja as v,mr as y,pn as te,qt as ne,ro as b,ta as x,zi as S}from"./three.core-BYoksY3U.js";import{o as C,r as w}from"./shared-BEJ0_Nzk.js";import{r as T}from"./material-Da45y40X.js";var E=new Map,D=(e,t=!1)=>{let n=e+(t?`#2`:``),r=E.get(n);return r?(E.delete(n),r):M().run({k:t?`rg`:`px`,url:e}).catch(async()=>{let t=await fetch(e);if(!t.ok)throw Error(`${e} ${t.status}`);return createImageBitmap(await t.blob(),{colorSpaceConversion:`none`,premultiplyAlpha:`none`})})};function e(e,t=!1){let n=D(e,t);n.catch(()=>0),E.set(e+(t?`#2`:``),n)}function O(e){if(e instanceof ImageBitmap)return new v(e);if(e.bitmap)return new v(e.bitmap);let t=new g(e.data,e.w,e.h,e.data.length===e.w*e.h*2?c:N);return t.magFilter=u,t.minFilter=o,t.generateMipmaps=!0,t.unpackAlignment=1,t}var k=`./assets/skyline/`;async function P(e){let t=await fetch(k+e);if(!t.ok)throw Error(`${e} ${t.status}`);let n=await t.arrayBuffer(),r=new Uint8Array(n,0,2);return r[0]!==31||r[1]!==139?n:new Response(new Blob([n]).stream().pipeThrough(new DecompressionStream(`gzip`))).arrayBuffer()}async function _(e){let t=await fetch(e);if(!t.ok)throw Error(`${e} ${t.status}`);return t.json()}async function ie(e,t={}){let n=await fetch(e);if(!n.ok)throw Error(`${e} ${n.status}`);return createImageBitmap(await n.blob(),{colorSpaceConversion:`none`,premultiplyAlpha:`none`,...t})}var ae=`
 float mHash(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
 float mNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mHash(i),mHash(i+vec2(1,0)),f.x),mix(mHash(i+vec2(0,1)),mHash(i+vec2(1,1)),f.x),f.y); }
 `,t=`vec4 leafLook(vec2 q,float e){ float y1=q.y*.5+.5, hw=sin(3.1416*pow(clamp(y1,.001,.999),.72))*(1.-.18*y1)*(1.-.1*fract(y1*9.+abs(q.x))), ex=abs(q.x)/max(hw,.01); float rib=smoothstep(.08,.0,abs(q.x))*.45+.15*smoothstep(.2,.0,abs(fract(y1*8.-abs(q.x)*1.5)-.5)); float h=fract(e*17.); vec3 c=h<.25?vec3(.10,.125,.025):h<.55?vec3(.235,.175,.032):h<.85?vec3(.27,.115,.028):vec3(.11,.055,.025); return vec4(c*(.75+rib),ex<1.?1.:0.); }`,n=`uniform vec4 uBl[10]; uniform highp sampler2D uHgt;
@@ -72,11 +72,11 @@ ${W}
 #endif
 vec2 rot(vec2 p,float a){ float c=cos(a),s=sin(a); return vec2(c*p.x-s*p.y,s*p.x+c*p.y); }
 // 屋檐和电线上偶尔滴下来的水：圈圈涟漪
-vec2 drips(vec2 p){ vec2 r=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(k==0?.9:1.45)+float(k)*17.3, c=floor(q); float h=mHash(c+3.1), T=5.+h*9., t=fract(uNow/T+h)*T; if(t<1.1&&h>.6){ vec2 o=vec2(mHash(c+floor(uNow/T+h)*7.),mHash(c+11.+floor(uNow/T+h)*3.))*.5+.25, d=fract(q)-o; float l=length(d), R=t*.42; r+=d/max(l,1e-3)*sin((l-R)*88.)*exp(-pow((l-R)*24.,2.))*(1.-t/1.1)*(1.-t/1.1)*.13; } } return r; }
+vec2 drips(vec2 p){ vec2 r=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(k==0?.9:1.45)+float(k)*17.3, c=floor(q); float h=mHash(c+3.1), T=5.+h*9., t=fract(uNow/T+h)*T; if(t<1.1&&h>.6){ vec2 o=vec2(mHash(c+floor(uNow/T+h)*7.),mHash(c+11.+floor(uNow/T+h)*3.))*.5+.25, d=fract(q)-o; float l=length(d), R=t*.42, u=(l-R)*24.; r+=d/max(l,1e-3)*sin((l-R)*88.)*exp(-u*u)*(1.-t/1.1)*(1.-t/1.1)*.13; } } return r; }
 void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
-  vec2 p=vW.xz; vec3 gN, gAlb; float gRo, bord=smoothstep(104.,119.,max(abs(p.x),abs(p.y))), pn=texture(tNoise,p*.0113).r*.6+texture(tNoise,p*.047+.3).g*.4;
+  vec2 p=vW.xz, gpx=dFdx(p), gpy=dFdy(p); float gwyx=dFdx(vW.y), gwyy=dFdy(vW.y); vec3 gN, gAlb; float gRo, bord=smoothstep(104.,119.,max(abs(p.x),abs(p.y))), pn=texture(tNoise,p*.0113).r*.6+texture(tNoise,p*.047+.3).g*.4;
 #ifdef FARG
-  vec3 fm=texture(uFarM,p/${(at*2).toFixed(1)}+.5).rgb, mk=vec3(0.), fd=vec3(.5); vec2 fl=max(abs(p.x),abs(p.y))<299.?texture(uFarL,p/600.+.5).rg:vec2(0.); float kd=(fm.r-.5)*12.8;
+  vec3 fm=texture(uFarM,p/${(at*2).toFixed(1)}+.5).rgb, mk=vec3(0.), fd=vec3(.5); vec2 fl=max(abs(p.x),abs(p.y))<299.?textureGrad(uFarL,p/600.+.5,gpx/600.,gpy/600.).rg:vec2(0.); float kd=(fm.r-.5)*12.8;
 #else
   vec2 guv=p/240.+.5; vec3 mk=texture(uMark,guv).rgb, fd=mix(texture(uField,guv).rgb,vec3(.5),vec3(0.,bord,bord));
 #endif
@@ -88,7 +88,7 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
   float zk=vZ, wetK=uWet;
 #endif
   if(zk<.5){ // —— 车道
-    vec2 u1=p/2.5, u2=rot(p,1.1)/3.7+.37; float bl=smoothstep(.40,.60,(t1.g*.5+t2.r*.5)); vec2 gx=dFdx(u1),gy=dFdy(u1); vec4 a=vec4(0.); vec2 nn=vec2(0.); // 两份错位的贴图互相打散，只在交界处才两份都采
+    vec2 u1=p/2.5, u2=rot(p,1.1)/3.7+.37; float bl=smoothstep(.40,.60,(t1.g*.5+t2.r*.5)); vec2 gx=gpx/2.5,gy=gpy/2.5; vec4 a=vec4(0.); vec2 nn=vec2(0.); // 两份错位的贴图互相打散，只在交界处才两份都采
     if(bl<1.){ a=textureGrad(tAlb,vec3(u1,13.),gx,gy)*(1.-bl); nn=textureGrad(tNrm,vec3(u1,13.),gx,gy).rg*(1.-bl); }
     if(bl>0.){ vec2 hx=rot(gx,1.1)*.676,hy=rot(gy,1.1)*.676; a+=textureGrad(tAlb,vec3(u2,13.),hx,hy)*bl; nn+=textureGrad(tNrm,vec3(u2,13.),hx,hy).rg*bl; }
     vec3 c=a.rgb,mm3=vec3(nn,a.a); nrm=mm3.xy*2.-1.; float agg=dot(c,vec3(.33));
@@ -97,7 +97,7 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
     // 裂缝：细而断续
     if(dist<30.){ float cr=abs(mNoise(p*.8+n3*.12)-.5); cr=(1.-smoothstep(.0,.007+fw*.12,cr))*smoothstep(.55,.72,t1.g)*(1.-smoothstep(8.,30.,dist)); alb*=1.-cr*.6; }
     // 灌缝的沥青胶：蜿蜒的亮黑条；停车处滴的油
-    float tar=0.; if(dist<45.){ float tm=smoothstep(.56,.66,texture(tNoise,p*.0091+.61).r); if(tm>0.){ float tl=min(abs(mNoise(p*.27+n3*.05)-.5),abs(mNoise(p*.27+37.)-.47)); tar=(1.-smoothstep(.006,.011+fw*.25,tl))*tm*(1.-smoothstep(25.,45.,dist)); alb=mix(alb,vec3(.012),tar*.85); nrm*=1.-tar*.8; } }
+    float tar=0.; if(dist<45.){ float tm=smoothstep(.56,.66,textureGrad(tNoise,p*.0091+.61,gpx*.0091,gpy*.0091).r); if(tm>0.){ float tl=min(abs(mNoise(p*.27+n3*.05)-.5),abs(mNoise(p*.27+37.)-.47)); tar=(1.-smoothstep(.006,.011+fw*.25,tl))*tm*(1.-smoothstep(25.,45.,dist)); alb=mix(alb,vec3(.012),tar*.85); nrm*=1.-tar*.8; } }
     if(dist<22.){ vec2 oc=floor(p*1.7), of=fract(p*1.7)-.5; float oh=mHash(oc+71.); if(oh>.93){ float od=length(of-(vec2(mHash(oc+5.),mHash(oc+8.))-.5)*.5)/(.10+.16*fract(oh*31.)); alb*=1.-.55*smoothstep(1.,.55,od+n3*.4)*(1.-smoothstep(14.,22.,dist)); } }
     rough=mix(.5,.62,mm3.z); rough-=wear*.1; rough=mix(rough,.24,tar); rough-=clamp(-wear,0.,1.)*.12;
     // 标线：热熔漆有厚度，车辙里磨掉一些，露出骨料
@@ -116,16 +116,16 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
 #endif
     alb=mix(alb,vec3(.17,.168,.16)*(.75+.5*n2)*(.8+.4*agg*3.),gut*.55);
   } else if(zk<1.5){ // —— 路沿石：一米一块
-    vec3 an=abs(vWN); vec2 q=an.y>.6?p:vec2(p.x+p.y,vW.y*1.); vec4 a1=texture(tAlb,vec3(q,16.)); vec3 c=a1.rgb,mm3=vec3(texture(tNrm,vec3(q,16.)).rg,a1.a); nrm=(mm3.xy*2.-1.)*.5; alb=c*.62*(.75+.5*n2); rough=mix(.45,.6,mm3.z); float base=smoothstep(.08,-.03,vW.y); alb*=1.-.5*base; mm=-9.; alb*=.9+.2*step(.5,fract((p.x+p.y)*.5));
+    vec3 an=abs(vWN); bool top=an.y>.6; vec2 q=top?p:vec2(p.x+p.y,vW.y), qx=top?gpx:vec2(gpx.x+gpx.y,gwyx), qy=top?gpy:vec2(gpy.x+gpy.y,gwyy); vec4 a1=textureGrad(tAlb,vec3(q,16.),qx,qy); vec3 c=a1.rgb,mm3=vec3(textureGrad(tNrm,vec3(q,16.),qx,qy).rg,a1.a); nrm=(mm3.xy*2.-1.)*.5; alb=c*.62*(.75+.5*n2); rough=mix(.45,.6,mm3.z); float base=smoothstep(.08,-.03,vW.y); alb*=1.-.5*base; mm=-9.; alb*=.9+.2*step(.5,fract((p.x+p.y)*.5));
   } else { // —— 人行道
-    vec2 q=p/2.; vec4 a1=texture(tAlb,vec3(q,15.)); vec3 c=a1.rgb,mm3=vec3(texture(tNrm,vec3(q,15.)).rg,a1.a); nrm=mm3.xy*2.-1.; vec2 br=floor(p*2.); alb=c*.47*mix(vec3(.93,.9,.84),vec3(1.02,1.,.98),mHash(br))*(.72+.5*n1+.14*(n2-.5)); { float fo=clamp(-(fd.g-.5)*2.,0.,1.); alb*=1.-.75*fo*(.7+.5*n3); } rough=mix(.42,.66,mm3.z);
+    vec2 q=p/2., qx=gpx*.5, qy=gpy*.5; vec4 a1=textureGrad(tAlb,vec3(q,15.),qx,qy); vec3 c=a1.rgb,mm3=vec3(textureGrad(tNrm,vec3(q,15.),qx,qy).rg,a1.a); nrm=mm3.xy*2.-1.; vec2 br=floor(p*2.); alb=c*.47*mix(vec3(.93,.9,.84),vec3(1.02,1.,.98),mHash(br))*(.72+.5*n1+.14*(n2-.5)); { float fo=clamp(-(fd.g-.5)*2.,0.,1.); alb*=1.-.75*fo*(.7+.5*n3); } rough=mix(.42,.66,mm3.z);
     // 开挖过又补上的一片：砖新旧不一；个别碎角；砖缝里的青苔和水泥灰
     if(dist<48.){ float fd2=1.-smoothstep(30.,48.,dist); vec2 rc=floor(p/vec2(5.5,4.)+.31), rf=p-(rc+.5-.31)*vec2(5.5,4.); float rh=mHash(rc+17.); if(rh>.70){ vec2 hs=vec2(.5+fract(rh*13.)*1.5,.4+fract(rh*29.)*1.1); hs=floor(hs*2.)*.5; vec2 rq=abs(rf-floor(rf*0.)); float in_=step(rq.x,hs.x)*step(rq.y,hs.y); alb=mix(alb,alb*(rh>.86?vec3(1.32,1.29,1.22):vec3(.70,.70,.73)),in_*.8*fd2); }
-     float jn=smoothstep(.55,.25,mm3.z)*smoothstep(.45,.7,n1); alb=mix(alb,vec3(.045,.055,.025)*(.6+n3),jn*.5*fd2); float st=smoothstep(.60,.74,texture(tNoise,p*.31+.17).r)*smoothstep(.45,.65,n2); alb*=1.-.38*st*fd2; rough+=.08*st; }
+     float jn=smoothstep(.55,.25,mm3.z)*smoothstep(.45,.7,n1); alb=mix(alb,vec3(.045,.055,.025)*(.6+n3),jn*.5*fd2); float st=smoothstep(.60,.74,textureGrad(tNoise,p*.31+.17,gpx*.31,gpy*.31).r)*smoothstep(.45,.65,n2); alb*=1.-.38*st*fd2; rough+=.08*st; }
     // 口香糖印
     vec2 gq=p*2.3,gc=floor(gq); float gh=mHash(gc+9.); float gu=smoothstep(.09,.05,length(fract(gq)-.5-(vec2(mHash(gc),mHash(gc+4.))-.5)*.6)*(1.+gh))*step(.72,gh); alb*=1.-gu*.42;
     // 导盲砖：0.3 米一块，警示砖圆点，引导砖条
-    float aa=fw*.7+.003, tk=smoothstep(-aa,aa,sd.g); if(tk>.001){ float warn=smoothstep(-aa,aa,sd.b); vec2 t=p/.3,f=fract(t),e=min(f,1.-f); float jt=smoothstep(.0,.02+fw*2.,min(e.x,e.y)); vec2 d5=fract(f*5.)-.5; float dome=smoothstep(.36,.2,length(d5)); vec2 dg=vec2(dFdx(sd.g),dFdy(sd.g)); float bar=smoothstep(.34,.2,abs(fract((abs(vWN.x)>2.?t.x:t.y)*4.)-.5)); float hgt=mix(bar,dome,warn); float lod=1.-smoothstep(.02,.07,fw);
+    float aa=fw*.7+.003, tk=smoothstep(-aa,aa,sd.g); if(tk>.001){ float warn=smoothstep(-aa,aa,sd.b); vec2 t=p/.3,f=fract(t),e=min(f,1.-f); float jt=smoothstep(.0,.02+fw*2.,min(e.x,e.y)); vec2 d5=fract(f*5.)-.5; float dome=smoothstep(.36,.2,length(d5)); float bar=smoothstep(.34,.2,abs(fract((abs(vWN.x)>2.?t.x:t.y)*4.)-.5)); float hgt=mix(bar,dome,warn); float lod=1.-smoothstep(.02,.07,fw);
       vec3 yel=vec3(.52,.335,.035)*(.62+.5*n2-.1*n3)*mix(.86,1.,mHash(floor(t)))*mix(1.,.9+.22*hgt,lod); alb=mix(alb,yel*mix(.55,1.,jt),tk); nrm=mix(nrm,mix(vec2(0.),d5*dome*2.2,warn*lod),tk); rough=mix(rough,.46,tk); mm-=tk*.5; }
   }
 #ifdef FARG
