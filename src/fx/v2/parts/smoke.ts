@@ -114,8 +114,6 @@ export function create(): Part {
       D = new Dust(S, n); P = new Puffs(S, D.u); C = new Plumes(S, D.u); A = new Ash(S, D, .8); S.dust = D; S.layer.add(A.mesh, D.far, D.near, D.mirror); D.join(P.mesh); for (const m of C.meshes) D.join(m);
       const j = async (u: string) => (await fetch(u)).json(), [col, ...sz] = await Promise.all([j('assets/skyline/colliders.json'), ...layoutJson.buildings.map(b => j(`assets/city/${b.a}.json`).catch(() => null))]) as [{ boxes: number[][]; rest: Record<string, number[][]> }, ...({ size: V3 } | null)[]];
       walls = [...col.boxes, ...Object.values(col.rest).flat()].filter(b => b[1] - b[4] < 1.5 && b[1] + b[4] > 3).map(b => [b[0], b[2], b[3], b[5], b[6]]); // 架在头上的（高架、横梁）不挡尘
-      // 有车站时：让位掉的墙去掉，站房当实心，尘绕着走（高架下的通道留着口）
-      if (S.ctx.params.get('station') === '1') { const { skip, halls } = await import('../../../station/clear'); walls = [...walls.filter(b => !skip(b[0], b[1])), ...halls]; }
       if (S.ctx.params.get('station') === '1') { const C = await import('../../../station/clear'); walls = [...walls.filter(b => !C.skip(b[0], b[1])), ...C.halls.map(h => [...h] as Box)]; } // 有车站：让位的老盒子去掉，三个厅当实心
       layoutJson.buildings.forEach((b, i) => { const q = sz[i]?.size; if (!q) return; const d = q[2] / 2; blds.push({ name: b.a, H: q[1], box: [b.front[0] - Math.sin(b.yaw) * d, b.front[1] - Math.cos(b.yaw) * d, q[0] / 2, q[2] / 2, b.yaw] }); });
       worker = new Worker(new URL('../arrive.worker.ts', import.meta.url), { type: 'module' }); worker.onmessage = (e: MessageEvent<{ id: number; f: Field; ms: number }>) => { st.field = +e.data.ms.toFixed(1); wait.get(e.data.id)?.(e.data.f); wait.delete(e.data.id); }; await Promise.all(blds.map(b => new Promise<void>(r => prepare(b, new Set(), () => r()))));
