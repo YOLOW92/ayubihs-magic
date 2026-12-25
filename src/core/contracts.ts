@@ -155,6 +155,10 @@ export interface Spells {
   select(id: SpellId): void;
   /** 剩余冷却 0..1，0 = 可放 */
   cooldown(id: SpellId): number;
+  /** 收掉正按着的，不出手（暂停、开面板） */
+  cancel?(): void;
+  /** 最近一次“还没好就点”的真实时刻，准星据此抖一下 */
+  readonly dry?: number;
 }
 
 export interface Ctx {
@@ -166,7 +170,7 @@ export interface Ctx {
   /** 时间缩放请求：慢镜头。同名覆盖，过期自动失效 */
   slowmo(name: string, scale: number, realSeconds: number): void;
 }
-export interface Input { down(code: string): boolean; pressed(code: string): boolean; released(code: string): boolean; mouse: { dx: number; dy: number; wheel: number; left: boolean; right: boolean; leftPressed: boolean; leftReleased: boolean }; locked: boolean; inject(e: { key?: string; mouse?: 'left' | 'right'; down: boolean; dx?: number; dy?: number }): void }
+export interface Input { down(code: string): boolean; pressed(code: string): boolean; released(code: string): boolean; mouse: { dx: number; dy: number; wheel: number; left: boolean; right: boolean; leftPressed: boolean; leftReleased: boolean; /** 这一帧被打断（失焦、暂停）：不算松手，按住的法术要收掉不出手 */ cancelled?: boolean }; locked: boolean; /** 当作打断：松开所有键，不产生松手 */ cancel?(): void; inject(e: { key?: string; mouse?: 'left' | 'right'; down: boolean; dx?: number; dy?: number }): void }
 
 /** public/assets/city/<name>.json */
 export interface BuildingAsset {

@@ -13,6 +13,8 @@ import { create as createAudio } from './audio';
 import { create as createUi } from './ui';
 import { createBoot } from './ui/boot';
 import { saved } from './ui/settings';
+import { createKick } from './ui/kick';
+import { createClear } from './ui/clear';
 
 const params = new URLSearchParams(location.search), app = document.getElementById('app')!;
 // 测试（?test=1）不出加载画面、不用点击、不锁鼠标、不排练塌楼；&intro=1 走真人那套，&warm=1 只加排练
@@ -35,26 +37,28 @@ const START = ((): { pos: V3; yaw: number; pitch: number } => {
 const breath = () => new Promise<void>(r => requestAnimationFrame(() => setTimeout(r, 0)));
 // 顺序即 update 顺序；render 最后
 const ui = createUi(ctx), systems: System[] = [ctx.player, createSpells(ctx), ctx.destruction, createCity(ctx), ctx.fx, ctx.lights, ctx.audio, ui, ctx.render];
-const cost: Record<string, number> = {}; let stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
+const cost: Record<string, number> = {}; const kick = createKick(ctx), clear = createClear(ctx); let stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
 
 function frame(realDt: number) {
   const t = ctx.time, m = input.mouse, k = ctx.tuning['镜头.灵敏度']?.value ?? 1; m.dx *= k; m.dy *= k; t.realDt = realDt; t.real += realDt; t.frame++;
   let target = ctx.tuning['时间.流速']?.value ?? 1; for (const [k, s] of slow) { if (s.until < t.real) slow.delete(k); else target = Math.min(target, s.scale); }
   t.scale += (target - t.scale) * (1 - Math.exp(-realDt * 14));
-  const want = input.down('KeyR') && ctx.destruction.rewindDepth > 0.02;
+  // 起步要有得倒；一旦倒起来，只看 R 松没松。倒到头就停在那一刻，不然每一两帧在倒和走之间翻一次
+  const want = input.down('KeyR') && (t.rewinding || ctx.destruction.rewindDepth > 0.02);
   if (want !== t.rewinding) { t.rewinding = want; rewindFor = 0; ctx.bus.emit('rewind', { active: want }); }
-  if (want) { rewindFor += realDt; t.dt = -Math.min(realDt * Math.min(1 + rewindFor * 1.2, 5), ctx.destruction.rewindDepth); } else t.dt = realDt * t.scale;
+  if (want) { rewindFor += realDt; const back = Math.min(realDt * Math.min(1 + rewindFor * 1.2, 5), ctx.destruction.rewindDepth); t.dt = back > 1e-5 ? -back : 0; } else t.dt = realDt * t.scale;
   t.now += t.dt;
-  if (input.pressed('Backspace')) { ctx.destruction.reset(); ctx.bus.emit('reset', {}); }
+  if (input.pressed('Backspace')) { ctx.destruction.reset(); ctx.bus.emit('reset', {}); ctx.player.pose('idle'); clear.home(); } clear.update();
   for (const s of systems) { const a = performance.now(); s.update?.(ctx, t.dt); cost[s.name] = (cost[s.name] ?? 0) * 0.9 + (performance.now() - a) * 0.1; }
+  kick.before();
   for (const s of systems) { const a = performance.now(); s.late?.(ctx, t.dt); cost[s.name + '.late'] = (cost[s.name + '.late'] ?? 0) * 0.9 + (performance.now() - a) * 0.1; }
-  const a = performance.now(); ctx.render.render(); cost.draw = (cost.draw ?? 0) * 0.9 + (performance.now() - a) * 0.1;
+  const a = performance.now(); ctx.render.render(); cost.draw = (cost.draw ?? 0) * 0.9 + (performance.now() - a) * 0.1; kick.after();
   input.endFrame();
 }
 function loop(ms: number) { requestAnimationFrame(loop); const dt = Math.min((ms - last) / 1000, 0.1); last = ms; if (stepMode || dead || dt <= 0) return; if (!ui.paused) frame(dt); else if (redraw) { redraw = false; frame(0); } }
 
 const game = {
-  ready: false, ctx,
+  ready: false, ctx, kick: kick.out,
   /** 测试用：停住实时循环，按固定步长推进，画面可复现 */
   stepMode(on: boolean) { stepMode = on; }, async step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { frame(dt); await ctx.destruction.sync?.(); } },
   stats() { const o: Record<string, unknown> = { ms: Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, +v.toFixed(2)])), now: +ctx.time.now.toFixed(2) }; for (const s of systems) if (s.stats) o[s.name] = s.stats(); const i = ctx.render.renderer.info; o.gl = { calls: i.render.calls, tris: i.render.triangles, geo: i.memory.geometries, tex: i.memory.textures }; return o; },
@@ -77,7 +81,7 @@ try {
   // 调试场景：src/debug/scenes/<名字>.ts，默认导出 async (ctx, game) => void，在各系统 init 之后执行
   if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
   if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
-  else (ctx.player as Player & { warp?(p: V3, yaw: number, pitch: number): void }).warp?.(START.pos, START.yaw, START.pitch);
+  else clear.survey(), (ctx.player as Player & { warp?(p: V3, yaw: number, pitch: number): void }).warp?.(START.pos, START.yaw, START.pitch);
   const auto = quality.auto; quality.auto = false;
   boot.stage('first'); if (human && !sc) { await breath(); for (let i = 0; i < 4; i++) { frame(1 / 60); await breath(); } } else frame(1 / 60);
   // 在加载画面后面真塌一次楼再复原，第一次塌楼就不会一顿一顿的
@@ -86,6 +90,6 @@ try {
   setTimeout(() => { quality.auto = auto && saved.q === 'auto'; }, 1500);
   boot.ready(); if (test) console.log('@载入 ' + JSON.stringify(boot.times));
   game.ready = true; last = performance.now(); requestAnimationFrame(loop);
-  if (human && !sc) await boot.click(() => { ctx.audio.unlock(); ui.begin(true); }); else ui.begin(false);
-  boot.gone();
+  if (human && !sc) ui.prep(), await boot.click(() => { ctx.audio.unlock(); ui.begin(true); }); else ui.begin(false);
+  await breath(); await breath(); boot.gone(); // 建声音引擎、锁鼠标的那一顿过去了再淡出
 } catch (e) { dead = true; console.error(e); boot.fail('没能载入', '有文件没读到或者出错了：' + String((e as Error)?.message ?? e).slice(0, 160)); }

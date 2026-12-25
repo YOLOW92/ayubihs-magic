@@ -1,5 +1,7 @@
 /* 界面样式。原则：只有字和细线，没有框；平时盖在画面上的层尽量少（每多一层全屏半透明都要显卡再混一遍） */
 #ui, #boot { --ink: #eceeeb; --warm: #e9cfa8; color: var(--ink); -webkit-user-select: none; user-select: none; font-size: 13px; line-height: 1.6; }
+/* 预画：看不见，但浏览器会真的把每一层都备好 */
+#ui.pre { opacity: .01; } #ui.pre * { transition: none !important; } #ui.pre .bar, #ui.pre .tip, #ui.pre .ring, #ui.pre .fly { opacity: 1; visibility: visible; } #ui.pre .rew { display: block; }
 #ui.off > *, #ui.bare > :not(.panel):not(.pause) { display: none; }
 #ui p, #boot p, #ui h2, #boot h1 { margin: 0; font-weight: 400; }
 #ui button, #boot button { all: unset; pointer-events: auto; cursor: pointer; }
@@ -57,6 +59,7 @@
 .pause dl { display: grid; grid-template-columns: max-content 1fr; gap: 7px 30px; margin: 0; font-size: 14px; } .pause dt { opacity: .95; } .pause dd { margin: 0; opacity: .66; } .pause .err { margin-top: 20px; color: var(--warm); min-height: 1.6em; }
 
 /* 加载画面 */
+#boot.gone, #boot.live { will-change: opacity; }
 #boot { position: fixed; inset: 0; background: #07090c; overflow: hidden; z-index: 5; cursor: default; }
 #boot .cover { position: absolute; inset: -40px; background: center / cover no-repeat; filter: blur(26px); will-change: filter; }
 #boot .shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(5, 7, 10, .88) 0%, rgba(5, 7, 10, .3) 42%, rgba(5, 7, 10, .34) 100%); transition: opacity .8s; }

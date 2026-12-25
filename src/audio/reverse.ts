@@ -26,7 +26,7 @@ export class Reverse {
     }
     const nom = clamp(Math.pow(sp, 0.55), 0.6, 2.2); let made = false, fresh = 0;
     for (const h of this.hist) {
-      if (fresh >= 3) break; if (h.done) continue; const g = now - h.t; if (g <= 0) { h.done = true; continue; } if (h.pr < 3 || n >= (h.pr >= 8 ? e.cap - 2 : h.pr < 7 ? e.cap * 0.2 : e.cap * 0.4)) continue;
+      if (fresh >= 3) break; if (h.done) continue; const g = now - h.t; if (g <= 0) { h.done = true; continue; } if (h.pr < 3 || n >= (h.pr >= 8 ? e.cap - 2 : h.pr < 7 ? e.cap * 0.4 : e.cap * 0.65)) continue;
       const T = this.eta(g), seg = Math.min(e.bank.info[h.name].v[h.vi].d, e.bank.seg(h.name)), rr = h.rate * nom; if (T > seg / rr) continue; if (T < 0.08) { h.done = true; continue; }
       if (!e.bank.hasRev(h.name, h.vi)) { if (!made) { made = true; e.bank.prep(h.name, h.vi); } continue; } // 没备好的每帧最多现做一个
       h.done = true; if (this.launch(h, T, rr, 0.25)) { n++; fresh++; } // 每帧最多起 3 个，晚一帧的靠变速追上

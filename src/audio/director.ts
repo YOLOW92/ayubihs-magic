@@ -13,7 +13,7 @@ interface Pend { on: boolean; t: number; name: string; o: PlayOpts; pos: V3 }
 interface Wait { name: string; due: number; real: number; o: PlayOpts; pos: V3 | undefined }
 /** e 是攒着没放的能量，w 是最近 0.15 秒的能量，m 是 w 的 0.8 秒均值 */
 interface Acc { e: number; w: number; m: number; best: number; x: number; y: number; z: number; since: number; size: number; hit: boolean }
-interface Loop { key: string; name: string; pos: V3; gain: number; v: Voice | null; birth: number; until: number; fade: number; rate: number; occT: number; /** 没抢到声部时下次再试的时刻（真实秒） */ retry: number; /** 没有位置 */ flat?: boolean }
+interface Loop { key: string; name: string; pos: V3; gain: number; v: Voice | null; birth: number; until: number; fade: number; rate: number; occT: number; /** 没抢到声部时下次再试的时刻（真实秒） */ retry: number; /** 没有位置 */ flat?: boolean; /** 着火点太多，这一处先不出声 */ mute?: boolean }
 /** 一处坍塌。按位置认，不按楼名认：同型号的楼名字一样 */
 interface Site { x: number; z: number; start: number; last: number; slam: number; /** 又一次整体砸地（比第一次还重）的时刻 */ more: number; /** 第一次砸地的能量 */ top: number; floorT: number; mass: number; e: number }
 /** 听到的时刻 t 要做的事：k 闷耳，bed 铺底压到多少 */
@@ -22,7 +22,7 @@ type Cat = 'conc' | 'metal' | 'car' | 'wood' | 'glass' | 'soft' | 'ice';
 const CATS: Cat[] = ['conc', 'metal', 'car', 'wood', 'glass', 'soft', 'ice'];
 const CAT: Record<MatKind, Cat> = { concrete: 'conc', tile: 'conc', brick: 'conc', steel: 'metal', glass: 'glass', wood: 'wood', asphalt: 'conc', plastic: 'soft', car: 'car', fabric: 'soft', soil: 'soft' };
 /** 两声之间最短间隔、没有突出撞击时多久补一声轻的 */
-const GAP: Record<Cat, number> = { conc: 0.055, metal: 0.09, car: 0.1, wood: 0.09, glass: 0.07, soft: 0.12, ice: 0.09 }, LAZY: Record<Cat, number> = { conc: 0.28, metal: 0.45, car: 0.5, wood: 0.5, glass: 0.3, soft: 0.6, ice: 0.3 };
+const GAP: Record<Cat, number> = { conc: 0.085, metal: 0.11, car: 0.12, wood: 0.11, glass: 0.085, soft: 0.14, ice: 0.1 }, LAZY: Record<Cat, number> = { conc: 0.28, metal: 0.45, car: 0.5, wood: 0.5, glass: 0.3, soft: 0.6, ice: 0.3 };
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** 能量每涨十倍加 per 分贝，at 处为 0 分贝 */
 const lev = (E: number, at: number, per: number) => Math.pow(10, (per * Math.log10(Math.max(1e-3, E) / at)) / 20);
@@ -106,7 +106,7 @@ export class Director {
   }
   private bed(l: Loop, g: number) {
     const on = l.v && l.v.state === 1 && l.v.name === l.name; if (g < 0.05) { if (on) this.e.kill(l.v!, 0.6); l.v = null; return; }
-    if (on) this.e.setVol(l.v!, g, g > l.gain ? 0.04 : 0.12); else l.v = this.e.start(l.name, { pos: l.pos, gain: g, fadeIn: 0.12, rate: this.e.jitter(0.05) }); l.gain = g; this.shade(l);
+    if (on) this.e.setVol(l.v!, g, g > l.gain ? 0.04 : 0.12); else if (this.real >= l.retry) { l.v = this.e.start(l.name, { pos: l.pos, gain: g, fadeIn: 0.12, rate: this.e.jitter(0.05), force: g > 0.2 }); if (!l.v) l.retry = this.real + 0.15; } /* 铺底不能断：声部少了以后满场碎响会把它挤掉，听着就空了 */ l.gain = g; this.shade(l);
   }
   private shade(l: Loop) { if (!l.v || !this.w.occl || this.real - l.occT < 0.4) return; l.occT = this.real; const o = this.w.occl(l.pos); if (Math.abs(o - l.v.occ) > 0.02) { l.v.occ = o; this.e.setVol(l.v, l.gain, 0.25); } }
   private explosion(p: V3, k: number, radius: number) {
@@ -190,7 +190,7 @@ export class Director {
   private quiet() { for (const p of this.pend) p.on = false; this.wait.length = this.near.length = 0; for (const c of CATS) { const a = this.acc[c]; a.e = a.w = a.m = a.best = a.size = 0; a.hit = false; } this.roar = this.rub = this.rub4 = this.gls = this.eF = 0; }
   private rewind() {
     const t = this.w.time, sp = t.realDt > 0 ? clamp(-t.dt / t.realDt, 0.05, 6) : 1, v = this.rewV, i = this.level(t.now);
-    if (v && v.state === 1 && v.src && v.name === 'rewind_loop') { v.src.playbackRate.setTargetAtTime(clamp(0.8 + sp * 0.16, 0.7, 1.7), this.e.ctx.currentTime, 0.1); this.e.setVol(v, i < 0 ? 0.5 : clamp(0.45 + 1.1 * Math.pow(this.lr[i] / 2e7, 0.4), 0.45, 1.5), 0.08); }
+    if (v && v.state === 1 && v.src && v.name === 'rewind_loop') { v.src.playbackRate.setTargetAtTime(clamp(0.8 + sp * 0.16, 0.7, 1.7), this.e.ctx.currentTime, 0.1); this.e.setVol(v, t.dt === 0 ? 0.07 : i < 0 ? 0.5 : clamp(0.45 + 1.1 * Math.pow(this.lr[i] / 2e7, 0.4), 0.45, 1.5), 0.08); }
     this.back.update(t.now, t.dt, t.realDt);
   }
   private reset() { this.e.stopAll(0.3, v => v.meta.bus !== 'amb'); this.quiet(); this.loops.length = this.sites.length = this.outs.length = this.frozen.length = 0; for (const h of this.hist) { h.t = NEVER; h.done = true; } this.lt.fill(-1); this.alarmAt = -99; this.rubV.v = this.glsV.v = this.roarV.v = null; }
@@ -202,12 +202,15 @@ export class Director {
     this.watch(); this.settle(dt); this.flush(dt); if (this.wait.length) this.late(); const ahead = Math.max(dt, 0.004), sc = Math.max(0.05, t.scale);
     for (const p of this.pend) if (p.on && p.t <= t.now + ahead) { p.on = false; const o = p.o; p.o = {}; this.fire(p.name, o.pos ? p.pos : null, o, Math.max(0, p.t - t.now) / sc); }
     for (let i = this.near.length - 1; i >= 0; i--) { const n = this.near[i]; if (n.t > t.now) continue; this.near.splice(i, 1); if (n.k > 0.08) e.deafen(n.k); if (n.bed < 0.45 || n.k > 0) e.duck('amb', 0.35, 0.8, 1.1); if (n.bed < 1) e.duck('bed', n.bed, n.hold, 0.22); }
+    if ((this.fireT -= t.realDt) < 0) { this.fireT = .3; this.fires(); }
     for (let i = this.loops.length - 1; i >= 0; i--) {
-      const l = this.loops[i], on = t.now >= l.birth && t.now < l.until, alive = l.v && l.v.state === 1 && l.v.name === l.name;
+      const l = this.loops[i], on = t.now >= l.birth && t.now < l.until && !l.mute, alive = l.v && l.v.state === 1 && l.v.name === l.name;
       if (on && !alive) { l.v = null; if (this.real >= l.retry) { l.v = e.start(l.name, { pos: l.flat ? undefined : l.pos, gain: l.gain, rate: l.rate, loop: true, fadeIn: 0.35 }); if (!l.v) l.retry = this.real + 0.2; } } else if (!on && l.v) { if (alive) e.kill(l.v, l.fade); l.v = null; } if (on) this.shade(l);
       if (t.now > l.until + 70) this.loops.splice(i, 1); // 停了的留 70 秒，倒回去还能接着响
     }
   }
+  /** 满街着火时只有最近两处出声，别的反正被盖住。正在响的让三米，免得来回换 */ private fireT = 0;
+  private fires() { const now = this.now; let a: Loop | null = null, b: Loop | null = null, da = 1e9, db = 1e9; for (const l of this.loops) { if (l.name !== 'fire_loop' || l.key.startsWith('sp:') || now < l.birth || now >= l.until) continue; const d = this.e.dist(l.pos) - (l.v ? 3 : 0); l.mute = true; if (d < da) { b = a; db = da; a = l; da = d; } else if (d < db) { b = l; db = d; } } if (a) a.mute = false; if (b) b.mute = false; }
   /** 音频没在跑（没解锁、切到后台）时丢掉积压，免得恢复时一起炸响 */
   idle() { this.quiet(); }
   /** 这个位置现在停电没有 */
