@@ -194,7 +194,7 @@ try:
                         if mode=='trace': open(f'{out}/trace-{label}.txt','w').write(trace(b.stop_tracing(),max(1,len(r['d']))))
                         if mode=='gl': C=g.evaluate('__glc'); n=len(r['d']); open(f'{out}/gl-{label}.txt','w').write(f'== {label} 每帧的 GL 调用次数、上传字节（{n} 帧平均）\n'+'\n'.join(f'{v[0]/n:9.1f} 次 {v[1]/n/1024:9.1f} KB  {k}' for k,v in sorted(C.items(),key=lambda z:-z[1][0]-z[1][1]/2000)))
                         if mode in('clean','vsync'):
-                            S=r['stats']; o['ms']=S['ms']; o['gl']=S['gl']; o['cpu']=S['render'].get('cpu'); o['scale']=S['render'].get('scale'); o['heap']=g.evaluate('Math.round(performance.memory.usedJSHeapSize/1e6)')
+                            S=r['stats']; o['ms']=S['ms']; o['gl']=S['gl']; o['cpu']=S['render'].get('cpu'); o['scale']=S['render'].get('scale'); h=cdp.send('Runtime.getHeapUsage'); o['heap']=round(h['usedSize']/1e6); o['buffers']=round(h.get('backingStorageSize',0)/1e6)
                             json.dump({'d':[round(x,2) for x in r['d']],'b':[round(x,2) for x in r['b']],'at':[round(x-r['mark']) for x in r['at']]},open(f'{out}/frames-{label}-{k}.json','w'))
                             if k==0 and not soft: shot(g,label)
                         res['runs'].append(o)
@@ -204,5 +204,5 @@ except Exception as e: code=1; res['error']=str(e)[:800]
 stop=True; smi('-rgc'); json.dump(res,open(f'{out}/result.json','w'),ensure_ascii=False,indent=1)
 print(f"锁频 {'成功' if locked else '失败：'+res['lock_msg']}，等显卡 {waited}s，加载 {res.get('ready_s')}s")
 for r in res['runs']:
-    print(f"{r['mode']:5} {r['scene']:20} #{r['round']} 核频{r['clock']} 帧 均{r['avg']} 中{r['p50']} 99%{r['p99']} 最大{r['max']} >16:{r['over16']} >33:{r['over33']}/{r['frames']} 掉帧{r['miss']} | 主 均{r['main_avg']} 99%{r['main_p99']} 最大{r['main_max']} | 显卡 {json.dumps(r['gpu'])} | 占核/帧 {' '.join(f'{k}{v}' for k,v in list(r['cpu_ms_per_frame'].items())[:5])} | 被偷{r['steal_other_pct'][0]}% 别人{r['steal_other_pct'][1]}%"+(f" | 调用{r['gl']['calls']} 三角{r['gl']['tris']//1000}k 堆{r['heap']}M 比例{r['scale']}" if r['mode']=='clean' else ''))
+    print(f"{r['mode']:5} {r['scene']:20} #{r['round']} 核频{r['clock']} 帧 均{r['avg']} 中{r['p50']} 99%{r['p99']} 最大{r['max']} >16:{r['over16']} >33:{r['over33']}/{r['frames']} 掉帧{r['miss']} | 主 均{r['main_avg']} 99%{r['main_p99']} 最大{r['main_max']} | 显卡 {json.dumps(r['gpu'])} | 占核/帧 {' '.join(f'{k}{v}' for k,v in list(r['cpu_ms_per_frame'].items())[:5])} | 被偷{r['steal_other_pct'][0]}% 别人{r['steal_other_pct'][1]}%"+(f" | 调用{r['gl']['calls']} 三角{r['gl']['tris']//1000}k 堆{r['heap']}M+缓冲{r['buffers']}M 比例{r['scale']}" if r['mode']=='clean' else ''))
 print('\n'.join(res['console'][-14:])); print(res.get('error','')); sys.exit(code)

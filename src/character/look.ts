@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { patchStandard } from '../render/material';
 export const CU = { uFade: { value: 1 }, uWet: { value: 1 }, uClock: { value: 0 }, /** 左肘 右肘 左腋 右腋 弯曲程度 */ uFold: { value: new THREE.Vector4() }, uWaist: { value: 0 }, /** 躯干胶囊（世界坐标、半径）：格子灯没有影子，用它自遮挡 */ uBody: { value: new THREE.Vector4(0, -99, 0, .12) }, uLow: { value: 0 } };
 type S = Parameters<typeof patchStandard>[0];
-const FADE = `if(uFade<.999){ float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(ign>=uFade) discard; }`;
+const FADE = `if(uFade<.999){ float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFrame*5.588,vec2(.06711056,.00583715)))); if(ign>=uFade) discard; }`;
 const NOISE = /* glsl */`
 float chA(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec3 chB(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yxz+33.33); return fract((q.xxy+q.yzz)*q.zyx); }
