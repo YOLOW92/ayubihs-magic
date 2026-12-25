@@ -1,7 +1,7 @@
-// 拼装自检：CK=all hero.sh check cost | wind | slot
+// 拼装自检：CK=all hero.sh check cost | wind | slot | mix
 //   cost  站、冲刺、绕圈跑施法、跳、反复近处爆炸，每帧毫秒的 20 分位、中位、99 分位（和返工前的代码交替跑着比）
 //   wind  侧风、被推时身子往哪边歪：头相对胯往上风还是下风
-import { ctx, p, dbg, run, keysOnly, press, pct } from './check';
+import { ctx, p, dbg, run, keys, keysOnly, press, pct } from './check';
 (ctx as unknown as { player: unknown }).player = p; (ctx.destruction as unknown as { nearbyBodies: unknown }).nearbyBodies = () => [];
 const MODE = process.argv[2], hz = 1 / 60;
 if (MODE === 'slot') { // 每种状态各跑一段，看哪几帧最慢，是不是头一次用到才慢
@@ -14,6 +14,14 @@ if (MODE === 'cost') {
   const ms: number[] = [], out: string[] = [], one = (n: string, k: number, f?: (i: number) => void) => { ms.length = 0; for (let i = 0; i < k; i++) { f?.(i); ctx.time.dt = ctx.time.realDt = hz; ctx.time.now += hz; ctx.time.real += hz; ctx.time.frame++; const a = performance.now(); p.update!(ctx, hz); ms.push(performance.now() - a); press.clear(); } out.push(`${n} ${pct(ms, .2).toFixed(3)}/${pct(ms, .5).toFixed(3)}/${pct(ms, .99).toFixed(2)}`); };
   const boom = (i: number, d: number) => ctx.bus.emit('explosion', { pos: [p.pos.x + Math.cos(i) * d, .7, p.pos.z + Math.sin(i) * d], radius: 6, strength: 1 });
   p.warp([0, 0, 0], Math.PI); run(3); one('站', 1500); keysOnly('KeyW', 'ShiftLeft'); run(1); one('冲刺', 1500); one('绕圈跑施法', 1500, i => { p.yaw += .03; if (i % 70 === 5) p.pose((['cast', 'slam', 'hold'] as const)[(i / 70 | 0) % 3]); }); p.pose('idle'); keysOnly('KeyW'); one('连跳', 1200, i => { if (i % 60 === 0) press.add('Space'); }); keysOnly(); run(2); one('反复挨炸', 1800, i => { if (i % 180 === 0) boom(i, i % 360 ? 2.6 : 1.2); }); console.log(out.join(' | ')); process.exit();
+}
+if (MODE === 'mix') { // 各种打断叠在一起，三秒后按住跑，必须跑得起来：没有哪种组合把人卡住
+  const boom = (d = 1.1, a = 0) => ctx.bus.emit('explosion', { pos: [p.pos.x + Math.sin(a) * d, .7, p.pos.z + Math.cos(a) * d], radius: 6, strength: 1 }), rew = (s: number, f?: (i: number) => void) => { ctx.time.rewinding = true; ctx.bus.emit('rewind', { active: true }); for (let i = 0; i < s * 60; i++) { ctx.time.dt = -hz; ctx.time.realDt = hz; ctx.time.now -= hz; ctx.time.real += hz; f?.(i); p.update!(ctx, -hz); press.clear(); } ctx.time.rewinding = false; ctx.bus.emit('rewind', { active: false }); }, fly = () => { keysOnly('KeyE'); press.add('KeyE'); };
+  const C: Record<string, () => void> = {
+    飞起来时拍地: () => { boom(); run(.25); p.pose('slam'); run(.4); }, 躺着拍地: () => { boom(); run(.8); p.pose('slam'); }, 躺着放爆炎: () => { boom(); run(.8); p.pose('hold', 0); run(.2); p.pose('cast'); }, 起身时又挨一下: () => { boom(); run(1.3); boom(1.2, 2); }, 悬停中挨炸: () => { fly(); run(.8); boom(1.0); keysOnly(); }, 悬停拍地: () => { fly(); run(1); p.pose('slam'); keysOnly(); }, 翻滚时施法: () => { keysOnly('KeyW', 'ShiftLeft'); p.pos.y = 8; run(1.05); p.pose('cast'); }, 翻滚时挨炸: () => { keysOnly('KeyW', 'ShiftLeft'); p.pos.y = 8; run(1.1); boom(); },
+    拍地时挨炸: () => { p.pose('slam'); run(.4); boom(); }, 陨石时挨炸: () => { p.pose('raise'); run(1); boom(); run(1.6); p.pose('idle'); }, 蹲着挨炸: () => { keysOnly('KeyC'); run(.5); boom(); }, 倒流到飞着松手: () => { boom(); run(1.2); rew(.9); }, 倒流到飞着自己走: () => { boom(); run(1.2); rew(1.6, i => { if (i === 55) keysOnly('KeyW'); }); }, 倒流到拍地松手: () => { p.pose('slam'); run(1); rew(.7); }, 倒流过了头: () => rew(300 / 60), 倒流里又倒流: () => { keysOnly('KeyW'); run(1); rew(.5); run(.1); rew(.5, i => { if (i === 10) keysOnly('KeyA'); }); }, 踉跄里跳: () => { boom(2.6); run(.2); press.add('Space'); }, 踉跄里起飞: () => { boom(2.6); run(.2); fly(); run(.3); }, 冲停里拍地: () => { keysOnly('KeyW', 'ShiftLeft'); run(1.5); keysOnly(); run(.2); p.pose('slam'); }, 掉头里拍地: () => { keysOnly('KeyW', 'ShiftLeft'); run(1.5); keysOnly('KeyS', 'ShiftLeft'); run(.3); p.pose('slam'); } };
+  let bad = 0; for (const [n, f] of Object.entries(C)) { ctx.bus.emit('reset', {}); p.pose('idle'); p.warp([0, 0, 0], Math.PI); keysOnly(); run(1.5); f(); keys.delete('KeyE'); let nan = 0; run(4.5, () => { if (!Number.isFinite(dbg.rig.P[3]) || !Number.isFinite(p.pos.x)) nan++; }); keysOnly('KeyW', 'ShiftLeft'); run(.6); const x = p.pos.z; run(1.2); const ok = !nan && p.gait.speed > 4 && p.pos.z - x > 4 && p.gait.grounded; if (!ok) bad++; console.log(ok ? '好' : '卡住', n, `速度 ${p.gait.speed.toFixed(1)} 走了 ${(p.pos.z - x).toFixed(1)} 米`, ok ? '' : JSON.stringify((p as unknown as { stats(): unknown }).stats())); }
+  console.log(bad ? `${bad} 种有问题` : '全部能接着跑'); process.exit();
 }
 if (MODE === 'wind') {
   const P = dbg.rig.P, id = dbg.rig.id, head = () => [P[id.head * 3] - P[id.hips * 3], P[id.head * 3 + 2] - P[id.hips * 3 + 2]], cm = (v: number) => (v * 100).toFixed(1);
