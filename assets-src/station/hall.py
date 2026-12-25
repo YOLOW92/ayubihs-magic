@@ -5,8 +5,8 @@ GF, CEIL, TOP, PAR = .17, 4.2, 5.6, 6.4        # 室内地面、吊顶、屋面�
 XW, XE = 48.02, 59.4                            # 西、东两排柱的中心
 ZN, ZS = (19.1, 26.5, 33.9), (40.4, 48.6, 56.8)
 C_ = .25                                       # 柱半宽
-BRIGHT, CAP = 2.0, .52                         # 烘进去的室内灯光强度和上限，留一倍给灯管自己
-LITK[ICEIL] = 1.1; LITK[SIGN] = .4
+BRIGHT, CAP = 2.0, .58                         # 烘进去的室内灯光强度和上限，留一倍给灯管自己
+LITK[ICEIL] = 1.1; LITK[SIGN] = .4; LITK[PLASTIC] = .62
 WHITE = [.8433, .6401, .8433, .6401]           # 图集里一处纯白：自发光比 31 层亮三成，灯管、灯箱底、大字用它
 LGREY, DGREY, NAVY = sd(6), sd(1), sd(3)       # PANEL 层：浅灰、深灰、近黑
 FLOOR = (PLASTIC, (sd(7), sd(7), sd(0)))
@@ -22,7 +22,7 @@ def quad(x0, x1, y, z0, z1): return [[[x0, y, z0], [x1, y, z0], [x1, y, z1]], [[
 def side_(x, y0, y1, z0, z1): return [[[x, y0, z0], [x, y1, z0], [x, y1, z1]], [[x, y0, z0], [x, y1, z1], [x, y0, z1]]]
 def roofs(A, *L_):
     for x0, x1, y, z0, z1 in L_: A.occ = A.occ + quad(x0 - A.o[0], x1 - A.o[0], y - A.o[1], z0 - A.o[2], z1 - A.o[2])
-def indoors(A, lamps=((-1.6, -1.2), (1.6, -1.2), (-1.6, 1.4), (1.6, 1.4)), I=1.6, y=4.03, r=6.):
+def indoors(A, lamps=((-1.6, -1.2), (1.6, -1.2), (-1.6, 1.4), (1.6, 1.4)), I=3., y=4.03, r=6.):
     """单独烘的小件：头上按吊顶挡住天，灯按厅里的灯带给，不然会被当成露天的，又湿又黑"""
     A.occ = A.occ + quad(-r, r, y + .12, -r, r); A.lamps += [((x, y, z), I) for x, z in lamps]
 def shaft(A):
@@ -93,7 +93,7 @@ def canopy(A, zs, z0, z1):
         A.link(e, len(A.pieces) - 3, 40)
 def swall(A, name, w, h, t=.12, face=TILE_W, up=IWALL, back=PLASTER, s1=sd(1), s2=sd(0), dado=2.4, mass=None, extra=()):
     """实墙：正面 +Z，左下角原点，下半砖、上半涂料"""
-    b = [box(0, w - .006, 0, min(dado, h), -t, 0, face, 0, {'-z': back, '+x': ROUGH, '-x': ROUGH}, hide='+y' if h > dado else '', seed=s1).split('y', [.3]).split('x', [w / 3, w * 2 / 3]), box(0, w - .006, 0, .1, 0, .012, KERB, 0, hide='-z', seed=sd(6))]
+    b = [box(0, w - .006, 0, min(dado, h), -t, 0, face, 0, {'-z': back, '+x': ROUGH, '-x': ROUGH}, hide='+y' if h > dado else '', seed=s1).split('y', [.3, 1.3, min(dado, h) - .05]).split('x', [w / 3, w * 2 / 3]), box(0, w - .006, 0, .1, 0, .012, KERB, 0, hide='-z', seed=sd(6))]
     if h > dado: b += [box(0, w - .006, dado, h, -t, 0, up, 0, {'-z': back, '+x': ROUGH, '-x': ROUGH}, hide='-y', seed=s2).split('x', [w / 3, w * 2 / 3]), box(0, w - .006, dado - .02, dado + .02, 0, .012, CAR, 0, hide='-z', seed=SILV)]
     A.proto(name, 'wall', 'brick', b + list(extra), 1.1, 'box', 4, amp=.05, cells=1, mass=mass)
 def hook(A, i, to, kn):
