@@ -34,6 +34,19 @@ def smooth(d, a, b): t = min(max((d - a) / (b - a), 0), 1); return t * t * (3 - 
 def segd(p, a, b): a, b, p = map(np.array, (a, b, p)); t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1); return float(np.linalg.norm(p - a - t * (b - a)))
 
 # ================= 两半共用 =================
+def bumps(x0, x1, z0, z1, way=None, tile=.3, t=.006):
+    """带真凸起的导盲砖：way='x' 是引导用的四道长条，不写是警示用的五乘五圆点（小棱锥）。25 米外换成平的黄板"""
+    out = tactile(x0, x1, z0, z1); nx, nz = max(1, round((x1 - x0) / tile)), max(1, round((z1 - z0) / tile)); ax, az = (x1 - x0) / nx, (z1 - z0) / nz
+    for i in range(nx):
+        for j in range(nz):
+            a, b = x0 + ax * i, z0 + az * j; fs = []; add = lambda P: fs.append(Face(mk(P), PLASTIC, YEL))
+            if way:
+                for k in range(4): z = b + az * (k + .5) / 4; u, v, h = a + .02, a + ax - .02, t + .005; add([(u, h, z + .008), (v, h, z + .008), (v, h, z - .008), (u, h, z - .008)]); add([(u, t, z + .015), (v, t, z + .015), (v, h, z + .008), (u, h, z + .008)]); add([(v, t, z - .015), (u, t, z - .015), (u, h, z - .008), (v, h, z - .008)])
+            else:
+                for q in range(25): x, z, r = a + ax * (q % 5 + .5) / 5, b + az * (q // 5 + .5) / 5, .015; c = [(x - r, t, z + r), (x + r, t, z + r), (x + r, t, z - r), (x - r, t, z - r)]; [add([c[k], c[(k + 1) % 4], (x, t + .009, z)]) for k in range(4)]
+            for f in fs: uvbox(f.A, f.A[0, 3:6], np.zeros(3)); f.A[:, 9] = .12
+            out.append(Comp(fs, False, False))
+    return out
 def glow(c):
     """31 层的亮面改贴图集里的纯白，灯管才压得过被照亮的墙"""
     for k in c:
@@ -80,7 +93,7 @@ def disc(x, z, y, r, n, lay, seed, em=0.):
     c = Comp([Face(mk([(x + r * math.cos(t), y, z + r * math.sin(t)) for t in np.arange(n) * 2 * math.pi / n], (0, -1., 0), em=em), lay, seed)], False, False); uvbox(c.f[0].A, np.array([0, -1., 0]), np.zeros(3)); c.thin = True; return c
 def canopy(A, zs, z0, z1):
     """临街大雨棚：前排圆钢柱（写成 beam，见规格第 5 节），变截面挑梁，浅色铝板吊顶带筒灯，外缘一条玻璃"""
-    A.proto('cbase', 'prop', 'concrete', [box(-.24, .24, -.2, .06, -.24, .24, KERB, .02, seed=sd(4))], 5., 'box', 3); A.proto('cpost', 'beam', 'steel', [cyl((0, .06, 0), (0, 3.86, 0), .11, 14, PAINT, seed=LIGHT_), cyl((0, .06, 0), (0, .10, 0), .19, 12, GALV), cyl((0, 1.05, 0), (0, 1.13, 0), .113, 14, PAINT, seed=YEL)], 2.6, 'box', 2, mass=240, bend=20)
+    A.proto('cbase', 'prop', 'concrete', [box(-.24, .24, -.2, .06, -.24, .24, KERB, .02, seed=sd(4))], 5., 'box', 3); A.proto('cpost', 'beam', 'steel', [cyl((0, .06, 0), (0, 3.86, 0), .11, 10, PAINT, seed=LIGHT_), cyl((0, .06, 0), (0, .10, 0), .19, 12, GALV), cyl((0, 1.05, 0), (0, 1.13, 0), .114, 10, PAINT, seed=YEL)], 2.6, 'box', 2, mass=240, bend=20)
     g = prism([(-4.35, 4.02), (-4.35, 4.16), (.62, 4.30), (.62, 3.86)][::-1], 'z', -.07, .07, PAINT, DARK_); A.proto('carm', 'beam', 'steel', [g, box(-4.35, .62, 4.29, 4.31, -.13, .13, PAINT, 0, seed=DARK_)], 2.4, 'box', 2, mass=430, bend=14)
     d = (z1 - z0) / 10
     for z in zs: a = A.w('cbase', 43.4, .15, z, anc=True); b = A.w('cpost', 43.4, .15, z); A.link(a, b, 160); A.w('carm', 47.1, 0, z, floor=1)
@@ -146,8 +159,7 @@ def poster(A, face, w=.62, em=.55, h=None): n = 'ad_' + face; n in A.protos or A
 PATH = [((47, 30.2), (53, 31.6)), ((47, 22.8), (53, 30.6)), ((54.3, 31.6), (57.2, 35.6)), ((54.3, 32.5), (59.9, 33.2)), ((50.4, 23.), (55.2, 22.5)), ((49.8, 33.), (50.6, 47.8)), ((47., 44.6), (51, 44.6))]
 def st_hall_n():
     A = H('st_hall_n'); z0, z1 = 18.1, 38.1
-    tac = lambda x0, x1, z0_, z1_: [k for k in tactile(x0, x1, z0_, z1_)]
-    T = {(0, 2): tac(47.62, 51.52, 32.45, 32.75), (1, 2): tac(51.8, 52.4, 32.3, 32.9), (2, 3): tac(56.2, 58.1, 35.4, 36.0)}
+    T = {(0, 2): bumps(47.62, 51.52, 32.45, 32.75, 'x'), (1, 2): bumps(51.8, 52.4, 32.3, 32.9), (2, 3): bumps(56.2, 58.1, 35.4, 36.0)}
     X = (47.62, 51.72, 55.82, 59.88); Z = np.linspace(z0 + .01, z1 - .01, 5)
     for i in range(3):
         for j in range(4): floor_(A, f'fl{i}{j}', X[i], X[i + 1], Z[j], Z[j + 1], PATH, 20 + i * 4 + j, tac=T.get((i, j), ()))
@@ -199,7 +211,7 @@ def under(A, zs):
     f = [panel_(2.5, .40, .083, sd(0), .8), text('西口', .32, -.55, .0, .087, PLASTIC, BLK_), text('West Exit', .20, .45, .0, .087, PLASTIC, BLK_)]; A.proto('west', 'sign', 'plastic', hang(2.56, .46, .16, f, f, .36), .4, 'box', 2, mass=36)
     for z in zs: hook(A, A.w('west', 46.3, 3.62, z, -90, 1), 'cpan', 7)
 def rooftop(A, L_):
-    A.proto('ac', 'prop', 'steel', [box(-.50, .50, .10, 1.35, -.36, .36, PAINT, 0, seed=sd(6)), box(-.46, .46, 0, .10, -.30, .30, GALV, 0, hide='-y +y')] + [k.xf(rot('x', 180), (0, 1.352, 0)) for k in (disc(0, 0, 0, .30, 12, PLASTIC, BLK_), disc(0, 0, -.02, .09, 8, PAINT, LIGHT_))] + [box(-.44, .44, .25 + .16 * i, .27 + .16 * i, .36, .37, PLASTIC, 0, seed=sd(1), hide='-z +x -x') for i in range(6)], .8, 'box', 2, mass=95, bend=16)
+    A.proto('ac', 'prop', 'steel', [box(-.50, .50, .10, 1.35, -.36, .36, PAINT, 0, seed=sd(6)), box(-.46, .46, 0, .10, -.30, .30, GALV, 0, hide='-y +y')] + [k.xf(rot('x', 180), (0, 1.352, 0)) for k in (disc(0, 0, 0, .30, 12, PLASTIC, BLK_), disc(0, 0, -.02, .09, 8, PAINT, LIGHT_))], .8, 'box', 2, mass=95, bend=16)
     for x, z in L_: A.w('ac', x, TOP, z, -90, 1); A.w('ac', x + .0, TOP, z + 1.1, -90, 1)
 def faremap():
     """运价图：灯箱板上的线路折线、站点和票价，全是平面色块"""
@@ -215,7 +227,7 @@ def faremap():
 
 # ================= 南半 =================
 def st_hall_s():
-    A = H('st_hall_s'); z0, z1 = 38.1, 58.1; X = (47.62, 51.75, 55.90); Z = np.linspace(z0 + .01, z1 - .01, 5); T = {(0, 1): tactile(47.62, 48.52, 44.45, 44.75)}
+    A = H('st_hall_s'); z0, z1 = 38.1, 58.1; X = (47.62, 51.75, 55.90); Z = np.linspace(z0 + .01, z1 - .01, 5); T = {(0, 1): bumps(47.62, 48.52, 44.45, 44.75, 'x')}
     for i in range(2):
         for j in range(4): floor_(A, f'fl{i}{j}', X[i], X[i + 1], Z[j], Z[j + 1], PATH, 40 + i * 4 + j, tac=T.get((i, j), ()))
     frame(A, ZS, z0, z1, 55.92, 3, 5, 55.6, e1=.13); W = 55.92 - 47.62
@@ -436,7 +448,7 @@ def st_locker():
 
 def floorlow(p):
     """远处的地面：石材并成三乘三大块，颜色取最近的原顶点，缝不画"""
-    c = p.comps[0]; T = np.concatenate([f.A for k in p.comps[1:] for f in k.f if f.lay == FLOOR[0] and f.seed != YEL]); y = T[0, 1]; o = [f.copy() for f in c.f if f.tag != '+y'] + [f.copy() for k in p.comps[1:] for f in k.f if f.lay == PLASTIC and f.seed == YEL]
+    c = p.comps[0]; T = np.concatenate([f.A for k in p.comps[1:] for f in k.f if f.lay == FLOOR[0] and f.seed != YEL]); y = T[0, 1]; o = [f.copy() for f in c.f if f.tag != '+y'] + [f.copy() for k in p.comps[1:] for f in k.f if f.lay == PLASTIC and f.seed == YEL and np.linalg.norm(newell(f.A[:, :3])) > .02]
     gx, gz = np.linspace(T[:, 0].min(), T[:, 0].max(), 4), np.linspace(T[:, 2].min(), T[:, 2].max(), 4)
     for a, b in zip(gx[:-1], gx[1:]):
         for d, e in zip(gz[:-1], gz[1:]):
