@@ -31,6 +31,7 @@ export interface Recipe {
   /** 替身资产名（不带路径和扩展名） */ proxy: string;
   /** 整体的三级区间：等于各件区间首尾相接，一次画完 */ whole: [Range, Range, Range];
   parts: RecipePart[]; frags: RecipeFrag[];
+  /** 镜像版：包里不另存网格，区间都是空的，载入时从这个配方翻出来 */ of?: string;
   /** 透明件（伞面、眼镜片）的区间，另一批画；没有就不写 */ clear?: { part: number; range: Range }[];
   /** 每个 zone 用哪种 SURF，长 ZONES */ surf: number[];
   /** 可用的配色行号（palettes 的下标），摆放时按种子挑 */ palettes: number[];

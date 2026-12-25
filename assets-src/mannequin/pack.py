@@ -26,7 +26,7 @@ def bounds(m, tight=1.):
     v = m['v'][np.unique(m['t'])]; lo, hi = np.percentile(v, 1, axis=0), np.percentile(v, 99, axis=0); c = (lo + hi) / 2; h = np.maximum((hi - lo) / 2, .006); return c, h
 os.makedirs(PUB, exist_ok=True); [os.remove(f) for f in glob.glob(PUB + 'p_*.json')]; stat = []
 for R in RECIPES:
-    src = R.get('of', R['id']); f = W + f'rec_{src}.pkl' if R['id'] != 'r32' else W + 'rec_r32.pkl'
+    src = R.get('of', R['id']); keep = (nv, ni, [len(L) for L in (V, N, U, Z, I)]); f = W + f'rec_{src}.pkl' if R['id'] != 'r32' else W + 'rec_r32.pkl'
     if not os.path.exists(f) or '--grey' in sys.argv: f = f.replace('rec_', 'grey_')
     d = pickle.load(open(f, 'rb')); mir = R['mirror']; P = {}; fl = 'grey' not in f
     for k, l in d['parts'].items(): P[SW.get(k, k) if mir else k] = l
@@ -34,7 +34,9 @@ for R in RECIPES:
     for L in range(3):
         a = ni
         for k in ks: lod[k].append(put(P[k][L], mir))
-        whole.append([a, ni - a]); n = (ni - a) // 3
+        whole.append([a, ni - a])
+        if L == 1 and d.get('mid') is not None: whole[-1] = put(d['mid'], mir) # 中级整着看是另一个外壳，见 mid.py
+        n = whole[-1][1] // 3
         if n > LIM[L]: warn.append(f"{R['id']} L{L} 三角形 {n} 超过 {LIM[L]}")
     parts, pieces, protos = [], [], {}; idx = {}; mk_ = R['body'] == 'm'; frs = []
     for k in ks:
@@ -61,6 +63,8 @@ for R in RECIPES:
     for z, s in dict(SURFS[R['outfit']], **d.get('surf', {})).items(): sf[ZONE[z]] = SURF[s]
     rec = dict(id=R['id'], body=R['body'], pose=R['pose'], outfit=R['outfit'], mirror=mir, height=round(float(d['height']), 3), proxy='p_' + R['id'], whole=whole, parts=parts, frags=frs, surf=sf, palettes=rows_for(R['outfit']))
     if cl: rec['clear'] = cl
+    if mir and src != R['id']: # 镜像版不存第二份，载入时从正版翻出来（load.ts）
+        nv, ni = keep[:2]; [L.__delitem__(slice(n, None)) for L, n in zip((V, N, U, Z, I), keep[2])]; rec['of'] = src; rec['whole'] = []; rec.pop('clear', None); [p.update(lod=[]) for p in parts]; [q.update(range=[0, 0]) for q in frs]
     out.append(rec); stat.append((R['id'], '真' if fl else '灰', *[w[1] // 3 for w in whole], sum(x['range'][1] // 3 for x in frs), sum(x['range'][1] // 3 for x in cl)))
 B = b''; sec = {}
 for nme, a in (('position', V), ('normal', N), ('uv', U), ('zone', Z), ('index', I)): a = np.vstack(a); B += b'\0' * (-len(B) % 4); sec[nme] = [len(B), int(a.size)]; B += a.tobytes()

@@ -181,7 +181,7 @@ if __name__ == '__main__':
     for i in a:
         R = BY[i]
         if '--only-show' in sys.argv: rec = pickle.load(open(W + f'rec_{i}.pkl', 'rb'))
-        else: rec = make(R); pickle.dump(rec, open(W + f'rec_{i}.pkl', 'wb'))
+        else: from mid import mid; rec = mid(make(R)); pickle.dump(rec, open(W + f'rec_{i}.pkl', 'wb'))
         if '--show' in sys.argv or '--only-show' in sys.argv:
             from palettes import BASE; pl = BASE[R['outfit']] + int(i[1:]) % 10; show(rec, 'rec_' + i, pal=pl)
             if '--close' in sys.argv: h = rec['height']; show(rec, 'recc_' + i, pal=pl, cams=[(25, h - .30, 1.25), (335, h - .75, 1.25), (200, h - .45, 1.3), (60, .30, 1.3)], size=(560, 700))

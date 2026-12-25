@@ -133,12 +133,18 @@ def walk(n):
         if s and rnd.random() < 0.4 and got < n: got += bool(add(WALK, x - u[1] * 0.95, z + u[0] * 0.95, head + rnd.uniform(-0.1, 0.1), 'walk', 0.85, tries=3))
     return got
 def stop(n):
-    """公交站：顺着站牌排队，脸朝车道。长椅在物理里是一整块实心盒子（连靠背 0.83 米高），坐上去会被弹开，这一版不摆坐着的"""
+    """公交站：顺着站牌排队，脸朝车道"""
     b = next(i for i in L['items'] if i['a'] == 'bus_stop'); got = 0
     for k in range(40):
         lx, lz = (k // 8 * 0.45 - 4.6 if k % 2 else 3.0 + k // 8 * 0.45), -1.3 + 0.35 * (k // 2 % 4 + 1); dx, dz = rot(lx, lz, b['yaw'])
         got += got < n and bool(add(STAND, b['p'][0] + dx, b['p'][2] + dz, b['yaw'] + rnd.uniform(-0.35, 0.35), 'stop', 0.8, tries=6))
     return got
+def seat(L2):
+    """公交站长椅上坐着的：背贴着靠背（盒子前面在 z -0.118），坐姿替身的盒子由 fit.py 改过"""
+    b = next(i for i in L['items'] if i['a'] == 'bus_stop')
+    for r, lx, lz in L2:
+        dx, dz = rot(lx, lz, b['yaw'])
+        if not add([(r, 'C1')], b['p'][0] + dx, b['p'][2] + dz, b['yaw'], 'stop', 0.6, on='bench', y=b['p'][1]): print('长椅上坐不下', r)
 def window(xs):
     """tower_c 一层橱窗：展台旁的空当，脸朝街"""
     b = next(i for i in L['buildings'] if i['a'] == 'tower_c'); d = J('public/assets/city/tower_c.json'); px, pz = b['front'][0] - math.sin(b['yaw']) * d['size'][2] / 2, b['front'][1] - math.cos(b['yaw']) * d['size'][2] / 2; solid = [(p['t'], d['protos'][p['p']]['half']) for p in d['pieces'] if not re.search(r'slab|floor|sh_.*_g$', p['p'])]
@@ -150,12 +156,13 @@ def window(xs):
             if add(SHOW, px + wx, pz + wz, b['yaw'] + rnd.uniform(-0.35, 0.35), 'window', 0.6, on='window', y=0.15, tries=4, indoor=1): break
         else: print('橱窗摆不下', x0)
 # 每批 70 上下：第一批就是默认的一局
-PLAN = [dict(diag=9, south=10, west=4, north=6, east=5, se=6, nw=4, sw=3, ne=4, walk=12, stop=3, win=(-11.0, -3.0, 8.9)), dict(diag=5, south=5, west=4, north=4, east=4, se=4, nw=2, sw=5, ne=4, walk=14, stop=2, win=(12.95,)), dict(diag=2, south=3, west=2, north=1, east=2, se=2, nw=2, sw=2, ne=2, walk=8, stop=0, win=())]
+PLAN = [dict(diag=9, south=10, west=4, north=6, east=5, se=6, nw=4, sw=3, ne=4, walk=11, seat=(('r21', 1.0, 0.2), ('r22', 1.73, 0.225)), stop=2, win=(-11.0, -3.0, 8.9)), dict(diag=5, south=5, west=4, north=4, east=4, se=4, nw=2, sw=5, ne=4, walk=14, stop=2, win=(12.95,)), dict(diag=2, south=3, west=2, north=1, east=2, se=2, nw=2, sw=2, ne=2, walk=8, stop=0, win=())]
 for p in PLAN:
     n0 = len(spots); miss = {}
     for k, v in p.items():
         g = cross(k, v) if k in CR else corner(k, v) if k in CORNER else walk(v) if k == 'walk' else stop(v) if k == 'stop' else None
         if k == 'win': window(v)
+        elif k == 'seat': seat(v)
         elif g < v: miss[k] = f'{g}/{v}'
     print(f'这批 {len(spots) - n0} 个，累计 {len(spots)}', '没摆满：' + str(miss) if miss else '')
 # ---- 自查
