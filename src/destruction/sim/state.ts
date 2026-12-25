@@ -321,6 +321,7 @@ export class State {
   /** 从物理世界里拿掉一个体，连它的碰撞体。自带的 removeRigidBody 每删一个都把全世界的碰撞体包装过一遍，几百个一起删能卡五十多毫秒；这里只摘它自己的（物理试验组查出来的） */
   private drop1(b: number, r: RAPIER.RigidBody) {
     for (const p of this.parts[b]) if (this.col[p] && this.colOwner[p] === b) { this.colPart.delete(this.col[p]!.handle); this.col[p] = null; this.colOwner[p] = HIDDEN; } type Raw = { raw: { rbNumColliders(h: number): number; rbCollider(h: number, i: number): number; remove(...a: unknown[]): void }; map: { delete(h: number): void }; unmap(h: number): void }; const w = this.world as unknown as Record<string, Raw>, B = w.bodies, C = w.colliders, h = r.handle;
+    if (!B?.raw?.rbNumColliders) { this.world.removeRigidBody(r); this.rb[b] = null; return; } // 换成别的引擎时没有这些内部口子，走公开的
     for (let i = 0, n = B.raw.rbNumColliders(h); i < n; i++) { const c = B.raw.rbCollider(h, i), p = this.colPart.get(c); if (p !== undefined) { this.colPart.delete(c); this.col[p] = null; this.colOwner[p] = HIDDEN; } C.unmap(c); } B.raw.remove(h, w.islands.raw, C.raw, w.softBodies.raw, w.impulseJoints.raw, w.multibodyJoints.raw); B.map.delete(h); this.rb[b] = null;
   }
   pushVel(b: number) { this.velDirty[b] = 0; const r = this.rb[b], j = b * 3; if (!r || this.bst[b] !== ACTIVE) return; V.x = this.lv[j]; V.y = this.lv[j + 1]; V.z = this.lv[j + 2]; r.setLinvel(V, true); V.x = this.av[j]; V.y = this.av[j + 1]; V.z = this.av[j + 2]; r.setAngvel(V, true); }

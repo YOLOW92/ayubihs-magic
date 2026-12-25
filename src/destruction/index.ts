@@ -75,7 +75,7 @@ export function create(ctx: Ctx): Destruction {
   function step(c: Ctx) {
     const t = c.time, e = c.render.camera.position; mk[0] = performance.now(); det = asked; asked = false; c.render.camera.getWorldDirection(LOOK); send({ k: 'frame', now: t.now, rewinding: t.rewinding, det, cmds, eye: [e.x, e.y, e.z], look: [LOOK.x, LOOK.y, LOOK.z] }); if (cmds.length) cmds = [];
     view.age(t.now); if (t.frame % 6 === 0) view.lit(e.x, e.z); mk[1] = performance.now(); heap.at(t.now); mk[2] = performance.now();
-    if (!t.rewinding) for (const r of heap.fresh) { grit.spill(r.x, r.z, r.f, r.r); grit.litter(r.x, r.z, r.f, r.r); } grit.at(t.now); if (heap.busy) lift = 60; if (lift > 0) { lift--; grit.seat(); } mk[3] = performance.now();
+    if (!t.rewinding) grit.feed(heap.fresh); grit.at(t.now); if (heap.busy) lift = 60; if (lift > 0) { lift--; grit.seat(); } mk[3] = performance.now();
     if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) { fields.clear(); grit.stop(); } }
     if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); grit.ride(t.now); grit.upload(); return; } grit.topping(t.now);
     // 画面比物理晚一点点：晚多少按最近的到达情况自动定，保证前后两个快照都在手里
