@@ -15,8 +15,8 @@ export const MQ_TABLE: Record<string, Meta> = {
   mq_fall: m(-22, 6, 4, 4, .4, .04, .05, { bus: 'bed' }), mq_body: m(-26, 5, 3, 4, .35, 0, 0, { bus: 'bed' }), mq_limb: m(-29, 4, 2, 5, .35, 0, 0, { bus: 'bed' }), mq_chip: m(-34, 3, 1, 4, .3, 0, 0, { bus: 'bed' }),
   mq_roll: m(-36, 4, 2, 3, .3, 0, 0, { bus: 'bed' }), mq_shatter: m(-20, 7, 5, 4, .4, .05, .05), mq_pop: m(-28, 4, 3, 4, .3, 0, 0), mq_flip: m(-25, 5, 4, 2, .35, 0, .05), mq_crowd: m(-19, 12, 5, 2, .45, .12, .3, { bus: 'bed' }),
 };
-/** 0 分贝对应的能量（焦耳）。倒地约 130：13 公斤、质心落下 0.9 米 */
-const AT: Record<string, number> = { mq_fall: 130, mq_body: 40, mq_limb: 10, mq_chip: 2, mq_shatter: 60, mq_crowd: 1500, metal_hit: 4000 };
+/** 0 分贝对应的能量（焦耳）。站着的被撞倒，着地时一米高处约 3 米每秒，合 60 焦 */
+const AT: Record<string, number> = { mq_fall: 60, mq_body: 40, mq_limb: 10, mq_chip: 2, mq_shatter: 60, mq_crowd: 1500, metal_hit: 4000 };
 /** 各变体是哪一件的声音，和 build.py 里的次序对应 */
 const LIMB: Record<number, number[]> = { [PART.armL]: [0, 1, 4, 5], [PART.armR]: [0, 1, 4, 5], [PART.leg]: [2, 6], [PART.head]: [3, 7] }, ROLL: Record<number, number[]> = { [PART.armL]: [0, 5], [PART.armR]: [0, 5], [PART.leg]: [1, 4], [PART.head]: [2], [PART.torso]: [3], [PART.hips]: [3] };
 /** 同时在响的上限；一帧最多起几声；多密算"一大片"（0.35 秒内的磕碰数），一大片时用一条合成好的群声顶替 */
@@ -42,7 +42,9 @@ export async function createSound(ctx: Ctx, link: Link): Promise<Sound> {
   const audio = ctx.audio as Reg, rnd = mulberry(90210), O: { pos: V3; gain: number; rate: number } = { pos: [0, 0, 0], gain: 1, rate: 1 }, Q = new Float64Array(8), ears = ctx.render.camera.matrixWorld.elements;
   let info: Record<string, Info> | null = null; register(audio).then(x => { info = x; }, e => console.warn('人偶没有声音', String(e))); // 不拖慢载入，好了才响
   const ends = new Float64Array(CAP).fill(-1), last = new Float64Array(link.count * KEYS).fill(-1e9), lastE = new Float64Array(link.count * KEYS), pops = new Float64Array(link.count).fill(-1e9), popN = new Uint8Array(link.count);
-  const umb = new Int8Array(link.count).fill(-1), uP = new Float64Array(link.count * 4), uF = new Float64Array(link.count).fill(-1e9); for (let d = 0; d < link.count; d++) { const r = link.recipe(d), c = r.clear?.find(x => x.part >= PART.propL) ?? (/^[WS]5/.test(r.pose) ? { part: r.parts.some(p => p.i === PART.propR) ? PART.propR : PART.propL } : null); if (c) umb[d] = c.part; uP[d * 4 + 3] = -1e9; }
+  const umb = new Int8Array(link.count).fill(-1), uP = new Float64Array(link.count * 4), uF = new Float64Array(link.count).fill(-1e9); for (let d = 0; d < link.count; d++) { const u = link.recipe(d).parts.find(p => p.i >= PART.propL && p.c[1] > 1.2); /* 举在头边的只有伞，和 push.ts 同一个判断 */ if (u) umb[d] = u.i; uP[d * 4 + 3] = -1e9; }
+  /** 整个在动的人偶：一米高处那一点上次的位置、时刻，和最近的最快速度。倒地是底座边、手、肩前后几帧陆续着地，单看一帧的速度变化会把它当成轻磕 */
+  const wP = new Float64Array(link.count * 4).fill(-1e9), fast = new Float64Array(link.count);
   /** 正在盯着看滚没滚的件：[人偶, 件, 时刻, x y z, 四元数 4, 已经滚了多久, 上次出声, 最后一次动] */
   const R = Array.from({ length: ROLLS }, () => new Float64Array(13).fill(-1)); let rNext = 0;
   // 本帧候选，按听到的响度留最响的几个
@@ -66,26 +68,30 @@ export async function createSound(ctx: Ctx, link: Link): Promise<Sound> {
     if (!(k in ROLL)) return; for (const r of R) if (r[0] === d && r[1] === k) { r[12] = now; return; } const r = R[rNext++ % ROLLS]; r.fill(0); r[0] = d; r[1] = k; r[2] = -1e9; r[11] = -1e9; r[12] = now;
   }
   function knock(d: number, k: number, x: number, y: number, z: number, dv: number, mass: number, now: number) {
-    const E = 0.5 * mass * dv * dv, man = link.recipe(d).body === 'm' ? 0.95 : 1.04; if (!(E > 0.12)) return; if (k >= 0) watch(d, k, now);
+    if (k < 0) dv = Math.max(dv, 0.8 * fast[d]); const E = 0.5 * mass * dv * dv, man = link.recipe(d).body === 'm' ? 0.95 : 1.04; if (!(E > 0.12)) return; if (k >= 0) watch(d, k, now);
     const i = d * KEYS + k + 1, soon = now - last[i]; if (soon >= 0 && soon < 0.09 && E < 2 * lastE[i]) { merged++; return; } /* 一次撞击的速度变化常被拆在相邻两帧，后一半更重就补一声 */ last[i] = now; lastE[i] = E; dens++; pool += E; const f = E / pool; px += (x - px) * f; py += (y - py) * f; pz += (z - pz) * f;
     if (dist(x, y, z) > FAR) { dropped++; return; }
     const j = 0.95 + rnd() * 0.1;
     if (k < 0) { const n = E > 22 ? 'mq_fall' : 'mq_body'; want(n, -1, clamp(lev(E, n), 0.15, 1.5), man * j * clamp(Math.pow(AT[n] / E, 0.03), 0.9, 1.12), x, y, z); }
     else if (k === PART.base) want('metal_hit', -1, clamp(lev(E, 'metal_hit'), 0.1, 0.5), 1.3 * j, x, y, z);
-    else if (k === PART.propL || k === PART.propR) { if (umb[d] === k) want('mq_chip', -1, clamp(lev(E, 'mq_chip'), 0.1, 1), 0.8 * j, x, y, z); else want('cloth', -1, clamp(1.5 + E * 0.3, 1.5, 4), 0.9 * j, x, y, z); }
+    else if (k === PART.propL || k === PART.propR) { if (umb[d] === k) { if (y - ctx.destruction.groundHeight(x, z) < 0.8) want('mq_chip', -1, clamp(lev(E, 'mq_chip'), 0.1, 1), 0.8 * j, x, y, z); /* 在天上被风抖的不算磕碰 */ } else want('cloth', -1, clamp(1.5 + E * 0.3, 1.5, 4), 0.9 * j, x, y, z); }
     else if (k >= PARTS) { if (E > 12) want('mq_limb', pick(LIMB[PART.leg]), clamp(lev(E, 'mq_limb'), 0.12, 1.3), 1.18 * j, x, y, z); else want('mq_chip', -1, clamp(lev(E, 'mq_chip'), 0.1, 1.5), j * clamp(Math.pow(0.5 / mass, 0.12), 0.8, 1.25), x, y, z); }
     else if (k in LIMB) want('mq_limb', pick(LIMB[k]), clamp(lev(E, 'mq_limb'), 0.1, 1.5), man * j * clamp(Math.pow(AT.mq_limb / E, 0.03), 0.88, 1.14), x, y, z);
     else want('mq_body', (k === PART.hips ? 1 : 0) + 2 * Math.floor(rnd() * 3), clamp(lev(E, 'mq_body'), 0.12, 1.5), man * j * clamp(Math.pow(AT.mq_body / E, 0.03), 0.88, 1.12), x, y, z);
   }
   function pop(d: number, k: number, x: number, y: number, z: number, dv: number, now: number) {
-    if (k >= 0) watch(d, k, now); if (umb[d] === k && k >= 0) { if (dv > 2.5) flip(d, x, y, z, dv, now); else want('mq_pop', -1, 0.35, 1.3, x, y, z); return; } if (k === PART.propL || k === PART.propR) return; // 包从手上滑掉没有声音，落地才有
+    if (k >= 0) watch(d, k, now); if (umb[d] === k && k >= 0) { flip(d, x, y, z, Math.max(5, dv), now); return; } /* 风从手里拽走，或者连人炸飞 */ if (k === PART.propL || k === PART.propR) return; // 包从手上滑掉没有声音，落地才有
     // 一个人偶同时散架时只听得清头两下
     if (!(now - pops[d] >= 0 && now - pops[d] < 0.2)) { pops[d] = now; popN[d] = 0; } if (popN[d]++ > 1) { merged++; return; } want('mq_pop', -1, clamp(0.45 + dv * 0.09, 0.45, 1.3) * (popN[d] > 1 ? 0.65 : 1), 0.92 + rnd() * 0.18, x, y, z, 2);
   }
-  function flip(d: number, x: number, y: number, z: number, v: number, now: number) { if (now - uF[d] < 2.5 && now >= uF[d]) return; uF[d] = now; want('mq_flip', -1, clamp(0.35 + v * 0.06, 0.4, 1.3), 0.93 + rnd() * 0.16, x, y, z, 3); }
+  function flip(d: number, x: number, y: number, z: number, v: number, now: number) { if (now - uF[d] < 6 && now >= uF[d]) return; uF[d] = now; want('mq_flip', -1, clamp(0.35 + v * 0.06, 0.4, 1.3), 0.93 + rnd() * 0.16, x, y, z, 3); }
   /** 碎了的那一件已经不在了，位置取它碎出来的第一块；拿不到就用交来的 */
   function burst(d: number, k: number, x: number, y: number, z: number, dv: number, mass: number) {
     const F = link.recipe(d).frags; for (let i = 0; i < F.length && i < FRAGS; i++) if (F[i].of === k && link.part(d, PARTS + i, Q)) { x = Q[0]; y = Q[1]; z = Q[2]; break; } want('mq_shatter', -1, clamp(lev(0.5 * mass * dv * dv, 'mq_shatter', 5), 0.55, 1.4), 0.93 + rnd() * 0.14, x, y, z, 4);
+  }
+  function bodies(now: number) {
+    for (let i = 0; i < link.nDirty; i++) { const d = link.dirty[i]; if (link.state[d] !== 1) { fast[d] = 0; continue; } link.whole(d, Q); const j = d * 4, x = Q[0] + 2 * (Q[3] * Q[4] - Q[6] * Q[5]), y = Q[1] + 1 - 2 * (Q[3] * Q[3] + Q[5] * Q[5]), z = Q[2] + 2 * (Q[4] * Q[5] + Q[6] * Q[3]), dt = now - wP[j + 3];
+      if (dt > 0 && dt < 0.15) { const v = Math.hypot(x - wP[j], y - wP[j + 1], z - wP[j + 2]) / dt; fast[d] = Math.min(25, Math.max(v, fast[d] * Math.exp(-dt / 0.12))); } else fast[d] = 0; wP[j] = x; wP[j + 1] = y; wP[j + 2] = z; wP[j + 3] = now; }
   }
   /** 伞在空气里走得够快就被兜翻 */
   function umbrellas(now: number) {
@@ -107,7 +113,7 @@ export async function createSound(ctx: Ctx, link: Link): Promise<Sound> {
     update(now, rewinding) { const t = performance.now(); S.tick(now, rewinding); const c = performance.now() - t; ms += (c - ms) * 0.02; worst = Math.max(worst, c); },
     tick(now, rewinding) {
       if (rewinding || !info) { if (was >= 0) clear(); return; } const dt = was < 0 ? 0 : Math.max(0, now - was); if (now === was) return; was = now; nC = 0; const k0 = Math.exp(-dt / 0.35); dens *= k0; pool *= k0;
-      const e = link.ev; for (let i = 0, j = 0; i < link.nEv; i++, j += EV) { const d = e[j + 1], k = e[j + 2]; if (e[j] === 0) knock(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], e[j + 7], now); else if (e[j] === 1) pop(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], now); else burst(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], e[j + 7]); }
+      if (link.nDirty) bodies(now); const e = link.ev; for (let i = 0, j = 0; i < link.nEv; i++, j += EV) { const d = e[j + 1], k = e[j + 2]; if (e[j] === 0) knock(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], e[j + 7], now); else if (e[j] === 1) pop(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], now); else burst(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], e[j + 7]); }
       if (link.nDirty) umbrellas(now); rolls(now); const real = ctx.time.real, thick = dens > DENSE;
       if (thick && now - lastCrowd > 0.9) { lastCrowd = now; crowds++; fire('mq_crowd', -1, clamp(lev(pool, 'mq_crowd', 6), 0.4, 1.4), 0.92 + rnd() * 0.16, px, py, pz); }
       if (!nC) return; // 群声盖着的时候，单独的磕碰只挑最响的，隔开一点放
