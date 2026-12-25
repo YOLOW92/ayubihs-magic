@@ -193,7 +193,7 @@ def occl(Q, N, full):
 
 def rebars(M, kind, half, off, tk, thin, capz, T, TC, core, seed, k, most=None, stick=1.):
     """筋：在原来的块里、又露在芯外面的那几段，加上伸出断口的头"""
-    cen = np.zeros(3); hc = half.copy(); cen[thin] = np.clip(off[thin] + (capz.min() + capz.max()) / 2, -half[thin], half[thin]); hc[thin] = tk / 2; B = bars_of(kind, half, hc, cen); lo, hi = T.reshape(-1, 3).min(0) + off - .02, T.reshape(-1, 3).max(0) + off + .02; n = 0; cap = most or dict(slab=11, wall=8, beam=11, column=13).get(kind, 7); jobs = []
+    cen = np.zeros(3); hc = half.copy(); cen[thin] = np.clip(off[thin] + (capz.min() + capz.max()) / 2, -half[thin], half[thin]); hc[thin] = tk / 2; B = bars_of(kind, half, hc, cen); lo, hi = T.reshape(-1, 3).min(0) + off - .02, T.reshape(-1, 3).max(0) + off + .02; n = 0; cap = most or dict(slab=11, wall=8, beam=10, column=11).get(kind, 7); jobs = []
     for bi, (p, q, r, cls) in enumerate(B):
         if (np.maximum(p, q) < lo).any() or (np.minimum(p, q) > hi).any(): continue
         ln = np.linalg.norm(q - p); e = (q - p) / ln; s = np.arange(0, ln, .02); X = p + e * s[:, None]; ins = wind(X - off, T) > .5
@@ -208,7 +208,7 @@ def rebars(M, kind, half, off, tk, thin, capz, T, TC, core, seed, k, most=None, 
     for bi, p, e, a, b, fa, fb, r, cls, anyin in jobs:
         if n >= cap: break
         if not anyin or (cls == 2 and b - a < .05): continue
-        ks = int(a * 50); n1 = 5 if r > .01 else 4 if r > .006 else 3; a0, b0 = a - .09, b + .09; out = 0
+        ks = int(a * 50); n1 = 4 if r > .01 else 3; a0, b0 = a - .09, b + .09; out = 0
         if fa or fb:
             sg_ = -1 if fa else 1; root = a if fa else b
             if rnd(bi, ks + 1) < .18 and cls: continue

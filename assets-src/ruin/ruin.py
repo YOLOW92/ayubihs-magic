@@ -10,7 +10,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.normpath(HERE + '/../..'); CITY = ROOT + '/public/assets/city/'; sys.path.insert(0, HERE)
 from field import Glb
 import chunk, fringe, bulge
-LIM = dict(slab=820, wall=620, beam=560, column=620, core=700, stair=600, prop=380, sign=380)
+LIM = dict(slab=700, wall=560, beam=440, column=440, core=700, stair=600, prop=380, sign=380)
 
 def press(a):
     f, mesh, kind, mat, half, name = a

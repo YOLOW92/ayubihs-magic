@@ -3,6 +3,7 @@
 import type RAPIER from '@dimforge/rapier3d-simd-compat';
 import { HIDDEN, K, M, REST } from '../defs';
 import { ACTIVE, FROZEN, GONE, INTACT, type State } from '../sim/state';
+import { breakPiece } from '../sim/damage';
 import { dust, fracture, impact, spark } from '../sim/events';
 import { mulberry, qrot, qrotInv } from '../sim/math';
 import { census, type Census } from './census';
@@ -16,15 +17,15 @@ interface Rope { /** 编号，画面按它认 */ id: number; /** 断下来的块
 const P = new Float64Array(7), A = new Float64Array(3), W = new Float64Array(3), V = new Float64Array(3), U = new Float64Array(3), C6 = new Float64Array(6), H6 = new Float64Array(6), S6 = new Float64Array(6);
 
 export class RuinSim {
-  ropes: Rope[] = []; private cand: number[] = []; private next = 1; private world: RAPIER.World | null = null; private post: RAPIER.RigidBody | null = null; /** 名单变了，下个快照带上 */ private news = true; private sent = -1;
+  ropes: Rope[] = []; private cand: number[] = []; /** 整片吊顶掉下来：二十平方米一整张不会完好地落地，离开原位就散 */ private sheets: number[] = []; private next = 1; private world: RAPIER.World | null = null; private post: RAPIER.RigidBody | null = null; /** 名单变了，下个快照带上 */ private news = true; private sent = -1;
   private pool: number[] = []; private at = 0; /** 每根柱子上次掉渣的时刻 */ private said = new Map<number, number>(); /** 这一局碎过几回 */ broke = 0;
   /** 自己的一串随机数：不动物理原来那串，开关这一套时别的都照旧 */ private rand = mulberry(4177);
   constructor(private s: State) {}
-  /** 重来 */ clear() { this.ropes.length = this.cand.length = 0; this.world = this.post = null; this.said.clear(); this.edge.clear(); this.news = true; this.broke = 0; this.rand = mulberry(4177); }
+  /** 重来 */ clear() { this.ropes.length = this.cand.length = this.sheets.length = 0; this.world = this.post = null; this.said.clear(); this.edge.clear(); this.news = true; this.broke = 0; this.rand = mulberry(4177); }
 
   // ---------- 钢筋 ----------
   /** 一块刚离开还站着（或还连着）的一片：记下来，等这一步的伤害都算完再看拴不拴得住 */
-  left(c: number, b: number, from: number) { const s = this.s, k = s.kind[c]; if (s.mat[c] > M.tile || (k !== K.slab && k !== K.wall && k !== K.beam && k !== K.stair) || s.mass[c] < 60 || s.mass[c] > 3000 || (from >= 0 && s.falling[from])) return; if (this.cand.length < 600) this.cand.push(c, b); }
+  left(c: number, b: number, from: number) { const s = this.s, k = s.kind[c]; if (k === K.prop && s.mat[c] === M.concrete && s.chunkN[c] > 1 && s.half[c * 3] * s.half[c * 3 + 2] > 1) { this.sheets.push(c, b); return; } if (s.mat[c] > M.tile || (k !== K.slab && k !== K.wall && k !== K.beam && k !== K.stair) || s.mass[c] < 60 || s.mass[c] > 3000 || (from >= 0 && s.falling[from])) return; if (this.cand.length < 600) this.cand.push(c, b); }
   private box(p: number, o: Float64Array) { const s = this.s; for (let k = 0; k < 3; k++) { o[k] = s.loc[p * 7 + k]; o[k + 3] = s.lbox[p * 3 + k]; } }
   /** 挨着 c 的、还连着的混凝土：同一件剩下的断茬，或相邻的整件 */
   private holder(c: number) {
@@ -52,7 +53,7 @@ export class RuinSim {
   private head(r: Rope) { const s = this.s; qrot(A, 0, s.pose, r.b * 7 + 3, r.a[0], r.a[1], r.a[2]); for (let k = 0; k < 3; k++) A[k] += s.pose[r.b * 7 + k]; }
   /** 每步，刚体同步之后、解算之前：该断的断，该有约束的建上 */
   step() {
-    const s = this.s; this.bind(); if (!this.ropes.length) return; if (this.world !== s.world) { this.world = s.world; this.post = null; for (const r of this.ropes) { r.j = null; r.rb = null; } }
+    const s = this.s; for (let i = 0; i < this.sheets.length; i += 2) if (s.owner[this.sheets[i]] === this.sheets[i + 1] && s.st[this.sheets[i]] === INTACT) breakPiece(s, this.sheets[i], {}); this.sheets.length = 0; this.bind(); if (!this.ropes.length) return; if (this.world !== s.world) { this.world = s.world; this.post = null; for (const r of this.ropes) { r.j = null; r.rb = null; } }
     for (const r of this.ropes) {
       if (r.cut < Infinity) continue; if (!s.alive[r.b] || s.born[r.b] !== r.age || s.owner[r.c] !== r.b || s.owner[r.h] !== r.ho || s.fade[r.b] < Infinity || !this.foot(r)) { this.snap(r, false); continue; } if (s.t > r.life) { this.snap(r, true); continue; }
       if (s.bst[r.b] !== ACTIVE || !s.rb[r.b]) { this.drop(r); continue; }
@@ -65,7 +66,7 @@ export class RuinSim {
   /** 吊着的算有依托，可以停 */
   hung(b: number) { for (const r of this.ropes) if (r.b === b && r.cut === Infinity) { this.head(r); if (this.foot(r) && Math.hypot(A[0] - W[0], A[1] - W[1], A[2] - W[2]) > r.L * 0.9) return true; } return false; }
   /** 倒流松手：之后的作废，断了又没断的接回去 */
-  release() { const s = this.s; this.cand.length = 0; for (const r of this.ropes) { this.drop(r); if (r.cut > s.t) r.cut = Infinity; } this.ropes = this.ropes.filter(r => r.born <= s.t); for (const [p, t] of this.said) if (t > s.t) this.said.delete(p); this.news = true; }
+  release() { const s = this.s; this.cand.length = this.sheets.length = 0; for (const r of this.ropes) { this.drop(r); if (r.cut > s.t) r.cut = Infinity; } this.ropes = this.ropes.filter(r => r.born <= s.t); for (const [p, t] of this.said) if (t > s.t) this.said.delete(p); this.news = true; }
   /** 发给画面的名单，每根 12 个数：编号、块号、拴在哪块上（原位的给 -1）、块坐标里的拴点 3、另一头 3（原位给世界坐标，动体给块坐标）、长、根数、什么时候开始。没变就不发 */
   out(rew: boolean): number[] | undefined {
     const s = this.s; let n = 0; for (const r of this.ropes) if (r.born <= s.t && r.cut > s.t) n++; if (!this.news && !(rew && n !== this.sent)) return undefined; this.news = false; this.sent = n; const o: number[] = [];
