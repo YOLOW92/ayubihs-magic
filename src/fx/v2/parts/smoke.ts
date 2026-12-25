@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import type { FxHandle, FxKind, FxParams, GameEvents, V3 } from '../../../core/contracts';
 import layoutJson from '../../../city/layout.json';
 import type { Part, Shared } from '../types';
-import { Dust, GREY, MIST } from '../dust';
+import { Dust, GREY, MIST, ROAD } from '../dust';
 import type { Box, Field } from '../arrive';
 import { Puffs } from '../puffs';
 import { Plumes } from '../plume';
+import { Ash } from '../ash';
 
 const KEEP = 32, WIND: V3 = [.9, 0, .35], SMOKE: V3 = [.050, .049, .050], ICE: V3 = [.60, .67, .76], clamp = (x: number, a = 0, b = 1) => x < a ? a : x > b ? b : x, ss = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** 确定性随机：同一个东西的第 n 个数永远一样 */
@@ -20,7 +21,7 @@ interface Fall { b: Bld; t: number; mass: number; main: ReturnType<Dust['surge']
 const DEAD: FxHandle = { set() {}, stop() {}, alive: false };
 
 export function create(): Part {
-  let S: Shared, D: Dust, P: Puffs, C: Plumes, worker: Worker | null = null, warm = 6; const ems: Em[] = [], past: Em[] = [], blds: Bld[] = [], falls: Fall[] = []; let walls: Box[] = [];
+  let S: Shared, D: Dust, P: Puffs, C: Plumes, A: Ash, worker: Worker | null = null, warm = 6; const ems: Em[] = [], past: Em[] = [], blds: Bld[] = [], falls: Fall[] = []; let walls: Box[] = [];
   const st = { ms: 0, field: 0, surges: 0, puffs: 0, eye: 0, late: 0 };
   // ---- 到达场：六栋楼载入时各算一份；别处塌的现算，几毫秒到几十毫秒后回来 ----
   const ready = new Map<string, Field>(), wait = new Map<number, (f: Field) => void>(); let jobs = 0;
@@ -71,6 +72,14 @@ export function create(): Part {
       add('jet', { x: x * 0 + B[0] + (lx * c + lz * s), y: Math.max(gy + .6, Y + (S.ctx.rand() - .4) * 1.6), z: B[1] + (-lx * s + lz * c), dx: (ax * c + az * s) * V, dy: .5 + 1.5 * S.ctx.rand(), dz: (-ax * s + az * c) * V, r: .9 + .8 * S.ctx.rand(), a: 2.6 * q, life: 4.2 + 1.5 * S.ctx.rand(), tint, gy }, S.ctx.rand() * .16); }
   }
 
+  /** 地裂：裂缝几何还是旧特效画，这里沿它走的那条路线、按裂到的时刻往外冒土雾，再有几股往上喷 */
+  function crack(i: { path: number[]; born: number; dur: number; r: number; k: number; col: V3 | null; seed: number }) {
+    const q = i.path, n = q.length / 4; if (n < 2) return; const L = i.dur * 18, m = Math.round(clamp(L / 1.1, 5, 34)), now = S.ctx.time.now, T: V3 = i.col ? [...i.col] : ROAD, h0 = .55 + .32 * i.r * i.k;
+    for (let k = 0; k < m; k++) { const u = (k + hs(i.seed, k)) / m * (n - 1), a = Math.min(n - 2, Math.floor(u)), f = u - a, g = (c: number) => q[a * 4 + c] + (q[a * 4 + 4 + c] - q[a * 4 + c]) * f, t = g(0) + .03, x = g(1), y = g(2), z = g(3), big = .6 + .9 * hs(i.seed, k + 50) ** 2, c = y - ground(x, z) < 1;
+      if (c) D.splat({ pos: [x, y, z], r0: .35, r1: (1.1 + .5 * i.r) * big, tau: .35, h: h0 * big * 1.5, rho: 1.15, life: 2.6 + 2 * hs(i.seed, k + 90), tint: T, born: t, created: now, vel: [(hs(i.seed, k + 130) - .5) * 1.6, 0, (hs(i.seed, k + 170) - .5) * 1.6], ring: .1 });
+      if (k % 2 === 0 || !c) add('puff', { x, y: y + .15, z, dx: (hs(i.seed, k + 210) - .5) * 1.6, dy: 2.2 + 2.6 * hs(i.seed, k + 250), dz: (hs(i.seed, k + 290) - .5) * 1.6, r: (.45 + .2 * i.r) * big, a: 1.7, life: 1.9 + big * .6, tint: T, gy: y, seed: hs(i.seed, k + 330) }, t - now); }
+  }
+
   // ---- 每帧求值 ----
   const W3: V3 = [0, 0, 0];
   function draw(e: Em, now: number) {
@@ -78,16 +87,20 @@ export function create(): Part {
     switch (e.k) {
       case 'jet': { // 一股：头快尾慢的五团连成一条，一秒内停住，然后往下垂
         for (let i = 0; i < 5; i++) { const q = t - i * .055; if (q <= 0) continue; const kd = 2.6 + i * .5, m = (1 - Math.exp(-q * kd)) / kd * (1 - i * .13), g = Math.max(0, q - .5), Y = y + e.dy * m * 3 - .55 * g * g / (1 + g * .55), R = r * (.55 + .30 * i * .3 + 1.9 * (1 - Math.exp(-q * 1.7))) * (.85 + .3 * hs(sd, i)); P.put(x + e.dx * m + WIND[0] * g * .5, Math.max(Y, e.gy + R * .35), z + e.dz * m + WIND[2] * g * .5, R, T, e.a * sw * ss(0, .05, q) * Math.pow(1 - clamp(q / e.life), 1.4) * (.55 + .45 * Math.exp(-q * 1.2)), hs(sd, i + 9), q * 1.1 * Math.exp(-q * .3), 1.7); } break; }
-      case 'puff': { const u = t / e.life, m = (1 - Math.exp(-t * 1.7)) / 1.7, big = r > .8 ? 3 : 2; for (let i = 0; i < big; i++) { const a = hs(sd, i) * 6.283, o = r * .55 * (i ? 1 : 0), R = r * (.5 + .9 * (1 - Math.exp(-t * 2.4)) + .15 * t) * (.8 + .35 * hs(sd, i + 5)); P.put(x + Math.cos(a) * o + e.dx * m + WIND[0] * t * .25, Math.max(y + (hs(sd, i + 3) - .4) * o + e.dy * m - .32 * t * t / (1 + t * .5), e.gy + R * .3), z + Math.sin(a) * o + e.dz * m + WIND[2] * t * .25, R, T, e.a * sw * ss(0, .06, t) * Math.pow(1 - clamp(u), 1.5), hs(sd, i + 12), t * .8, 1.6); } break; }
+      case 'puff': { const u = t / e.life, m = (1 - Math.exp(-t * 1.7)) / 1.7, big = r > 1.2 ? 5 : r > .7 ? 3 : 2; for (let i = 0; i < big; i++) { const a = hs(sd, i) * 6.283, o = r * (i ? .5 + .5 * hs(sd, i + 7) : 0) * (.6 + .8 * (1 - Math.exp(-t * 2))), R = r * (.42 + .62 * (1 - Math.exp(-t * 2.4)) + .13 * t) * (.6 + .7 * hs(sd, i + 5)); P.put(x + Math.cos(a) * o + e.dx * m + WIND[0] * t * .25, Math.max(y + (hs(sd, i + 3) - .4) * o * 1.6 + e.dy * m - .32 * t * t / (1 + t * .5), e.gy + R * .3), z + Math.sin(a) * o + e.dz * m + WIND[2] * t * .25, R, T, e.a * sw * ss(0, .06, t) * Math.pow(1 - clamp(u), 1.5), hs(sd, i + 12), t * .8, 1.9); } break; }
       case 'fall': { // 断口往下漏的灰：一缕一缕掉，越漏越细，落地并进贴地的尘
         const N = 9, T0 = .19; for (let n = Math.max(0, Math.floor(t / T0) - N); n * T0 <= Math.min(t, e.dur); n++) { const q = t - n * T0, k = 1 - n * T0 / e.dur * .8, d = 3.6 * q + 2.6 * q * q * .5, Y = y - d; if (Y < e.gy + .2) continue; P.put(x + (hs(sd, n) - .5) * r * .8 + WIND[0] * q * .3, Y, z + (hs(sd, n + 40) - .5) * r * .8 + WIND[2] * q * .3, r * (.8 + 1.3 * q), T, e.a * sw * k * Math.exp(-q * .9), hs(sd, n + 80), -q * 1.5, 2); } break; }
-      case 'trail': break;
-      case 'steam': { const N = 6, T0 = 1.05, a0 = level(e, now); for (let n = Math.max(0, Math.floor(t / T0) - N); n * T0 <= Math.min(t, e.dur); n++) { const q = t - n * T0, u = q / (N * T0); if (u >= 1) continue; const R = r * (.32 + .75 * Math.pow(u, .7)) * (.85 + .4 * hs(sd, n + 7)), rise = r * 2.6 * Math.pow(u, .8) + q * .35; P.put(x + (hs(sd, n) - .5) * r * .5 + (WIND[0] * .55 + e.dx) * q * (.3 + .7 * u), y + R * .5 + rise, z + (hs(sd, n + 21) - .5) * r * .5 + (WIND[2] * .55 + e.dz) * q * (.3 + .7 * u), R, T, 1.05 * a0 * vis * sw * ss(0, .1, u) * Math.pow(1 - u, 1.4), hs(sd, n + 60), q * .9, 1.5); } break; }
+      case 'trail': { // 飞着的碎块后面拖的灰：按抛物线回头看过去半秒，每隔一小段一团
+        for (let i = 0; i < 10; i++) { const q = t - i * .045; if (q <= 0) break; const g = Math.min(q, e.dur), old = i * .045 + (q > e.dur ? q - e.dur : 0), R = r * (.75 + 2.6 * old) * (.8 + .4 * hs(sd, i + 30)), Y = y + e.dy * g - 4.9 * g * g; P.put(x + e.dx * g + (hs(sd, i) - .5) * R * .6, Math.max(Y, e.gy + R * .4), z + e.dz * g + (hs(sd, i + 9) - .5) * R * .6, R, T, e.a * sw * Math.exp(-old * 2.2) * ss(e.life, e.life * .4, t) * (1 - i * .08), hs(sd, i + 20), t * .7, 1.8); } break; }
+      case 'steam': { const N = 12, T0 = .5, a0 = level(e, now); for (let n = Math.max(0, Math.floor(t / T0) - N); n * T0 <= Math.min(t, e.dur); n++) { const q = t - n * T0, u = q / (N * T0); if (u >= 1) continue; const R = r * (.30 + .85 * Math.pow(u, .7)) * (.7 + .6 * hs(sd, n + 7)), rise = r * 2.6 * Math.pow(u, .8) + q * .35; P.put(x + (hs(sd, n) - .5) * r * .5 + (WIND[0] * .55 + e.dx) * q * (.3 + .7 * u), y + R * .5 + rise, z + (hs(sd, n + 21) - .5) * r * .5 + (WIND[2] * .55 + e.dz) * q * (.3 + .7 * u), R, T, (.35 + 1.1 * hs(sd, n + 33)) * a0 * vis * sw * ss(0, .1, u) * Math.pow(1 - u, 1.4), hs(sd, n + 60), q * .9, 1.9); } break; }
       case 'breath': { const u = t / e.life, R = r * (.35 + 1.5 * Math.pow(u, .6)); P.put(x + e.dx * t * (1 - .5 * u), y + (e.dy * .3 + .12) * t, z + e.dz * t * (1 - .5 * u), R, T, .42 * e.a * ss(0, .12, u) * (1 - u) ** 1.6, sd, t, 1.2); break; }
-      case 'column': { const k = level(e, now) * sw, off = Math.min(e.dur, e.stop - e.born), v = 3.2 + 1.7 * Math.sqrt(r), H = r * 25, top = Math.min(H, v * t * (1 - .22 * clamp(t * v / H))), foot = t > off ? v * .8 * (t - off) : -99; if (foot > H) return; C.put({ x, y, z, r, top, foot, H, v, dens: 2.1 * k * ss(0, .5, t) * ss(e.life, e.life - 3, t) / r * Math.sqrt(r), seed: sd, wx: WIND[0] / v * .95, wz: WIND[2] / v * .95, tint: T }); break; }
+      case 'column': { const k = level(e, now) * sw, off = Math.min(e.dur, e.stop - e.born), v = 3.2 + 1.7 * Math.sqrt(r), H = r * 25, top = Math.min(H, v * t * (1 - .22 * clamp(t * v / H))), foot = t > off ? v * .8 * (t - off) : -99; if (foot > H) return; C.put({ x, y, z, r, top, foot, H, v, dens: 6.5 * k * ss(0, .5, t) * ss(off + 9, off + 2, t) / r * Math.sqrt(r), seed: sd, wx: WIND[0] / v * .95, wz: WIND[2] / v * .95, tint: T }); break; }
       case 'ring': { const u = t / .55; if (u < 1) { RG.pos[0] = x; RG.pos[1] = y; RG.pos[2] = z; RG.radius = r * (.08 + 1.1 * (1 - (1 - u) ** 2)); RG.strength = (1 - u) ** 1.6 * e.a; if (RG.strength > .003) S.ctx.render.distort(RG); } break; }
     }
   }
+  /** 平时就冒的热气：井盖一缕、通风口一股，按离镜头远近最多画四处 */
+  const vents: { x: number; y: number; z: number; r: number; s: number; d: number }[] = [];
+  function idle(v: typeof vents[0], now: number, k: number) { const T0 = .62, N = 6, n1 = Math.floor(now / T0 + v.s), puff = .45 + .55 * Math.sin(now * .37 + v.s * 40) ** 2; for (let n = n1 - N; n <= n1; n++) { const q = now - (n - v.s) * T0, u = q / (N * T0); if (u < 0 || u >= 1) continue; const h = hs(v.s, n & 65535), R = v.r * (.5 + 2.1 * Math.pow(u, .8)) * (.7 + .6 * h); P.put(v.x + (h - .5) * v.r + WIND[0] * q * .45 * u, v.y + R * .4 + v.r * 4.2 * Math.pow(u, .85), v.z + (hs(v.s, (n & 65535) + 7) - .5) * v.r + WIND[2] * q * .45 * u, R, MIST, .62 * k * puff * ss(0, .12, u) * (1 - u) ** 1.5, h, q * .8, 1.7, .2); } }
   const RG = { pos: [0, 0, 0] as V3, radius: 1, strength: 0, kind: 'ring' as const }, O = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0); let storm = -1;
   const end = (e: Em) => Math.min(e.born + e.life, e.stop + (e.k === 'column' ? 8 : e.fade));
   let sun: THREE.DirectionalLight | null = null; const fires: { p: V3; t: number; c: number; d: number; r: number }[] = [];
@@ -95,13 +108,16 @@ export function create(): Part {
     name: '烟尘', kinds: ['dustSurge', 'dustPuff', 'groundDust', 'shockwave', 'steam', 'smokeColumn'],
     async init(s) {
       S = s; const buf = new Uint8Array(await (await fetch('assets/fx/v2/dust3.bin')).arrayBuffer()), n = new THREE.Data3DTexture(buf, 64, 64, 64); n.format = THREE.RGBAFormat; n.type = THREE.UnsignedByteType; n.minFilter = n.magFilter = THREE.LinearFilter; n.wrapS = n.wrapT = n.wrapR = THREE.RepeatWrapping; n.needsUpdate = true;
-      D = new Dust(S, n); P = new Puffs(S, D.u); C = new Plumes(S, D.u); S.dust = D; S.layer.add(D.far, D.near, P.mesh, ...C.meshes);
+      D = new Dust(S, n); P = new Puffs(S, D.u); C = new Plumes(S, D.u); A = new Ash(S, D, .8); S.dust = D; S.layer.add(A.mesh, D.far, D.near, P.mesh, ...C.meshes);
       const j = async (u: string) => (await fetch(u)).json(), [col, ...sz] = await Promise.all([j('assets/skyline/colliders.json'), ...layoutJson.buildings.map(b => j(`assets/city/${b.a}.json`).catch(() => null))]) as [{ boxes: number[][]; rest: Record<string, number[][]> }, ...({ size: V3 } | null)[]];
       walls = [...col.boxes, ...Object.values(col.rest).flat()].filter(b => b[1] - b[4] < 1.5 && b[1] + b[4] > 3).map(b => [b[0], b[2], b[3], b[5], b[6]]); // 架在头上的（高架、横梁）不挡尘
       layoutJson.buildings.forEach((b, i) => { const q = sz[i]?.size; if (!q) return; const d = q[2] / 2; blds.push({ name: b.a, H: q[1], box: [b.front[0] - Math.sin(b.yaw) * d, b.front[1] - Math.cos(b.yaw) * d, q[0] / 2, q[2] / 2, b.yaw] }); });
       worker = new Worker(new URL('../arrive.worker.ts', import.meta.url), { type: 'module' }); worker.onmessage = (e: MessageEvent<{ id: number; f: Field; ms: number }>) => { st.field = +e.data.ms.toFixed(1); wait.get(e.data.id)?.(e.data.f); wait.delete(e.data.id); }; await Promise.all(blds.map(b => new Promise<void>(r => prepare(b, new Set(), () => r()))));
-      const B = S.ctx.bus; B.on('collapse', collapsed); B.on('lightning', e => { if (!S.ctx.time.rewinding) D.bolt(e.from, e.to, e.strength, S.ctx.time.now, S.ctx.time.now); }); const fire = (p: V3, r: number, d: number) => { if (S.ctx.time.rewinding) return; if (fires.length > 15) fires.shift(); fires.push({ p: [...p], t: S.ctx.time.now, c: S.ctx.time.now, d, r }); }; B.on('explosion', e => fire(e.pos, e.radius, 2)); B.on('ignite', e => fire(e.pos, e.radius, e.duration)); B.on('spell', e => { if ((e.id === 'wind' || e.id === 'firestorm') && e.phase !== 'end') storm = Math.max(storm, S.ctx.time.now + 60); });
-      for (const m of [D.far, D.near, P.mesh, ...C.meshes]) m.visible = true; D.late(S.ctx.time.now); D.paint(); await S.ctx.render.renderer.compileAsync(S.layer, S.ctx.render.camera).catch(() => 0);
+      const gm = await j('assets/skyline/ground.json') as { covers: number[][] }; { const L = gm.covers.filter(c => Math.max(Math.abs(c[0]), Math.abs(c[1])) < 70), pick: number[][] = []; for (const c of L) if (pick.length < 8 && pick.every(q => Math.hypot(q[0] - c[0], q[1] - c[1]) > 17)) pick.push(c); pick.forEach((c, i) => vents.push({ x: c[0], y: ground(c[0], c[1]) + .02, z: c[1], r: i % 3 ? .2 : .34, s: hs(.37, i), d: 0 })); }
+      (S.ctx.fx as unknown as { crack: typeof crack }).crack = crack; const B = S.ctx.bus; B.on('collapse', collapsed); B.on('fracture', e => { // 炸飞的大块：带速度的才拖
+        const v = Math.hypot(...e.vel); if (S.ctx.time.rewinding || e.size < .7 || v < 5 || !/concrete|brick|tile|asphalt/.test(e.mat)) return; let live = 0; const now = S.ctx.time.now; for (const m of ems) if (m.k === 'trail' && now - m.born < 1.4) live++; if (live > 9) return; const gy = ground(e.pos[0], e.pos[2]), h = Math.max(e.pos[1] - gy, .1), T = (e.vel[1] + Math.sqrt(Math.max(e.vel[1] ** 2 + 19.6 * h, 0))) / 9.8; if (T < .35) return;
+        add('trail', { x: e.pos[0], y: e.pos[1], z: e.pos[2], dx: e.vel[0], dy: e.vel[1], dz: e.vel[2], r: .26 + .24 * Math.min(e.size, 2.5), a: 1.1, dur: Math.min(T, 3), life: Math.min(T, 3) + 1.1, gy, tint: icy(e.pos) ? ICE : GREY }); }); B.on('lightning', e => { if (!S.ctx.time.rewinding) D.bolt(e.from, e.to, e.strength, S.ctx.time.now, S.ctx.time.now); }); const fire = (p: V3, r: number, d: number) => { if (S.ctx.time.rewinding) return; if (fires.length > 15) fires.shift(); fires.push({ p: [...p], t: S.ctx.time.now, c: S.ctx.time.now, d, r }); }; B.on('explosion', e => fire(e.pos, e.radius, 2)); B.on('ignite', e => fire(e.pos, e.radius, e.duration)); B.on('spell', e => { if ((e.id === 'wind' || e.id === 'firestorm') && e.phase !== 'end') storm = Math.max(storm, S.ctx.time.now + 60); });
+      for (const m of [A.mesh, D.far, D.near, P.mesh, ...C.meshes]) m.visible = true; D.late(S.ctx.time.now); D.paint(); await S.ctx.render.renderer.compileAsync(S.layer, S.ctx.render.camera).catch(() => 0);
     },
     spawn,
     late(now) {
@@ -110,10 +126,11 @@ export function create(): Part {
       if (sun && (S.u.uFlash.value as THREE.Vector4).w < .05) { const l: THREE.DirectionalLight = sun; (u.uSunDir.value as THREE.Vector3).copy(l.position).sub(l.target.position).normalize(); const k = l.intensity * .42; (u.uSun.value as THREE.Vector3).set(l.color.r * k, l.color.g * k, l.color.b * k); } if (tune) (u.uFogP.value as THREE.Vector3).set(tune.fog, tune.fogFall, tune.fogSky);
       if (T.rewinding) { for (let i = past.length - 1; i >= 0; i--) if (end(past[i]) > now) ems.push(...past.splice(i, 1)); } else while (past.length && end(past[0]) + KEEP < now) past.shift();
       P.begin(); C.begin(); for (let i = ems.length - 1; i >= 0; i--) { const e = ems[i]; if (now > end(e)) { ems.splice(i, 1); past.push(e); continue; } draw(e, now); }
+      if (vents.length) { let m = 0; for (const v of vents) v.d = Math.hypot(v.x - cam.position.x, v.z - cam.position.z); vents.sort((a, b) => a.d - b.d); for (const v of vents) { if (v.d > 40 || m++ >= 4) break; idle(v, now, ss(40, 28, v.d)); } }
       // 前后两趟的分界：镜头前最亮的火或最大的烟团离多远，按分量加权，连着变
       const e = cam.matrixWorldInverse.elements; let w = 0, z = 0; const near = (x: number, y: number, Z: number, k: number) => { const d = -(e[2] * x + e[6] * y + e[10] * Z + e[14]); if (d > 1 && d < 90) { const q = k / (d * d); w += q; z += q * d; } }; for (const f of fires) { const t = now - f.t; if (t >= 0 && t < f.d) near(f.p[0], f.p[1], f.p[2], f.r * f.r * 8 * ss(f.d, f.d * .6, t)); } const pd = P.data0, pn = P.n; for (let i = 0; i < pn; i++) { const k = i * 16; near(pd[k], pd[k + 1], pd[k + 2], pd[k + 3] * pd[k + 3] * Math.min(pd[k + 7], 1)); } D.split = w > .02 ? z / w : 0;
       D.late(now); const area = D.live ? D.area(cam) : 0, base = lvl === 'high' ? 24 : lvl === 'medium' ? 18 : 12, quota = S.fill('烟尘', area * base + P.cover * 1.2 + C.cover); D.steps = Math.max(lvl === 'low' ? 10 : 14, Math.round(base * Math.min(1, .35 + .65 * quota))); P.end((lvl === 'high' ? 7 : lvl === 'medium' ? 4.5 : 3) * quota); C.end(Math.min(1, .4 + .6 * quota));
-      if (warm > 0) { warm--; for (const m of [D.far, D.near, P.mesh, ...C.meshes]) m.visible = true; } D.paint(); st.ms = st.ms * .9 + (performance.now() - a) * .1; st.surges = D.surges.length; st.puffs = P.drawn; st.eye = D.eye;
+      D.gust(storm > now, now); A.late(now, T.frame); D.wantLit = A.on && A.cover; if (warm > 0) { warm--; for (const m of [A.mesh, D.far, D.near, P.mesh, ...C.meshes]) m.visible = true; } D.paint(); st.ms = st.ms * .9 + (performance.now() - a) * .1; st.surges = D.surges.length; st.puffs = P.drawn; st.eye = D.eye;
     },
     cut(now) { for (const L of [ems, past]) for (let i = L.length - 1; i >= 0; i--) { const e = L[i]; if (e.created > now + 1e-6) L.splice(i, 1); else { if (e.stop > now) e.stop = Infinity; const t = e.track, h = e.hist; while (t.length > 4 && t[t.length - 4] > now) t.length -= 4; while (h.length && h[h.length - 2] > now) h.length -= 2; } } for (let i = past.length - 1; i >= 0; i--) if (end(past[i]) > now) ems.push(...past.splice(i, 1)); for (let i = fires.length - 1; i >= 0; i--) if (fires[i].c > now) fires.splice(i, 1); for (let i = falls.length - 1; i >= 0; i--) { const f = falls[i]; if (f.t > now) falls.splice(i, 1); else if (f.hit > now) { f.hit = Infinity; const old = D.surges.find(s => s.created <= now && s.created === f.t); if (old) f.main = old; } } D.cut(now); if (now < -1e7) storm = -1; },
     probe(now) { P.begin(); C.begin(); const L = [...ems, ...past].filter(e => now >= e.born && now <= end(e)).sort((a, b) => a.created - b.created || a.seed - b.seed); for (const e of L) draw(e, now); const a = P.data(), b = D.probe(now), o = new Float32Array(a.length + b.length + 1); o.set(a); o.set(b, a.length); o[a.length + b.length] = C.n; return o; },

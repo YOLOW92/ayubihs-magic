@@ -2,7 +2,7 @@
 // ?w=960&h=540。window.__game 合上测试台的接口：step 按时刻推，cam 设机位，__lab 里有触发用的函数。
 import * as THREE from 'three';
 import { U } from '../../../../src/render/shared';
-import { create as mkLights } from '../../../../src/render/lights';
+import { create as mkLights, buildLights } from '../../../../src/render/lights';
 import { create as mkPart } from '../../../../src/fx/v2/parts/smoke';
 import type { Ctx, V3 } from '../../../../src/core/contracts';
 import type { Shared } from '../../../../src/fx/v2/types';
@@ -28,7 +28,7 @@ const ctx = { time, bus, rand, params: q, quality: { level: q.get('q') ?? 'high'
 const lights = mkLights(ctx); ctx.lights = lights; await lights.init?.(ctx); for (const i of Lay.items) if (i.a === 'lamp') { const s = Math.sin(i.yaw), c = Math.cos(i.yaw), p: V3 = [i.p[0] + s * 1.4, 7.4, i.p[2] + c * 1.4]; lights.flash({ pos: p, color: [1, .8, .56], intensity: 190, range: 26, duration: Infinity, dir: [0, -1, 0], angle: 1.32 }); }
 const raw = new THREE.Data3DTexture(new Uint8Array(await (await fetch('assets/fx/v2/noise3.bin')).arrayBuffer()), 64, 64, 64); raw.format = THREE.RedFormat;
 const S = { ctx, layer: fx, noise3: raw, dust: null, cards: null, volumes: null, swept: () => 1, fill: () => 1, once: () => true, u: { tDepth: { value: zt.texture }, uHasDepth: { value: 1 }, uNow: U.uNow, tSky: U.tSky, uSkyR: U.uSkyR, uFlash: U.uFlash, tSkyVis: U.tSkyVis, uSkyVisOn: U.uSkyVisOn, tLights: U.tLights, tGrid: U.tGrid, tNoise: U.tNoise } } as unknown as Shared;
-const part = mkPart(); await part.init(S); (ctx as { fx: unknown }).fx = { spawn: (k: never, p: never) => part.spawn(k, p, 0) };
+const part = mkPart(); (ctx as { fx: unknown }).fx = { spawn: (k: never, p: never) => part.spawn(k, p, 0) }; await part.init(S);
 // 屏幕上的几趟
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad); const V = 'in vec3 position; void main(){ gl_Position=vec4(position.xy,0.,1.); }', P = 'precision highp float; precision highp sampler2D;', mat = (f: string, u: Record<string, unknown>) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: V, fragmentShader: P + f, uniforms: Object.fromEntries(Object.entries(u).map(([k, v]) => [k, { value: v }])), depthTest: false, depthWrite: false });
 const mz = mat('uniform sampler2D tD; out vec4 o; void main(){ float d=texelFetch(tD,ivec2(gl_FragCoord.xy)*2,0).r; float n=.1,f=1500.; o=vec4(n*f/(f-d*(f-n)),1.,0.,0.); }', { tD: rt.depthTexture });
@@ -40,7 +40,7 @@ let view: { pos: V3; look: V3; fov?: number } = { pos: [-17, 1.7, -15], look: [-
 function frame(n = 1) {
   cam.position.set(...view.pos); cam.fov = view.fov ?? 60; cam.lookAt(...view.look); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const v = new THREE.Vector3(...view.look).sub(cam.position).setY(0).normalize(); ctx.player.pos.set(cam.position.x + v.x * 4.2 + v.z * .8, 0, cam.position.z + v.z * 4.2 - v.x * .8); man.position.copy(ctx.player.pos).setY(.86);
   for (const b of big) { const t = Math.max(0, time.now - b.fall), y = Math.min(b.size[1] - 2.5, 4.2 * t * t * .72); b.mesh.position.set(b.pos[0], b.size[1] / 2 - y, b.pos[2]); }
-  U.uNow.value = time.now; lights.update?.(ctx, 1 / 60); lights.late?.(ctx, 1 / 60); part.late(time.now); R.setRenderTarget(rt); R.setClearColor(0, 1); R.render(scene, cam); blit(mz, zt);
+  U.uNow.value = time.now; buildLights(time.now, cam.position); part.late(time.now); R.setRenderTarget(rt); R.setClearColor(0, 1); R.render(scene, cam); blit(mz, zt);
   for (let i = 0; i < n; i++) { U.uFrame.value = fr++; R.setRenderTarget(ft); R.setClearColor(0, 0); R.clear(); R.render(fx, cam); (ma.uniforms.k as { value: number }).value = 1 / (i + 1); const [src, dst] = i & 1 ? [mh2, mh] : [mh, mh2]; ma.uniforms.b.value = src.texture; blit(ma, dst); mc.uniforms.tF.value = dst.texture; /* 几帧叠起来当 TAA */ } blit(mc, null);
 }
 const lab = { big, S, part, frame, warps, U, time, bus,

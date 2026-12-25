@@ -15,7 +15,7 @@ const frag = /* glsl */`${MARCH.replace('flat in vec3 vZen, vMid;', 'flat in vec
 void main() { vec3 O = cameraPosition - vC.xyz, D = vD; float R = vC.w, a = dot(D, D), b = dot(O, D), c = dot(O, O) - R * R, h = b * b - a * c; if (h <= 0.) discard; h = sqrt(h); float s0 = max((-b - h) / a, .15), s1 = min((-b + h) / a, sceneZ()); if (s1 <= s0) discard; float len = sqrt(a);
   const int N = 6; float ds = (s1 - s0) / float(N), s = s0 + ds * ign(gl_FragCoord.xy), Tr = 1., W = 0.; vec3 L = vec3(0.); float cs = cos(vN.z), sn = sin(vN.z), sig = vT.w / R * .8 * smoothstep(.2, 1.6, vZ);
   for (int i = 0; i < N; i++, s += ds) { vec3 p = (O + D * s) / R; float d = length(p); vec3 q = vec3(p.x, p.y * cs - p.z * sn, p.y * sn + p.z * cs) * vN.w * .25 + vec3(vN.x, vN.y - vN.z * .07, vN.x * 3.7); vec4 n = textureLod(tN3, q, 0.); float m = clamp((n.r * .7 + textureLod(tN3, q * 2.7, 0.).g * .3 - .5) * 1.8 + .5, 0., 1.);
-    float f = smoothstep(.95, .45, d + (.5 - m) * .95) * smoothstep(1., .8, d); if (f < .004) continue; float al = 1. - exp(-f * sig * ds * len), sh = mix(.34, 1.5, n.b); L += Tr * al * ((vZen * (.16 + .34 * smoothstep(-.8, .8, p.y + (m - .5))) + vMid * .10) * sh + vLi * mix(.7, 1.25, n.b)); W += Tr * al * s; Tr *= 1. - al; }
+    float f = smoothstep(.92, .50, d + (.5 - m) * 1.25) * smoothstep(1., .8, d); if (f < .004) continue; float al = 1. - exp(-f * sig * ds * len), sh = mix(.34, 1.5, n.b); L += Tr * al * ((vZen * (.16 + .34 * smoothstep(-.8, .8, p.y + (m - .5))) + vMid * .10) * sh + vLi * mix(.7, 1.25, n.b)); W += Tr * al * s; Tr *= 1. - al; }
   float A = 1. - Tr; if (A < .003) discard; o = fogged(L * vT.rgb, A, cameraPosition + D * (W / A)); }`;
 
 export class Puffs {
