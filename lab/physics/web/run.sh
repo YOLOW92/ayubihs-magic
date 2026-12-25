@@ -1,8 +1,8 @@
 #!/bin/bash
-# 在 sim 的无头 Chrome 里跑一次，只验“浏览器里能跑、结果和 node 一样”，不当成绩（那台没有显卡，还有别人在用）。
+# 在 phys2 的无头 Chrome 里跑一次，只验“浏览器里能跑、结果和 node 一样”，不当成绩（那台没有显卡，还有别人在用）。
 #   lab/physics/web/run.sh 'cmd=snap&engine=rapier-flat&scene=clump&reps=2' [plain]
-cd "$(dirname "$0")/../../.."; lab/physics/build.sh worker || exit 1; R=/content/physlab/web; G=tools/gpu.sh; $G ssh sim "mkdir -p $R; ln -sfn ../data $R/data"; for f in lab/physics/web/index.html lab/physics/web/serve.py .run/physlab/worker.mjs; do $G push sim $f $R/; done
-$G ssh sim "cd $R; P=\$((9200 + RANDOM % 500)); python3 serve.py . \$P $2 & S=\$!; sleep 0.7; D=\$(mktemp -d); timeout ${T:-150} google-chrome --headless=new --no-sandbox --disable-gpu --user-data-dir=\$D --remote-debugging-port=\$((P + 600)) 'http://127.0.0.1:'\$P'/index.html?$1' > /dev/null 2>&1 & C=\$!
+cd "$(dirname "$0")/../../.."; lab/physics/build.sh worker || exit 1; R=/content/physlab/web; G=tools/gpu.sh; $G ssh phys2 "mkdir -p $R; ln -sfn ../data $R/data"; for f in lab/physics/web/index.html lab/physics/web/serve.py .run/physlab/worker.mjs; do $G push phys2 $f $R/; done
+$G ssh phys2 "cd $R; P=\$((9200 + RANDOM % 500)); python3 serve.py . \$P $2 & S=\$!; sleep 0.7; D=\$(mktemp -d); timeout ${T:-150} google-chrome --headless=new --no-sandbox --disable-gpu --user-data-dir=\$D --remote-debugging-port=\$((P + 600)) 'http://127.0.0.1:'\$P'/index.html?$1' > /dev/null 2>&1 & C=\$!
 python3 - \$((P + 600)) <<'PY'
 import json, sys, time, urllib.request
 p = sys.argv[1]; t = time.time(); u = None

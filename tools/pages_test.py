@@ -55,12 +55,12 @@ def update(p):
     v = t.g.evaluate("fetch(location.href,{method:'GET'}).then(()=>navigator.serviceWorker.getRegistration()).then(r=>({n:!!r.active,w:!!r.waiting}))"); t.g.close(); time.sleep(1); g = c.new_page(); r = g.goto(s.url + Q, wait_until='commit'); ok('发新版：旧页面开着时新的 sw.js 排队，关掉再开就换上', r.headers.get('x-ver') == '2' and v['w'], [r.headers.get('x-ver'), v]); g.close()
     open(f'{s.dir}/sw.js', 'w').write("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.registration.unregister()))"); g = c.new_page(); g.goto(s.url + 'version.txt' if os.path.exists(f'{s.dir}/version.txt') else s.url + '?iso=0', wait_until='commit'); g.wait_for_timeout(2500); ok('以后想撤掉：换一份自我注销的就没了', g.evaluate("navigator.serviceWorker.getRegistration().then(r=>!r)")); b.close(); s.close()
 def swap(p):
-    """一次次换 sw.js，正换着的时候打开页面、开线程。写过 skipWaiting 的那版四十次里二十五次有线程永远不回话，整局就卡死在载入中"""
-    s = Site(); src = open(f'{s.dir}/sw.js').read(); os.unlink(f'{s.dir}/sw.js'); open(f'{s.dir}/w.js', 'w').write('postMessage(1)'); hung = []
+    """一次次换 sw.js，正换着的时候打开页面、开线程。写着 skipWaiting 的那版四十次里二十九次有线程永远不回话，整局就卡死在载入中"""
+    s = Site(); src = open(f'{s.dir}/sw.js').read(); os.unlink(f'{s.dir}/sw.js'); open(f'{s.dir}/w.js', 'w').write('import "./dep.js";postMessage(1)'); open(f'{s.dir}/dep.js', 'w').write('self.x=1'); hung = []
     open(f'{s.dir}/m.html', 'w').write("<!doctype html><script>got=0;for(const t of [0,30,80,150,300])setTimeout(()=>{for(let i=0;i<4;i++)new Worker('w.js?'+Math.random(),{type:'module'}).onmessage=()=>got++},t);setTimeout(()=>navigator.serviceWorker.getRegistration().then(r=>r&&r.update()),+location.hash.slice(1))</script>")
     b = chrome(p); c = b.new_context()
     for i in range(41):
-        open(f'{s.dir}/sw.new', 'w').write(f'{src}\n//{i}'); os.replace(f'{s.dir}/sw.new', f'{s.dir}/sw.js'); g = c.new_page(); g.goto(f'{s.url}m.html#{i * 37 % 120}', wait_until='commit')
+        open(f'{s.dir}/sw.new', 'w').write(src + '\n//' + 'x' * i); os.replace(f'{s.dir}/sw.new', f'{s.dir}/sw.js'); g = c.new_page(); g.goto(f'{s.url}m.html#{i * 37 % 120}', wait_until='commit')
         if not i: g.evaluate("navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready)"); g.wait_for_timeout(500)
         try: g.wait_for_function('got>=20', timeout=5000)
         except Exception: hung.append(i)
