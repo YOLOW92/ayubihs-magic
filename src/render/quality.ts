@@ -33,7 +33,7 @@ export class AutoQuality {
     const over = gpu ? gpu > OVER : this.ema > 18.5 && this.busy < 13, room = this.lv > this.lo && (gpu ? gpu * cost(this.lv - 1) / cost(this.lv) < UNDER : this.ema < 17.1);
     this.slow = over ? this.slow + dt : Math.max(0, this.slow - dt * 2); this.fast = room ? this.fast + dt : 0;
     if (this.slow > .25 && this.lv < L.length - 1) { if (this.t - this.upAt < 6) this.back = Math.min(this.back * 2, 60); let n = this.lv + 1; if (gpu) while (n < L.length - 1 && gpu * cost(n) / cost(this.lv) > AIM) n++; this.lv = n; return this.done(.5); } // 一步降到估计够用的那档，不一级一级试
-    if (this.fast > this.back) { this.lv--; this.upAt = this.t; return this.done(1); }
+    if (this.fast > this.back) { this.lv -= gpu && this.lv - 2 >= this.lo && gpu * cost(this.lv - 2) / cost(this.lv) < UNDER * .9 ? 2 : 1; /* 余量很大就一次升两档 */ this.upAt = this.t; return this.done(1); }
     if (this.t - this.upAt > 60) this.back = 4; return false;
   }
   private done(w: number) { this.slow = this.fast = 0; this.wait = w; this.apply(); return true; }

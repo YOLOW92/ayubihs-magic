@@ -49,7 +49,7 @@ void main() {
       c = e.rgb * (w * .22 * a6.y); l = vec3(dot(n, X), dot(n, U), dot(n, F)); s = l * l; float iso = (1. - dot(n, n)) * .25; // 光源在烟团里面：往四面八方透
       g0 += c * (iso + (l.x > 0. ? s.x : 0.)); g1 += c * (iso + (l.x < 0. ? s.x : 0.)); g2 += c * (iso + (l.y > 0. ? s.y : 0.)); g3 += c * (iso + (l.y < 0. ? s.y : 0.)); g4 += c * (iso + (l.z > 0. ? s.z : 0.)); g5 += c * (iso + (l.z < 0. ? s.z : 0.)); }
     if (fin) break; }
-    vec3 sm = g0 + g1 + g2 + g3 + g4 + g5; float kl = 1. / (1. + max(sm.r, max(sm.g, sm.b)) / lim); vPX += g0 * kl; vNX += g1 * kl; vPY += g2 * kl; vNY += g3 * kl; vPZ += g4 * kl; vNZ += g5 * kl; }
+    vec3 sm = g0 + g1 + g2 + g3 + g4 + g5; float kl = 1. / (1. + max(sm.r, max(sm.g, sm.b)) / (lim * (1. + uFlash.w * 16.))); /* 落雷那一下放开上限，尘从里面被照透 */ vPX += g0 * kl; vNX += g1 * kl; vPY += g2 * kl; vNY += g3 * kl; vPZ += g4 * kl; vNZ += g5 * kl; }
   // 和合成那边同一条雾
   vec3 rd = P - cameraPosition; float t = length(rd); rd /= max(t, 1e-3); vFog.a = exp(-uFogP.x * max(0., t - 35.) * smoothstep(17., 87., t) * exp(-max((P.y + cameraPosition.y) * .5, 0.) * uFogP.y)); vFog.rgb = skyCol(normalize(vec3(rd.x, max(rd.y, 0.) * .6 + .05, rd.z)), 6.5) * uFogP.z;
 }`;
@@ -105,7 +105,7 @@ uniform sampler2D tDepth, tNoise; uniform vec2 uRes; uniform float uHasDepth, uN
 uniform vec3 uTint; in vec3 vD, vL0, vL1; out vec4 o;
 float ef(float x) { float a = abs(x), t = 1. + a * (.278393 + a * (.230389 + a * (.000972 + a * .078108))); t *= t; return sign(x) * (1. - 1. / (t * t)); }
 void main() { float s = uHasDepth > .5 ? texelFetch(tDepth, ivec2(gl_FragCoord.xy / uRes * vec2(textureSize(tDepth, 0))), 0).r : 200.; vec3 rd = vD; float od = 0., dk = 0., nr = 0.;
-  for (int i = 0; i < uHn; i++) { vec4 c = uHc[i], q = uHs[i]; vec3 k = vec3(q.x, q.y, q.x), a = (cameraPosition - c.xyz) * k, d = rd * k; float dd = dot(d, d), b = -dot(a, d) / dd, m = dot(a, a) - b * b * dd, w = sqrt(dd * .5), g = c.w * exp(-m * .5) * .8862 / w, e = ef(b * w), t = g * (ef((s - b) * w) + e); od += t; dk += t * q.z; nr += g * (ef((min(s, 4.) - b) * w) + e); }
+  for (int i = 0; i < uHn; i++) { vec4 c = uHc[i], q = uHs[i]; vec3 k = vec3(q.x, q.y, q.x), a = (cameraPosition - c.xyz) * k, d = rd * k; float dd = dot(d, d), b = -dot(a, d) / dd, m = dot(a, a) - b * b * dd, w = sqrt(dd * .5), g = c.w * exp(-m * .5) * .8862 / w, e = ef((min(s, 6.) - b) * w), t = g * (ef((s - b) * w) - e); od += t; dk += t * q.z; nr += g * (ef((min(s, 12.) - b) * w) - e); } od = 1.1 * (1. - exp(-od / 1.1)); /* 镜头前六米是清的，整体也有上限：人在尘里看得见身边的东西 */
   if (od < .004) discard; vec3 p = cameraPosition + rd * 2.2, p2 = cameraPosition + rd * 6.; float n = texture(tNoise, p.xy * .13 + p.z * .17 + uNow * vec2(.021, .006)).r * .55 + texture(tNoise, p2.xz * .055 + p2.y * .09 + uNow * vec2(.012, .009)).g * .45; od *= .55 + .9 * n;
   float al = 1. - exp(-od); vec3 L = mix(vL1, vL0, clamp(nr / max(od, 1e-3), 0., 1.)); o = vec4(uTint * vec3(1.10, 1., .88) * mix(.2, 1., clamp(dk / max(od, 1e-3), 0., 1.)) * L * al, al); }`;
 

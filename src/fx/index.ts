@@ -17,7 +17,7 @@ export function create(ctx: Ctx): Fx {
   const sp = new Sprites(), low = ctx.quality.level === 'low', bits = new Bits(low ? 1100 : 2200, low ? 1100 : 2200), bolts = new Bolts(), cracks = new Cracks(), ice = new Crystals(), shards = new Shards(), rock = new Rock();
   /** list 还活着或还没出生的，每帧求值；past 已经播完的，按结束时刻排，只有倒流时才翻回来 */
   const list: Inst[] = [], past: Inst[] = [];
-  const E: Env = { ctx, sp, bits, bolts, cracks, ice, shards, rock, layers: [], id: {}, wind: [.9, 0, .35], now: 0, slots: 0, cam: [0, 0, 0], spawn: (k, p, d = 0) => make(k, p, d), slot };
+  const E: Env = { ctx, sp, bits, bolts, cracks, ice, shards, rock, layers: [], id: {}, wind: [.9, 0, .35], now: 0, slots: 0, cam: [0, 0, 0], storms: [], spawn: (k, p, d = 0) => make(k, p, d), slot };
   const cost = { sprites: 0, insts: 0, past: 0, coverage: 0, haze: 0, ms: 0, sort: 0 }; let ready = false, budget = 28, warm = 8;
   const over = (i: Inst) => Math.min(i.born + i.life, i.stop + i.fade);
 
@@ -154,7 +154,7 @@ export function create(ctx: Ctx): Fx {
     update() { E.now = ctx.time.now; if (!ctx.time.rewinding) flush(); },
     // 按年龄求值；此时法术、破坏都更新完了
     late() {
-      const a = performance.now(), now = ctx.time.now, cam = ctx.render.camera; E.now = now; E.slots = 0; E.cam[0] = cam.position.x; E.cam[1] = cam.position.y; E.cam[2] = cam.position.z; rock.mesh.visible = false; sp.begin(); for (const v of bits.u.uTor.value) v.w = 0;
+      const a = performance.now(), now = ctx.time.now, cam = ctx.render.camera; E.now = now; E.slots = 0; E.cam[0] = cam.position.x; E.cam[1] = cam.position.y; E.cam[2] = cam.position.z; rock.mesh.visible = false; E.storms.length = 0; for (const l of [past, list]) for (const i of l) if ((i.kind === 'tornado' || i.kind === 'fireTornado') && now > i.born) E.storms.push(i); sp.begin(); for (const v of bits.u.uTor.value) v.w = 0;
       if (ctx.time.rewinding) revive(now); else while (past.length && over(past[0]) + KEEP < now) drop(past.shift()!);
       for (let n = list.length - 1; n >= 0; n--) { const i = list[n]; if (now < i.born) continue; recall(i, now); const end = over(i); if (now > end) { list.splice(n, 1); let k = past.length; while (k > 0 && over(past[k - 1]) > end) k--; past.splice(k, 0, i); } }
       // 大的先求值（面片名额有上限，别让一堆小尘把龙卷和火挤掉）；小的不在画面里或远到只剩几个像素就跳过
