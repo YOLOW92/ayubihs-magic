@@ -3,7 +3,7 @@
 
 全部音色在这个文件里合成，没有采样，曲子是自己写的。
   python3 glass.py render <输出目录>    出分轨、试听用的整混数据、glass.json
-  python3 glass.py demo   <输出目录>    平时 40 秒 → 战斗 → 收尾一击 → 倒放 6 秒 → 平时
+  python3 glass.py demo   <输出目录>    平时 43 秒 → 战斗逐级进来 53 秒 → 收尾一击 → 倒放 6 秒 → 平时
   python3 glass.py check  <输出目录>    响度、频段、接缝、节拍、和声、单声道，写 analysis.json/txt 和图
 
 动机：升C 升G 升F B 升C，音程 +7 -2 -7 +2，走一圈回到原处；中段用它的逆行（倒着念）。
@@ -38,13 +38,13 @@ def L(s):
 # ---------------------------------------------------------------- 乐谱
 # 起始小节、长度、名字、和弦音、低音、弦乐四声部、玻璃、钢琴左手、战斗层分解和弦（低中高）
 CH = [
-    (0, 2, 'F#m9', 'F# A C# E G# B', 'F#2', 'C#3 A3 E4 G#4', 'A4 C#5 G#5', 'F#2 C#3 A3', 'F#3 A3 C#4'),
+    (0, 2, 'F#m9', 'F# A C# E G# B', 'F#2', 'C#3 A3 E4 G#4', 'C#5 F#5 G#5', 'F#2 C#3 A3', 'F#3 A3 C#4'),
     (2, 2, 'C#m7/G#', 'C# E G# B F#', 'G#2', 'C#3 B3 E4 G#4', 'B4 E5 G#5', 'G#2 E3', 'G#3 B3 E4'),
     (4, 2, 'Amaj9', 'A C# E G# B F#', 'A2', 'E3 C#4 G#4 B4', 'C#5 E5 G#5', 'A2 E3 C#4', 'A3 C#4 E4'),
-    (6, 2, 'Bm11', 'B D F# A C# E', 'B2', 'F#3 D4 A4 C#5', 'A4 D5 F#5', 'B2 D4', 'B3 D4 F#4'),
+    (6, 2, 'Bm11', 'B D F# A C# E', 'B2', 'F#3 D4 A4 C#5', 'A4 E5 F#5', 'B2 D4', 'B3 D4 F#4'),
     (8, 2, 'Dmaj7#11', 'D F# A C# E G# B', 'D3', 'A3 E4 C#5 F#5', 'A4 E5 G#5', 'D3 A3 E4', 'A3 D4 F#4'),
-    (10, 2, 'C#m11', 'C# E G# B D# F#', 'C#3', 'G#3 D#4 B4 E5', 'G#4 D#5 F#5', 'C#3 G#3', 'G#3 C#4 E4'),
-    (12, 2, 'Bm9', 'B D F# A C# E', 'B2', 'F#3 C#4 A4 D5', 'A4 C#5 F#5', 'B2 F#3 C#4', 'F#3 B3 D4'),
+    (10, 2, 'C#m11', 'C# E G# B D# F#', 'C#3', 'G#3 D#4 B4 D#5', 'G#4 D#5 F#5', 'C#3 G#3', 'G#3 C#4 E4'),
+    (12, 2, 'Bm9', 'B D F# A C# E', 'B2', 'F#3 C#4 A4 D5', 'A4 E5 F#5', 'B2 F#3 C#4', 'F#3 B3 D4'),
     (14, 2, 'E9sus', 'E A B D F#', 'E2', 'E3 B3 F#4 B4', 'A4 D5 F#5', 'E2 D4', 'E3 A3 D4'),
     (16, 2, 'Gmaj7#11', 'G B D F# A C# E', 'G2', 'D3 B3 F#4 B4', 'A4 C#5 F#5', 'G2 D3 B3', 'G3 B3 D4'),
     (18, 2, 'D/F#', 'D F# A C# E B', 'F#2', 'D3 A3 F#4 A4', 'A4 C#5 E5', 'F#2 A3', 'F#3 A3 D4'),
@@ -107,13 +107,23 @@ def retro_from(top):
     return [(a, d, t + i) for a, d, i in zip([0, 2, 3, 5.5, 6.5], [2, 1, 2.5, 1, 1.5], [0, -2, -7, -5, 0])]
 
 
-# 战斗层旋律：(小节, [(拍, 长, 音)], 力度)
-MEL = [(0, motif('C#4'), .45), (4, [(a, d, M('C#4') if a == 5 else m) for a, d, m in motif('E4')], .5),
-       (8, motif('C#5'), .62), (10, motif('G#4'), .6), (12, motif('F#4'), .62), (14, motif('B4'), .7),
-       (16, retro_from('F#4'), .55), (18, retro_from('F#4'), .6), (20, retro_from('F#4'), .7),
-       (22, [(0, 4, M('F#5')), (4, 3.4, M('F5'))], .8),
-       (24, motif('C#5'), .9), (26, [(a, d, M('C#5') if a == 5 else m) for a, d, m in motif('E5')], .93), (28, motif('F#5'), 1.0),
-       (30, [(0, 1.5, M('D5')), (1.5, 1, M('A5')), (2.5, 1.5, M('F#5')), (4, 2, M('F#5')), (6, 2, M('F5'))], .85)]
+def head(*tops):
+    """动机开头三个音（0 +7 +5）压紧一倍，一句比一句高：每四拍一次。"""
+    return [(4 * i + a, d, M(t) + q) for i, t in enumerate(tops) for a, d, q in ((0, .75, 0), (.75, .5, 7), (1.25, 2.4, 5))]
+
+
+def tail(*tops):
+    """逆行的头三个音（0 -2 -7），同样每四拍一次。"""
+    return [(4 * i + a, d, M(t) + q) for i, t in enumerate(tops) for a, d, q in ((0, 1, 0), (1, .5, -2), (1.5, 2.2, -7))]
+
+
+# 战斗层旋律：(小节, [(拍, 长, 音)], 力度)。第一段原样说一遍，第二段拆开头三个音往上推，第三段倒着念，第四段全奏
+MEL = [(0, motif('C#5'), .82), (4, [(a, d, M('C#5') if a == 5 else m) for a, d, m in motif('E5')], .86),
+       (8, motif('C#5'), .74), (10, motif('G#4'), .74), (12, head('F#4', 'A4'), .8), (14, head('B4', 'E5'), .9),
+       (16, retro_from('F#5'), .74), (18, retro_from('F#5'), .78), (20, tail('B4', 'F#5'), .86),
+       (22, [(0, 4, M('F#5')), (4, 3.4, M('F5'))], .85),
+       (24, motif('C#5'), .88), (26, [(a, d, M('C#5') if a == 5 else m) for a, d, m in motif('E5')], .9), (28, motif('F#5'), .95),
+       (30, [(0, .75, M('D5')), (.75, .5, M('A5')), (1.25, 2.6, M('F#5')), (4, 2, M('F#5')), (6, 2, M('F5'))], .9)]
 
 
 def chord_at(bar):
@@ -296,17 +306,17 @@ def piano(m, vel, dur, r):
     k = np.arange(1, 41)
     f = k * f0 * np.sqrt(1 + B * k * k)
     k, f = k[f < 11000], f[f < 11000]
-    fc = 420 + 2600 * vel ** 1.6 + f0 * .55
+    fc = 560 + 3300 * vel ** 1.5 + f0 * .8
     a = (np.abs(np.sin(np.pi * k / 7.6)) + .12) / k ** .55 * np.exp(-f / fc)
     a *= np.exp(r.normal(0, .16, k.size))
-    T = 13.0 * 2 ** (-(m - 48) / 15.5)
+    T = 15.0 * 2 ** (-(m - 48) / 18)
     d = 6.91 / T * (1 + .10 * (k - 1) + (f / 5200) ** 2 * 3)
     n = int(SR * min(dur + .9, T * 1.1 + .3))
     F, A, D, P = [], [], [], []
     for s in range(3 if m > 50 else 2):
         det = 2 ** (r.normal(0, .55) / 1200)
         ph = r.uniform(-.25, .25, k.size)
-        for g, mul in ((.60, 3.2), (.40, .85)):
+        for g, mul in ((.58, 1.7), (.42, .55)):
             F.append(f * det); A.append(a * g * r.uniform(.8, 1.2)); D.append(d * mul); P.append(ph)
     y = modal(n, *(np.concatenate(z) for z in (F, A, D, P)), SR)
     at = int(SR * (.0055 - .0035 * vel))
@@ -350,18 +360,26 @@ def glass_strike(m, vel, r, short=1.0):
 
 
 def glass_bow(m, dur, att, rel, r):
-    """湿手指擦杯口：几乎是纯音，幅度和相位在很窄的带宽里自己游走，左右各走各的。"""
+    """湿手指擦杯口：每个音自己涨落，越响泛音越多；杯子转一圈轻重一次，手指的摩擦声跟着共振走。左右各走各的。"""
     n = int((dur + rel) * SR)
     t = np.arange(n) / SR
     env = np.sin(np.clip(t / att, 0, 1) * np.pi / 2) ** 2 * np.where(t > dur, np.cos(np.clip((t - dur) / rel, 0, 1) * np.pi / 2) ** 2, 1)
+    env = env * np.interp(t / dur, [0, .2, r.uniform(.4, .65), 1, 2], [.45, .7, 1, .5, .4])
     f0 = hz(m)
+    spin, ph0 = r.uniform(1.4, 2.3), r.uniform(0, 6.28)
+    turn = 1 + .16 * np.sin(2 * np.pi * spin * t + ph0 + slow(r, n, 1, .6))
     out = np.zeros((2, n))
     for c in range(2):
-        for h, a in ((1, 1), (2.003, .16), (3.01, .07), (4.25, .022)):
-            wob = 1 + slow(r, n, 1.1, .18) + slow(r, n, 5.5, .10)
-            ph = 2 * np.pi * h * f0 * (t + np.cumsum(slow(r, n, .7, 1)) / SR * .00045) + slow(r, n, 7, .16) + r.uniform(0, 6.28)
-            out[c] += a * wob * np.sin(ph)
-    return out * env * .22
+        drift = np.cumsum(slow(r, n, .7, 1)) / SR * .0009
+        for h, a, e in ((1, 1, 1), (2.003, .34, 1.4), (3.01, .20, 1.8), (4.04, .11, 2.3), (5.43, .05, 2.8), (7.1, .025, 3.2)):
+            wob = 1 + slow(r, n, 1.3, .20) + slow(r, n, 7, .12)
+            out[c] += a * wob * (env * turn) ** e * np.sin(2 * np.pi * h * f0 * (t + drift) + slow(r, n, 7, .16) + r.uniform(0, 6.28))
+        w = r.standard_normal(n)                              # 摩擦声：在基频和二倍频上各有一个窄峰
+        for h, a, q in ((1, .9, 22), (2.003, .55, 26), (4.04, .5, 14)):
+            if h * f0 < 11000:
+                b, a_ = signal.iirpeak(h * f0 / 24000, q)
+                out[c] += signal.lfilter(b, a_, w) * a * (env * turn) ** 1.3
+    return out * .22
 
 
 BV = [body('violin', s) for s in range(1, 9)]
@@ -446,12 +464,12 @@ def drum(f0, vel, r, T=.6, glide=.35, tau=.03, click=.2, cband=(900, 4200), uppe
 
 
 def big_drum(vel, r):
-    """几面大鼓一起敲，各自略早略晚，基频放在 86 到 104 赫兹，不去占爆炸的低频。"""
+    """几面大鼓一起敲，各自略早略晚。基频 62 到 73 赫兹，两百毫秒内就收干净：有分量，但不长期占着爆炸的低频。"""
     n = int(SR * 1.5)
     out = np.zeros((2, n + 2000))
-    for p, f in ((-.35, 138.6), (.3, 94.5), (0, 92.5), (.05, 90.5)):
-        d = drum(f * r.uniform(.985, 1.015), vel * r.uniform(.85, 1.05), r, T=.8, glide=.45, tau=.026, click=.26, cband=(500, 3000), upper=1.15, p=p)
-        s = int(abs(r.normal(0, .004)) * SR)
+    for p, f, T, g in ((-.35, 118., .6, .8), (.3, 73., .42, 1), (0, 66., .40, 1), (.05, 62., .38, 1)):
+        d = drum(f * r.uniform(.985, 1.015), vel * r.uniform(.85, 1.05), r, T=T, glide=.55, tau=.024, click=.30, cband=(500, 3600), upper=1.0, p=p) * g
+        s = int(abs(r.normal(0, .003)) * SR)
         out[:, s:s + d.shape[1]] += d
     return out * .55
 
@@ -475,10 +493,26 @@ def crack(vel, r):
 
 
 def tick(vel, r, p):
-    y = glass_strike(r.uniform(100, 104), .5, r, .035)
+    y = glass_strike((102 if r.random() < .7 else 109) + r.normal(0, .12), .5, r, .035)      # 定在升F、升C 上，不再满地乱飘
     q = min(y.size, int(.03 * SR))
     y[:q] += signal.lfilter(*signal.butter(1, 6500 / 24000, 'high'), r.standard_normal(q)) * np.exp(-np.arange(q) / SR / .006) * .12
     return pan(y * vel, p)
+
+
+def shatter(vel, r, notes):
+    """一整块玻璃碎开：段落头上用，收尾一击也用。先炸一下，再一粒粒掉。"""
+    n = int(SR * 3.2)
+    t = np.arange(n) / SR
+    out = np.zeros((2, n))
+    for c in range(2):
+        w = signal.lfilter(*signal.butter(2, [1800 / 24000, 11000 / 24000], 'band'), r.standard_normal(n))
+        out[c] = w * (np.exp(-t / .05) + .22 * np.exp(-t / .45)) * np.minimum(t / .001, 1) * .55
+    for _ in range(38):
+        s = int(min(r.exponential(.28), 1.8) * SR)
+        g = glass_strike(notes[r.integers(len(notes))] + 12 * r.integers(1, 3) + r.normal(0, .08), r.uniform(.2, .6), r, r.uniform(.08, .35))[:n - s]
+        out[:, s:s + g.size] += pan(g, r.uniform(-.95, .95)) * np.exp(-s / SR / .7) * .8
+    out[:, -4800:] *= np.linspace(1, 0, 4800)
+    return out * vel
 
 
 # ---------------------------------------------------------------- 各条轨
@@ -596,27 +630,51 @@ def tune(bar):
     return hz(m)
 
 
+GRID = ([0, 3, 6, 8, 11, 14], [0, 3, 6, 10, 12, 14], [0, 2, 5, 8, 10, 13], [0, 3, 6, 9, 12, 14])
+PLAN = [0, 0, 1, 3, 0, 1, 0, 3,  0, 1, 0, 3, 2, 1, 2, 3,  2, 2, 2, 1, 2, 3, 2, 3,  0, 3, 1, 2, 0, 3, 1, 3]
+
+
 def drive(bar):
-    """战斗层每小节的重音位置：前后半段 3+3+2，中段倒过来 2+3+3。"""
-    return [0, 2, 5, 8, 10, 13] if section(bar) == 2 else [0, 3, 6, 8, 11, 14]
+    """战斗层每小节的重音位置：四种走法按句子排，不是一个小节抄到底。"""
+    return GRID[PLAN[bar]]
+
+
+def lull(bar):
+    """第三段前四小节抽空，只剩心跳、拨奏和主题，后面才推得起来。"""
+    return 16 <= bar < 20
+
+
+def under_theme(db_):
+    """主题在唱的时候，伴奏弦乐往下让一点。"""
+    g = np.zeros(N)
+    for bar, notes, _ in MEL:
+        for a, d, m in notes:
+            g[int(at(bar, a * 4)):int(at(bar, a * 4 + d * 4))] = 1
+    w = np.hanning(int(.16 * SR))
+    g = np.fft.irfft(np.fft.rfft(g) * np.fft.rfft(np.roll(np.pad(w / w.sum(), (0, N - w.size)), -w.size // 2)), N)
+    return 10 ** (-db_ * g / 20)
+
+
+BEATS = {0: ((0, 8), (0, 8), (0, 8), (0, 6, 12)), 1: ((0, 8), (0, 6, 12), (0, 4, 8), (0, 6, 12)), 3: ((0, 4, 8, 12), (0, 6, 12), (0, 4, 8, 12), (0, 4, 10))}
+
+
+def heart_at(bar):
+    if section(bar) == 2:
+        return {16: (0,), 17: (0,), 18: (0,), 19: (0, 8), 20: (0, 8), 21: (0, 8, 12), 22: (0, 4, 8, 12), 23: (0, 4, 8)}[bar]
+    return (0, 4, 8) if bar == 31 else BEATS[section(bar)][bar % 4]
 
 
 def t_heart():
     r = np.random.default_rng(201)
     b = new()
     for bar in range(BARS):
-        fast = bar >= 20
-        for s in ((0, 4, 8, 12) if fast else (0, 8)):
+        for s in heart_at(bar):
             up = 1 if s == 0 else (.86 if s == 8 else .74)
-            if bar in (23, 31) and s == 12:
-                continue
             for off, g, f in ((0, 1, tune(bar)), (2, .62, tune(bar) * 1.004)):
-                v = np.clip(.82 * up * g * r.uniform(.93, 1.07), 0, 1)
-                put(b, drum(f, v, r, T=.55, glide=.5, tau=.022, click=.28, cband=(300, 1800), upper=.55), at(bar, s + off) + (r.normal(0, .003) + (.006 if off else 0)) * SR)
-        if section(bar) == 1 and bar % 2:
-            put(b, drum(tune(bar), .3, r, T=.4, click=.08, upper=.3), at(bar, 14))
-    b = sat(b, 1.5)
-    return fft_shape(b, chain(hp(76), bell(190, 3, 1.2), lp(3800, 1))), .16
+                v = np.clip(.82 * up * g * r.uniform(.88, 1.1), 0, 1)
+                put(b, drum(f, v, r, T=.5, glide=.6, tau=.022, click=.34, cband=(300, 2200), upper=.65), at(bar, s + off) + (r.normal(0, .003) + (.006 if off else 0)) * SR)
+    b = sat(b, 1.7)
+    return fft_shape(b, chain(hp(62), bell(190, 3, 1.2), lp(4200, 1))), .16
 
 
 def t_pizz():
@@ -631,7 +689,10 @@ def t_pizz():
             fifth = R + 7
             if (fifth % 12) not in cc['pcs']:
                 fifth = R + 5 if (R + 5) % 12 in cc['pcs'] else R + 12
-            m = [R, R, fifth, R + 12, fifth, fifth][i]
+            if lull(bar) and i in (1, 4):
+                continue
+            up = R + 12 if R < 50 else R
+            m = ([R, R, fifth, up, fifth, fifth], [R, fifth, up, R, R, fifth], [R, up, R, fifth, up, fifth])[(bar % 4 == 1) + 2 * (bar % 4 == 3)][i]
             if i == 5 and nx['bass'] != R:                    # 走向下一个低音的邻音
                 m = next(nx['bass'] + q for q in (2, 1, -1, -2) if (nx['bass'] + q) % 12 in cc['pcs'] and nx['bass'] + q >= 40) if any((nx['bass'] + q) % 12 in cc['pcs'] and nx['bass'] + q >= 40 for q in (2, 1, -1, -2)) else fifth
             v = [1, .66, .74, .9, .64, .72][i] * (.86 + .14 * (section(bar) in (1, 3))) * r.uniform(.92, 1.08)
@@ -639,58 +700,74 @@ def t_pizz():
             if i in (0, 3) and section(bar) in (1, 3):
                 put(b, pizz(m + 12, v * .55, r, -.35, 2), at(bar, s) + r.normal(.005, .005) * SR)
         if section(bar) in (0, 1) and bar % 2:                # 中提琴拨两下作答
-            for s, k in ((7, 2), (15, 1)):
+            for s, k in (((7, 2), (15, 1)), ((5, 1), (7, 2)), ((13, 2), (15, 0)))[bar // 2 % 3]:
                 put(b, pizz(c['ost'][k] + 12 if bar + s / 16 < 31.5 else c['ost'][0], .45 * r.uniform(.9, 1.1), r, -.45, 2), at(bar, s) + r.normal(0, .006) * SR)
     ir = soundboard(77)
-    return fft_shape(conv(b, ir), chain(hp(84), bell(110, -3, 1.2), bell(1600, 5, .7))), .22
+    return fft_shape(conv(b, ir), chain(hp(84), bell(100, -4, 1.2), bell(1700, 6, .7))), .22
+
+
+TURN = ((0, 1, 2, 1), (0, 2, 1, 2), (2, 1, 0, 1), (1, 0, 2, 0), (0, 0, 1, 2))
 
 
 def t_spicc():
     r = np.random.default_rng(301)
     b = new()
     for bar in range(BARS):
-        st = drive(bar)
+        st, sec = drive(bar), section(bar)
+        if bar in (16, 17):
+            continue
+        a, z = TURN[(bar * 2 + bar // 4) % 5], TURN[(bar * 3 + 1 + bar // 8) % 5]
         for s in range(16):
-            if (bar % 4 == 3 and s == 15) or (bar == 23 and s >= 14) or (bar == 31 and s >= 14):
+            if (bar % 4 == 3 and s == 15) or (bar in (15, 23, 31) and s >= 14):
                 continue
             c = chord_at(bar + s / 16)
-            g = max(x for x in st if x <= s)
-            k = s - g
-            m = c['ost'][min(k, 2)]
-            if s >= 8 and bar % 2:
-                m = c['ost'][[1, 2, 0][min(k, 2)]]             # 第二小节后半换个走法
-            ac = 1. if k == 0 else (.50 if k == 1 else .58)
-            grow = {0: .82, 1: .95, 2: .70 + .05 * (bar - 16), 3: 1.0}[section(bar)]
-            v = min(1., ac * grow * r.uniform(.9, 1.1))
+            k = s - max(x for x in st if x <= s)
+            if k >= 2 and (sec == 0 and bar % 8 < 4 or lull(bar)) or k and bar == 18:      # 开头留缝，后面才填满
+                continue
+            m = c['ost'][(a if s < 8 else z)[min(k, 3)]]
+            if k == 0 and sec in (1, 3) and s in st[3:5] and bar % 2:
+                m = c['ost'][0] + 12
+            ac = 1. if k == 0 else (.44 if k == 1 else .54)
+            grow = {0: .82, 1: .95, 2: .45 + .08 * (bar - 16), 3: 1.0}[sec] * (1 + .12 * np.sin(np.pi * (bar % 4 + s / 16) / 4))
+            v = min(1., ac * grow * r.uniform(.85, 1.12))
             when = at(bar, s) + (r.normal(0, .004) - (.002 if k == 0 else 0)) * SR
             put(b, spicc(m, v, r, 'cello', .4, .10 if k == 0 else .07), when)
-            if section(bar) in (1, 3) or bar >= 20 or s >= 8:
+            if bar >= 20 or sec in (1, 3) and (k == 0 or bar % 4 != 0) or bar % 8 >= 6:
                 put(b, spicc(m + 12, v * .72, r, 'violin', -.4, .07, 4), when + r.normal(.003, .003) * SR)
-    return fft_shape(b, chain(hp(120), bell(350, -2, 1), bell(2600, 2, .8), lp(9000, 1))), .26
+    b *= under_theme(2.5)
+    return fft_shape(b, chain(hp(130), bell(350, -2, 1), bell(900, -2, .9), bell(3000, 2, .8), lp(9000, 1))), .26
+
+
+FILL = {7: ((8, 247), (9, 247), (10, 185), (11, 185), (12, 138.6), (13, 123.5)),
+        15: ((8, 247), (9.333, 185), (10.667, 247), (12, 185), (13.333, 138.6), (14.667, 123.5)),
+        23: tuple((s, (123.5, 138.6, 185, 247)[(s - 4) // 3]) for s in range(4, 14)),
+        31: ((6, 185), (7, 185), (9, 247), (10, 138.6), (12, 247), (12.5, 185), (13, 138.6), (13.5, 123.5))}
+TOM = (138.6, 185, 123.5, 247)
 
 
 def t_perc():
     r = np.random.default_rng(302)
     b = new()
     for bar in range(BARS):
-        fill = bar % 8 == 7
-        for i, s in enumerate(drive(bar)):
-            if fill and s >= 8:
+        sec, st = section(bar), drive(bar)
+        f0 = FILL[bar][0][0] if bar in FILL else 16
+        for i, s in enumerate(st):
+            if s >= f0 or i == 0 or lull(bar) and i != 3 or (bar + i) % 5 == 0:
                 continue
-            if i:
-                put(b, drum([0, 138.6, 185, 123.5, 138.6, 247][i], [0, .55, .66, .42, .5, .62][i] * r.uniform(.9, 1.1), r, T=.32, glide=.25, click=.35, cband=(1200, 5000), p=[0, -.4, .35, -.1, -.4, .45][i]), at(bar, s) + r.normal(.001, .004) * SR)
-        for s in (1, 5, 9, 13):
-            if not fill or s < 8:
-                put(b, drum(185, .17 * r.uniform(.8, 1.2), r, T=.18, glide=.1, click=.5, p=.2), at(bar, s) + r.normal(.003, .005) * SR)
-        if fill:                                              # 每段末尾的过门，越来越密
-            for j, s in enumerate((8, 9, 10, 11, 12, 13) if bar != 15 else (8, 9.333, 10.667, 12, 13.333, 14.667)):
-                put(b, drum([247, 247, 185, 185, 138.6, 123.5][j], (.42 + .10 * j) * r.uniform(.93, 1.05), r, T=.34, click=.35, p=.5 - .2 * j), at(bar, s) + r.normal(0, .003) * SR)
-        for s in range(16):
-            if bar % 8 < 2 and section(bar) == 0 and s % 2:
+            put(b, drum(TOM[(i * 3 + bar) % 4], [0, .55, .66, .45, .5, .62][i] * r.uniform(.85, 1.12), r, T=.32, glide=.25, click=.35, cband=(1200, 5000), p=[0, -.4, .35, -.1, -.4, .45][i]), at(bar, s) + r.normal(.001, .004) * SR)
+        for s in range(min(16, int(f0))):                     # 鬼音：每小节随手落几下，位置不固定
+            if s not in st and not lull(bar) and r.random() < (.22, .32, .3, .42)[sec]:
+                put(b, drum(185, .18 * r.uniform(.6, 1.4), r, T=.18, glide=.1, click=.5, p=.2), at(bar, s) + r.normal(.003, .005) * SR)
+        for j, (s, f) in enumerate(FILL.get(bar, ())):
+            k = len(FILL[bar])
+            put(b, drum(f, (.40 + .55 * j / (k - 1)) * r.uniform(.93, 1.05), r, T=.34, click=.35, p=.5 - 1. * j / (k - 1)), at(bar, s) + r.normal(0, .003) * SR)
+        for s in range(16):                                   # 小玻璃片：重音跟着这一小节的走法
+            if lull(bar) or sec == 0 and s % 2 or sec == 1 and s % 4 == 3 or bar == 20 and s % 4 or r.random() < .08:
                 continue
-            put(b, tick((.9 if s % 8 == 4 else (.45 if s % 2 == 0 else .28)) * r.uniform(.8, 1.2), r, .55 * np.sin(s * 1.3 + bar)) * .5, at(bar, s) + r.normal(.004, .004) * SR)
+            v = .9 if s % 8 == 4 else (.62 if s in st else (.36 if s % 2 == 0 else .22))
+            put(b, tick(v * r.uniform(.75, 1.2), r, .55 * np.sin(s * 1.3 + bar)) * .5, at(bar, s) + r.normal(.004, .004) * SR)
     b = sat(b, 1.0)
-    return fft_shape(b, chain(hp(100), bell(320, -2, 1))), .28
+    return fft_shape(b, chain(hp(105), bell(320, -2, 1))), .28
 
 
 def t_swell():
@@ -703,26 +780,21 @@ def t_swell():
         sh = [.35, .55, .8, 1.] if sec == 2 else [.8, .55, .65, 1.]
         put(b, bow_note(c['bass'], d, r, 4, 'cello', .8, att=.12, rel=.25, shape=sh, vib=5, width=.2, center=.3, bright=(1.7, 1.05), noise=.06), at(c['bar']))
         put(b, bow_note(c['ost'][1], d, r, 4, 'cello', .5, att=.2, rel=.3, shape=sh, vib=8, width=.25, center=-.3, bright=(1.7, 1.1), noise=.06), at(c['bar']))
-    return fft_shape(b, chain(hp(80), bell(300, -2, 1), lp(4500, 1))), .3
+    return fft_shape(b * under_theme(2), chain(hp(96), bell(300, -2, 1), lp(4500, 1))), .3
 
 
-BIG = {0: {0: 1, 10: .62}, 1: {0: 1, 3: .58, 10: .7}, 2: {0: .95}, 3: {0: 1, 3: .62, 6: .55, 10: .78, 14: .5}}
+BIG = {0: ({0: 1, 10: .62}, {0: .8, 6: .5}, {0: .95, 10: .66}, {0: .85, 6: .55, 9: .6, 12: .72}),
+       1: ({0: 1, 3: .58, 10: .72}, {0: .85, 6: .58, 12: .6}, {0: 1, 3: .58, 8: .6}, {0: .9, 6: .6, 9: .66, 12: .78}),
+       3: ({0: 1, 3: .62, 6: .55, 11: .8, 14: .5}, {0: .95, 3: .6, 9: .8, 12: .6}, {0: 1, 6: .7, 10: .8, 12: .55}, {0: .95, 2: .5, 5: .7, 10: .8, 13: .75})}
+BREAK = {16: {0: 1}, 17: {}, 18: {0: .8}, 19: {0: .7, 12: .5}, 20: {0: .9, 8: .7}, 21: {0: .9, 5: .5, 8: .75, 13: .6}, 22: {0: .85, 4: .6, 8: .75, 12: .7},
+         23: {0: .7, 2: .5, 4: .72, 6: .56, 8: .8, 9: .5, 10: .84, 11: .6, 12: .92, 13: .7},      # 一路加密，最后两格留空，等下一小节砸下来
+         31: {0: 1, 3: .6, 6: .6, 8: .75, 10: .8, 12: .9}}
+CRACK = {0: ((), ((8, .75),), ((8, .6),), ((8, .8),)), 1: (((8, .85),), ((8, .85),), ((8, .85),), ((8, .85), (14, .5))),
+         3: (((8, .95),), ((4, .6), (12, .95)), ((8, .95),), ((8, .95), (13, .45), (15, .55)))}
 
 
 def big_hits():
-    out = []
-    for bar in range(BARS):
-        p = dict(BIG[section(bar)])
-        if bar in (20, 21):
-            p = {0: .9, 8: .7}
-        if bar == 22:
-            p = {0: .8, 4: .6, 8: .72, 12: .66}
-        if bar == 23:                                         # 一路加密，最后两格留空，等下一小节砸下来
-            p = {0: .7, 2: .5, 4: .72, 6: .56, 8: .8, 9: .5, 10: .84, 11: .6, 12: .92, 13: .7}
-        if bar == 31:
-            p = {0: 1, 3: .6, 6: .6, 8: .75, 10: .8, 12: .9}
-        out += [(bar, s, v) for s, v in p.items()]
-    return out
+    return [(bar, s, v) for bar in range(BARS) for s, v in (BREAK[bar] if bar in BREAK else BIG[section(bar)][bar % 4]).items()]
 
 
 def t_big():
@@ -731,12 +803,12 @@ def t_big():
     for bar, s, v in big_hits():
         put(b, big_drum(v * r.uniform(.95, 1.05), r), at(bar, s) + r.normal(0, .002) * SR)
     for bar in range(BARS):
-        if section(bar) != 2 and bar not in (31,):
-            put(b, crack(.95 if section(bar) == 3 else .78, r), at(bar, 8) + r.normal(.003, .003) * SR)
-            if bar % 4 == 3:
-                put(b, crack(.4, r), at(bar, 14.5))
+        for s, v in {20: (), 21: ((8, .5),), 22: ((8, .7),), 31: ((8, .8),)}.get(bar, () if section(bar) == 2 else CRACK[section(bar)][bar % 4]):
+            put(b, crack(v, r), at(bar, s) + r.normal(.003, .003) * SR)
     b = sat(b, 2.2)
-    return fft_shape(b, chain(hp(78), bell(170, 2, 1.1), bell(420, -3, 1), bell(3000, 2, .8))), .34
+    for bar, v in ((0, .75), (8, .85), (16, .6), (24, 1.)):   # 段落头上碎一块玻璃
+        put(b, shatter(v * .26, r, chord_at(bar)['glass']), at(bar))
+    return fft_shape(b, chain(hp(44), bell(130, -2, 1.3), bell(420, -3, 1), bell(3000, 1, .8))), .30
 
 
 def t_chug():
@@ -745,20 +817,21 @@ def t_chug():
     b = new()
     for bar in range(BARS):
         sec = section(bar)
-        pat = [(0, 2.4), (3, 2.4), (6, 1.6), (8, 5), (14, 1.6)] if sec != 2 else [(0, 14)]
-        if sec == 0 and bar % 4 < 2:
-            pat = [(0, 2.4), (3, 2.4), (6, 1.6)]
+        st = drive(bar) + [16]
+        skip = {0: ((3, 4, 5), (1, 4, 5), (3, 4), ()), 1: ((4,), (2,), (4,), ()), 3: ((), (3,), (4,), ())}
+        pat = [(0, 14)] if sec == 2 and bar < 20 else [(0, 6.5), (8, 6.5)] if sec == 2 else \
+            [(a, min(z - a - .6, 4.6)) for i, (a, z) in enumerate(zip(st, st[1:])) if i not in skip[sec][bar % 4]]
         if bar == 23:
             pat = [(0, 1.6), (2, 1.6), (4, 1.6), (6, 1.6), (8, 1.6), (10, 1.6), (12, 1.6)]
         for s, ln in pat:
             c = chord_at(bar + s / 16)
-            v = (.95 if s in (0, 8) else .75) * (.8 if sec in (0, 2) else 1)
+            v = (.95 if s in (0, 8) else .75) * r.uniform(.9, 1.08) * (.6 if lull(bar) else 1) * (.8 if sec in (0, 2) else 1)
             for m, g in ((c['bass'], 1.), (c['bass'] + 12, .7)):
                 put(b, bow_note(m, ln * STEP / SR, r, 4, 'cello', v * g, att=.018, rel=.12, shape=[1, .7, .85] if ln > 4 else None, vib=0, width=.3, center=.1, bright=(1.35, .8), scatter=.006, noise=.12), at(bar, s) + r.normal(0, .003) * SR)
     lo = fft_shape(b, lp(3500))
     k = 2.2 / np.percentile(np.abs(lo), 99.5)
-    b = np.tanh(lo * k) / k
-    return fft_shape(b, chain(hp(84), bell(260, -2, 1), bell(1100, 2, .9), lp(4200, 1))), .2
+    b = np.tanh(lo * k) / k * under_theme(2.5)
+    return fft_shape(b, chain(hp(98), bell(260, -1, 1), bell(1100, -1.5, .9), bell(2300, 2, 1), lp(4200, 1))), .2
 
 
 def t_mel():
@@ -771,9 +844,11 @@ def t_mel():
             vv = v * (1.06 if a in (1.5, 2.5) else .95) * r.uniform(.95, 1.05)
             dur = d * 4 * STEP / SR * .96
             kw = dict(att=.05, rel=.35, shape=[1, .86, .9], bright=(1.6, 1.0), noise=.07, scatter=.012)
-            hi = section(bar) in (1, 3) or bar >= 22
-            put(b, bow_note(m, dur, r, 6, 'violin' if hi else 'cello', vv, width=.4, center=-.3, vib=14, **kw), x + r.normal(0, .005) * SR)
-            put(b, bow_note(m - 12, dur, r, 5, 'cello', vv * .8, width=.35, center=.3, vib=11, **kw), x + r.normal(.003, .005) * SR)
+            sec = section(bar)
+            put(b, bow_note(m, dur, r, 6, 'violin', vv, width=.4, center=-.3, vib=14, **kw), x + r.normal(0, .005) * SR)
+            put(b, bow_note(m - 12, dur, r, 5, 'cello', vv * (.35, .7, .3, .8)[sec], width=.35, center=.3, vib=11, **kw), x + r.normal(.003, .005) * SR)
+            if sec == 3 or bar in (12, 14):                    # 往高八度再叠一层，薄薄的
+                put(b, bow_note(m + 12, dur, r, 5, 'violin', vv * .4, width=.6, center=0, vib=12, **kw), x + r.normal(.002, .005) * SR)
             if section(bar) == 3:
                 put(g, pan(glass_strike(m + 12, .75 * v, r, .7), .35) * .7, x)
                 put(g, pan(piano(m, .8, dur + .1, r), .05), x)
@@ -789,7 +864,7 @@ def t_mel():
             y = glass_strike(nt + 12, .7, r, .6)[:int(1.9 * SR)][::-1].copy()
             y[-200:] *= np.linspace(1, 0, 200)
             put(g, pan(y, r.uniform(-.7, .7)) * .5, at(bar) - y.size)
-    return fft_shape(b, chain(hp(130), bell(420, -1.5, 1), lp(8000, 1))) + fft_shape(g, hp(150)) * .8, .38
+    return fft_shape(b, chain(hp(130), bell(420, -1.5, 1), bell(1900, 2, .8), lp(9000, 1))) + fft_shape(g, hp(150)) * .8, .38
 
 
 # ---------------------------------------------------------------- 响度和混音
@@ -835,12 +910,13 @@ def duck(depth_db):
 
 # 轨: (函数, 目标响度)；先各自定响度，再合，免得靠猜
 TRACKS = dict(
-    piano=(t_piano, -26.0), glass=(t_glass, -30.0), bells=(t_bells, -34.5), strings=(t_strings, -27.5),
-    heart=(t_heart, -27.0), pizz=(t_pizz, -25.5),
-    spicc=(t_spicc, -27.5), perc=(t_perc, -29.0), swell=(t_swell, -30.0),
-    big=(t_big, -25.0), chug=(t_chug, -28.0), mel=(t_mel, -26.0))
+    piano=(t_piano, -26.0), glass=(t_glass, -29.5), bells=(t_bells, -33.0), strings=(t_strings, -27.5),
+    heart=(t_heart, -24.0), pizz=(t_pizz, -22.5),
+    spicc=(t_spicc, -24.5), perc=(t_perc, -26.0), swell=(t_swell, -30.0),
+    big=(t_big, -24.0), chug=(t_chug, -28.5), mel=(t_mel, -24.5))
+LOW = dict(big=42, heart=56)
 STEMS = dict(calm=['piano', 'glass', 'bells', 'strings'], combat_1=['heart', 'pizz'], combat_2=['spicc', 'perc', 'swell'], combat_3=['big', 'chug', 'mel'])
-CALM_LUFS, FULL_LUFS = -24.0, -18.0
+CALM_LUFS, FULL_LUFS, HIT_LUFS = -25.5, -18.0, -11.5            # 收尾一击按最响的 0.4 秒算，要压过战斗层最响处
 
 
 def one(name):
@@ -848,7 +924,7 @@ def one(name):
     calm = name in STEMS['calm']
     ir = make_ir(11, 2.4, 3.9, 2.0, .028, .09) if calm else make_ir(12, 1.1, 1.9, 1.1, .018, .07)
     y = x + conv(fft_shape(x, chain(hp(210, 2), lp(7000, 1))), ir) * wet
-    y = fft_shape(y, hp(70, 6))
+    y = fft_shape(y, hp(LOW.get(name, 74), 6))                # 40 到 80 赫兹只有鼓能进，长音一律不进
     mid, side = (y[0] + y[1]) / 2, fft_shape((y[0] - y[1]) / 2, hp(180, 2)) * (.8 if calm else 1)      # 低频放正中
     y = np.stack([mid + side, mid - side])
     if name in ('chug', 'swell', 'pizz'):
@@ -888,12 +964,14 @@ def make_hit():
     """收尾一击：只用升F、升C、B，压在哪个和弦上都不打架；有音高的最低到升F3，重量全靠鼓。第一个采样就是落点。"""
     r = np.random.default_rng(900)
     n = 9 * SR
-    d = np.zeros((2, n))
-    def add(y, t=0., g=1.):
+    d, dr = np.zeros((2, n)), np.zeros((2, n))                # 有音高的和鼓分开过饱和，免得鼓把和弦搅出杂音
+    def add(y, t=0., g=1., d=d):
         s = int(t * SR)
         k = min(n - s, y.shape[1])
         d[:, s:s + k] += y[:, :k] * g
-    add(big_drum(1, r), 0, 2.4); add(crack(1, r), .002, 1.1); add(big_drum(.9, r), .012, 1.6)
+    add(big_drum(1, r), 0, 2.6, dr); add(crack(1, r), .002, 1.2, dr); add(big_drum(.9, r), .012, 1.7, dr)
+    add(drum(58, 1, r, T=1.1, glide=.9, tau=.05, click=.1, cband=(300, 1500), upper=.25), .004, 1.5, dr)      # 往下沉的一声
+    add(shatter(1, r, L('C#5 F#5 B5')), 0, .55)
     for i, nt in enumerate('F#3 C#4 F#4 B4 C#5 F#5'.split()):
         add(pan(piano(M(nt), .85, 6.5, r), (i - 3) * .12), .002 + .003 * i, .75)
     for nt, c in (('F#3', .3), ('C#4', -.3)):
@@ -905,15 +983,16 @@ def make_hit():
     for nt in ('C#5', 'F#5'):
         add(glass_bow(M(nt), 2.6, .5, 4.5, r), .05, .30)
     for bar_off, v in ((1.333, .5), (1.667, .3), (2.667, .28), (3.0, .16)):    # 最后两下心跳
-        add(drum(92.5, v, r, T=.55, glide=.5, tau=.022, click=.08, cband=(300, 1500), upper=.35), bar_off, .9)
+        add(drum(92.5, v, r, T=.55, glide=.5, tau=.022, click=.08, cband=(300, 1500), upper=.35), bar_off, .9, dr)
+    d = sat(dr, 3.) * 1.25 + sat(d, 1.2)
     pad = np.concatenate([d, np.zeros((2, 4 * SR))], 1)
     ir = make_ir(13, 2.0, 3.4, 1.8, .02, .08)
     y = pad + conv(fft_shape(pad, chain(hp(200, 2), lp(7000, 1))), ir) * .38
-    y = signal.sosfilt(signal.butter(4, 70 / 24000, 'high', output='sos'), y, axis=1)[:, :n]
+    y = signal.sosfilt(signal.butter(4, 42 / 24000, 'high', output='sos'), y, axis=1)[:, :n]
     y = sat(y, 1.3)
     y[:, -2 * SR:] *= np.cos(np.linspace(0, np.pi / 2, 2 * SR)) ** 2
     m = blocks(y).max()
-    return y * 10 ** ((-14.5 - (-.691 + 10 * np.log10(m))) / 20)
+    return y * 10 ** ((HIT_LUFS - (-.691 + 10 * np.log10(m))) / 20)
 
 
 def render(out):
@@ -942,6 +1021,7 @@ def render(out):
         np.save(f'{out}/tracks/{k}.npy', x)
     meta = dict(name='glass', bpm=BPM, bars=BARS, beatsPerBar=4, sampleRate=SR, loopSamples=N, barSamples=BAR, stepSamples=STEP,
                 layers=dict(calm='calm.wav', combat='combat.wav', combatParts=['combat_1.wav', 'combat_2.wav', 'combat_3.wav'], hit='hit.wav'),
+                enterBars=[0, 4, 8, 12, 20, 24, 28],              # 战斗层从这些小节头上推进来最有劲；16 到 19 是抽空的一段
                 chords=[dict(bar=c['bar'], bars=c['len'], name=c['name']) for c in CH])
     json.dump(meta, open(f'{out}/glass.json', 'w'), ensure_ascii=False, indent=1)
     print('战斗层增益', round(g, 3), {k: round(lufs(x), 1) for k, x in st.items()})
@@ -951,16 +1031,19 @@ def render(out):
 def demo(out):
     from scipy.ndimage import map_coordinates
     s = {k: read(f'{out}/{k}.wav') for k in ('calm', 'combat_1', 'combat_2', 'combat_3', 'hit')}
-    T = 30 * BAR                                              # 80 秒
-    C = s['calm'][:, :T].copy()
+    T = 37 * BAR + BAR // 2
+    A, Z = 24, 28 + BARS                                      # 从 24 小节放到第二圈的 28 小节
+    roll = lambda x: np.take(x, np.arange(A * BAR, A * BAR + T + 20 * SR) % N, axis=1)
+    calm = roll(s['calm'])
+    C = calm[:, :T].copy()
     B = np.zeros((2, T))
     def ramp(bar, beats=1.):
-        g = np.clip((np.arange(T) - (bar * BAR - beats * STEP * 4)) / (beats * STEP * 4), 0, 1)
+        g = np.clip((np.arange(T) - ((bar - A) * BAR - beats * STEP * 4)) / (beats * STEP * 4), 0, 1)
         return np.sin(g * np.pi / 2) ** 2
-    stop = 29 * BAR
-    off = np.clip(1 - (np.arange(T) - stop) / (.05 * SR), 0, 1)
-    for k, bar, bt in (('combat_1', 15, 1), ('combat_2', 19, 2), ('combat_3', 22, 4)):
-        B += s[k][:, :T] * ramp(bar, bt) * off
+    stop = (Z - A) * BAR
+    off = np.clip(1 - (np.arange(T) - stop + 100) / (.03 * SR), 0, 1)
+    for k, bar, bt in (('combat_1', BARS + 8, 1), ('combat_2', BARS + 10, 1), ('combat_3', BARS + 12, 1)):
+        B += roll(s[k])[:, :T] * ramp(bar, bt) * off
     B[:, stop:] += s['hit'][:, :T - stop]
     # 按住 R：像磁带一样先停再倒转，松手再转回来
     n = 6 * SR
@@ -968,7 +1051,7 @@ def demo(out):
     v = np.concatenate([np.cos(np.linspace(0, np.pi, k)), -np.ones(n - 2 * k), -np.cos(np.linspace(0, np.pi, k))])
     p = T - 1 + np.cumsum(v)
     p = np.minimum(p, T - 1 + k)
-    Cl = np.concatenate([s['calm'], s['calm'][:, :SR * 20]], 1)
+    Cl = calm
     Bl = np.concatenate([B, s['hit'][:, T - stop:T - stop + SR]], 1)
     get = lambda x: np.stack([map_coordinates(c, [p], order=3, mode='nearest') for c in x])
     g = np.cos(np.clip((np.arange(n) - (n - 2.2 * SR)) / (2.0 * SR), 0, 1) * np.pi / 2) ** 2
@@ -1077,6 +1160,64 @@ def check(out):
         H.append(row)
         say(f"  第 {c['bar'] + 1:<4} 小节 {c['name']:9s} 平时 {row['calm'] * 100:3.0f}% {row['calm3']}  战斗 {row['combat'] * 100:3.0f}% {row['combat3']}")
     R['harmony'] = H
+    # ---- 制作人那一遍盯的几件事
+    tr = {k: np.load(f'{out}/tracks/{k}.npy').astype(np.float64) for k in TRACKS}
+    for st, ks in STEMS.items():
+        a = sum(tr[k] for k in ks)
+        g = float((a * s[st]).sum() / (a * a).sum())
+        for k in ks:
+            tr[k] *= g
+    full, db = s['calm+combat'], lambda q: 10 * np.log10(np.maximum(q, 1e-14))
+    def clear(notes, a, b):
+        """每个旋律音起头 0.35 秒里，它自己前四个谐波的位置上，旋律比别的声音高多少分贝。"""
+        o = []
+        for x0, m in notes:
+            i = (np.arange(int(.35 * SR)) + int(x0)) % N
+            A, B = ((np.abs(np.fft.rfft(z[:, i] * np.hanning(i.size), SR * 2, axis=1)) ** 2).sum(0) for z in (a, b))
+            q = np.abs(1200 * np.log2(np.maximum(np.arange(A.size) / 2, 1)[None] / (np.arange(1, 5)[:, None] * hz(m)))).min(0) < 45
+            o.append(db(A[q].sum() / B[q].sum()))
+        return np.array(o)
+    say('\n旋律听不听得出来（旋律音自己的谐波上，比别的声音高多少分贝）')
+    pn = [(at(b, t * 4), M(q)) for b, t, q, _ in CALM_RH]
+    mn = [(at(b, a * 4), m) for b, ns, _ in MEL for a, d, m in ns]
+    cp, cm = clear(pn, tr['piano'], s['calm'] - tr['piano']), clear(mn, tr['mel'], s['combat'] - tr['mel'])
+    say(f'  平时钢琴 中位 {np.median(cp):.1f}，被盖住的音 {(cp < 0).mean() * 100:.0f}%；战斗主题对其他战斗声部 中位 {np.median(cm):.1f}，被盖住 {(cm < 0).mean() * 100:.0f}%，四段中位', [round(float(np.median([v for v, (x, _) in zip(cm, mn) if x // BAR // 8 == i])), 1) for i in range(4)])
+    def grid(x):
+        o = []
+        for a, b in ((60, 200), (200, 800), (800, 3000), (3000, 12000)):
+            y = signal.sosfiltfilt(signal.butter(3, [a / 24000, b / 24000], 'band', output='sos'), x.mean(0))
+            e = np.log(np.sqrt((y.reshape(-1, STEP // 2) ** 2).mean(1)) + 1e-4)
+            o.append(np.maximum(np.diff(e, prepend=e[-1]), 0).reshape(BARS, -1))
+        return np.corrcoef(np.concatenate(o, 1))
+    say('\n机械不机械：小节之间起音图案的相关（1 是照抄）')
+    R['repeat'] = {}
+    for k in ('combat_1', 'combat_2', 'combat_3', 'calm+combat'):
+        c = grid(s[k])
+        R['repeat'][k] = q = [round(float(np.median([c[i, i - 1] for i in range(1, BARS)])), 2), round(float(np.median([c[i, :i].max() for i in range(1, BARS)])), 2)]
+        say(f'  {k:12s} 和上一小节 {q[0]}，和前面最像的那小节 {q[1]}')
+    say('\n进来有没有劲：每加一级，整体响度抬多少（取 enterBars 各小节）')
+    ld = lambda x, b: -.691 + db((kweight(x)[:, b * BAR:(b + 1) * BAR] ** 2).sum(0).mean())
+    acc, prev = s['calm'].copy(), [ld(s['calm'], b) for b in (0, 4, 8, 12, 20, 24, 28)]
+    R['enterStep'] = {}
+    for k in ('combat_1', 'combat_2', 'combat_3'):
+        acc += s[k]
+        now = [ld(acc, b) for b in (0, 4, 8, 12, 20, 24, 28)]
+        R['enterStep'][k] = round(float(np.mean(np.subtract(now, prev))), 1)
+        say(f'  加 {k}: 平均 +{np.mean(np.subtract(now, prev)):.1f} dB，各处', np.round(np.subtract(now, prev), 1).tolist())
+        prev = now
+    mx = lambda x: float(-.691 + db(blocks(x)).max())
+    say(f"  最响的 0.4 秒：平时加战斗 {mx(full):.1f}，收尾一击 {mx(s['hit']):.1f}，一击叠着平时层最坏 {20 * np.log10(np.abs(s['hit']).max() + np.abs(s['calm']).max()):.1f} dBFS")
+    lo = signal.sosfiltfilt(signal.butter(4, [40 / 24000, 80 / 24000], 'band', output='sos'), full.mean(0))
+    e = db((lo[:N // 960 * 960].reshape(-1, 960) ** 2).mean(1))
+    R['subBusy'] = round(float((e > np.percentile(e, 99) - 12).mean()), 3)
+    say(f'\n40 到 80 赫兹：占总能量 {band(full, 40, 80):.1f} dB；离它自己最响处 12 dB 以内的时间占 {R["subBusy"] * 100:.0f}%，其余时间空着给爆炸')
+    say('  各轨在每个频段里占的百分比')
+    bs = ((40, 80), (80, 130), (130, 200), (200, 400), (400, 800), (800, 1600), (1600, 3500), (3500, 8000))
+    P = np.array([[10 ** (band(x, a, b) / 10) * (x ** 2).sum() for a, b in bs] for x in tr.values()])
+    say('           ', ' '.join(f'{a:>5}' for a, _ in bs))
+    for k, row in zip(tr, P / P.sum(0) * 100):
+        say(f'    {k:8s}', ' '.join(f'{v:5.0f}' for v in row))
+    say('  弦乐和玻璃同时拖长的小二度:', [(c['bar'] + 1, c['name']) for c in CH if any(abs(a - b) == 1 for a in c['str'] for b in c['glass'])] or '没有')
     say('\n乐谱自查：旋律里的非和弦音、收尾一击和每个低音的小二度')
     bad = []
     for bar, beat, nt, _ in CALM_RH:
