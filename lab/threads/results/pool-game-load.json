@@ -1,0 +1,606 @@
+{
+ "打补丁，2 条线程": [
+  {
+   "载入成了": true,
+   "秒": 65.5,
+   "负载": 26.45703125,
+   "网络": [
+    [
+     "car_sedan_c.glb",
+     4662,
+     6300,
+     6966
+    ],
+    [
+     "car_van_b.glb",
+     4661,
+     6252,
+     6889
+    ],
+    [
+     "car_sedan_b.glb",
+     4653,
+     6091,
+     6836
+    ],
+    [
+     "car_van.glb",
+     4653,
+     5945,
+     6804
+    ],
+    [
+     "vending.glb",
+     4664,
+     6399,
+     6411
+    ],
+    [
+     "car_taxi_b.glb",
+     4652,
+     5225,
+     6393
+    ],
+    [
+     "bus.glb",
+     4648,
+     5147,
+     6335
+    ],
+    [
+     "bollard.glb",
+     4902,
+     6518,
+     6561
+    ],
+    [
+     "car_minivan.glb",
+     4647,
+     5079,
+     6292
+    ],
+    [
+     "guardrail.glb",
+     4901,
+     6515,
+     6518
+    ],
+    [
+     "nobori.glb",
+     4863,
+     6476,
+     6479
+    ],
+    [
+     "postbox.glb",
+     4869,
+     6480,
+     6483
+    ]
+   ],
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "js": 14,
+    "css": 1,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.",
+    "log @载入 {\"player\":0.61,\"spells\":0,\"destruction\":0.34,\"city\":6.55,\"render\":0.01,\"fx\":37.44,\"lights\":0,\"audio\":0.03,\"ui\":0.14,\"first\":19.26}"
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 49.9,
+   "负载": 23.83740234375,
+   "网络": [
+    [
+     "car_kei_b.glb",
+     3919,
+     5532,
+     5979
+    ],
+    [
+     "car_van_b.glb",
+     3919,
+     5509,
+     5914
+    ],
+    [
+     "car_sedan_b.glb",
+     3918,
+     5346,
+     5863
+    ],
+    [
+     "cone.glb",
+     3922,
+     5598,
+     5640
+    ],
+    [
+     "postbox.glb",
+     3930,
+     5639,
+     5641
+    ],
+    [
+     "nobori.glb",
+     3930,
+     5636,
+     5638
+    ],
+    [
+     "pots.glb",
+     3930,
+     5630,
+     5635
+    ],
+    [
+     "stand_sign.glb",
+     3923,
+     5621,
+     5624
+    ],
+    [
+     "quake_0.opus",
+     3925,
+     5624,
+     5625
+    ],
+    [
+     "tornado_loop_0.opus",
+     3927,
+     5626,
+     5627
+    ],
+    [
+     "recycle_bin.glb",
+     3929,
+     5628,
+     5629
+    ],
+    [
+     "utility_pole.glb",
+     3923,
+     5614,
+     5620
+    ]
+   ],
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 14,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "webp": 9,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.",
+    "log @载入 {\"player\":0.65,\"spells\":0,\"destruction\":0.22,\"city\":6.03,\"render\":0,\"fx\":28.43,\"lights\":0.03,\"audio\":0.07,\"ui\":0.09,\"first\":13.29}"
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 53.2,
+   "负载": 22.49560546875,
+   "网络": [
+    [
+     "car_kei_b.glb",
+     3831,
+     4906,
+     5474
+    ],
+    [
+     "car_sedan_c.glb",
+     3832,
+     4906,
+     5464
+    ],
+    [
+     "car_van_b.glb",
+     3830,
+     4699,
+     5345
+    ],
+    [
+     "car_minivan.glb",
+     3826,
+     4690,
+     5340
+    ],
+    [
+     "cone.glb",
+     3844,
+     5252,
+     5293
+    ],
+    [
+     "collapse_crack_0.opus",
+     3841,
+     5227,
+     5268
+    ],
+    [
+     "stand_sign.glb",
+     3844,
+     5269,
+     5271
+    ],
+    [
+     "recycle_bin.glb",
+     3851,
+     5277,
+     5278
+    ],
+    [
+     "pots.glb",
+     3850,
+     5271,
+     5276
+    ],
+    [
+     "bollard.glb",
+     3937,
+     5309,
+     5350
+    ],
+    [
+     "utility_pole.glb",
+     3843,
+     5245,
+     5250
+    ],
+    [
+     "car_taxi_b.glb",
+     3825,
+     4284,
+     5229
+    ]
+   ],
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 14,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "webp": 9,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.",
+    "log @载入 {\"player\":0.7,\"spells\":0,\"destruction\":0.63,\"city\":5.14,\"render\":0,\"fx\":32.29,\"lights\":0,\"audio\":0.06,\"ui\":0.04,\"first\":13.36}"
+   ]
+  }
+ ],
+ "打补丁，0 条线程": [
+  {
+   "载入成了": true,
+   "秒": 44.8,
+   "负载": 24.76904296875,
+   "网络": [
+    [
+     "car_kei_b.glb",
+     4170,
+     5375,
+     5960
+    ],
+    [
+     "car_van_b.glb",
+     4170,
+     5187,
+     5889
+    ],
+    [
+     "car_sedan_b.glb",
+     4166,
+     5175,
+     5697
+    ],
+    [
+     "car_van.glb",
+     4166,
+     4630,
+     5625
+    ],
+    [
+     "bollard.glb",
+     4182,
+     5560,
+     5604
+    ],
+    [
+     "guardrail.glb",
+     4239,
+     5630,
+     5633
+    ],
+    [
+     "farmask.png",
+     4237,
+     5607,
+     5617
+    ],
+    [
+     "vending_b.glb",
+     4181,
+     5550,
+     5558
+    ],
+    [
+     "farground.bin",
+     4236,
+     5604,
+     5607
+    ],
+    [
+     "scooter.glb",
+     4180,
+     5544,
+     5549
+    ],
+    [
+     "crates.glb",
+     4180,
+     5538,
+     5542
+    ],
+    [
+     "postbox.glb",
+     4180,
+     5537,
+     5538
+    ]
+   ],
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "webp": 9,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.",
+    "log @载入 {\"player\":0.52,\"spells\":0,\"destruction\":0.59,\"city\":5.76,\"render\":0.01,\"fx\":26.67,\"lights\":0,\"audio\":0.03,\"ui\":0.05,\"first\":10.18}"
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 59.6,
+   "负载": 24.57861328125,
+   "网络": [
+    [
+     "car_kei_b.glb",
+     7624,
+     9830,
+     10683
+    ],
+    [
+     "car_sedan_c.glb",
+     7623,
+     9810,
+     10547
+    ],
+    [
+     "car_sedan_b.glb",
+     7622,
+     9763,
+     10466
+    ],
+    [
+     "car_van_b.glb",
+     7622,
+     9544,
+     10191
+    ],
+    [
+     "bollard.glb",
+     7639,
+     9987,
+     10029
+    ],
+    [
+     "quake_0.opus",
+     7663,
+     10030,
+     10033
+    ],
+    [
+     "guardrail.glb",
+     7640,
+     9997,
+     10001
+    ],
+    [
+     "vending_b.glb",
+     7639,
+     9981,
+     9995
+    ],
+    [
+     "crates.glb",
+     7638,
+     9973,
+     9984
+    ],
+    [
+     "scooter.glb",
+     7638,
+     9965,
+     9979
+    ],
+    [
+     "pots.glb",
+     7637,
+     9951,
+     9971
+    ],
+    [
+     "postbox.glb",
+     7637,
+     9957,
+     9962
+    ]
+   ],
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "js": 12,
+    "css": 1,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "webp": 9,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.",
+    "log @载入 {\"player\":0.31,\"spells\":0,\"destruction\":1.17,\"city\":10.5,\"render\":0.02,\"fx\":33.73,\"lights\":0,\"audio\":0.05,\"ui\":0.03,\"first\":12.4}"
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 55.7,
+   "负载": 25.79833984375,
+   "网络": [
+    [
+     "bollard.glb",
+     5630,
+     7692,
+     7735
+    ],
+    [
+     "car_van.glb",
+     5613,
+     6255,
+     7717
+    ],
+    [
+     "guardrail.glb",
+     5630,
+     7720,
+     7722
+    ],
+    [
+     "vending_b.glb",
+     5629,
+     7684,
+     7690
+    ],
+    [
+     "crates.glb",
+     5629,
+     7679,
+     7683
+    ],
+    [
+     "scooter.glb",
+     5627,
+     7673,
+     7678
+    ],
+    [
+     "postbox.glb",
+     5626,
+     7671,
+     7672
+    ],
+    [
+     "nobori.glb",
+     5626,
+     7667,
+     7670
+    ],
+    [
+     "pots.glb",
+     5625,
+     7659,
+     7665
+    ],
+    [
+     "stand_sign.glb",
+     5619,
+     7654,
+     7657
+    ],
+    [
+     "recycle_bin.glb",
+     5625,
+     7657,
+     7659
+    ],
+    [
+     "planter.glb",
+     5619,
+     7642,
+     7651
+    ]
+   ],
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "webp": 9,
+    "js": 12,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.",
+    "log @载入 {\"player\":0.6,\"spells\":0,\"destruction\":0.65,\"city\":7.07,\"render\":0.01,\"fx\":32.56,\"lights\":0,\"audio\":0.08,\"ui\":0.04,\"first\":13.51}"
+   ]
+  }
+ ]
+}

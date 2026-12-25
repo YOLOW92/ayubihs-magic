@@ -23,7 +23,7 @@ def r(a,b):
     global s; assert s.count(a)==1,(s.count(a),a); s=s.replace(a,b)
 r("import { createInput } from './core/input';\n","import { createInput } from './core/input';\nimport { calc, B } from './core/calc'; import { place } from './core/calc/kernels';\n")
 r("const cost: Record<string, number> = {};","const probe = params.has('calcprobe') ? calc.job(place) : null; if (probe) for (let i = 0; i < probe.in.a.length; i++) probe.in.a[i] = probe.in.b[i] = Math.sin(i);\nconst cost: Record<string, number> = {};")
-r("  kick.before();\n","  if (probe) { probe.in.k[0] = t.now % 1; probe.send(6000); }\n  kick.before();\n")
+r("  t.now += t.dt;\n","  t.now += t.dt; if (probe) { probe.in.k[0] = t.now % 1; probe.send(6000); }\n")
 r("const a = performance.now(); ctx.render.render();","probe?.take(); const a = performance.now(); ctx.render.render();")
 r("o.gl = {","o.calc = { ...B, live: calc.threads, why: calc.why, iso: self.crossOriginIsolated, probe: probe?.stats() }; o.gl = {")
 open(p,'w').write(s)

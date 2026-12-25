@@ -1,0 +1,234 @@
+{
+ "打补丁，2 条线程": [
+  {
+   "载入成了": true,
+   "秒": 45,
+   "负载": 7.07421875,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 2,
+    "load": 1,
+    "live": 2,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 253,
+     "ready": 253,
+     "help": 0,
+     "redo": 0,
+     "self": 9,
+     "main": 16.17999993264675,
+     "waited": 0,
+     "off": 0,
+     "base": 5.9238993483195705e-05
+    },
+    "每帧毫秒": 329.38407499998806,
+    "收法": {
+     "sent": 199,
+     "ready": 199,
+     "help": 0,
+     "redo": 0,
+     "self": 1,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.027549999728798867
+   },
+   "占核": {
+    "显卡进程/chrome": 0.48,
+    "显卡进程/Thread<14>": 0.38,
+    "显卡进程/Thread<02>": 0.37,
+    "显卡进程/Thread<04>": 0.37,
+    "显卡进程/Thread<06>": 0.37,
+    "显卡进程/Thread<15>": 0.36,
+    "显卡进程/Thread<13>": 0.36,
+    "显卡进程/Thread<11>": 0.36,
+    "显卡进程/Thread<09>": 0.36,
+    "显卡进程/Thread<03>": 0.36,
+    "显卡进程/Thread<07>": 0.36,
+    "显卡进程/Thread<12>": 0.36,
+    "显卡进程/Thread<08>": 0.36,
+    "显卡进程/Thread<01>": 0.36,
+    "显卡进程/Thread<05>": 0.36,
+    "显卡进程/Thread<00>": 0.35,
+    "显卡进程/Thread<10>": 0.35
+   },
+   "别人占核": 2.1,
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "js": 14,
+    "css": 1,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  }
+ ],
+ "打补丁，0 条线程": [
+  {
+   "载入成了": true,
+   "秒": 31,
+   "负载": 9.79345703125,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 71.21500006318092,
+     "waited": 0,
+     "off": 0,
+     "base": 4.747095329734353e-05
+    },
+    "每帧毫秒": 322.0441499999911,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.2777750001847744
+   },
+   "占核": {
+    "显卡进程/chrome": 0.47,
+    "显卡进程/Thread<13>": 0.38,
+    "显卡进程/Thread<12>": 0.38,
+    "显卡进程/Thread<00>": 0.38,
+    "显卡进程/Thread<14>": 0.37,
+    "显卡进程/Thread<15>": 0.37,
+    "显卡进程/Thread<07>": 0.37,
+    "显卡进程/Thread<08>": 0.37,
+    "显卡进程/Thread<11>": 0.37,
+    "显卡进程/Thread<10>": 0.37,
+    "显卡进程/Thread<05>": 0.37,
+    "显卡进程/Thread<04>": 0.37,
+    "显卡进程/Thread<02>": 0.37,
+    "显卡进程/Thread<01>": 0.37,
+    "显卡进程/Thread<09>": 0.37,
+    "显卡进程/Thread<06>": 0.37,
+    "显卡进程/Thread<03>": 0.37
+   },
+   "别人占核": 1.7,
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "webp": 9,
+    "avif": 35,
+    "json": 139,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 33,
+   "负载": 12.70849609375,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 77.26500000059605,
+     "waited": 0,
+     "off": 0,
+     "base": 5.165687218584221e-05
+    },
+    "每帧毫秒": 340.75627499997614,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.3062999995052815
+   },
+   "占核": {
+    "显卡进程/chrome": 0.43,
+    "显卡进程/Thread<13>": 0.34,
+    "显卡进程/Thread<07>": 0.34,
+    "显卡进程/Thread<01>": 0.34,
+    "显卡进程/Thread<11>": 0.34,
+    "显卡进程/Thread<15>": 0.34,
+    "显卡进程/Thread<10>": 0.34,
+    "显卡进程/Thread<00>": 0.34,
+    "显卡进程/Thread<05>": 0.34,
+    "显卡进程/Thread<09>": 0.34,
+    "显卡进程/Thread<14>": 0.34,
+    "显卡进程/Thread<12>": 0.33,
+    "显卡进程/Thread<03>": 0.33,
+    "显卡进程/Thread<08>": 0.33,
+    "显卡进程/Thread<06>": 0.33,
+    "显卡进程/Thread<04>": 0.33,
+    "显卡进程/Thread<02>": 0.33
+   },
+   "别人占核": 1.4,
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "js": 12,
+    "css": 1,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  }
+ ]
+}

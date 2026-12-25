@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 PUB=os.environ.get('PUB','/content/public'); CH={'executable_path':'/usr/bin/google-chrome'} if os.path.exists('/usr/bin/google-chrome') else {'channel':'chromium'}
 R,O=sys.argv[1:3]; os.makedirs(O,exist_ok=True); NOP=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'nop.js')).read(); soft=bool(os.environ.get('SOFT'))
 if not soft: gq=open('/tmp/gpuq.lock','a'); fcntl.flock(gq,fcntl.LOCK_EX); L=[open(f'/tmp/gpu{i}.lock','a') for i in (0,1)]; [fcntl.flock(f,fcntl.LOCK_EX) for f in L]; fcntl.flock(gq,fcntl.LOCK_UN)
-S=json.load(open(os.path.join(R,'spec.json'))); cur={}
+S=json.load(open(os.path.join(R,'spec.json'))); cur={}; T0=time.time()
 class H(http.server.SimpleHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def log_message(s,*a): pass
@@ -59,10 +59,11 @@ res=[]
 with sync_playwright() as p:
     for rep in range(S.get('reps',3)):
         for run in (S['runs'] if rep%2==0 else S['runs'][::-1]):
+            if time.time()-T0>S.get('total',420 if not soft else 1e9): print('到时限，剩下的不跑了',flush=True); break # 真显卡一次独占不许超过八分钟
             cur=run
-            if run.get('cores'): a,z=map(int,run['cores'].split('-')); os.sched_setaffinity(0,range(a,z+1))
-            else: os.sched_setaffinity(0,range(os.cpu_count()))
-            b=p.chromium.launch(**CH,headless=True,ignore_default_args=['--disable-gpu'],args=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu',*(['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if soft else ['--use-gl=angle','--use-angle=gl-egl']),'--mute-audio','--autoplay-policy=no-user-gesture-required',*run.get('args',[])]); g=b.new_page(viewport=dict(zip(('width','height'),S.get('size',[1920,1080])))); log=[]; g.on('console',lambda m:log.append(m.text[:240]) if m.type in('error','warning') or m.text.startswith('@载入') else None); g.on('pageerror',lambda e:log.append('ERR '+str(e)[:240]))
+            exe=CH # 限核：连浏览器带它的全部子进程都绑住（直接绑本进程没用，浏览器是 playwright 的 node 起的）
+            if run.get('cores'): real=CH.get('executable_path') or p.chromium.executable_path; w_=os.path.abspath(O)+'/chrome-'+run['cores']; open(w_,'w').write(f'#!/bin/sh\nexec taskset -c {run["cores"]} {real} "$@"\n'); os.chmod(w_,0o755); exe={'executable_path':w_}
+            b=p.chromium.launch(**exe,headless=True,ignore_default_args=['--disable-gpu'],args=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu',*(['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if soft else ['--use-gl=angle','--use-angle=gl-egl']),'--mute-audio','--autoplay-policy=no-user-gesture-required',*run.get('args',[])]); g=b.new_page(viewport=dict(zip(('width','height'),S.get('size',[1920,1080])))); log=[]; g.on('console',lambda m:log.append(m.text[:240]) if m.type in('error','warning') or m.text.startswith('@载入') else None); g.on('pageerror',lambda e:log.append('ERR '+str(e)[:240]))
             if S.get('nop'): g.add_init_script(NOP)
             for u in run.get('block',[]): g.context.route(u,lambda r:r.abort()) # 退路测试：让某个文件读不到
             la=os.getloadavg()[0]; w=Watch(); w.start(); t0=time.time(); o={'n':run['n'],'rep':rep,'load':la}

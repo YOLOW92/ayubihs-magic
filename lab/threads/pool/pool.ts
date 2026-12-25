@@ -98,7 +98,7 @@ export class Pool {
     try { for (let i = 0; i < this.n; i++) { const w = o.worker(); w.onerror = (e: any) => this.off('线程出错：' + (e?.message ?? e)); w.onmessage = (e: any) => { if (e?.data?.bad) this.off(e.data.bad); }; this.ws.push(w); } } catch (e) { this.off(String(e)); }
     this.post(i => ({ init: { ctl: c.buffer as SharedArrayBuffer, id: i, spin: o.spin ?? 0, chain: this.core.chain } }));
   }
-  private post(m: (i: number) => Mail) { if (!this.live) return; const c = this.core.c; for (let i = 0; i < this.ws.length; i++) this.ws[i].postMessage(m(i)); Atomics.store(c, C.MAIL, ++this.mail); Atomics.add(c, C.SEQ, 1); Atomics.notify(c, C.SEQ); }
+  private post(m: (i: number) => Mail) { if (!this.live) return; const c = this.core.c; Atomics.store(c, C.MAIL, ++this.mail); for (let i = 0; i < this.ws.length; i++) this.ws[i].postMessage(m(i)); /* 先改数再发信：反过来的话，收得快的线程以为还有信，退回去等一封不会来的 */ Atomics.add(c, C.SEQ, 1); Atomics.notify(c, C.SEQ); }
   /** 登记一件活，载入时做，玩的时候不做（要开内存）。after 是要等的活；ext 是别人（物理）的共享内存。线程还没收到之前照样能用，只是主线程自己算 */
   job<K extends Task>(k: K, p: { after?: Job<any>[]; ext?: Buf } = {}): Job<K> {
     const id = this.jobs.length; if (id >= JN) throw new Error('活太多了'); if (p.ext && this.shared && !(p.ext instanceof SharedArrayBuffer)) throw new Error('ext 要用共享内存');

@@ -1,7 +1,7 @@
 // 载入线程池。几条由 budget 定；载完 close()。线程起不来、出错、半天没回话，都退回主线程自己算，走同一份函数，不会黑屏
 import { budget, hasShared } from './budget';
 import type { Job, Out } from './jobs';
-/** 谁先干：先干有人等着接下一步的（近圈楼、贴图），整栋楼的几何只有第一帧才用 */ const FIRST = { near: 0, far: 0, px: 1, ktx: 2, rg: 2, geo: 3 } as const;
+/** 谁先干：先干有人等着接下一步的（近圈楼、贴图），整栋楼的几何只有第一帧才用 */ const FIRST = { near: 0, far: 0, px: 1, rg: 1, ktx: 2, geo: 3 } as const;
 interface Wait { job: Job; ok(o: unknown): void; no(e: Error): void; id: number }
 export class LoadPool {
   private free: { w: Worker; busy: Map<number, Wait> }[] = []; private q: Wait[] = []; private n = 0; private done = false; readonly shared: boolean; readonly size: number; /** 每件：名字、几时交货、干了几毫秒、哪条线程 */ readonly log: [string, number, number, number][] = []; private lanes: Worker[] = [];
@@ -14,7 +14,7 @@ export class LoadPool {
   /** 每条线程手里最多两件：一件在下载的时候算另一件 */
   private feed() { if (!this.free.length) { for (const t of this.q.splice(0)) this.self(t, '没有线程'); return; } for (const cap of [1, 2]) for (const s of this.free) while (this.q.length && s.busy.size < cap) { const t = this.next(); s.busy.set(t.id, t); s.w.postMessage({ id: t.id, job: t.job }); } }
   private next() { let b = 0; for (let i = 1; i < this.q.length; i++) if (FIRST[this.q[i].job.k] < FIRST[this.q[b].job.k]) b = i; return this.q.splice(b, 1)[0]; }
-  run<K extends Job['k']>(job: Extract<Job, { k: K }>): Promise<Out[K]> { if (this.done) throw new Error('载入线程已经关了'); return new Promise((ok, no) => { this.q.push({ job: { ...job, url: new URL(job.url, document.baseURI).href } as Job, ok: ok as (o: unknown) => void, no, id: this.n++ }); this.feed(); }); }
+  run<K extends Job['k']>(job: Extract<Job, { k: K }>): Promise<Out[K]> { if (this.done) throw new Error('载入线程已经关了'); return new Promise((ok, no) => { const abs = (u: string) => new URL(u, document.baseURI).href, j = { ...job, url: abs(job.url) } as Job; if (j.k === 'near' || j.k === 'far') j.meta = abs(j.meta); this.q.push({ job: j, ok: ok as (o: unknown) => void, no, id: this.n++ }); this.feed(); }); }
   close() { this.done = true; for (const s of this.free) s.w.terminate(); this.free = []; }
 }
 let one: LoadPool | null = null; export const pool = () => (one ??= new LoadPool());

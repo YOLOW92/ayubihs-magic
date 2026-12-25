@@ -1,0 +1,512 @@
+{
+ "打补丁，2 条线程": [
+  {
+   "载入成了": true,
+   "秒": 45,
+   "负载": 17.9560546875,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 2,
+    "load": 1,
+    "live": 2,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 253,
+     "ready": 209,
+     "help": 43,
+     "redo": 1,
+     "self": 9,
+     "main": 71.37500022351742,
+     "waited": 0.3700000047683716,
+     "off": 0,
+     "base": 4.897389000529051e-05
+    },
+    "每帧毫秒": 579.8867750000209,
+    "收法": {
+     "sent": 199,
+     "ready": 164,
+     "help": 35,
+     "redo": 0,
+     "self": 1,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.22175000086426735
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 14,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "webp": 9,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 45,
+   "负载": 17.42236328125,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 2,
+    "load": 1,
+    "live": 2,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 253,
+     "ready": 226,
+     "help": 26,
+     "redo": 1,
+     "self": 9,
+     "main": 81.08499982953072,
+     "waited": 0.3399999886751175,
+     "off": 0,
+     "base": 7.031863001731038e-05
+    },
+    "每帧毫秒": 842.634299999997,
+    "收法": {
+     "sent": 199,
+     "ready": 177,
+     "help": 22,
+     "redo": 0,
+     "self": 1,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.22522499918937683
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 14,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "webp": 9,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 45,
+   "负载": 21.36279296875,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 2,
+    "load": 1,
+    "live": 2,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 240,
+     "ready": 209,
+     "help": 30,
+     "redo": 1,
+     "self": 22,
+     "main": 71.14499993622303,
+     "waited": 1.1799999922513962,
+     "off": 1,
+     "base": 4.999363927028475e-05
+    },
+    "每帧毫秒": 570.5874750000238,
+    "收法": {
+     "sent": 186,
+     "ready": 157,
+     "help": 29,
+     "redo": 0,
+     "self": 14,
+     "off": 1
+    },
+    "主线程每次毫秒": 0.2609749998152256
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 14,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  }
+ ],
+ "打补丁，0 条线程": [
+  {
+   "载入成了": true,
+   "秒": 34,
+   "负载": 15.93505859375,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 73.07500006258488,
+     "waited": 0,
+     "off": 0,
+     "base": 5.3081971854789037e-05
+    },
+    "每帧毫秒": 275.2423250000179,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.28145000025629996
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 30,
+   "负载": 8.921875,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 74.88500016927719,
+     "waited": 0,
+     "off": 0,
+     "base": 4.871394460436123e-05
+    },
+    "每帧毫秒": 271.360625,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.2893250008672476
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 44,
+   "负载": 18.70654296875,
+   "stats": {
+    "hc": 8,
+    "sab": true,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": true,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 91.63500003516674,
+     "waited": 0,
+     "off": 0,
+     "base": 5.743599862816679e-05
+    },
+    "每帧毫秒": 330.950700000003,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.2877250000834465
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,0,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "webp": 9,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  }
+ ],
+ "现在的服务器": [
+  {
+   "载入成了": true,
+   "秒": 30,
+   "负载": 11.07470703125,
+   "stats": {
+    "hc": 8,
+    "sab": false,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": false,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 75.30000002682209,
+     "waited": 0,
+     "off": 0,
+     "base": 5.4325767321985566e-05
+    },
+    "每帧毫秒": 271.2085000000149,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.28799999997019765
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 31,
+   "负载": 11.833984375,
+   "stats": {
+    "hc": 8,
+    "sab": false,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": false,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 82.09999996423721,
+     "waited": 0,
+     "off": 0,
+     "base": 4.736174840851019e-05
+    },
+    "每帧毫秒": 326.7470000000298,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.3154999999701977
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  },
+  {
+   "载入成了": true,
+   "秒": 65,
+   "负载": 29.6640625,
+   "stats": {
+    "hc": 8,
+    "sab": false,
+    "physics": 1,
+    "calc": 0,
+    "load": 1,
+    "live": 0,
+    "why": "",
+    "iso": false,
+    "probe": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 262,
+     "main": 121.59999996423721,
+     "waited": 0,
+     "off": 0,
+     "base": 4.925744282371945e-05
+    },
+    "每帧毫秒": 720.656499999985,
+    "收法": {
+     "sent": 0,
+     "ready": 0,
+     "help": 0,
+     "redo": 0,
+     "self": 200,
+     "off": 0
+    },
+    "主线程每次毫秒": 0.34849999971687795
+   },
+   "文件": {
+    "302 400/?test=1&seed=7&q=low&calcprobe=1&threads=1,2,1": 1,
+    "1:18400/": 3,
+    "css": 1,
+    "js": 12,
+    "webp": 9,
+    "json": 139,
+    "avif": 35,
+    "bin": 8,
+    "glb": 44,
+    "opus": 51,
+    "png": 6,
+    "gz": 2,
+    "ktx2": 2,
+    "wasm": 1
+   },
+   "没加载成": [],
+   "记录": [
+    "warning THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+   ]
+  }
+ ]
+}

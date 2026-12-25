@@ -6,8 +6,8 @@ import { far, near, runGeo, type FarMeta, type FarOut, type GeoJob, type NearChu
 
 export interface Mips { w: number; h: number; layers: number; fmt: number; mips: { data: Uint8Array; width: number; height: number }[] }
 export interface Pixels { w: number; h: number; /** RGBA，从左上角起 */ data: Uint8Array; /** 有半透明的图：给位图，data 是空的 */ bitmap?: ImageBitmap }
-export type Job = GeoJob | { k: 'near'; url: string; chunks: NearChunk[] } | { k: 'far'; url: string; meta: FarMeta } | { k: 'ktx'; url: string } | { k: 'rg'; url: string } | { k: 'px'; url: string };
-export interface Out { geo: (ArrayBuffer | null)[]; near: NearOut[]; far: FarOut; ktx: Mips; rg: Pixels; px: Pixels }
+export type Job = GeoJob | { k: 'near'; url: string; /** 说明表，线程自己去读，主线程一开始就能把活发出来 */ meta: string } | { k: 'far'; url: string; meta: string } | { k: 'ktx'; url: string } | { k: 'rg'; url: string } | { k: 'px'; url: string };
+export interface Out { geo: (ArrayBuffer | null)[]; near: { meta: { chunks: NearChunk[] }; chunks: NearOut[] }; far: FarOut & { meta: FarMeta }; ktx: Mips; rg: Pixels; px: Pixels }
 
 async function bytes(url: string): Promise<ArrayBuffer> { const r = await fetch(url); if (!r.ok) throw new Error(`${url.split('/').pop()} ${r.status}`); return r.arrayBuffer(); }
 /** .gz 自己解；有的服务器会顺手解掉，按魔数判断 */
@@ -27,7 +27,7 @@ async function px(url: string): Promise<Pixels> {
   const m = await createImageBitmap(new Blob([await bytes(url)]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), g = new OffscreenCanvas(m.width, m.height).getContext('2d', { willReadFrequently: true })!; g.drawImage(m, 0, 0); const d = g.getImageData(0, 0, m.width, m.height).data, q = new Uint32Array(d.buffer); let a = 0xffffffff; for (let i = 0; i < q.length; i++) a &= q[i]; if (a >>> 24 !== 255) return { w: m.width, h: m.height, data: new Uint8Array(0), bitmap: m }; const o = { w: m.width, h: m.height, data: new Uint8Array(d.buffer) }; m.close(); return o;
 }
 export async function run(j: Job): Promise<unknown> {
-  if (j.k === 'geo') return runGeo(j, await bytes(j.url)); if (j.k === 'near') { const b = await gz(j.url); return j.chunks.map(c => near(b, c)); } if (j.k === 'far') return far(await gz(j.url), j.meta); if (j.k === 'ktx') return ktx(j.url); return j.k === 'px' ? px(j.url) : rg(j.url);
+  if (j.k === 'geo') return runGeo(j, await bytes(j.url)); if (j.k === 'near' || j.k === 'far') { const [b, meta] = await Promise.all([gz(j.url), fetch(j.meta).then(r => { if (!r.ok) throw new Error('说明表 ' + r.status); return r.json(); })]); return j.k === 'near' ? { meta, chunks: (meta as { chunks: NearChunk[] }).chunks.map(c => near(b, c)) } : { ...far(b, meta as FarMeta), meta }; } if (j.k === 'ktx') return ktx(j.url); return j.k === 'px' ? px(j.url) : rg(j.url);
 }
 /** 结果里每一块内存都转交，不拷贝 */
 export function moved(o: unknown, out = new Set<ArrayBuffer | ImageBitmap>()): Transferable[] { if (o instanceof ArrayBuffer || o instanceof ImageBitmap) out.add(o); else if (ArrayBuffer.isView(o)) { if (o.buffer instanceof ArrayBuffer) out.add(o.buffer); } else if (o && typeof o === 'object') for (const v of Object.values(o)) if (v && typeof v === 'object') moved(v, out); return [...out]; }
