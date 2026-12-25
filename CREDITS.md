@@ -199,3 +199,4 @@
 - 衣服、头发、鞋、配件、底座、织纹贴图：全部由 assets-src/mannequin 里的程序生成（版型、布料解算、有向距离场塑形），没有用别人的模型或贴图。试看过 MakeHuman 的 CC0 衣物包（suits01、shirts01、pants01、skirts01、hats01），没有采用。
 - 车站的立体字、招牌字（`assets-src/station/glyphs.json`、`plaza_glyphs.json`）：取自 Noto Sans CJK JP Bold 的字形轮廓，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用字形，没有分发字体文件）
 - 车站广场的铜像「電車を聴く鹿」、地面补丁和全部家具：本项目自己写的程序生成，没有外来素材
+- 车站的声音（`public/assets/station/audio/`，含发车旋律）：本项目用 `assets-src/station/audio.py` 合成，没有外来录音，旋律自己写的
