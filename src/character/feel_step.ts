@@ -13,9 +13,9 @@ export class Stagger {
   reset() { this.on = 0; }
   start(b: Body, x: number, z: number, dv: number, rel: number) {
     const R = this.kit.rig, l = R.id.footL * 3, r = R.id.footR * 3, again = this.on > 0; this.on = Math.abs(rel) < .8 ? 1 : Math.abs(rel) > 2.35 ? 4 : rel < 0 ? 2 : 3; this.k = clamp(dv / 5.5, .25, 1); this.t = again ? Math.min(this.t, .12) : 0; this.dx = x; this.dz = z; if (!again) { this.hd = b.heading; this.x0 = b.pos.x + R.P[l]; this.z0 = b.pos.z + R.P[l + 2]; this.x1 = b.pos.x + R.P[r]; this.z1 = b.pos.z + R.P[r + 2]; this.go = -1; this.last = -1; }
-    const v = Math.min(.9 + dv * .62, 4.2); b.vel.x = b.vel.x * .4 + x * v; b.vel.z = b.vel.z * .4 + z * v; this.kit.cut(.06);
+    const v = Math.min(.9 + dv * .52, 3.5); b.vel.x = b.vel.x * .4 + x * v; b.vel.z = b.vel.z * .4 + z * v; this.kit.cut(.06);
   }
-  private want(i: number, b: Body, o: F32) { const s = i ? -1 : 1, c = Math.cos(this.hd), n = Math.sin(this.hd), v = Math.hypot(b.vel.x, b.vel.z), L = .30 * Math.min(1, v / .6), w = .115 + .05 * this.k; o[0] = b.pos.x + c * s * w + b.vel.x * L; o[1] = b.pos.z - n * s * w + b.vel.z * L; } // 落点 = 胯的正下方 + 速度 × 倒立摆的时间常数
+  private want(i: number, b: Body, o: F32) { const s = i ? -1 : 1, c = Math.cos(this.hd), n = Math.sin(this.hd), v = Math.hypot(b.vel.x, b.vel.z), L = Math.min(.21, .46 / Math.max(v, .01)) * Math.min(1, v / .6), w = .115 + .05 * this.k; o[0] = b.pos.x + c * s * w + b.vel.x * L; o[1] = b.pos.z - n * s * w + b.vel.z * L; } // 落点 = 胯的正下方 + 速度 × 倒立摆的时间常数
   private q = new Float32Array(4);
   drive(dt: number, s: Sense, b: Body): boolean {
     if (!this.on) return false; const key = s.wx !== 0 || s.wz !== 0; this.t += dt; if (s.jump || s.hoverKey || s.plant || (key && this.t > .25)) { this.on = 0; this.kit.cut(.08); return false; }
@@ -24,7 +24,7 @@ export class Stagger {
     if (!r.grounded) { const h = s.ray(pos.x, pos.y + .3, pos.z, 0, -1, 0, .75); if (h >= 0 && s.rayN[1] > .5) pos.y += .3 - h; else { this.on = 0; b.grounded = false; b.airT = 0; b.vel.y = 0; this.kit.cut(.1); return false; } } b.grounded = true; vel.y = 0; b.airT = 0;
     // 脚
     const q = this.q; if (this.go >= 0) { const i = this.go; this.st = Math.min(1, this.st + dt / this.T); this.want(i, b, q); const u = smooth(.06, .94, this.st), X = this.fx + (q[0] - this.fx) * u, Z = this.fz + (q[1] - this.fz) * u; if (i) { this.x1 = X; this.z1 = Z; } else { this.x0 = X; this.z0 = Z; } if (this.st >= 1) { this.last = i; this.go = -1; s.step(X, Z, .45 + .5 * this.k); } }
-    if (this.go < 0) { this.want(0, b, q); const e0 = Math.hypot(q[0] - this.x0, q[1] - this.z0) * (this.last === 0 ? .55 : 1); this.want(1, b, q); const e1 = Math.hypot(q[0] - this.x1, q[1] - this.z1) * (this.last === 1 ? .55 : 1), i = e0 > e1 ? 0 : 1, m = Math.max(e0, e1); if (m > (v > .5 ? .13 : .10)) { this.go = i; this.st = 0; this.fx = i ? this.x1 : this.x0; this.fz = i ? this.z1 : this.z0; this.T = clamp(.30 - .035 * v, .17, .30); } else if (v < .22 && this.t > .45) { this.on = 0; this.kit.cut(.17); return false; } }
+    if (this.go < 0) { this.want(0, b, q); const e0 = Math.hypot(q[0] - this.x0, q[1] - this.z0) * (this.last === 0 ? .55 : 1); this.want(1, b, q); const e1 = Math.hypot(q[0] - this.x1, q[1] - this.z1) * (this.last === 1 ? .55 : 1), i = e0 > e1 ? 0 : 1, m = Math.max(e0, e1); if (m > (v > .5 ? .13 : .10)) { this.go = i; this.st = 0; this.fx = i ? this.x1 : this.x0; this.fz = i ? this.z1 : this.z0; this.T = clamp(.29 - .04 * v, .15, .29); } else if (v < .22 && this.t > .5 + .45 * this.k) { this.on = 0; this.kit.cut(.17); return false; } }
     return true;
   }
   /** 腿和胯：垫在施法下面 */
@@ -34,6 +34,6 @@ export class Stagger {
     for (let i = 0; i < 2; i++) { const f = i ? BI.footR : BI.footL, a = i ? BI.thighR : BI.thighL, up = this.go === i ? st : 0; if (up > .01) m.turn(p, f, 1, 0, 0, up * 2.2); m.reach(p, a, (i ? this.x1 : this.x0) - b.pos.x, .0966 + up, (i ? this.z1 : this.z0) - b.pos.z, sh, 0, ch); o.plant[i] = this.go === i ? 0 : 1; }
     o.foot = 2; o.resid = 0; o.warp = 1; o.lean += fw * .42 * kick; o.side += rt * .36 * kick; o.twist += (this.on === 2 ? -1 : this.on === 3 ? 1 : 0) * .3 * e * this.k;
   }
-  /** 0..1：护头还剩多少 */
-  env() { return smooth(0, .07, this.t) * (1 - smooth(.55 + .35 * this.k, 1.0 + .5 * this.k, this.t)); }
+  /** 0..1：护头还剩多少（起手的快慢交给惯性过渡） */
+  env() { return this.t < 1e-4 ? 0 : (1 - smooth(.55 + .35 * this.k, 1.0 + .5 * this.k, this.t)); }
 }

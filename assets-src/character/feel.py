@@ -47,6 +47,16 @@ def calm(L, i, k):
     q = R.from_matrix(L[:, i]).as_quat()
     for n in range(1, len(q)): q[n] *= -1 if q[n] @ q[n - 1] < 0 else 1
     q = pack.smooth(q, k); L[:, i] = R.from_quat(q / np.linalg.norm(q, axis=1, keepdims=True)).as_matrix()
+def flat(L, r, t0, h=.16):
+    """脚腕的数据是坏的（后滚翻那段）：脚一落到地面附近就摆平踩实，返回踩实的时段"""
+    G, P = A.fk(r, L); n = len(L); o = []; t = np.arange(n) / FPS
+    for s in 'LR':
+        i, y = CI['foot' + s], P[:, CI['foot' + s], 1]; k = max(int(t0 * FPS), int(np.argmax((y < h) & (t > t0)))); w = sm(k / FPS - .13, k / FPS + .03, t); f = G[:, i] @ np.array([0, 0, 1.]); up = G[:, i] @ np.array([0, 1., 0]); a = np.arctan2(*(P[:, CI['toe' + s]] - P[:, i])[:, [0, 2]].T); b = np.arctan2(*(G[:, 0] @ np.array([0, 0, 1.]))[:, [0, 2]].T)
+        yaw = np.full(n, b[-1]) + (.12 if s == 'L' else -.12); F = R.from_euler('y', yaw[:, None]).as_matrix(); x = P[k, i].copy(); tgt = P[:, i].copy(); tgt[:, 1] = np.maximum(tgt[:, 1], A.ANK); lock = sm(k / FPS - .1, k / FPS, t)[:, None]; tgt = tgt * (1 - lock) + np.array([x[0], A.ANK, x[2]]) * lock
+        for q in range(n):
+            if w[q] > 0: d = (R.from_matrix(F[q]) * R.from_matrix(G[q, i]).inv()).as_rotvec(); G[q, i] = R.from_rotvec(d * w[q]).as_matrix() @ G[q, i]
+        A.leg_ik(G, P, L, s, tgt); G2, _ = A.fk(r, L); L[:, i] = np.einsum('nji,njk->nik', G2[:, A.CP[i]], G[:, i]); tq = CI['toe' + s]; L[:, tq] = (R.from_rotvec(R.from_matrix(L[:, tq]).as_rotvec() * (1 - w[:, None]))).as_matrix(); G, P = A.fk(r, L); o.append([round(k / FPS, 3), round((n - 1) / FPS, 3)])
+    return tuple(o)
 def retime(L, r, src, dst): return pack.warp(L, r, src, dst)
 def idle0():
     """我们自己的站姿（正在用的 clips.bin 里的站立第 0 帧）"""
@@ -73,6 +83,7 @@ def put(k, name, a, b, mir=False, src=None, dst=None, fl=False, turn=False, aim=
     if aim: f, d = aim; L, r = A.turn(L, r, d - axis(L, r)[int(round(f * FPS))]); r = r - [r[0, 0], 0, r[0, 2]]      # 第 f 秒时身子（胯到脖子）朝 d
     if k == 'f_rollB':
         for q in 'LR': calm(L, CI['foot' + q], 13); calm(L, CI['toe' + q], 9)
+    if k == 'f_rollB': kw['plant'] = flat(L, r, .62)
     if kw.get('yaw') == (0, 0): e = float((A.yaw(L[-1:])[0] - (A.yaw(L[:1])[0] if k.startswith('f_roll') else 0) + np.pi) % (2 * np.pi) - np.pi); t = np.arange(len(L)) / (len(L) - 1); kw['yaw'] = (e if turn else 0) * sm(.35, .92, t)      # 躺着时说不清朝哪，站起来以后以真的朝向为准
     C[k] = dict(L=L, root=r, src=name, **kw)
 def quiet(k, name, a, b, arms=1., mir=False, src=None, dst=None, **kw):
