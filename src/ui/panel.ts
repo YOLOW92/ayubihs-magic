@@ -12,7 +12,7 @@ export function createPanel(ctx: Ctx, root: HTMLElement, onClose: () => void) {
 
   function quality() {
     const f = el('fieldset'); f.append(el('legend', '', '画质')); const seg = el('div', 'seg');
-    const paint = () => { [...seg.children].forEach((c, i) => c.classList.toggle('on', QS[i][0] === saved.q)); const lv = saved.q === 'auto' ? 'high' : saved.q; note.textContent = lv === boot ? '' : '阴影精细度和碎块数量要刷新页面才换。'; };
+    const paint = () => { [...seg.children].forEach((c, i) => c.classList.toggle('on', QS[i][0] === saved.q)); const lv = saved.q === 'auto' ? 'high' : saved.q; note.textContent = lv === boot ? '' : '阴影精细度、碎块数量要刷新页面才换；低档还会关掉人偶、车站、新特效和细碎断口。'; };
     for (const [q, t] of QS) { const b = el('button', '', t); b.onclick = () => { setQuality(ctx, q); paint(); }; seg.append(b); }
     const l = el('label', 'check'), c = el('input') as HTMLInputElement; c.type = 'checkbox'; c.checked = saved.fps; c.onchange = () => { saved.fps = c.checked; save(); c.blur(); }; l.append(el('span', '', '显示帧率'), c); f.append(seg, note, l); paint(); return f;
   }
