@@ -81,6 +81,10 @@ export class State {
     this.colPart.clear(); this.shotCol.clear(); this.groundCol = null;
   }
   groundCol: RAPIER.Collider | null = null;
+  /** 地面顶面高，半米一格，和放进物理世界的那些盒子一致；没有的地方是 0 */ private gy = new Float32Array(0); private gx0 = 0; private gz0 = 0; private gc = 1; private gn = 0; private gm = 0; /** 最高的地面 */ gTop = 0;
+  /** L：groundBoxes 的结果，c：一格多宽 */
+  relief(L: number[][], x0: number, z0: number, c: number, nx: number, nz: number) { this.gx0 = x0; this.gz0 = z0; this.gc = c; this.gn = nx; this.gm = nz; this.gy = new Float32Array(nx * nz); this.gTop = 0; for (const g of L) { this.gTop = Math.max(this.gTop, g[4]); for (let j = Math.round((g[1] - g[3] - z0) / c); j < Math.round((g[1] + g[3] - z0) / c); j++) for (let i = Math.round((g[0] - g[2] - x0) / c); i < Math.round((g[0] + g[2] - x0) / c); i++) this.gy[j * nx + i] = g[4]; } }
+  floorAt(x: number, z: number) { const i = Math.floor((x - this.gx0) / this.gc), j = Math.floor((z - this.gz0) / this.gc); return i < 0 || j < 0 || i >= this.gn || j >= this.gm ? 0 : this.gy[j * this.gn + i]; }
   // ---------- 原地重来 ----------
   /** 每件刚摆好时的样子：楼里各件归谁（汽车一类开局就是停着的动体）、有哪些体 */
   private first: { b: Bld; own: Int32Array; rest: number; bodies: { id: number; single: number; parts: number[]; pose: Float64Array; com: Float32Array; m: number[]; box: Float32Array }[] }[] = [];
@@ -184,7 +188,7 @@ export class State {
   // ---------- 体 ----------
   /** frame: single=这块自己的坐标；否则整件资产的坐标 */
   newBody(bld: number, single: boolean, pose: ArrayLike<number>, pi: number, vel?: ArrayLike<number>) {
-    let b = this.freeB.pop(); if (b !== undefined) this.falling[b] = this.tipped[b] = this.lump[b] = 0; else { if (this.nb >= MAX_BODIES) return -1; b = this.nb++; this.parts[b] = []; this.rb[b] = null; }
+    let b = this.freeB.pop(); if (b !== undefined) { this.falling[b] = this.tipped[b] = this.lump[b] = 0; /* 倒流撤销了出生，松手头一步 flush 之前就又用上这个号：旧刚体还没拆，不先拆干净，新的会瞬移到它那儿去，或者带着它的碰撞体 */ const r = this.rb[b]; if (r) this.scrap(b, r); } else { if (this.nb >= MAX_BODIES) return -1; b = this.nb++; this.parts[b] = []; this.rb[b] = null; }
     this.log(J.BORN, b, 0); this.alive[b] = 1; this.rad[b] = 0; this.bmass[b] = 0; this.hollow[b] = 0; this.nAlive++; this.single[b] = single ? 1 : 0; this.bbld[b] = bld; this.parts[b].length = 0; this.keys.last[b] = -1;
     for (let k = 0; k < 7; k++) this.pose[b * 7 + k] = this.prev[b * 7 + k] = pose[pi + k]; this.com[b * 3] = this.com[b * 3 + 1] = this.com[b * 3 + 2] = 0;
     for (let k = 0; k < 3; k++) { const v = vel ? vel[k] : 0, w = vel ? vel[3 + k] : 0; this.lv[b * 3 + k] = this.lv1[b * 3 + k] = this.lv2[b * 3 + k] = v; this.av[b * 3 + k] = this.av1[b * 3 + k] = this.av2[b * 3 + k] = w; }
@@ -299,7 +303,7 @@ export class State {
     for (const p of this.dirtyParts) { this.partFlag[p] = 0; if (this.col[p] && this.colOwner[p] !== this.colWant(p)) { this.colPart.delete(this.col[p]!.handle); w.removeCollider(this.col[p]!, false); this.col[p] = null; this.colOwner[p] = HIDDEN; } }
     for (const b of this.dirtyBodies) {
       let r = this.rb[b]; const live = this.alive[b] && this.fade[b] === Infinity && (this.bst[b] === ACTIVE || this.solid[b] === 1);
-      if (r && !live) { if (this.shot.has(b)) { for (const [k, q] of this.shotCol) if (q === b) this.shotCol.delete(k); } this.drop1(b, r); }
+      if (r && !live) this.scrap(b, r);
       else if (live) {
         // 停住的要拆了重建成不动的：只改类型的话它仍留在引擎“醒着”的名单里，每步照样搬来搬去，动的只有两三百件，醒着的有一千多件
         if (r && this.bst[b] === FROZEN && r.bodyType() === R.RigidBodyType.Dynamic) { this.drop1(b, r); r = null; for (const p of this.parts[b]) this.touchPart(p); }
@@ -322,6 +326,8 @@ export class State {
     for (const b of this.dirtyBodies) { this.bodyFlag[b] = 0; const r = this.rb[b]; if (r && this.velDirty[b]) this.pushVel(b); }
     this.dirtyBodies.length = 0;
   }
+  /** 这个号不用了：刚体、碰撞体、投射物的登记一起拆 */
+  private scrap(b: number, r: RAPIER.RigidBody) { if (this.shotCol.size) for (const [k, q] of this.shotCol) if (q === b) this.shotCol.delete(k); this.drop1(b, r); }
   /** 从物理世界里拿掉一个体，连它的碰撞体。自带的 removeRigidBody 每删一个都把全世界的碰撞体包装过一遍，几百个一起删能卡五十多毫秒；这里只摘它自己的（物理试验组查出来的） */
   private drop1(b: number, r: RAPIER.RigidBody) {
     for (const p of this.parts[b]) if (this.col[p] && this.colOwner[p] === b) { this.colPart.delete(this.col[p]!.handle); this.col[p] = null; this.colOwner[p] = HIDDEN; } type Raw = { raw: { rbNumColliders(h: number): number; rbCollider(h: number, i: number): number; remove(...a: unknown[]): void }; map: { delete(h: number): void }; unmap(h: number): void }; const w = this.world as unknown as Record<string, Raw>, B = w.bodies, C = w.colliders, h = r.handle;

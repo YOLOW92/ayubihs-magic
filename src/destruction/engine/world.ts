@@ -52,7 +52,7 @@ const ONE = { numContacts: () => 1 };
 class World {
   x: Api; f: Float32Array; private i: Int32Array; io: number; pp: number; vp: number; private B: (Body | null)[] = []; private C: (Collider | null)[] = []; private J: Joint[] = []; private dl = new Int32Array(16384); private dn = 0; private df = new Uint8Array(16384); private nb = 0; private nc = 0; private live = false; declare pool: Pool;
   /** 撞击报告抄出来放这里：回调里会动别的接口，不能直接读公用的那块 */ rf = new Float32Array(6144); ri = new Int32Array(this.rf.buffer); private tl = new Int32Array(256);
-  timestep = 1 / 60; integrationParameters = {}; bodies = { len: () => this.nb }; colliders = { len: () => this.nc }; impulseJoints = { unmap: (h: number) => { const j = this.J.find(q => q.handle === h); if (j) this.cut(j); } };
+  timestep = 1 / 60; integrationParameters = {}; bodies = { len: () => this.nb }; colliders = { len: () => this.nc }; /** 走到 unmap 的约束，拆刚体时已经剪过了；编号会让给新的，按号去找会剪掉别人的 */ impulseJoints = { unmap: (_: number) => {} };
   constructor(public gravity: V) { const m = this.pool.mem.buffer, x = this.x = this.pool.x; this.f = new Float32Array(m); this.i = new Int32Array(m); this.io = x.ioPtr() >> 2; this.pp = x.posePtr() >> 2; this.vp = x.velPtr() >> 2; x.reset(); }
   dirty(b: number) { if (!this.df[b]) { this.df[b] = 1; this.dl[this.dn++] = b; } }
   createRigidBody(d: RigidBodyDesc) { const f = this.f, a = this.io, { p, v } = d; for (let k = 0; k < 3; k++) { f[a + k] = p[k]; f[a + 8 + k] = v[k]; f[a + 12 + k] = v[k + 3]; } for (let k = 3; k < 7; k++) f[a + 1 + k] = p[k]; const h = this.x.body(INNER[d.type], d.lin, d.ang), b = new Body(this, h, d.type, d.lin, d.ang); this.B[h] = b; this.nb++; return b; }

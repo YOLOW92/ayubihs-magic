@@ -14,7 +14,7 @@ export const SINGLE = 1 << 20;
 /** 每个活动体在快照里占几个数：体号、位置 3、四元数 4、缩放（淡出用） */
 export const STRIDE = 9;
 export const MAX_BODIES = 16384;
-/** 网址没写 phys= 时用哪个物理：old 是 Rapier，new 是自写解算器（engine/） */ export const PHYS: 'old' | 'new' = 'old';
+/** 网址没写 phys= 时用哪个物理：new 是自写解算器（engine/），old 是 Rapier，留着当退路 */ export const PHYS: 'old' | 'new' = 'new';
 
 export interface ProtoDef {
   kind: number; mat: number; half: V3; mass: number; toughness: number;

@@ -59,7 +59,7 @@ export class RuinSim {
       if (s.bst[r.b] !== ACTIVE || !s.rb[r.b]) { this.drop(r); continue; }
       // 绷直那一下的力：拴点往外跑的速度，加上自己的重量
       this.head(r); const dx = A[0] - W[0], dy = A[1] - W[1], dz = A[2] - W[2], d = Math.hypot(dx, dy, dz) || 1e-6; s.velAt(r.b, A[0], A[1], A[2], V); if (r.ho >= 0) { s.velAt(r.ho, W[0], W[1], W[2], U); for (let k = 0; k < 3; k++) V[k] -= U[k]; } const v = (V[0] * dx + V[1] * dy + V[2] * dz) / d; if (d > r.L * 0.97 && d + v * s.h > r.L && pull(s.bmass[r.b], v, 2) > BAR * r.bars) { this.snap(r, true); continue; } if (d > r.L + 0.6) { this.snap(r, true); continue; }
-      const far = r.ho >= 0 ? s.rb[r.ho] : (this.post ??= s.world.createRigidBody(s.R.RigidBodyDesc.fixed())); if (!far) { this.drop(r); continue; } if (r.j && r.rb === s.rb[r.b]) continue; this.drop(r); r.rb = s.rb[r.b]; r.j = s.world.createImpulseJoint(s.R.JointData.rope(r.L, { x: r.w[0], y: r.w[1], z: r.w[2] }, { x: r.a[0], y: r.a[1], z: r.a[2] }), far, r.rb!, true);
+      const far = r.ho >= 0 ? s.rb[r.ho] : (this.post ??= s.world.createRigidBody(s.R.RigidBodyDesc.fixed())); if (!far) { this.drop(r); continue; } if (r.j && r.rb === s.rb[r.b] && r.j.isValid() /* 拴着的那头重建过刚体，约束就跟着没了，要补 */) continue; this.drop(r); r.rb = s.rb[r.b]; r.j = s.world.createImpulseJoint(s.R.JointData.rope(r.L, { x: r.w[0], y: r.w[1], z: r.w[2] }, { x: r.a[0], y: r.a[1], z: r.a[2] }), far, r.rb!, true);
     }
     if (s.eps === 0 && this.ropes.length > 200) this.ropes = this.ropes.filter(r => r.cut > s.t - 70);
   }

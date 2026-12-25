@@ -33,7 +33,7 @@ export class Sim {
     if (c.c === 'asset') s.assets[c.id] = c.def as AssetDef;
     else if (c.c === 'spawn') { { const b = s.spawn(s.assets[c.asset], c.id, c.base, c.pos, c.yaw, c.fixed), n = s.nb; initStructure(s, b); s.keep(b, n); s.ruin?.stock(); } if (footOf(s.assets[c.asset], c.pos, c.yaw)) this.staticDirty = true; }
     else if (c.c === 'static') { this.statics.push(...c.boxes); this.staticDirty = true; }
-    else if (c.c === 'ground') for (const G of tiles(groundBoxes(c), g => g[0], g => g[1])) this.lay(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85).setCollisionGroups(GROUND));
+    else if (c.c === 'ground') { const L = groundBoxes(c), m = Math.max(1, Math.round(0.5 / c.step)); s.relief(L, c.x0, c.z0, m * c.step, Math.floor((c.nx - 1) / m), Math.floor((c.nz - 1) / m)); for (const G of tiles(L, g => g[0], g => g[1])) this.lay(R.ColliderDesc.compound(G.map(g => new R.Cuboid(g[2], 0.5, g[3])), G.map(g => ({ x: g[0], y: g[4] - 0.5, z: g[1] })), G.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))).setFriction(0.85).setCollisionGroups(GROUND)); }
   }
   private statics: SBox[] = []; private staticDirty = false; private staticCol: RAPIER.Collider[] = [];
   /** 不可破坏的盒子：挖掉楼的占地后按 20 米一块并成复合碰撞体 */
@@ -103,18 +103,21 @@ export class Sim {
     const s = this.s; for (let n = s.act.length - 1; n >= 0; n--) {
       const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; } if (s.falling[b]) continue;
       const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -3) { s.worldCom(b, W3); if (W3[1] < -3) { s.kill(b); continue; } } // 连着几件的体，位姿是整栋原点的，掉十几米是正常的，要看质心
+      const few = s.parts[b].length === 1 || s.lump[b] === 1; if (few) { const up = this.sunk(b); if (up > 0.25) { s.pose[i + 1] += up; s.setBst(b, FROZEN); continue; } } // 陷得这么深就是被压住了，抬到地面高定住
       // 停过的体醒来又真的挪开了：压在它原来位置上的那些要醒一次。没停过的不用管，因为谁也不许停在动着的东西上
       if (s.moved[b] === 0) { const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b]; if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.05) { s.moved[b] = 1; s.disturbed.push(...s.aabb.subarray(b * 6, b * 6 + 6)); } }
       // 看一小段时间里净挪了多少，不看瞬时速度：石堆里的块总在微微抖，按速度永远停不下来
       if ((s.still[b] += h) < WIN) { if (s.ready[b] && v < 0.4) WAIT.push(b); continue; } s.ready[b] = 0; const big = s.parts[b].length > 1 && !s.lump[b], R = s.ref, k = b * 7, dq = Math.abs(R[k + 3] * s.pose[i + 3] + R[k + 4] * s.pose[i + 4] + R[k + 5] * s.pose[i + 5] + R[k + 6] * s.pose[i + 6]), dp = Math.hypot(s.pose[i] - R[k], s.pose[i + 1] - R[k + 1], s.pose[i + 2] - R[k + 2]);
       // 大块要安静得久一点才算停；垮塌期过了就放宽，慢慢蠕动的也让它停住，否则压在下面的几百块永远跟着醒
-      const done = s.t > s.lively[b], heavy = big && s.bmass[b] > 60000, busy = s.act.length > s.budget * 0.5, lp = !big ? (busy ? 0.07 : 0.045) : done ? 0.035 : 0.02, lq = !big ? (busy ? 0.999 : 0.9995) : done ? 0.9999 : 0.99997, lv = !big ? 0.35 : done ? 0.16 : 0.03, lw = !big ? 2.5 : done ? 0.04 : 0.01, calm = dp < lp && dq > lq && v < lv && w < lw; s.quiet[b] = calm ? s.quiet[b] + WIN : 0;
+      const done = s.t > s.lively[b], heavy = big && s.bmass[b] > 60000, busy = s.act.length > s.budget * 0.5, lp = !big ? (busy ? 0.07 : 0.045) : done ? 0.035 : 0.02, lq = !big ? (busy ? 0.999 : 0.9995) : done ? 0.9999 : 0.99997, lv = !big ? 0.35 : done ? 0.16 : 0.03, lw = !big ? 2.5 : done ? 0.04 : 0.01, /* 巴掌大的薄片夹在缝里会一直打转，过了四秒就不管它转不转 */ tiny = few && s.rad[b] < 0.1 && s.t > s.lively[b] + 4, calm = dp < lp && v < lv && (tiny || (dq > lq && w < lw)); s.quiet[b] = calm ? s.quiet[b] + WIN : 0;
       if (calm && s.quiet[b] >= (heavy ? 0.85 : 0)) { s.ready[b] = 1; WAIT.push(b); } s.still[b] = 0; for (let c = 0; c < 7; c++) R[k + c] = s.pose[i + c];
     }
     // 安静了的从低到高挨个问：底下那块刚停，压在上面的同一步就能跟着停，一摞不用一层层等
-    if (WAIT.length) { WAIT.sort((a, b) => s.pose[a * 7 + 1] - s.pose[b * 7 + 1]); for (const b of WAIT) if (s.alive[b] && s.bst[b] === ACTIVE && this.resting(b) && !this.tip(b)) s.setBst(b, FROZEN); WAIT.length = 0; }
+    if (WAIT.length) { WAIT.sort((a, b) => s.pose[a * 7 + 1] - s.pose[b * 7 + 1]); for (const b of WAIT) if (s.alive[b] && s.bst[b] === ACTIVE && (this.resting(b) || (s.quiet[b] > 4 && !s.fields.size) /* 四秒没挪过，就是有东西托着，只是托它的那块还醒着或者比它高 */) && !this.tip(b)) { if (s.parts[b].length === 1 || s.lump[b]) s.pose[b * 7 + 1] += Math.max(0, this.sunk(b)); s.setBst(b, FROZEN); } WAIT.length = 0; }
     for (let b = 0; b < s.nb && this.step % 4 === 0; b++) if (s.alive[b] && s.fade[b] < Infinity && s.t - s.fade[b] >= FADE) s.kill(b);
   }
+  /** 质心比地面低多少。压在石堆底下的小件会被挤进地里，停下那一刻抬平；每步都抬的话它永远停不下来。没有碰撞体的（玻璃）本来就该掉穿，不算 */
+  private sunk(b: number) { const s = this.s, i = b * 7; if (!s.single[b]) s.worldCom(b, W3); else for (let k = 0; k < 3; k++) W3[k] = s.pose[i + k]; if (W3[1] > s.gTop) return 0; const up = s.floorAt(W3[0], W3[2]) - W3[1]; return up > 0.02 && s.rb[b] && s.rb[b]!.numColliders() > 0 ? up : 0; }
   /** 薄片、窗框、管子直挺挺立着停下，看着假：推一把，推三次还不倒就算了（多半有东西靠着） */
   private tip(b: number) {
     const s = this.s; if ((s.parts[b].length !== 1 && !s.lump[b]) || s.tipped[b] >= 3) return false; const p = s.lump[b] ? s.parent[s.parts[b].find(q => s.parent[q] >= 0) ?? 0] : s.parts[b][0]; if (p === undefined || p < 0) return false; s.partPose(p, KA); const h = s.half, i = p * 3, k = h[i] < h[i + 1] && h[i] < h[i + 2] ? 0 : h[i + 1] < h[i + 2] ? 1 : 2; qrot(W3, 0, KA, 3, +(k === 0), +(k === 1), +(k === 2)); if (Math.abs(W3[1]) > 0.25) return false;

@@ -17,7 +17,7 @@ type R3 = typeof RAPIER; const old = async () => { const m = (await import('@dim
 /** 自写的用几条线程，0 是在用 Rapier。它快几倍，在动的上限跟着放大：以前算不动才直接成渣、互相不碰的碎块都还回来。cap 预算最多占上限的几成，fix 步进测试时的定值 */ let R!: R3, team = 0, cap = 0.6, fix = 0.43;
 async function pick(m: Extract<ToWorker, { k: 'init' }>): Promise<string> {
   if (m.fast) try {
-    const p = await (m.threads ? own(m.threads) : early.own ?? own()); R = engine(p) as unknown as R3; team = p.threads; cap = 0.85; fix = 0.7; m.maxBodies = Math.round(m.maxBodies * (weak ? 1.5 : 3)); if (!weak) mix.v = 0; /* 只看核数，不看这回有没有多线程：退回单线程时算出来的才一样 */ if (p.why) console.log('物理：' + p.why); return `new x${team}`;
+    const p = await (m.threads ? own(m.threads) : early.own ?? own()); R = engine(p) as unknown as R3; team = p.threads; cap = 0.85; fix = 0.7; m.maxBodies = Math.round(m.maxBodies * (!weak ? 3 : (navigator.hardwareConcurrency || 8) <= 2 ? 1 : 1.5)); if (!weak) mix.v = 0; /* 只看核数，不看这回有没有多线程：退回单线程时算出来的才一样 */ if (p.why) console.log('物理：' + p.why); return `new x${team}`;
   } catch (e) { console.warn('自写解算器起不来，改用 Rapier：' + String(e)); }
   R = await (early.old ?? old()); return 'old';
 }
@@ -37,7 +37,7 @@ function pump() {
       // 偶尔慢一步：欠的时间后面补上。一直跟不上：不攒着，跳过欠的，看着像慢动作；攒着只会让画面永远差那一截，等不到新位置就一顿一顿的
       const owe = pace > h * 1000 ? h * 1.25 : 0.12; if (s.s.t < target - owe) s.s.t = target - owe;
       const ms = s.advance(h); send(); pace += ((weak && ms > 6 ? ms * 1.5 : ms) - pace) * 0.15; if (weak && ms > 6) free = performance.now() + ms * 0.5; if (s.marks && ms > 70 && said++ < 24) { const M = s.marks; console.log(`@慢步 ${s.s.t.toFixed(2)} ${ms.toFixed(0)}ms 动${s.s.act.length} 命令 结构 分体 同步 解算 读回 撞击 = ${M.slice(1).map((v, i) => (v - M[i]).toFixed(0)).join(' ')}`); } if (s.s.act.length > 60) { const want = s.s.act.length * (h < 0.02 ? 11 : 20) / Math.max(1, s.cost), B = s.s; B.budget += (Math.max(130, Math.min(B.maxBodies * cap, want)) - B.budget) * (want < B.budget ? 0.08 : 0.02); } // 算不过来就少出碎块、多出细料，宽裕了再慢慢放开
-      if (s.s.act.length > 80) unit += (ms / s.s.act.length - unit) * 0.03; if (h < 0.02 && s.s.act.length > 80 && s.s.act.length * unit > 11) { h = 1 / 30; slow = fast = 0; } // 看个数就知道 60 步跑不动，别等慢了才降
+      if (s.s.act.length > 80) unit += (ms / s.s.act.length - unit) * 0.03; if (h < 0.02 && s.s.act.length > 80 && s.s.act.length * unit > 11 && (!team || ms > 9)) { h = 1 / 30; slow = fast = 0; } // 看个数就知道 60 步跑不动，别等慢了才降。自写的多线程，每块的估数跟着个数变，还要这一步真慢才算
       if (h < 0.02) { slow = ms > 14.5 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 8) { h = 1 / 30; slow = fast = 0; } } else { fast = ms < 8 ? fast + 1 : 0; if (fast > 45) { h = 1 / 60; fast = slow = 0; } }
       if (s.s.t < target - h * 0.5) later();
     }
