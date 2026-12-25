@@ -14,7 +14,7 @@ export default async function (ctx: Ctx, game: { cam: unknown; views?: unknown }
 }
 /** 验收：沿每栋静态楼的外墙每 2 米从外面打一条水平射线，物理命中和看得见的墙相差超过 0.3 米就算错。返回数量和前几处 */
 function wallCheck(ctx: Ctx) {
-  const near = ctx.render.scene.getObjectByName('near')!, meshes = near.children.filter(o => o.visible && o.name.endsWith('/opaque')) as THREE.Mesh[], Y = 3.72, seen = new Set<string>(), rc = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3(), bad: unknown[] = []; let n = 0, skip = 0;
+  const near = ctx.render.scene.getObjectByName('near')!, meshes = near.children.filter(o => o.visible && ((o as THREE.Mesh).material as THREE.Material).name === 'city-opaque') as THREE.Mesh[], Y = 3.72, seen = new Set<string>(), rc = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3(), bad: unknown[] = []; let n = 0, skip = 0;
   for (const m of meshes) {
     const P = m.geometry.getAttribute('position'), N = m.geometry.getAttribute('normal'), Lay = m.geometry.getAttribute('uv1');
     for (let i = 0; i < P.count; i += 4) { // 门头上沿那条墙带：3.2 到 3.95 米，竖直，长过 1 米

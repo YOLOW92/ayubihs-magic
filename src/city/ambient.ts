@@ -1,20 +1,8 @@
-// 电线轻摆、花坛
+// 花坛
 import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import { mulberry } from '../core/bus';
 import { groundY } from './ground';
-import { sharedUniforms } from './power';
-import { patchStandard } from '../render/material';
-/** 悬链电线：每根线一条细扁带，朝相机展开，顶点着色器里摆 */
-export function buildWires(ctx: Ctx, spans: { a: V3; b: V3; sag: number; r: number }[]) {
-  if (!spans.length) return; const N = 18, pos: number[] = [], a1: number[] = [], ix: number[] = [], tan: number[] = [];
-  spans.forEach((s, k) => { const d = [s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]], l = Math.hypot(...d); for (let i = 0; i <= N; i++) { const t = i / N, h = 4 * t * (1 - t), o = pos.length / 3; for (const e of [-1, 1]) { pos.push(s.a[0] + d[0] * t, s.a[1] + d[1] * t - s.sag * h, s.a[2] + d[2] * t); a1.push(e, h * s.sag, k * 1.7, s.r); tan.push(d[0] / l, d[1] / l + s.sag * 4 * (2 * t - 1) / l, d[2] / l); } if (i < N) ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('wa', new THREE.Float32BufferAttribute(a1, 4)); g.setAttribute('wt', new THREE.Float32BufferAttribute(tan, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(tan, 3)); g.setIndex(ix); g.computeBoundingSphere();
-  const m = new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 0.6, side: THREE.DoubleSide }); m.name = 'wires';
-  m.onBeforeCompile = s => { patchStandard(s as never); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNow; attribute vec4 wa; attribute vec3 wt;').replace('#include <begin_vertex>', `vec3 transformed=position; { float sw=sin(uNow*1.35+wa.z)*.6+sin(uNow*2.17+wa.z*2.1)*.25; vec3 side=normalize(cross(wt,vec3(0.,1.,0.))); transformed+=side*sw*wa.y*.16; transformed.y+=abs(sw)*wa.y*.02;
- vec3 vd=normalize(cameraPosition-transformed); vec3 w=normalize(cross(wt,vd)); float dist=distance(cameraPosition,transformed); transformed+=w*wa.x*max(wa.w,dist*.00042); }`); };
-  const w = new THREE.Mesh(g, m); w.name = 'wires'; w.userData.reflect = false; w.matrixAutoUpdate = false; ctx.render.scene.add(w); return w;
-}
 /** 花坛：花岗岩围边 + 土。返回绿篱的位置 */
 export function buildIslands(ctx: Ctx, rings: [number, number][][], trees: [number, number, number][]) {
   const out: { pos: V3; s: number }[] = [], pos: number[] = [], nor: number[] = [], uv: number[] = [], uv1: number[] = [], col: number[] = [], ix: number[] = [], r = mulberry(9);

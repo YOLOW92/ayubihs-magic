@@ -35,10 +35,18 @@ cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
      else if(hh>.62&&hh<.70){ float d=length(vec2(cf-.65,q3.y-2.45)); room=mix(room,d<.13?vec3(.62):vec3(.03),smoothstep(.16+aw,.16-aw,d)); }
      else if(hh>.70&&hh<.82&&q3.y<2.08&&e>.2) room=vec3(.20,.15,.10)*(.8+.2*h3)*(1.-.7*step(e,.24)); }
     for(int k=0;k<2;k++){ float zb=k==0?2.7:1.35, tb=zb/r.z; if(tb>t) continue; vec2 b=m+r.xy*tb; float wd=k==0?1.5:1.1, bi=floor(b.x/wd+sd*5.), bf=(fract(b.x/wd+sd*5.)-.5)*wd, hh=h21(vec2(bi,sd*401.+float(k)*13.)), h3=fract(hh*23.7); if(b.x<0.||b.x>W||b.y<0.) continue;
-     float top=hh<.22?1.5+.12*h3:hh<.34?1.95+.35*h3:hh<.42?1.55+.3*h3+.22*(texture(tNoise,vec2(b.x*1.4,b.y*1.1)).g-.4):0., hw=hh<.22?wd*.5:hh<.34?.46:.34+.20*(texture(tNoise,vec2(b.y*1.3,b.x*.9)+hh).r-.5); float in_=step(b.y,top)*step(abs(bf),hw);
+     float top=hh<.22?1.5+.12*h3:hh<.34?1.95+.35*h3:hh<.42?1.55+.3*h3+.22*(textureLod(tNoise,vec2(b.x*1.4,b.y*1.1),1.).g-.4):0., hw=hh<.22?wd*.5:hh<.34?.46:.34+.20*(textureLod(tNoise,vec2(b.y*1.3,b.x*.9)+hh,1.).r-.5); float in_=step(b.y,top)*step(abs(bf),hw);
      if(hh>.80&&abs(b.y-2.42)<.13&&abs(bf)<.42) { room=vec3(.05,.16,.34)*(.5+h3)+step(abs(b.y-2.42),.045)*step(.3,fract(b.x*7.+h3))*.4; in_=0.; } // 吊着的指示牌
-     if(in_>.5){ vec3 cc=hh<.22?mix(vec3(.24,.25,.27),vec3(.12,.17,.22),h3):hh<.34?mix(vec3(.38,.37,.34),vec3(.15,.095,.05),step(.5,h3)):vec3(.035,.07,.022)*(.5+1.2*texture(tNoise,b*2.3).r); float lit_=.55+.30*b.y/2.2; room=cc*lit_*(1.-.55*step(hw-.02,abs(bf))*step(hh,.34)-.4*step(top-.03,b.y)*step(hh,.22)); } }
+     if(in_>.5){ vec3 cc=hh<.22?mix(vec3(.24,.25,.27),vec3(.12,.17,.22),h3):hh<.34?mix(vec3(.38,.37,.34),vec3(.15,.095,.05),step(.5,h3)):vec3(.035,.07,.022)*(.5+1.2*textureLod(tNoise,b*2.3,1.).r); float lit_=.55+.30*b.y/2.2; room=cc*lit_*(1.-.55*step(hw-.02,abs(bf))*step(hh,.34)-.4*step(top-.03,b.y)*step(hh,.22)); } }
    } else if(shop<.5){ if(cl) room*=mix(.26,1.5,smoothstep(.80,.97,lum)); else room*=mix(1.,.42,smoothstep(.9,3.1,q3.y)); } else room*=mix(1.,.72,smoothstep(1.8,3.1,q3.y));
+   if(shop>.5&&(id>3.5||sd>.75)){ // 店面里贴着玻璃的东西：货架、挂着的衣服、纸箱、绿植、立牌。隔着磨砂膜就是一团团影子
+    float sf=.012+.10*fr; for(int k=0;k<2;k++){ float zb=k==0?1.7:.55, tb=zb/r.z; if(tb>t) continue; vec2 b=m+r.xy*tb; if(b.x<.05||b.x>W-.05||b.y<0.) continue; float wd=k==0?1.55:1.15, bu=b.x/wd+sd*37., bi=floor(bu), bf=(fract(bu)-.5)*wd, hh=h21(vec2(bi,sd*733.+float(k)*19.)), h3=fract(hh*41.3); float top=0.,hw=.4; vec3 cc=vec3(.2);
+     if(hh<.20){ top=1.45+.35*h3; hw=wd*.40; vec2 c=vec2(floor(b.x*9.),floor(b.y/.36)); float bk=h21(c+bi); cc=mix(mix(vec3(.30,.20,.12),vec3(.45,.44,.40),h3),vec3(bk,fract(bk*7.),fract(bk*13.))*.42+.04,step(fract(b.y/.36),.72)*step(.18,bk)); }
+     else if(hh<.34){ top=1.62; hw=.44; float cx=floor(b.x*13.+.6*sin(b.y*3.)), ck=h21(vec2(cx,bi)); cc=b.y<.72+.25*ck?vec3(-1.):vec3(ck*.35,fract(ck*5.)*.30,fract(ck*11.)*.34)+.02; }
+     else if(hh<.50){ float n_=2.+floor(h3*3.); top=.42*n_-.08; hw=.24+.10*h21(vec2(bi,floor(b.y/.42))); cc=vec3(.33,.23,.13)*(.7+.5*h21(vec2(floor(b.y/.42),bi)))*(1.-.5*step(abs(fract(b.y/.42)-.03),.03)); }
+     else if(hh<.62){ top=1.2+.5*h3; hw=.10+.30*smoothstep(.45,.8,b.y/top)*textureLod(tNoise,vec2(b.y*1.1,b.x*.8)+hh,1.).r*1.4; cc=vec3(.03,.075,.025)*(.5+1.5*textureLod(tNoise,b*2.1,1.).r); }
+     else if(hh<.70){ top=1.15; hw=.24; cc=abs(b.y-.72)<.36?mix(vec3(.05),vec3(.6,.55,.42),step(.35,fract(b.y*9.+h3))*step(abs(bf),.18)):vec3(.10); }
+     if(cc.r<0.||top<.01) continue; float in_=smoothstep(top+sf,top-sf,b.y)*smoothstep(hw+sf,hw-sf,abs(bf)); room=mix(room,cc*mix(.55+.25*b.y,.45,fr)+room*.10*fr,in_*(fr>.5?.62:1.)); } }
    inside=room*warm*uEmis.w*lit+mix(vec3(dot(room,vec3(.3,.5,.2))),room,.35)*vec3(.014,.016,.020); // 关了灯只剩窗外漫进来的一点天光
    if(shop<.5&&h2>.3){ // 贴着窗台的柜子、纸箱、文件、绿植，逆光只见剪影
     float bu=m.x*1.9, bi=floor(bu), hh=h21(vec2(bi,sd*317.)), top=hh>.4?.08+.62*fract(hh*9.7)*fract(hh*23.1):0., s=step(m.y-.78,top)*step(.07,fract(bu)+hh*.3); inside=mix(inside,inside*.10+vec3(.012,.013,.016)*(1.+fract(hh*5.)*3.)*(.3+lit),s*.9); }

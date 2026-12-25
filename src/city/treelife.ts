@@ -43,6 +43,21 @@ export function createLife(ctx: Ctx, trees: Tree[], sets: TreeSet[], stump: THRE
   B.on('spell', e => { if (e.id !== 'wind' && e.id !== 'firestorm') return; if (e.phase === 'end') winds.delete(e.id); else winds.set(e.id, e.pos); });
   B.on('rewind', e => { if (e.active) { winds.clear(); return; } const n = now(); for (const L of live) { drop(L.shock, n); drop(L.loss, n); drop(L.frost, n); if (L.burn) { if (L.burn.c > n) L.burn = null; else if (L.burn.t > n) L.burn.fx = null; } while (L.gust.length && L.gust[L.gust.length - 4] > n) L.gust.length -= 4; L.busy = true; }
     if (hedge) { const b = hedge.im.geometry.getAttribute('iB') as THREE.InstancedBufferAttribute; hedge.c.forEach((c, j) => { if (c > n) { b.setW(j, 1e9); hedge!.c[j] = -1; } }); b.needsUpdate = true; } });
+  // 绿篱：推一下来回晃、结霜。事件不多，全体按 now 求值，没动静时不算
+  const hs: { c: number; x: number; y: number; z: number; r: number; k: number }[] = [], hf: { c: number; x: number; y: number; z: number; r: number }[] = []; let hold = false;
+  B.on('explosion', e => { if (!ctx.time.rewinding) { hs.push({ c: now(), x: e.pos[0], y: e.pos[1], z: e.pos[2], r: e.radius * 3 + 4, k: 0.55 * Math.min(1.5, Math.cbrt(e.strength)) }); if (hs.length > 12) hs.shift(); } });
+  B.on('freeze', e => { if (!ctx.time.rewinding) { hf.push({ c: now(), x: e.pos[0], y: e.pos[1], z: e.pos[2], r: e.radius }); if (hf.length > 24) hf.shift(); } });
+  B.on('rewind', e => { if (!e.active) { drop(hs, now()); drop(hf, now()); hold = true; } }); B.on('reset', () => { hs.length = hf.length = 0; hold = true; });
+  function hedges(n: number) {
+    if (!hedge) return; const run = ctx.time.rewinding && hs.length + hf.length > 0 || hs.some(e => n - e.c < 6) || hf.some(e => n - e.c < 6) || winds.size > 0; if (!run && !hold) return; hold = run;
+    const a = hedge.im.geometry.getAttribute('iA') as THREE.InstancedBufferAttribute, c = hedge.im.geometry.getAttribute('iC') as THREE.InstancedBufferAttribute, W0 = winds.values().next().value as V3 | undefined;
+    for (let j = 0; j < hedge.list.length; j++) {
+      const p = hedge.list[j].pos; let bx = 0, bz = 0, sh = 0, fz = 0; for (const e of hs) { const x = p[0] - e.x, y = p[1] - e.y, z = p[2] - e.z, d = Math.sqrt(x * x + y * y + z * z) || 1, t = n - e.c - d / 110; if (d > e.r || t < 0 || t > 6) continue; const f = (1 - d / e.r) ** 2 * e.k, w = f * (Math.sin(t * 7.5 + j) * Math.exp(-t * 1.3) + 0.8 * Math.exp(-t * 7)); bx += x / d * w; bz += z / d * w; sh += f * Math.exp(-t * 1.1); }
+      if (W0) { const x = p[0] - W0[0], z = p[2] - W0[2], d = Math.hypot(x, z) || 1, f = Math.max(0, 1 - d / 20) ** 1.5 * (0.8 + 0.4 * Math.sin(n * 8 + j)); bx += z / d * f * 0.5; bz -= x / d * f * 0.5; sh += f; }
+      for (const e of hf) { const d = Math.sqrt((p[0] - e.x) ** 2 + (p[1] - e.y) ** 2 + (p[2] - e.z) ** 2); if (d < e.r + 0.6) fz = Math.max(fz, clamp((n - e.c - d * 0.16) / 1.8) * clamp(1.15 - 0.4 * d / e.r)); }
+      a.setXYZW(j, bx, bz, 0.35 * (1 - 0.92 * fz), Math.min(1.6, sh)); c.setZ(j, fz);
+    } a.needsUpdate = c.needsUpdate = true;
+  }
   B.on('reset', () => { winds.clear(); fly.clear(); for (const L of live) { L.shock.length = L.loss.length = L.frost.length = L.gust.length = 0; L.burn = null; L.deadAt = Infinity; L.busy = true; } if (hedge) { const b = hedge.im.geometry.getAttribute('iB') as THREE.InstancedBufferAttribute; for (let j = 0; j < b.count; j++) b.setW(j, 1e9); hedge.c.fill(-1); b.needsUpdate = true; } });
   // 主相机按远近各画各的；倒影、阴影、俯视图一律用简模
   const main = () => ctx.render.camera; for (const s of sets) { for (const [j, m] of s.far.im.entries()) { const all = s.mine.length, full = m.geometry.index!.count, thin = j ? Math.floor(full * 0.22 / 6) * 6 : full; /* 俯视高度图里叶片是实心的方块，只画两成，树下才是斑驳的暗而不是一团死黑 */ m.onBeforeRender = (_r, _s, c) => { m.count = c === main() ? s.far.n : all; m.geometry.setDrawRange(0, (c as THREE.OrthographicCamera).isOrthographicCamera ? thin : full); }; m.onBeforeShadow = () => { m.count = all; m.geometry.setDrawRange(0, full); }; } for (const m of s.near.im) m.onBeforeRender = (_r, _s, c) => { m.count = c === main() ? s.near.n : 0; }; }
@@ -61,7 +76,7 @@ export function createLife(ctx: Ctx, trees: Tree[], sets: TreeSet[], stump: THRE
   return {
     shrubs(im: THREE.InstancedMesh, list: { pos: V3; s: number }[]) { hedge = { im, list, c: new Float32Array(list.length).fill(-1) }; },
     update() {
-      const n = now(), cam = ctx.render.camera.getWorldPosition(D.set(0, 0, 0)), cx = cam.x, cy = cam.y, cz = cam.z; tick++;
+      const n = now(), cam = ctx.render.camera.getWorldPosition(D.set(0, 0, 0)), cx = cam.x, cy = cam.y, cz = cam.z; tick++; hedges(n);
       if (!ctx.time.rewinding) for (const [id, p] of winds) for (let i = 0; i < trees.length; i++) { const t = trees[i], L = live[i], x = t.home.x - p[0], z = t.home.z - p[2], d = Math.hypot(x, z) || 1, f = clamp(1 - d / 30); if (f <= 0) continue; const g = L.gust, m = g.length; if (m && n - g[m - 4] < 1 / 12) continue; const w = 1.5 * f ** 1.3, u = 0.75 + 0.35 * Math.sin(n * 2.7 + i) + 0.2 * Math.sin(n * 7.1 + i * 2), dt = m ? Math.min(0.2, n - g[m - 4]) : 0.08, was = m ? g[m - 1] : 0; g.push(n, (z / d - 0.45 * x / d) * w * u, (-x / d - 0.45 * z / d) * w * u, was + (0.93 - was) * Math.min(1, f * f * dt * 0.9)); if (g.length > 4 * 900) g.splice(0, 400); L.busy = true; if (rnd() < f * f * 0.8) { L.mat.compose(L.pos, L.quat, S.setScalar(t.s)); const v = 14 * f; for (let j = 0; j < 4; j++) { W.copy(t.cards[Math.floor(rnd() * t.cards.length)]).applyMatrix4(L.mat); fly.add(n + rnd() * 0.08, W, (z / d - 0.3 * x / d) * v, 2 + rnd() * 5 * f, (-x / d - 0.3 * z / d) * v, rnd()); } } if (id === 'firestorm' && d < 6.5) ignite(i, [p[0], 2.5, p[2]], 0.2); }
       let any = false; const touched = [false, false, false];
       for (let i = 0; i < trees.length; i++) { const t = trees[i], L = live[i]; if (L.busy || (tick + i) % 6 === 0) { const was = L.busy; solve(t, i, L, n); if (was || L.busy) touched[t.proto] = true; } const d = Math.hypot(t.home.x - cx, t.home.y + 3 - cy, t.home.z - cz), near = d < (L.near ? NEAR + 2 : NEAR); if (near !== L.near) { L.near = near; dirtyOrder = true; } }

@@ -15,6 +15,11 @@ export function asset(name: string): Promise<BuildingAsset | null> {
 }
 /** 有开门的版本就用，没有就用普通的（探测失败不警告） */
 async function openVariant(a: string): Promise<string> { try { const r = await fetch(`${import.meta.env.BASE_URL}assets/city/${a}_open.json`, { method: 'HEAD' }); return r.ok && /json/.test(r.headers.get('content-type') ?? '') ? a + '_open' : a; } catch { return a; } }
+/** 灯箱、布旗各有几家店的面：按摆放次序挑，二十五米内尽量不重样 */
+const FACES: Record<string, string[]> = { stand_sign: ['', '_b', '_c', '_d', '_e'], nobori: ['', '_b', '_c', '_d', '_e', '_f'], bicycle: ['', '_b', '_c', ''] };
+export function faces(items: Item[]): Map<Item, string> {
+  const out = new Map<Item, string>(); for (const [a, F] of Object.entries(FACES)) { const L = items.filter(i => i.a === a); if (a === 'bicycle') { L.forEach((q, n) => { const h = Math.abs(Math.sin(n * 91.7 + 1.3) * 4375.5) % 1; out.set(q, a + F[Math.floor(h * F.length)]); }); continue; } /* 自行车随便停，颜色不排队 */ L.forEach((q, n) => { let best = 0, bs = 1e9; F.forEach((_, k) => { let s = ((n * 7 + k * 3) % F.length) * 0.02; for (let j = 0; j < n; j++) if (out.get(L[j]) === a + F[k]) s += Math.exp(-Math.hypot(L[j].p[0] - q.p[0], L[j].p[2] - q.p[2]) / 12); if (s < bs) { bs = s; best = k; } }); out.set(q, a + F[best]); }); } return out;
+}
 export interface Placed { item: Item; asset: BuildingAsset; id: number }
 export async function placeAll(ctx: Ctx): Promise<{ placed: Placed[]; filled: Set<string> }> {
   await loadHeight(); const placed: Placed[] = [], filled = new Set<string>(), jobs: Promise<void>[] = [];
@@ -22,7 +27,7 @@ export async function placeAll(ctx: Ctx): Promise<{ placed: Placed[]; filled: Se
   for (const i of layout.items) if (i.p[1] <= 0.15) i.p[1] = groundY(i.p[0], i.p[2]);
   const spawn = (item: Item, opts?: { static?: boolean }, ref = item) => { jobs.push(asset(item.a).then(async s => { if (!s) return; const id = await ctx.destruction.spawn(item.a, item.p, item.yaw, opts); placed.push({ item: ref, asset: s, id }); })); };
   for (const b of layout.buildings) jobs.push(asset(b.a).then(async s => { if (!s) return; const d = s.size[2] / 2; filled.add(b.slot); const p: V3 = [b.front[0] - Math.sin(b.yaw) * d, 0, b.front[1] - Math.cos(b.yaw) * d], id = await ctx.destruction.spawn(b.a, p, b.yaw); placed.push({ item: { a: b.a, p, yaw: b.yaw }, asset: s, id }); }));
-  for (const i of layout.items) { if (i.door) jobs.push(openVariant(i.a).then(a => { spawn({ ...i, a }, undefined, i); })); else spawn(i); }
+  const face = faces(layout.items); for (const i of layout.items) { const f = face.get(i); if (f) spawn({ ...i, a: f }, undefined, i); else if (i.door) jobs.push(openVariant(i.a).then(a => { spawn({ ...i, a }, undefined, i); })); else spawn(i); }
   // 护栏：沿折线按资产长度首尾相接
   jobs.push(asset('guardrail').then(s => { if (!s) return; const alongX = s.size[0] >= s.size[2], L = Math.max(s.size[0], s.size[2]); for (const run of layout.guardrail) { let i = 0, prev = run[0]; while (i < run.length - 1) { let j = i + 1; while (j < run.length && Math.hypot(run[j][0] - prev[0], run[j][1] - prev[1]) < L) j++; if (j >= run.length) break; const dx = run[j][0] - prev[0], dz = run[j][1] - prev[1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, e: [number, number] = [prev[0] + ux * L, prev[1] + uz * L]; spawn({ a: 'guardrail', p: [prev[0] + ux * L / 2, groundY(prev[0] + ux * L / 2, prev[1] + uz * L / 2), prev[1] + uz * L / 2], yaw: alongX ? Math.atan2(-uz, ux) : Math.atan2(ux, uz) }); prev = e; i = j - 1; } } }));
   const R = layout.rail;

@@ -80,36 +80,62 @@ def vending(name='vending', c=sd(3), rs=5, hot0=6):
     for i, (x, y, z) in enumerate(((-.3, .5, -.1), (-.12, .55, 0), (.05, .45, -.12), (.2, .6, .02), (.32, .5, -.15), (-.2, .3, .0), (.1, .28, -.05))): j = A.put('can', (x, y, z), R=rot('z', 90) @ rot('x', i * 50)); A.link(0, j, 1.5)
     A.lights = [dict(pos=[0, 1.3, .9], color=[.92, .97, 1], intensity=10, range=4)]; return A
 
-def bag(r, sx, sy, sz, seed, sdc):
-    """垃圾袋：袋口放射的竖褶、装的东西顶出来的鼓包、底下坠出来压平，扎口上面散开的一圈皱边"""
-    q = np.random.default_rng(seed); nu, nv = 26, 13; k1 = int(q.integers(9, 13)); ph = q.uniform(0, 6.28, 6); D = q.normal(size=(9, 3)); D[:, 1] = -abs(D[:, 1]) * .5 - .1 + q.uniform(-.2, .5, 9); D /= np.linalg.norm(D, axis=1, keepdims=True); am = q.uniform(.05, .13, 9); W_ = q.normal(size=(7, 3)) * 7; P = np.zeros((nv + 1, nu, 3)); DR = np.zeros((nv + 1, nu)); lean = q.uniform(-.10, .10, 2)
-    for i in range(nv + 1):
-        t = math.pi * (i / nv) ** .92
-        for j in range(nu):
-            a = 2 * math.pi * j / nu; v = np.array([math.sin(t) * math.cos(a), -math.cos(t), math.sin(t) * math.sin(a)]); up = max(0., (t / math.pi - .38) / .62); lump = sum(m * max(0, (v @ d - .72) / .28) ** 1.5 for m, d in zip(am, D)); pl = up ** 1.3 * (.115 * abs(math.sin(k1 * a / 2 + ph[0] + .7 * math.sin(3 * t))) + .055 * abs(math.sin((k1 + 5) * a / 2 + ph[1]))) * math.sin(t) ** .4 * -1; cr = sum(.019 * abs(math.sin(v @ w + p)) for w, p in zip(W_, ph.tolist() + [1.])) - .066
-            v = v * (1 + lump + pl + cr); neck = max(0, (t / math.pi - .86) / .14); v[1] = v[1] * (1 - .10 * up) + .16 * neck ** 1.5; v[0] *= 1 - .45 * neck; v[2] *= 1 - .45 * neck; P[i, j] = v * (sx, sy, sz); DR[i, j] = np.clip(-(pl + cr) * 4 + lump * .8, 0, .5)
-    P[:, :, 1] = np.where(P[:, :, 1] < -sy * .5, -sy * .5 + (P[:, :, 1] + sy * .5) * .10, P[:, :, 1]); low = np.clip((-P[:, :, 1] + .1) / .6, 0, 1); P[:, :, 0] *= 1 + .10 * low; P[:, :, 2] *= 1 + .10 * low; P[:, :, 1] -= P[:, :, 1].min(); hh = P[:, :, 1] / P[:, :, 1].max(); P[:, :, 0] += lean[0] * hh; P[:, :, 2] += lean[1] * hh; P *= r; fs = []
-    for i in range(nv):
-        for j in range(nu):
-            k = (j + 1) % nu; Q = [P[i, j], P[i + 1, j], P[i + 1, k], P[i, k]]
-            fs.append(np.array([P[0].mean(0), Q[1], Q[2]] if i == 0 else Q))
-    tp = P[-1].mean(0); R0 = P[-1]; kn = []; m = 16; tw = tp + (0, .010, 0)
-    for lv, (rr, yy, rag) in enumerate(((.022, .012, 0), (.034, .045, .3), (.060, .082, .5), (.078, .098, .7))): kn.append(np.array([tw + (rr * (1 + rag * q.uniform(-.5, .6)) * math.cos(a), yy + rag * q.uniform(-.018, .018), rr * (1 + rag * q.uniform(-.5, .6)) * math.sin(a)) for a in np.arange(m) * 2 * math.pi / m]))
-    c = soup(smooth([np.array(f) for f in fs], 34), PLASTIC, sdc); dk = {tuple(np.round(P[i, j], 4)): DR[i, j] for i in range(nv + 1) for j in range(nu)}
-    for f in c.f:
-        for v in f.A: v[9] = dk.get(tuple(np.round(v[:3], 4)), 0)
-    for f in c.f: f.A[:, 6:8] *= .45
-    c.body = True; ruf = [np.array([a[j], a[(j + 1) % m], b[(j + 1) % m], b[j]]) for a, b in zip(kn[:-1], kn[1:]) for j in range(m)]; ro = smooth(ruf, 40); k2 = [soup(ro, PLASTIC, sdc), soup(flip(ro), PLASTIC, sdc), lathe([(R0[:, 0].std() * 1.5 + .012, -.012), (.022, .0), (.018, .012), (.024, .022)], tw, n=10, lay=PLASTIC, seed=sdc)]; return [c] + [x.detail() for x in k2]
+BAGS = None
+FILM = lambda i: (i + .985) / 8   # 塑料层的种子小数大于 .97 = 半透的薄膜：COLOR_0.g 当"里面的东西贴得多紧"用（渲染 material.ts 认这个）
+def film(name, sdc, both=False, y0=0.):
+    """布料模拟出来的袋子（assets-src/skyline/bag_sim.py 写的 bags.npz）。每个顶点带法线和贴紧程度"""
+    global BAGS
+    if BAGS is None: BAGS = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bags.npz'))
+    V, N, F, C = (BAGS[f'{name}_{k}'].astype(float) for k in 'vnfc'); F = F.astype(int); F = F[(V[F][:, :, 1] > -.012).all(1)] if name.endswith('_t') else F; V = V.copy(); V[:, 1] -= V[F][:, :, 1].min() - y0; fs = []   # 破袋上撕下来的小片掉没了，不要
+    G = np.zeros_like(V); g_ = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); [np.add.at(G, F[:, k], g_) for k in range(3)]; G /= np.linalg.norm(G, axis=1, keepdims=True) + 1e-12; G *= np.sign((G * N).sum(1, keepdims=True) + 1e-9); N = G * .7 + N * .3; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9   # 减面后的网格自己的法线为主，细网格的褶皱掺一点
+    for t in F:
+        P = V[t]
+        if np.linalg.norm(newell(P)) < 1e-9: continue
+        A = mk(P, N[t]); g = newell(P); A = A if g @ N[t].sum(0) > 0 else A[::-1].copy(); uvbox(A, unit(g), np.zeros(3)); k = C[t] if g @ N[t].sum(0) > 0 else C[t][::-1]; A[:, 9] = k * .8; fs.append(Face(A, PLASTIC, sdc, 'film'))
+        if both: B = A[::-1].copy(); B[:, 3:6] *= -1; fs.append(Face(B, PLASTIC, sdc, 'film'))
+    c = Comp(fs, False); return c
+def wad(r, R_, lay=FABRIC, seed=sd(0)):
+    """团成一团的纸、塑料膜"""
+    n, m = 9, 6; P = np.array([[R_ * (1 + r.uniform(-.28, .18)) * np.array([math.sin(math.pi * i / m) * math.cos(2 * math.pi * (j + .5 * (i % 2)) / n), .82 * math.cos(math.pi * i / m), math.sin(math.pi * i / m) * math.sin(2 * math.pi * (j + .5 * (i % 2)) / n)]) for j in range(n)] for i in range(m + 1)]); P[0] = P[0].mean(0); P[-1] = P[-1].mean(0); fs = []
+    for i in range(m):
+        for j in range(n):
+            k = (j + 1) % n
+            for T in ([P[i, j], P[i, k], P[i + 1, j]], [P[i, k], P[i + 1, k], P[i + 1, j]]):
+                T = np.array(T); g = newell(T)
+                if np.linalg.norm(g) > 1e-7: fs.append(T if g @ T.mean(0) > 0 else T[::-1])
+    return soup(smooth(fs, 24), lay, seed)
+def spill(name, seed, sdc):
+    """重击就破：瘪下去的破袋子，加漏出来的纸盒、塑料瓶、铝罐、便当盒、团成球的纸"""
+    def brk(p, _):
+        r = np.random.default_rng(seed); c0 = p.c; put = lambda comps, t, R=None, box=1.: seal(p, [f for c in comps for f in (c.xf(R if R is not None else np.eye(3), np.array(t) - c0)).f], box); h0 = p.half[1] * 2
+        put([film(name + '_t', sdc, True)], (0, .002, 0), None, .82)
+        w, h, d = r.uniform(.09, .13), r.uniform(.05, .08), r.uniform(.07, .1); k = sd(4 if r.random() < .6 else 6, r.uniform(.2, .8)); bx = [box(-w, w, -h, h, -d, d, FABRIC, .004, {'+z': pack(int(r.integers(12, 20)), 0.)}, seed=k), card([(-w, h, d), (w, h, d), (w * .9, h + .05, d + .07), (-w * .9, h + .05, d + .07)], FABRIC, None, k, both=True), card([(-w, h + .0012, -.022), (w, h + .0012, -.022), (w, h + .0012, .022), (-w, h + .0012, .022)][::-1], PLASTIC, None, sd(2))]
+        put(bx, (-.08, h0 * .42, .05), rot('y', r.uniform(0, 180)) @ rot('x', r.uniform(-30, 30)), .9)
+        for i, (b, x, y, z) in enumerate(((True, .10, .30, -.04), (True, .02, .45, -.10), (False, .12, .5, .06))): put([q.xf(None, (0, -.09 if b else -.06, 0)) for q in drink(0, 0, 0, b, r, em=0., n=9)], (x, h0 * y, z), rot('z', r.uniform(40, 140)) @ rot('y', r.uniform(0, 360)), .95)
+        put([box(-.105, .105, -.022, .022, -.075, .075, PLASTIC, .006, {'+y': pack(int(r.integers(15)), 0.)}, seed=sd(5)), box(-.108, .108, .016, .021, -.078, .078, PLASTIC, 0, seed=sd(0))], (-.10, h0 * .5, -.09), rot('x', r.uniform(-50, 50)) @ rot('z', r.uniform(-60, 60)), .9)
+        for i in range(3): put([wad(r, r.uniform(.035, .062), *((FABRIC, sd(0, .3 + .2 * i)) if i < 2 else (PLASTIC, sd(0))))], (r.uniform(-.12, .12), h0 * r.uniform(.25, .7), r.uniform(-.12, .12)), None, .9)
+        ms = [.35, .5, .06, .05, .04, .12, .02, .02, .015]; tot = sum(ms)
+        for c, m in zip(p.chunks, ms): c['vol'] = m / tot
+    return brk
 def trash():
-    A = Asset('trash'); sp = [('bag_a', .27, 1.12, .95, 1., 3, sd(0)), ('bag_b', .25, 1.18, .82, 1.05, 8, sd(7)), ('bag_c', .25, 1.02, 1.0, .98, 13, sd(2))]
-    for n, r, a, b, c, s_, k in sp: A.proto(n, 'prop', 'plastic', bag(r, a, b, c, s_, k), .15, 'hull', 0, mass=4.5, brk='keep')
-    r = np.random.default_rng(3); cb = []; y = 0; CB = lambda: FABRIC
+    A = Asset('trash'); sp = [('bag_a', FILM(0), 3), ('bag_b', FILM(7), 8), ('bag_c', FILM(2), 13)]
+    for n, k, s_ in sp:
+        A.proto(n, 'prop', 'plastic', [film(n, k)], .5, 'hull', 9, mass=4.5, brk=spill(n, s_, k)); pr = A.protos[n]
+        pr.lowf = lambda p, n=n, k=k: [f for f in film(n + '_l', k).xf(None, -p.c).f]
+    r = np.random.default_rng(3); cb = []; y = 0
     for i in range(8):  # 压扁的纸箱：两层面纸夹瓦楞，摞得不齐
         h = r.uniform(.010, .022); t, u, a = r.uniform(-.03, .03), r.uniform(-.03, .03), r.uniform(-5, 5); w, dd = r.uniform(.28, .36), r.uniform(.22, .27); s_ = sd(4 if r.random() < .75 else 6, r.uniform(.1, .9)); cb += [k.xf(rot('y', a), (t, y, u)) for k in (box(-w, w, 0, h, -dd, dd, FABRIC, 0, {'+x': SHUTTER, '-x': SHUTTER}, seed=s_), box(-w, w, h, h + .0015, -.004, .004, PLASTIC, 0, seed=sd(2)))]; y += h + .003
     cb += [card([(-.12, y + .0005, .16), (.12, y + .0005, .16), (.12, y + .0005, .04), (-.12, y + .0005, .04)], pack(18, 0.)), tube([(-.37, y * .4, 0), (-.365, y + .004, .0), (.365, y + .004, .0), (.37, y * .4, 0)], .004, 4, PLASTIC, WH_), tube([(0, y * .4, -.28), (0, y + .004, -.272), (0, y + .004, .272), (0, y * .4, .28)], .004, 4, PLASTIC, WH_)]
     A.proto('cardboard', 'prop', 'wood', cb, .15, 'box', 3, mass=6, cap=FABRIC); A.protos['cardboard'].cells = 1
-    for n, x, z, yw in (('bag_a', -.42, 0, 10), ('bag_b', .12, .1, 80), ('bag_c', -.12, -.42, 200), ('bag_a', .55, -.28, 140), ('bag_b', -.6, -.45, 30), ('bag_c', .62, .3, 300)): A.put(n, (x, 0, z), yw)
-    A.put('bag_a', (-.12, .33, -.12), 250); A.put('cardboard', (.05, 0, .62), 12); return A
+    for n, x, z, yw in (('bag_a', -.44, 0, 10), ('bag_b', .12, .1, 80), ('bag_c', -.12, -.45, 200), ('bag_a', .57, -.30, 140), ('bag_b', -.62, -.47, 30), ('bag_c', .64, .3, 300)): A.put(n, (x, 0, z), yw)
+    bake0 = A.bake
+    def bake(**k):   # 烘完把同一点在各个三角形上的遮蔽抹平，不然一片片三角形明暗不一
+        bake0(**k)
+        for n in ('bag_a', 'bag_b', 'bag_c'):
+            fs = A.protos[n].faces(); V = np.concatenate([f.A for f in fs]); _, inv = np.unique(np.round(V[:, :3], 4), axis=0, return_inverse=True); inv = inv.reshape(-1); cnt = np.bincount(inv); M = np.stack([np.bincount(inv, V[:, c]) / cnt for c in (8, 9, 11)], 1)[inv]; o = 0
+            for f in fs: f.A[:, [8, 9, 11]] = M[o:o + len(f.A)]; o += len(f.A)
+    A.bake = bake
+    A.put('bag_a', (-.12, .27, -.12), 250, R=rot('y', 250) @ rot('x', 14)); A.put('cardboard', (.05, 0, .66), 12); return A
 
 def bicycle():
     A = Asset('bicycle'); fr = sd(4); R_ = .33; wb = .55; AL = lambda pts, r, n=6: tube(pts, r, n, CAR, sd(2))
@@ -131,7 +157,13 @@ def bicycle():
     f += [tube([(x, by, z0), (x * 1.2, by + .24, z1)], .0025, 3, CAR, sd(2), ends=False) for x in np.linspace(-.15, .15, 9) for z0, z1 in ((bz - .11, bz - .15), (bz + .11, bz + .16))] + [tube([(s_ * .15, by, z), (s_ * .19, by + .24, z * 1.04 - .02)], .0025, 3, CAR, sd(2), ends=False) for s_ in (-1, 1) for z in np.linspace(bz - .08, bz + .08, 5)] + [AL([(s_ * .08, by, bz - .06), fa + (s_ * .055, .02, .0)], .006, 5) for s_ in (-1, 1)]
     zr = -wb - (R_ + .031) * math.cos(math.radians(14)); yr = R_ + (R_ + .031) * math.sin(math.radians(14)); f += [AL([ra + (s_ * .06, 0, 0), ra + (s_ * .07, .40, -.05)], .006, 5) for s_ in (-1, 1)] + [AL([(s_ * .07, R_ + .40, -wb - .24), (s_ * .07, R_ + .40, -wb + .20), (0, .74, -.24)], .006, 5) for s_ in (-1, 1)] + [AL([(-.07, R_ + .40, z), (.07, R_ + .40, z)], .005, 4) for z in (-wb - .24, -wb - .1, -wb + .05, -wb + .18)] + [AL([ra + (-.07, 0, 0), (-.13, .015, -wb - .16)], .009, 5), box(-.022, .022, yr - .02, yr + .035, zr - .026, zr - .004, PLASTIC, .005, seed=sd(3)), box(-.010, .010, yr - .03, yr + .01, zr - .006, zr + .010, CAR, 0, seed=sd(2)), lathe([(0, -.02), (.018, -.02), (.030, .02), (.033, .035), (.028, .037), (.020, .020), (0, .016)], (0, .62, wb + .07), 'z', 12, CAR, sd(2)), AL([(0, .62, wb + .05), (0, .66, wb - .04)], .006, 5), box(-.05, .05, .52, .60, -.262, -.254, PLASTIC, .003, {'-z': pack(25, 0.)}, seed=WH_)]
     for q in f: q.body = True
-    A.proto('frame', 'prop', 'steel', f, .6, 'box', 2, mass=15, bend=22); A.put('frame'); A.put('wheel', (0, 0, wb)); A.put('wheel', (0, 0, -wb)); return A
+    def tint(s2):   # 换一种车架漆
+        o = [q.copy() for q in f]
+        for q in o:
+            q.body = True
+            for x in q.f: x.seed = s2 if x.lay == PAINT and abs(x.seed - fr) < 1e-6 else x.seed
+        return o
+    fb, fc = tint(sd(3)), tint(sd(0)); A.proto('frame', 'prop', 'steel', f, .6, 'box', 2, mass=15, bend=22); A.proto('frame_b', 'prop', 'steel', fb, .6, 'box', 2, mass=15, bend=22); A.proto('frame_c', 'prop', 'steel', fc, .6, 'box', 2, mass=15, bend=22); A.alias = [('bicycle' + k, {'frame': 'frame' + k}) for k in ('_b', '_c')]; A.put('frame'); A.put('wheel', (0, 0, wb)); A.put('wheel', (0, 0, -wb)); return A
 
 def planter():
     LEAF_HI[0] = False
@@ -242,7 +274,9 @@ def cone():
     A = Asset('cone'); rd = sd(3); A.proto('cone', 'prop', 'plastic', [box(-.19, .19, 0, .035, -.19, .19, PLASTIC, .012, seed=rd), lathe([(.145, .035), (.14, .06), (.108, .25), (.1, .3, PLASTIC, 0, WH_), (.083, .4), (.066, .5, PLASTIC, 0, WH_), (.055, .565), (.032, .69), (.02, .7), (0, .7)], n=18, lay=PLASTIC, seed=rd)], .3, 'hull', mass=1.6); A.put('cone'); return A
 
 def stand_sign():
-    A = Asset('stand_sign'); b = signbox(.5, 1.0, .2, 'p_stand', 1., PAINT, DG); A.proto('box', 'sign', 'plastic', [q.xf(t=(0, .72, 0)) for q in b], .25, 'box', mass=13)
+    A = Asset('stand_sign')   # 面板换五家店，同一个 GLB
+    for k, c in (('', 'p_stand'), ('_b', 'p_hair'), ('_c', 'p_karaoke'), ('_d', 'p_highball'), ('_e', 'p_izakaya')): A.proto('box' + k, 'sign', 'plastic', [q.xf(t=(0, .72, 0)) for q in signbox(.5, 1.0, .2, c, 1. if k != '_e' else .7, PAINT, DG)], .25, 'box', mass=13)
+    A.alias = [('stand_sign' + k, {'box': 'box' + k}) for k in ('_b', '_c', '_d', '_e')]
     A.proto('base', 'prop', 'steel', [box(-.27, .27, .07, .12, -.2, .2, PAINT, .01, seed=DG), box(-.2, .2, .12, .22, -.04, .04, PAINT, 0, seed=DG)] + [cyl((x - .015, .035, z), (x + .015, .035, z), .035, 10, RUBBER) for x in (-.23, .23) for z in (-.16, .16)] + [box(x - .02, x + .02, .03, .07, z - .01, z + .01, GALV, 0) for x in (-.23, .23) for z in (-.16, .16)] + [tube([(.2, .1, -.2), (.35, .012, -.3), (.6, .01, -.7)], .008, 4, RUBBER)], .5, 'box', mass=15); A.put('box'); A.put('base'); A.lights = [dict(pos=[0, .8, .6], color=[1, .75, .6], intensity=8, range=3.5)]; return A
 
 def phone_booth():
@@ -278,7 +312,8 @@ def bus_stop():
         ed = [(u, 0) for u in us] + [(1, k) for k in range(1, len(pf))] + [(u, len(pf) - 1) for u in us[::-1][1:]] + [(0, k) for k in range(len(pf) - 1)[::-1]]; Q += [np.array([pt(*a_, .012), pt(*b_, .012), pt(*b_, 0), pt(*a_, 0)]) for a_, b_ in zip(ed[:-1], ed[1:])]
         bn += [soup(smooth(Q, 45), PLASTIC, sd(4)), box(x0 + .14, x0 + .34, .37, .40, -.10, .10, PAINT, .004, seed=DG)] + [cyl((x0 + .24 + q, .411, .0), (x0 + .24 + q, .417, .0), .011, 6, CAR, seed=sd(2)).detail() for q in (-.07, .07)]
     leg = [k for x in (.80, 2.00) for k in (tube(spl([(x, .02, .20), (x, .10, .13), (x, .35, .02)], 4), .020, 7, PAINT, DG), tube(spl([(x, .02, -.24), (x, .10, -.15), (x, .35, -.02)], 4), .020, 7, PAINT, DG), box(x - .03, x + .03, 0, .02, .17, .24, RUBBER, .004), box(x - .03, x + .03, 0, .02, -.28, -.21, RUBBER, .004))]
-    A.proto('bench', 'prop', 'plastic', bn + [box(.55, 2.18, .33, .37, -.03, .03, PAINT, .006, seed=DG)] + leg, .5, 'box', 3, mass=38); A.put('bench'); return A
+    up = lambda f: f.A[:, 1].mean() > .445 and f.A[:, 2].mean() < -.1; seat = [Comp([f for f in c.f if not up(f)], c.convex, c.body) for c in bn]; back = [Comp([f for f in c.f if up(f)], False, c.body) for c in bn]   # 椅面和靠背分成两件：碰撞盒各归各，东西才放得上椅面
+    A.proto('bench', 'prop', 'plastic', [c for c in seat if c.f] + [box(.55, 2.18, .33, .37, -.03, .03, PAINT, .006, seed=DG)] + leg, .5, 'box', 3, mass=30); A.put('bench'); A.proto('back', 'prop', 'plastic', [c for c in back if c.f], .5, 'box', 3, mass=8); A.link(A.put('back'), 3, 3.); return A
 
 def road_sign():
     A = Asset('road_sign'); foot(A, 0, 0, .13); p = [tube([(0, .015, 0), (0, 3.2, 0)], .03, 8, PAINT, WH_)]
@@ -305,16 +340,17 @@ def crates():
 def nobori():
     """布旗：注水底座加旗杆"""
     A = Asset('nobori'); A.proto('base', 'prop', 'plastic', [cyl((0, 0, 0), (0, .11, 0), .19, 16, PLASTIC, seed=sd(0), bev=.02), cyl((0, .11, 0), (0, .2, 0), .035, 8, PLASTIC, seed=sd(0))], .4, 'box', mass=13); A.put('base'); P = [tube([(0, .12, 0), (0, 2.45, 0)], .013, 6, PLASTIC, sd(0)), tube([(0, 2.38, 0), (.56, 2.38, 0)], .008, 5, PLASTIC, sd(0))]
-    n = 8
-    for s_ in (0,):
-        a = ATLAS['v_ramen']; ys_ = np.linspace(.5, 2.36, n + 1); xs_ = np.linspace(.02, .54, 4); g = lambda x, y: .035 * math.sin(y * 4.2 + x * 5) * (x / .54); fs = []
+    n = 8   # 布面换六家店
+    for k, cn in (('', 'v_ramen'), ('_b', 'v_izakaya'), ('_c', 'v_karaoke'), ('_d', 'v_yakiniku'), ('_e', 'v_drug'), ('_f', 'v_fortune')):
+        a = ATLAS[cn]; ys_ = np.linspace(.5, 2.36, n + 1); xs_ = np.linspace(.02, .54, 4); g = lambda x, y: .035 * math.sin(y * 4.2 + x * 5) * (x / .54); fs = []
         for i in range(n):
             for j in range(3):
                 q = [(xs_[j], ys_[i]), (xs_[j + 1], ys_[i]), (xs_[j + 1], ys_[i + 1]), (xs_[j], ys_[i + 1])]; N = []
                 for x, y in q: e = .01; N.append(unit([-(g(x + e, y) - g(x - e, y)) / (2 * e), -(g(x, y + e) - g(x, y - e)) / (2 * e), 1]))
                 U = [[a[0] + (a[2] - a[0]) * (x - .02) / .52, a[3] - (a[3] - a[1]) * (y - .5) / 1.86] for x, y in q]; F = mk([(x, y, g(x, y)) for x, y in q], np.array(N), U, .05); fs.append(Face(F, SIGN, .5)); B = F[::-1].copy(); B[:, 3:6] *= -1; fs.append(Face(B, SIGN, .5))
         cl = Comp(fs, False)
-    A.proto('flag', 'prop', 'fabric', P + [cl], .1, 'box', mass=1.1); A.put('flag'); return A
+        A.proto('flag' + k, 'prop', 'fabric', [q.copy() for q in P] + [cl], .1, 'box', mass=1.1)
+    A.alias = [('nobori' + k, {'flag': 'flag' + k}) for k in ('_b', '_c', '_d', '_e', '_f')]; A.put('flag'); return A
 
 def postbox():
     """虚构邮筒：红色立式双投口"""

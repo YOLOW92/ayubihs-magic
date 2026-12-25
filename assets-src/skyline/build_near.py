@@ -220,6 +220,97 @@ def facade(w, H, st, r, front):
     if st['poster'] and L > 9 and H > 16:   # 墙面大幅广告，只给一部分楼
         c = pick('poster', r); h = min(H-9, r.uniform(8, 13)); u = r.uniform(1.2, max(1.3, L-1.2-h/2)); y = r.uniform(6, max(6.1, H-1.5-h))
         if u+h/2 < L-.4 and not clash(st, u, u+h/2): w.box(u-.12, u+h/2+.12, y-.12, y+h+.12, .1, .32, GAL, .3, 'flrtb'); w.quad(u, u+h/2, y, y+h, .33, SIGN, r.random(), em=.42, uv=c)
+def blob(w, r, u, y, ru, rh, d, lay, seed, ao=(.45, 1.), n=19, d1=None, g=None, em=0., turn=None, rag=1.):
+    """一块边缘参差的补丁或缺口：中心一点、外圈一圈，边上有大弯也有碎齿。上沿压暗，看着像凹进去的"""
+    a = np.arange(n)*2*math.pi/n+r.uniform(-.1, .1, n); f = r.uniform(0, 6.28, 3); k = 1+rag*(.26*np.sin(2*a+f[0])+.17*np.sin(3*a+f[1])+.10*np.sin(7*a+f[2])+r.uniform(-.17, .15, n)); q = r.uniform(-.6, .6) if turn is None else turn; X, Z = np.cos(a)*ru*k, np.sin(a)*rh*k
+    U = np.clip(u+X*math.cos(q)-Z*math.sin(q), .02, w.L-.02); Y = np.maximum(.02, y+X*math.sin(q)+Z*math.cos(q)); g = w.g if g is None else g; A = lambda q: ao[1]+(ao[0]-ao[1])*np.clip((q-y)/max(rh, .01)*.5+.5, 0, 1)
+    for i in range(n):
+        j = (i+1) % n; p = [w.P(u, y, d if d1 is None else d1), w.P(U[i], Y[i], d), w.P(U[j], Y[j], d), w.P(U[j], Y[j], d)]; emit(w.key, 'o', p, [(u, -y), (U[i], -Y[i]), (U[j], -Y[j]), (U[j], -Y[j])], lay, seed, [(A(q), g, em, .5) for q in (y, Y[i], Y[j], Y[j])])
+def party(w, H, st, r, a0, a1, slot):
+    """紧挨着可拆楼的侧墙，平时被挡着，楼一塌就露在画面正中：没粉刷的混凝土、楼板接缝和模板缝、当年没拆干净的老房子轮廓、
+    防水涂层、堵死的窗、磨砂小窗、风帽、落水管、旧广告的残痕。凸出来的都不超过 0.2 米，不会插进隔壁。擦伤另放一块 scar_*，塌了才显"""
+    L = w.L; base = CR if r.random() < .5 else CW; sc = sd(int(r.choice([0, 3, 5])), r); g0 = w.g; fh = 3.2; n = max(1, int(round((H-1.0-3.8)/fh))); lv = [3.8+fh*k for k in range(n+1)]; T = .001
+    edges = [0]+[y for y in lv if y < H-.5]+[H]
+    for k, (y0, y1) in enumerate(zip(edges[:-1], edges[1:])):   # 每层一次浇筑，颜色、脏度各差一点
+        m = max(1, round(L/1.8)); w.quad(0, L, y0, y1, 0, base, sc, g=min(1, g0*.6+.25+.35*r.random()), ao=r.uniform(.86, 1.))
+        w.box(0, L, y0-.05, y0+.045, 0, .022, CW, sd(1, r), 'ftb', ao=.7) if k else None   # 楼板接缝的浆条
+        for i in range(1, m): u = i*L/m+r.uniform(-.02, .02); w.quad(u-.011, u+.011, y0+.05, y1-.05, .008, CW, sd(6, r), ao=.45)
+        for i in range(m):   # 对拉螺栓孔
+            for q in (.8, 2.2): u = (i+.5)*L/m; w.quad(u-.022, u+.022, y0+q, y0+q+.045, .008, CW, sd(6, r), ao=.22)
+    w.box(-.02, L+.02, H-.14, H, 0, .05, PAN, sd(4, r), 'ftb')
+    # 原先贴着的老房子：人字顶或平顶的轮廓，里面是发黄的抹灰，留着几块瓷砖和楼梯的折线
+    hw = min(L*.62, r.uniform(5.2, 7.5)); hu = r.uniform(.3, max(.35, L-hw-.3)); hh = min(H-1.2, r.uniform(5.6, 6.6)); pk = min(H-.6, hh+hw*.24); ps = sd(3, r); w.quad(hu, hu+hw, 0, hh, .012, PL, ps, g=.55, ao=.95)
+    emit(w.key, 'o', [w.P(hu, hh, .012), w.P(hu+hw, hh, .012), w.P(hu+hw/2, pk, .012), w.P(hu+hw/2, pk, .012)], [(0, 0), (hw, 0), (hw/2, -1.5), (hw/2, -1.5)], PL, ps, (.95, .6, 0, .6))
+    for a, b, ya, yb in ((hu-.12, hu+hw/2, hh-.05, pk), (hu+hw/2, hu+hw+.12, pk, hh-.05)):   # 屋脊下那道沥青防水
+        emit(w.key, 'o', [w.P(a, ya-.1, .02), w.P(b, yb-.1, .02), w.P(b, yb+.12, .02), w.P(a, ya+.12, .02)], [(a, 0), (b, 0), (b, -.2), (a, -.2)], 17, .4, (.8, .5, 0, .6))
+    w.quad(hu, hu+hw, 2.75, 2.93, .022, WOOD, sd(2, r), ao=.6); tu = hu+r.uniform(.3, hw*.35); tw = r.uniform(1.4, 2.1); w.quad(tu, tu+tw, 3.1, 4.75, .022, TW, sd(2, r), g=.7)
+    for _ in range(5): blob(w, r, tu+r.uniform(0, tw), r.uniform(3.1, 4.8), r.uniform(.12, .4), r.uniform(.1, .3), .032, PL, ps, (.6, .95), g=.7)
+    su = hu+hw*.5
+    for k in range(13): x = su+k*.2; y = .25+k*.2; (w.quad(x, x+.2, y, y+.07, .02, WOOD, sd(5, r), ao=.45), w.quad(x, x+.03, y-.13, y+.07, .02, WOOD, sd(5, r), ao=.45)) if x+.2 < hu+hw else None
+    w.quad(0, L, 0, .9+.25*r.random(), .028, 17, .55, g=.6, ao=.75); [blob(w, r, x, 1.0, r.uniform(.4, .8), r.uniform(.12, .4), .028, 17, .55, (.8, .75), g=.6, turn=0., n=13) for x in np.arange(.4, L-.3, .75)]   # 墙脚刷的防水
+    # 上半截：堵死的窗、磨砂小窗、风帽、褪色的旧广告
+    free = []
+    for f in range(1, n):
+        y = lv[f]
+        for u in np.arange(.9, L-1.4, 2.1):
+            if u+1.1 > hu and u < hu+hw and y < pk+.3: continue
+            free.append((float(u+r.uniform(-.2, .3)), y))
+    r.shuffle(free); ad = None
+    if L > 6 and H > 13:
+        c = pick('poster', r); ah = min(6.4, H-pk-1.6) if H-pk > 5 else 0
+        if ah > 3: au = float(np.clip(L*r.uniform(.2, .6), .4, L-ah/2-.4)); ay = H-ah-.9; ad = (au-.5, au+ah/2+.5, ay-.9, ay+ah); w.quad(au-.1, au+ah/2+.1, ay-.1, ay+ah+.1, .014, PL, sd(1, r), g=.75); w.quad(au, au+ah/2, ay, ay+ah, .024, SIGN, .5, g=.95, em=0, uv=c); [blob(w, r, au+r.uniform(0, ah/2), ay+r.uniform(0, ah)*r.uniform(.4, 1), r.uniform(.25, .9), r.uniform(.2, .9), .036, base, sc, (.9, .95), g=.8) for _ in range(15)]
+    free = [q for q in free if ad is None or q[0]+1.1 < ad[0] or q[0] > ad[1] or q[1]+2.5 < ad[2]]
+    for k, (u, y) in enumerate(free[:9]):
+        q = r.random()
+        if k < 3 or q < .3:   # 磨砂小窗，带铝框，偶尔亮着
+            ww, wh = r.uniform(.5, .8), r.uniform(.6, .95); y0 = y+1.15; w.box(u-.05, u+ww+.05, y0-.05, y0+wh+.05, 0, .04, GAL, .4, 'lrtb'); fr = (GAL, .4); w.quad(u-.05, u+ww+.05, y0-.05, y0, .04, *fr); w.quad(u-.05, u+ww+.05, y0+wh, y0+wh+.05, .04, *fr); w.quad(u-.05, u, y0, y0+wh, .04, *fr); w.quad(u+ww, u+ww+.05, y0, y0+wh, .04, *fr); w.quad(u+ww/2-.018, u+ww/2+.018, y0, y0+wh, .042, *fr)
+            w.pane(u, u+ww, y0, y0+wh, .03, (u, ww, y, OFFICE, float(r.uniform(.3, .7)) if r.random() < .55 else 0., .75+.25*r.random())); w.quad(u-.03, u+ww+.03, max(y0-r.uniform(.5, 1.4), y-.6), y0-.05, .01, CW, sd(6, r), g=.9, ao=.6)
+        elif q < .55:   # 砖堵死的窗
+            ww, wh = r.uniform(.8, 1.3), r.uniform(.9, 1.3); y0 = y+.95; w.quad(u, u+ww, y0, y0+wh, .012, BR, sd(int(r.integers(8)), r), g=.5, ao=.8); w.box(u-.1, u+ww+.1, y0+wh, y0+wh+.14, 0, .05, CW, sd(1, r), 'flrtb')
+        elif q < .8:    # 不锈钢风帽，下面一道油渍
+            y0 = y+r.uniform(1.9, 2.4); w.box(u, u+.24, y0, y0+.24, 0, .13, GAL, .3, 'flrt'); w.quad(u+.02, u+.22, y0-r.uniform(.8, 1.9), y0, .01, CW, sd(6, r), g=1., ao=.35)
+        else: w.quad(u, u+r.uniform(.8, 1.5), y+.6, y+r.uniform(1.4, 2.4), .012, CW, sd(int(r.choice([1, 2])), r), g=.35)   # 后补的一块
+    for k in range(2):   # 落水管和电线管，带卡子，中途拐一次
+        u = .35 if k == 0 else L-.55; x2 = u+(.5 if k == 0 else -.6); ym = lv[min(n, 2)]+r.uniform(.3, 1.6); wd = .1 if k == 0 else .045; mt = (PLA, sd(int(r.choice([0, 7])), r)) if k == 0 else (GAL, .5)
+        w.box(u, u+wd, ym, H-.3, .03, .03+wd, *mt, 'flr'); w.box(min(u, x2), max(u, x2)+wd, ym-wd, ym, .03, .03+wd, *mt, 'flrtb'); w.box(x2, x2+wd, .1, ym-wd, .03, .03+wd, *mt, 'flr'); [w.box((u if y > ym else x2)-.03, (u if y > ym else x2)+wd+.03, y, y+.035, 0, .04+wd, GAL, .4, 'flrtb') for y in np.arange(1.1, H-.6, 1.6)]
+    # —— 擦伤：从上往下排，near.ts 按高度一处处显出来
+    k0 = w.key; w.key = 'scar_'+slot; items = []; g1 = w.g
+    for y in [3.8+3.2*k for k in range(9)]:   # 隔壁楼板的断茬：粘在墙上的混凝土牙子、弯出来的钢筋
+        if y > H-.3: break
+        for u in np.arange(a0+.3, a1-.3, .85):
+            if r.random() < .62: items.append((y, 'stub', float(u+r.uniform(-.2, .2))))
+    for _ in range(int((a1-a0)*H/17)): y = 3.8+3.2*int(r.integers(0, 9))+r.normal(0, .35) if r.random() < .6 else H*r.uniform(.05, .97); y < H-.4 and items.append((float(y), 'gouge', float(r.uniform(a0+.3, a1-.3))))
+    for _ in range(int((a1-a0)*.75)): items.append((float(H*r.uniform(.2, .98)), 'drag', float(r.uniform(a0+.4, a1-.9))))
+    for y, k, u in sorted(items, key=lambda q: -q[0]):
+        if k == 'stub':
+            W, h, d = r.uniform(.25, .95), r.uniform(.10, .19), r.uniform(.07, .38); q = [r.uniform(.5, 1.), r.uniform(.4, 1.)]; s0 = sd(int(r.integers(8)), r); blob(w, r, u+W/2, y-.06, W*.62, .15, .04, CB, s0, (.5, .9), g=.2, turn=0.)
+            a, b = (u, u+W); F_ = [w.P(a, y-h, .03), w.P(b, y-h*.8, .03), w.P(b, y, .03), w.P(a, y, .03)]; E = [w.P(a+.05, y-h*.7, d*q[0]), w.P(b-.04, y-h*.85, d*q[1]), w.P(b-.07, y-.015, d*q[1]*.8), w.P(a+.03, y-.01, d*q[0]*.9)]; c = (.9, .2, 0, .8)
+            for pts, lay in (([E[0], E[1], E[2], E[3]], CB), ([F_[3], E[3], E[2], F_[2]][::-1] if 0 else [E[3], E[2], F_[2], F_[3]], CW), ([F_[0], F_[1], E[1], E[0]], CB), ([F_[0], E[0], E[3], F_[3]], CB), ([E[1], F_[1], F_[2], E[2]], CB)): emit(w.key, 'o', pts, [(0, 0), (W, 0), (W, -h), (0, -h)], lay, s0, c)
+            for _ in range(int(r.integers(1, 4))):
+                x = u+r.uniform(.05, W-.05); l1 = d*.6+r.uniform(.12, .4); dy = r.uniform(-.35, .05); p0, p1, p2 = (x, y-h*.5, d*.4), (x+r.uniform(-.05, .05), y-h*.5+dy*.3, l1*.7), (x+r.uniform(-.14, .14), y-h*.5+dy, l1)
+                for A, B in ((p0, p1), (p1, p2)):
+                    for o1, o2 in (((-.009, 0), (.009, 0)), ((0, -.009), (0, .009))): Q_ = [w.P(A[0]+o1[0], A[1]+o1[1], A[2]), w.P(A[0]+o2[0], A[1]+o2[1], A[2]), w.P(B[0]+o2[0], B[1]+o2[1], B[2]), w.P(B[0]+o1[0], B[1]+o1[1], B[2])]; emit(w.key, 'o', Q_, [(0, 0), (.02, 0), (.02, .3), (0, .3)], 11, .4, (.8, .3, 0, .6)); emit(w.key, 'o', Q_[::-1], [(0, 0), (.02, 0), (.02, .3), (0, .3)], 11, .4, (.8, .3, 0, .6))
+        elif k == 'gouge':
+            big = r.random() < .22; a, b = (r.uniform(.45, 1.1), r.uniform(.28, .6)) if big else (r.uniform(.08, .34), r.uniform(.05, .2)); s0 = sd(int(r.integers(8)), r); blob(w, r, u, y, a, b, .042, CR if not big or r.random() < .4 else PL, s0, (.62, 1.), g=.08)
+            if big: blob(w, r, u+r.uniform(-.1, .1), y+r.uniform(-.05, .05), a*.66, b*.62, .05, BR if r.random() < .55 else CB, sd(int(r.integers(8)), r), (.38, .9), g=.25, n=15)
+            for _ in range(int(r.integers(2, 6)) if big else 1): blob(w, r, u+r.uniform(-1.6, 1.6)*a, y+r.uniform(-1.8, 1.4)*b, r.uniform(.03, .1), r.uniform(.02, .07), .042, CB, s0, (.6, 1.), g=.1, n=9)
+        else:   # 拖下去的长划痕：上宽下窄，露出浅色新茬
+            lean = r.normal(0, .05)   # 一把平行的细槽，长短不一
+            for q in range(int(r.integers(3, 9))):
+                l = min(r.uniform(.5, 4.2), y-.1); x = u+q*r.uniform(.04, .11); m = max(2, int(l/.45)); y0 = y-r.uniform(0, .7); l = min(l, y0-.05); wd = r.uniform(.006, .026)
+                if l < .3: continue
+                ys = np.linspace(y0, y0-l, m+1); xs = x+lean*(y0-ys)+np.cumsum(r.normal(0, .008, m+1)); ww = wd*np.linspace(1, .3, m+1)*r.uniform(.5, 1.3, m+1); hot = r.random()
+                for i in range(m): emit(w.key, 'o', [w.P(np.clip(v, 0, L), h, .04) for v, h in ((xs[i+1]-ww[i+1], ys[i+1]), (xs[i+1]+ww[i+1], ys[i+1]), (xs[i]+ww[i], ys[i]), (xs[i]-ww[i], ys[i]))], [(0, -ys[i+1]), (.2, -ys[i+1]), (.2, -ys[i]), (0, -ys[i])], PL if hot < .55 else CB, sd(0 if hot < .55 else 6, r), (.95 if hot < .55 else .5, .05, 0, .5))
+    w.key = k0
+ZAK = []
+def beside(w, H):
+    """这面墙贴着哪栋可拆楼、贴了多长"""
+    if H < 6 or w.L < 2.5: return None
+    best = None
+    for name, R_ in ZAK:
+        c = [u for u in np.arange(.15, w.L, .3) if any(R_.contains(Point(*(w.o+w.t*u+w.n*d))) for d in (.12, .35, .7, 1.2))]
+        if len(c)*.3 > 2.2 and (best is None or len(c) > best[3]): best = (name, max(0, min(c)-.15), min(w.L, max(c)+.15), len(c))
+    return best
 def sd(i, r): return (i+.5)/8   # layers.json 每层 8 色，取桶中心
 def style(r, usage, H, area):
     f = (PAI, sd(int(r.choice([5, 5, 7, 7, 4, 1, 0])), r)); k = r.random(); s = dict(fh=r.uniform(3.2, 3.9) if H > 25 else 3.2, frame=f, dark=r.uniform(.05, .5), signs=0, poster=False, back=int(r.choice([CW, PL, CR])), off=int(r.integers(3)), bseed=sd(int(r.choice([1, 3, 7, 4])), r), band=0, seed=sd(int(r.integers(8)), r))
@@ -265,7 +356,10 @@ def building(key, poly, H, r, st, occ, base=.15, topper=True):
         if sum(vis) >= 2: mp = w.o+w.t*L/2; fr = 1 if P['walk'].contains(Point(*(mp+w.n*1.5))) and any(P['road'].distance(Point(*(w.o+w.t*L*q+w.n*5))) < (24 if np.abs(mp).max() < 64 else 7) for q in (.3, .7)) else .6
         elif sum(vis) == 0: fr = 0
         else: fr = .3
-        facade(w, H, st, r, fr)
+        pw = beside(w, H) if fr < 1 and not key.startswith('slot') else None
+        if pw:   # 贴着可拆楼：照旧走一遍随机数再丢掉，别的楼一点不变
+            w.key = '_drop'; facade(w, H, st, r, fr); w.key = key; [buckets.pop((k, q), None) for k in ('_drop',) for q in 'og']; print('界墙', pw[0], '长', round(w.L, 1), '贴着', [round(pw[1], 1), round(pw[2], 1)], '高', round(H, 1), '在', w.o.round(1), w.n.round(2)); party(w, H, st, np.random.default_rng(int(abs(w.o[0]*131+w.o[1]*17))+5), pw[1], pw[2], pw[0]); walls.append([pw[0], *[round(float(v), 3) for v in (*(w.o+w.t*(pw[1]+pw[2])/2), *w.n)], round(pw[2]-pw[1], 2), round(H, 2)])
+        else: facade(w, H, st, r, fr)
         inn = Wall(w.o+w.t*w.L-w.n*.22, w.o-w.n*.22, base, key, g); inn.quad(0, inn.L, H-1.0, H, 0, st['lay'], st['seed'], ao=.8); w.hor(0, w.L, H, -.22, 0, PAN, sd(4, r))
     flat(key, poly.buffer(-.02), base+H-1.0, ROOF, r.random(), .5)
     if not topper: return
@@ -315,6 +409,7 @@ for i, b in near.items():
 def slot_rect(b):
     w, h, d = b.get('size') or b['want']; c, s = math.cos(b['yaw']), math.sin(b['yaw']); f = np.array(b['front']); n = np.array([s, c]); t = np.array([c, -s]); return Polygon([f-t*w/2, f+t*w/2, f+t*w/2-n*d, f-t*w/2-n*d])
 rects = [slot_rect(b).buffer(.25, join_style=2) for b in LAY['buildings']]; RU = unary_union(rects)
+ZAK += [(l['slot'], slot_rect(l)) for l in LAY['buildings'] if l['a'].startswith('zakkyo')]; walls = []
 RAIL = box(LAY['rail']['x']-7.5, -200, LAY['rail']['x']+7.5, 200)
 tallb = {i for i, o in b2.items() if np.ptp(o['tri'][..., 1]) > 64}   # LOD1 是中位高，退台高楼会被压矮，交给远景画
 ids = [i for i, b in near.items() if i not in tallb and math.hypot(b['c'][0]+37, b['c'][1]+15) > 5 and b['d'] < 128 and b['H'] < 62 and b['H'] > 2.2]; occ = []; todo = []
@@ -339,7 +434,7 @@ for tag, poly, H, b, real in todo:
     c = poly.representative_point(); r = np.random.default_rng(int(hashlib.sha1((b['id']+tag+str(round(c.x))).encode()).hexdigest()[:8], 16)); st = style(r, b['use'], H, poly.area)
     if tag == 'slot_N': st['poster'] = False
     if tag in KEY: st.update(kind=KEY[tag][0], lay=KEY[tag][1], seed=sd(0, r), signs=KEY[tag][2], dark=.12, bay=KEY[tag][3], low=3, use='商业')
-    key = tag if tag != 'near' else f"near_{int((c.x+160)//64)}{int((c.y+160)//64)}"
+    key = tag if tag != 'near' else f"near_{int(c.x > -4)}"
     building(key, poly, max(H, 3.9), r, st, [o for o in occ if o not in SR.get(tag[5:], [])] if tag.startswith('slot') else occ, topper=H > 6); used_ids.append(b['id'])
     if tag == 'slot_N':   # 正式大楼没到位之前，路口正北的顶替楼也挂一块大屏
         ring = list(poly.simplify(.12).exterior.coords); ring = ring[::-1] if poly.exterior.is_ccw else ring; bs = max(((Wall(a, e, .15, tag, .2)) for a, e in zip(ring[:-1], ring[1:])), key=lambda w: (w.n[1] > .8)*w.L); bs.ao = lambda y: 1; W_ = min(bs.L-1.2, 15.); u = (bs.L-W_)/2
@@ -354,12 +449,13 @@ for tag, poly, H, b, real in todo:
 blob = bytearray(); meta = dict(chunks=[], note='四边形流：pos f32x3 | uv f32x2 | layer u8, seed u8, pad2 | color u8x4，每点 28 字节')
 tot = 0
 for (key, kind), Q in sorted(buckets.items()):
+    if key.startswith('scar'): Q.sort(key=lambda q: -q[0][:, 1].max())   # 从上往下显
     n = len(Q); pos = np.array([q[0] for q in Q]).reshape(-1, 3); uv = np.array([q[1] for q in Q]).reshape(-1, 2); ls = np.repeat(np.array([[q[2], int(round(np.clip(q[3], 0, .999)*255)), 0, 0] for q in Q], np.uint8), 4, 0); col = (np.clip(np.array([q[4] for q in Q]).reshape(-1, 4), 0, 1)*255).round().astype(np.uint8)
     # 分量分开存，压缩率高
-    p16 = np.round((pos-pos.min(0))*250).astype(np.uint16); u32 = uv.astype('<f4')
+    sc_ = min(250., 65535/np.ptp(pos, axis=0).max()); p16 = np.round((pos-pos.min(0))*sc_).astype(np.uint16); u32 = uv.astype('<f4')
     off = len(blob); parts = [p16.astype('<u2').T.tobytes(), u32.T.tobytes(), ls[:, :2].T.tobytes(), col.T.tobytes()]; raw = b''.join(parts); blob += raw
-    meta['chunks'].append(dict(key=key, kind='glass' if kind == 'g' else 'opaque', n=n*4, off=off, min=[round(float(v), 4) for v in pos.min(0)])); tot += n*2; print(key, kind, n*2, '三角形')
-import gzip; open(sys.argv[2]+'/near.bin.gz', 'wb').write(gzip.compress(bytes(blob), 9)); json.dump(meta, open(sys.argv[2]+'/near.json', 'w'))
+    meta['chunks'].append(dict(key=key, kind='glass' if kind == 'g' else 'opaque', n=n*4, off=off, k=sc_, min=[round(float(v), 4) for v in pos.min(0)])); tot += n*2; print(key, kind, n*2, '三角形')
+import gzip; open(sys.argv[2]+'/near.bin.gz', 'wb').write(gzip.compress(bytes(blob), 9)); meta['walls'] = walls; json.dump(meta, open(sys.argv[2]+'/near.json', 'w'))
 # 物理要的盒子：每条外墙一块贴着墙面的厚板，里面再填内接的条。盒子不出多边形
 def boxes(poly, H, me=None):
     far = max(map(abs, poly.representative_point().coords[0])) > 96; poly = poly.simplify(.3 if far else .12); out = []; TH = .6; h2 = H/2

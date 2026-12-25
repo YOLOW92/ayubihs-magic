@@ -158,10 +158,13 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
   if(k<1.){ a=textureGrad(tAlb,vec3(uv,vLS.x),gx,gy)*(1.-k); nm=(textureGrad(tNrm,vec3(uv,vLS.x),gx,gy).rg*2.-1.)*(1.-k); hh=textureGrad(tHgt,vec3(uv,vLS.x),gx,gy).r*(1.-k); }
   if(k>0.){ mat2 M=mat2(.8,.6,-.6,.8); vec2 u2=M*uv*.93+vec2(.37,.71); gx=M*gx*.93; gy=M*gy*.93; a+=textureGrad(tAlb,vec3(u2,vLS.x),gx,gy)*k; vec2 m2=textureGrad(tNrm,vec3(u2,vLS.x),gx,gy).rg*2.-1.; nm+=vec2(m2.x*.8-m2.y*.6,m2.x*.6+m2.y*.8)*k; hh+=textureGrad(tHgt,vec3(u2,vLS.x),gx,gy).r*k; }
   al=a.rgb*pal*(1.+fr*.18); ro=clamp(a.a*LP.z,.04,1.); cMet=LP.y; al*=.82+.36*n1.r; cE=al*vC.b*uEmis.z*(li==31&&abs(fr+.25)<.1?1.:pw); /* 种子小数落在四分之一处 = 自带电瓶（车灯），停电不灭 */
-  if(li==21){ ro=.055+.10*vC.g*n1.r; cMet=0.; nm*=.35; } /* 车漆：清漆层决定高光，底色只管漫射 */ }
+  if(li==21){ ro=.055+.10*vC.g*n1.r; cMet=0.; nm*=.35; } /* 车漆：清漆层决定高光，底色只管漫射 */
+  if(li==19&&fr>.47){ // 垃圾袋的薄膜（种子小数 .985）：奶白半透，贴着东西的地方（COLOR_0.g）透出里面的纸、纸箱、瓶子；细碎的皱
+   vec4 q1=texture(tNoise,vM*1.9+bk*.31), q2=texture(tNoise,vM*vec2(5.3,2.1)); vec3 c=q1.r>.52?vec3(.60,.59,.56):vec3(.34,.23,.13); if(q1.b>.60) c=q1.a>.5?vec3(.10,.24,.42):vec3(.46,.10,.07); if(q1.g<.40) c=vec3(.05,.055,.06);
+   al=mix(vec3(.50,.52,.53)*(.75+.35*pal)*(.8+.4*n1.r),c,smoothstep(.10,.72,vC.g+(q1.a-.5)*.5)*.72); nm=(q2.rg-.5)*.9; ro=.17+.16*q2.b; } }
  float por=LP.w, ex=vC.a*uWet;
  // 脏污：流挂 + 角落积灰
- float dg=vC.g; if(dg>.003){ float m=smoothstep(1.02-dg*.75,1.35-dg*.45,n2.r*.62+n1.b*.45+(1.-vC.r)*.35); al=mix(al,al*vec3(.34,.31,.27),m*.85); ro=mix(ro,.85,m*.5); }
+ float dg=li==19&&fr>.47?.12:vC.g; if(dg>.003){ float m=smoothstep(1.02-dg*.75,1.35-dg*.45,n2.r*.62+n1.b*.45+(1.-vC.r)*.35); al=mix(al,al*vec3(.34,.31,.27),m*.85); ro=mix(ro,.85,m*.5); }
  vec3 nv=normalize(F[0]*nm.x-F[1]*nm.y+gV*sqrt(max(1.-dot(nm,nm),.04))); vec3 nw=transformNormalByInverseViewMatrix(nv,viewMatrix);
  // 伤痕
  float ch=vScar.r,fs=vScar.g,du=vScar.b,ht=vScar.a; vec4 n3=vec4(.5); if(ch+fs+du+ht>.003) n3=textureGrad(tNoise,vM*.45+fr,dFdx(vM)*.45,dFdy(vM)*.45);

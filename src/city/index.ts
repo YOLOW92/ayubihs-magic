@@ -6,7 +6,9 @@ import { buildGround } from './ground';
 import { buildNear, type Near } from './near';
 import { buildFar } from './far';
 import { buildTrees } from './trees';
-import { buildIslands, buildWires } from './ambient';
+import { buildIslands } from './ambient';
+import { buildPartyWalls } from './partywall';
+import { buildWires, hook, type Hook, type Span } from './wires';
 import { buildLitter } from './litter';
 import { initPower, outages, powerAt, updatePower } from './power';
 import { layout, placeAll, type Placed, type View } from './props';
@@ -21,7 +23,7 @@ interface Lamp { h: { pos: V3; intensity: number; dir?: V3 | null }; k: number; 
 /** 盯着一件会被掀翻的东西。deadAt 是它没了的时刻，倒流回那之前又亮 */
 interface Watch { id: number; home: THREE.Vector3; hq: THREE.Quaternion; pos: THREE.Vector3; quat: THREE.Quaternion; moved: boolean; wired: boolean; deadAt: number; seed: number; lamps: Lamp[] }
 export function create(_: Ctx): System {
-  let near: Near | null = null, tris = 0, placed: Placed[] = [], signals: ReturnType<typeof createSignals> | null = null, tick = 0, life: Awaited<ReturnType<typeof buildTrees>>['life'] | null = null; const st = { trees: 0, near: 0, far: 0, ground: 0 }, P = new THREE.Vector3(), Q = new THREE.Quaternion(), D = new THREE.Vector3();
+  let near: Near | null = null, tris = 0, placed: Placed[] = [], signals: ReturnType<typeof createSignals> | null = null, tick = 0, life: Awaited<ReturnType<typeof buildTrees>>['life'] | null = null, wires: ReturnType<typeof buildWires> = null, walls: ReturnType<typeof buildPartyWalls> | null = null, litter: ReturnType<typeof buildLitter> | null = null; const st = { trees: 0, near: 0, far: 0, ground: 0 }, P = new THREE.Vector3(), Q = new THREE.Quaternion(), D = new THREE.Vector3();
   /** 常亮灯：交给灯光模块的格子灯。这里管供电、跟着物件走、断线前闪几下 */
   const lamps: Lamp[] = [], watch: Watch[] = [], hash = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
   const watching = (p: Placed): Watch => { const y = p.item.yaw, w: Watch = { id: p.id, home: new THREE.Vector3(...p.item.p), hq: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), y), pos: new THREE.Vector3(...p.item.p), quat: new THREE.Quaternion(), moved: false, wired: !/^(car_|bus$|train)/.test(p.item.a), deadAt: Infinity, seed: hash(p.id + 0.37), lamps: [] }; w.quat.copy(w.hq); watch.push(w); return w; };
@@ -57,7 +59,7 @@ export function create(_: Ctx): System {
       // 静态楼的盒子；顶替楼露面的地块，它的盒子也要加上
       const solid = [...boxes.boxes, ...Object.entries(boxes.slots).filter(([k]) => !full[k]).flatMap(([, b]) => b), ...Object.entries(boxes.rest).filter(([k]) => full[k]).flatMap(([, b]) => b)];
       ctx.destruction.addStatic?.(solid.map(b => ({ pos: [b[0], b[1], b[2]] as V3, half: [b[3], b[4], b[5]] as V3, yaw: b[6], mat: 'concrete' as const })));
-      const T = layout.trees, shrubs = buildIslands(ctx, g.meta.islands, T), tr = await buildTrees(ctx, T, shrubs); st.trees = tr.tris; life = tr.life; st.ground += buildLitter(ctx, T, layout.items.filter(q => !/^(car_|bus$|lamp|signal|cone)/.test(q.a)).map(q => ({ a: q.a, x: q.p[0], z: q.p[2] }))).tris;
+      const T = layout.trees, shrubs = buildIslands(ctx, g.meta.islands, T), tr = await buildTrees(ctx, T, shrubs); st.trees = tr.tris; life = tr.life; litter = buildLitter(ctx, T, layout.items.filter(q => !/^(car_|bus$|lamp|signal|cone)/.test(q.a)).map(q => ({ a: q.a, x: q.p[0], z: q.p[2] }))); st.ground += litter.tris;
       // 路灯：有资产就用资产标的光源，没有就按 7.4 米高、伸出 1.4 米估
       const at = (p: V3, yaw: number, l: V3): V3 => { const c = Math.cos(yaw), s = Math.sin(yaw); return [p[0] + l[0] * c + l[2] * s, p[1] + l[1], p[2] - l[0] * s + l[2] * c]; }; let i = 0;
       for (const it of layout.items) if (it.a === 'lamp') { const p = placed.find(q => q.item === it), L = p?.asset.lights?.[0]; lamp(ctx, at(it.p, it.yaw, L?.pos ?? [0, 7.4, 1.4]), L?.color ?? (i++ % 5 === 3 ? [0.93, 0.97, 1] : [1, 0.8, 0.56]), 190, 26, p ? watching(p) : null, { dir: [0, -1, 0], angle: 1.32 }); }
@@ -72,13 +74,20 @@ export function create(_: Ctx): System {
         const L = p.asset.lights ?? [], pick = car ? [L.filter(l => l.intensity > 100), L.filter(l => l.intensity <= 10), L.filter(l => l.intensity > 10 && l.intensity <= 100)] : [L];
         for (const g of pick) { if (!g.length) continue; const head = g[0].intensity > 100, tail = car && !head && g[0].intensity <= 10, c: V3 = [0, 1, 2].map(k => g.reduce((s, l) => s + l.pos[k], 0) / g.length) as V3; if (tail) c[2] -= 0.3; /* 尾灯挪到车外、朝后照，不然整个车厢都是红的 */ lamp(ctx, at(p.item.p, y, c), g[0].color, head ? 170 : g[0].intensity * Math.min(g.length, 2), g[0].range, w, { car, ...(head ? { dir: [Math.sin(y), -0.07, Math.cos(y)] as V3, angle: 0.46 } : tail ? { dir: [-Math.sin(y), -0.35, -Math.cos(y)] as V3, angle: 1.1 } : {}) }); }
       }
-      // 电线：电杆之间，三根一组
-      const poles = layout.items.filter(q => q.wire), hasPole = placed.find(p => p.item.a === 'utility_pole'), spans: { a: V3; b: V3; sag: number; r: number }[] = [];
-      if (hasPole) { // 挂线点由资产给（同号相连），没有就按杆高估
-        const W = (hasPole.asset as { wires?: V3[] }).wires ?? [-0.6, 0, 0.6].map(z => [0, hasPole.asset.size[1] - 0.6, z] as V3);
-        for (let k = 1; k < poles.length; k++) { const a = poles[k - 1], b = poles[k], d = Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]); if (d > 34) continue; const flip = Math.cos(a.yaw - b.yaw) < 0; W.forEach((w, j) => spans.push({ a: at(a.p, a.yaw, w), b: at(b.p, b.yaw, flip ? [w[0], w[1], -w[2]] : w), sag: d * (0.02 + (j % 3) * 0.003 + (w[1] < 8 ? 0.018 : 0)), r: w[1] < 8 ? 0.022 : 0.009 })); }
+      // 电线：电杆之间三根一组，挂线点由资产给（同号相连）；再从电杆往两旁的楼各拉几根进户线，街边那栋能拆的楼也拉
+      const poles = placed.filter(p => p.item.wire).sort((a, b) => layout.items.indexOf(a.item) - layout.items.indexOf(b.item)), spans: Span[] = [], hk = (p: Placed, l: V3) => hook(p.id, p.asset, l, at(p.item.p, p.item.yaw, l)), wall = (p: V3) => hook(-1, null, p, p);
+      if (poles.length) {
+        const W = (poles[0].asset as { wires?: V3[] }).wires ?? [-0.6, 0, 0.6].map(z => [0, poles[0].asset.size[1] - 0.6, z] as V3), len = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        for (let k = 1; k < poles.length; k++) { const a = poles[k - 1], b = poles[k], d = Math.hypot(a.item.p[0] - b.item.p[0], a.item.p[2] - b.item.p[2]); if (d > 34) continue; const flip = Math.cos(a.item.yaw - b.item.yaw) < 0; W.forEach((w, j) => spans.push({ a: hk(a, w), b: hk(b, flip ? [w[0], w[1], -w[2]] : w), sag: d * (0.02 + (j % 3) * 0.003 + (w[1] < 8 ? 0.018 : 0)), r: w[1] < 8 ? 0.022 : 0.009, hot: w[1] >= 8 })); }
+        const drop = (p: Placed, to: Hook, k: number) => { for (const [l, r, hot] of [[[0.13, 10.55, 0.3], 0.008, true], [[0, 6.71, -0.25], 0.013, false]] as [V3, number, boolean][]) { const a = hk(p, l), q = { ...to, home: [to.home[0], to.home[1] - (hot ? 0 : 0.35), to.home[2]] as V3, l: to.l.clone(), p: to.p.clone() }; if (!hot) { q.p.y -= 0.35; q.l.y -= 0.35; } spans.push({ a, b: q, sag: len(a.home, q.home) * (0.05 + 0.02 * k), r, hot }); } };
+        const O = new THREE.Vector3(), V = new THREE.Vector3(); for (const p of poles) {
+          const own = placed.filter(q => /^zakkyo/.test(q.item.a)).flatMap(q => [-1, 1].map(s => { const l: V3 = [s * (q.asset.size[0] / 2 - 0.5), 7.3, q.asset.size[2] / 2]; return { q, l, w: at(q.item.p, q.item.yaw, l) }; })).filter(c => len(c.w, [p.item.p[0], 7.3, p.item.p[2]]) < 17).sort((a, b) => len(a.w, p.item.p) - len(b.w, p.item.p))[0]; if (own) drop(p, hk(own.q, own.l), 0);
+          let last = 99; const hits: { d: number; t: number; at: V3 }[] = []; for (let k = 0; k < 24; k++) { const t = k / 24 * Math.PI * 2; V.set(Math.cos(t), 0, Math.sin(t)); const h = ctx.destruction.raycast(O.set(p.item.p[0], 7.4, p.item.p[2]).addScaledVector(V, 0.8), V, 13); if (h?.kind === 'static' && h.distance > 2.5 && -h.normal.dot(V) > 0.5) hits.push({ d: h.distance, t, at: [h.point.x, 7.1 + (k % 3) * 0.3, h.point.z] }); }
+          hits.sort((a, b) => a.d - b.d); for (const h of hits) { if (last !== 99 && Math.cos(h.t - last) > 0.2) continue; drop(p, wall(h.at), 1); if (last !== 99) break; last = h.t; }
+        }
       }
-      buildWires(ctx, spans);
+      wires = buildWires(ctx, spans, poles.flatMap(p => { const k = p.asset.pieces.findIndex(q => q.p === 'trafo'); return k < 0 ? [] : [hk(p, p.asset.pieces[k].t)]; }));
+      walls = buildPartyWalls(ctx, n, new Map(layout.buildings.flatMap(b => { const p = placed.find(q => q.item.a === b.a && q.item.yaw === b.yaw && q.asset.pieces.length > 200); return p ? [[b.slot, { x: p.item.p[0], z: p.item.p[2], h: p.asset.size[1] }] as [string, { x: number; z: number; h: number }]] : []; })));
       const sg = layout.items.filter(q => q.a === 'signal'), sw = new Map(placed.filter(p => p.item.a === 'signal').map(p => [p, watching(p)])); signals = createSignals(ctx, sg, placed, p => { const w = sw.get(p); return w ? { ok: alive(ctx, w) > 0.5, moved: w.moved, pos: w.pos, quat: w.quat } : null; });
       for (const w of watch) check(ctx, w); lights(ctx);
       queueMicrotask(() => { const game = (window as unknown as { __game?: { views?: Record<string, View> } }).__game; if (game) game.views = layout.views; });
@@ -87,8 +96,8 @@ export function create(_: Ctx): System {
       updatePower(ctx); tick++; for (let i = 0; i < watch.length; i++) { const w = watch[i]; if (w.moved || (tick + i) % 4 === 0) check(ctx, w); } for (let i = tick % 12; i < lamps.length; i += 12) if (lamps[i].on) hung(ctx, lamps[i]); lights(ctx);
       signals?.update();
     },
-    late() { life?.update();
+    late() { life?.update(); wires?.update(); walls?.update(); litter?.update();
     },
-    stats() { tris = st.near + st.far + st.trees + st.ground; return { tris, near: st.near, far: Math.round(st.far), trees: Math.round(st.trees), ground: st.ground, placed: placed.length, lamps: lamps.length, outages: outages(), ...life?.stats() }; },
+    stats() { tris = st.near + st.far + st.trees + st.ground; return { tris, near: st.near, far: Math.round(st.far), trees: Math.round(st.trees), ground: st.ground, placed: placed.length, lamps: lamps.length, outages: outages(), ...life?.stats(), ...wires?.stats() }; },
   };
 }
