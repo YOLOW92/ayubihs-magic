@@ -642,6 +642,8 @@ class Asset:
                 ind = np.isin(lay[vi], list(INDOOR)); gr = np.where(ind, .16, 1.) * (np.where(wall, .1 + .28 * ns, .22 + .35 * ns) * (.3 + .7 * out) + np.where(wall, .26 * np.exp(-np.maximum(h - ground, 0) / .3), 0) * (ao < 1) + .25 * np.clip(1 - ao, 0, 1))
                 w = np.where(inside, 1e-4, 1.); acc[vi] += np.stack([ao, gr, li, sky], 1) * w[:, None]; wt[vi] += w
             acc /= np.maximum(wt, 1e-9)[:, None]; bad = wt < .5
+            if getattr(s, 'weld', False):  # 同一处、同朝向、同层的顶点取一样的值，墙面不会一格亮一格暗
+                inv = np.unique(np.round(np.c_[V[:, :3], V[:, 3:6] * .5, lay], 3), axis=0, return_inverse=True)[1].reshape(-1); g_ = np.where(bad, 0., 1.); n_ = np.bincount(inv, g_); ok = n_[inv] > 0; acc[ok] = np.stack([np.bincount(inv, acc[:, c] * g_) / np.maximum(n_, 1) for c in range(4)], 1)[inv][ok]; bad = ~ok
             for k, f in enumerate(fs):
                 v = acc[off[k]:off[k + 1]]; b_ = bad[off[k]:off[k + 1]]
                 if b_.any() and not b_.all(): v[b_] = v[~b_].mean(0)

@@ -18,20 +18,39 @@ def rb(w, h, z, nx=4, ny=4, x0=0.): return [(np.array(a) + (x0, 0, 0), np.array(
 
 # ================= 主体 =================
 LITK[ICEIL] = 1.; LITK[IWALL] = .8; A.cap = .30
-CT = (IWALL, sd({'a': 2, 'b': 1, 'c': 7}[T_])); BL = {'a': CON, 'b': CON, 'c': PLASTER}[T_]
+ST_ = .18; CT = (IWALL, sd({'a': 2, 'b': 1, 'c': 7}[T_])); BL = {'a': CON, 'b': CON, 'c': PLASTER}[T_]
 two = T_ == 'a'   # 东侧也临街
-def core(name, h, x0, x1, z0, z1):
-    f = {'+z': IWALL, '-z': BL, '-x': BL, '+x': IWALL if two else BL}; c = box(x0, x1, 0, h, z0, z1, BL, 0, f, seed=CT[1])
+def ledge(x0, x1, z1, r, k=1.):
+    """楼板连着核心墙的那一截根：板断了以后留在墙上，断口参差、钢筋支棱着。完好时整个埋在楼板里"""
+    c = []; x = x0 + .05
+    while x < x1 - .4:
+        w = min(r.uniform(.7, 2.3) * k, x1 - .05 - x); d = r.uniform(.05, .13) if r.random() < .45 else r.uniform(.16, .42); d2 = max(.04, d * r.uniform(.5, 1.3)); m = w * r.uniform(.3, .7)
+        c.append(prism([(x, z1), (x + w, z1), (x + w, z1 + d2 * .7), (x + m, z1 + d), (x, z1 + d2)], 'y', -.168, -.012, BROKEN, sd(int(r.integers(8))))); c[-1].f = [f for f in c[-1].f if f.A[0, 5] > -.9]; q = x + .12 + .4 * r.random()
+        while q < x + w - .05: l = d + r.uniform(.12, .5); b = r.uniform(-.045, .035); v = q + r.uniform(-.09, .09); c.append(tube([(q, -.10, z1 + d * .4), (q, -.10, z1 + l * .6), (v, -.10 + b, z1 + l)][0 if r.random() < .4 else 1:] if l > d + .2 else [(q, -.10, z1 + d * .4), (v, -.10 + b, z1 + l)], .010, 3, REBAR, ends=False)); q += r.uniform(.3, .95) * k
+        x += w + (0 if r.random() < .6 else r.uniform(.05, .3))
+    return [q.detail() for q in c]
+def core(name, h, x0, x1, z0, z1, hue=None, void=None):
+    """void：吊顶以上没刷过漆的高度，露素混凝土"""
+    f = {'+z': IWALL, '-z': BL, '-x': BL, '+x': IWALL if two else BL}; c = box(x0, x1, 0, h, z0, z1, BL, 0, f, seed=CT[1] if hue is None else hue); r = np.random.default_rng(sum(map(ord, name)))
     for q in c.f:
-        if q.tag in ('+y',): q.hide = True
+        if q.tag in ('+y', '-y'): q.hide = True
         if q.lay == BL: q.seed = sd(5)
-    c.split('x', list(np.arange(x0 + 1.4, x1 - .5, 1.6))).split('z', list(np.arange(z0 + 2.2, z1 - .5, 2.8))).split('y', [.5, h - .75]); e = [box(x0 + .02, x1 - .02, 0, .1, z1, z1 + .012, PLASTIC, 0, seed=sd(2), hide='-z -y +x -x').detail()]
+    fr = [q for q in c.f if q.lay == IWALL]; bk = [q for q in c.f if q.lay != IWALL]  # 只有朝街的面要细分，给烘焙留明暗
+    for ax, cs in ((0, np.arange(x0 + 1.4, x1 - .5, 1.6)), (2, np.arange(z0 + 2.2, z1 - .5, 2.8)), (1, [.5, void or h - .75])): fr = splitf(fr, np.eye(3)[ax], list(cs))
+    c.f = fr + bk; e = [box(x0 + .02, x1 - .02, 0, .1, z1, z1 + .012, PLASTIC, 0, seed=sd(2), hide='-z -y +x -x').detail()]
+    if void:
+        for q in c.f:
+            if q.lay == IWALL and q.A[:, 1].mean() > void: q.lay = ROUGH; q.seed = sd(int(r.integers(8)))
     if two: e.append(box(x1, x1 + .012, 0, .1, z0 + .02, z1 - .02, PLASTIC, 0, seed=sd(2), hide='-x -y +z -z').detail())
+    if name != 'core_0':
+        k = 1. if void else 1.8; e += ledge(x0, x1, z1, r, k)
+        if two: e += [q.xf(rot('y', 90), (x1, 0, 0)) for q in ledge(-z1, -z0, 0, r, k)]
     A.proto(name, 'core', 'concrete', [c] + e, 1e6, 'box', 0, mass=55000)
-xl, xr, zb, zf = -W / 2, W / 2, -D / 2, D / 2
-core('core_0', H1, xl, xr - DP * two, zb, zf - DP); core('core_l', H, xl, xr - DP * two, zb, zf - DP); core('core_u', H, xl, xr - DU * two, zb, zf - DU)
-for f in range(n): A.put('core_0' if f == 0 else 'core_l' if f < LOW else 'core_u', (0, F[f], 0), 0, f, True)
-ST_ = .18
+xl, xr, zb, zf = -W / 2, W / 2, -D / 2, D / 2; VOID = H - ST_ - .5 - .01; HUE = {'a': (2, 3, 4, 1, 5), 'b': (1, 5, 0, 4, 3), 'c': (7, 1, 3, 2, 6)}[T_]
+core('core_0', H1, xl, xr - DP * two, zb, zf - DP, None, H1 - ST_ - .51)
+for k in range(LOW - 1): core(f'core_l{k + 1}', H, xl, xr - DP * two, zb, zf - DP, sd(HUE[k]), VOID)
+for k in range(3): core(f'core_u{k}', H, xl, xr - DU * two, zb, zf - DU, sd(HUE[k]))
+for f in range(n): A.put('core_0' if f == 0 else f'core_l{f}' if f < LOW else f'core_u{f % 3}', (0, F[f], 0), 0, f, True)
 def services(w, d, t):
     """吊顶里的东西：一条镀锌风管（一节一节，带法兰和支管）、红色消防管带喷头、一束电线管、吊杆。挂在板底，跟着板一起断、一起掉"""
     c = []; r = np.random.default_rng(int(w * 100)); zd = -d * .62; y = -t - .10; k = max(2, round(w / 1.6)); X = np.linspace(.02, w - .02, k + 1); T = lambda P, q, n, lay, se: tube(P, q, n, lay, se, ends=False)
@@ -68,7 +87,7 @@ for f in range(LOW + 1, n + 1):
 # 柱、边梁（下面 LOW 层）
 CW_ = .62; bm = .5
 def column(name, hh):
-    e = CW_ / 2; b = e - .07; c = box(-e, e, 0, hh, -e, e, CON, .02, {'+y': BROKEN, '-y': BROKEN}).split('y', [.3, hh - .5]); pts = [(-b, -b), (b, -b), (b, b), (-b, b), (0, b), (0, -b)]
+    e = CW_ / 2; b = e - .07; c = box(-e, e, 0, hh, -e, e, CON, .02, {'+y': BROKEN, '-y': BROKEN}, flat='+y -y').split('y', [.3, hh - .5]); pts = [(-b, -b), (b, -b), (b, b), (-b, b), (0, b), (0, -b)]
     A.proto(name, 'beam', 'concrete', [c], 3., 'box', 5, [((x, .02, z), (x, hh - .02, z)) for x, z in pts], bar_r=.0125, amp=.07)
 column('col_1f', H1 - ST_ - .001); column('col', H - ST_ - .001)
 def beam(name, ln):
@@ -201,8 +220,8 @@ def slim(cs, d_, drop):
 def ceilp(name, w, d): A.proto(name, 'prop', 'concrete', [q.xf(t=(w / 2, 0, -d / 2)) for q in ceiling(w - .02, d, ((-w * .25, .1), (w * .25, .1)), seed=sd(0))], .34, 'box', 2, mass=95)
 CE = DP - GAP - .02; ceilp('ceil', BAY, CE)
 if two: ceilp('ceil_c', CE, CE)
-furniture(A, ('f_shelf', 'f_counter', 'f_sofa'))
-def seat(x, z, a, s=sd(2)): R = rot('y', a); return [k.xf(R, (x, 0, z)) for k in [box(-.2, .2, .42, .46, -.2, .2, FABRIC, 0, seed=s), box(-.19, .19, .50, .86, -.215, -.18, FABRIC, 0, seed=s)] + [box(u * .18 - .012, u * .18 + .012, 0, .86 if b < 0 else .42, b * .18 - .014, b * .18 + .014, PAINT, 0, seed=sd(5), hide='+y -y') for u in (-1, 1) for b in (-1, 1)]]
+furniture(A, ('f_shelf', 'f_counter', 'f_sofa')); slim(A.protos['f_counter'].comps, .5, ('-y',)); slim(A.protos['f_shelf'].comps, .5, ('-y', '-z'))
+def seat(x, z, a, s=sd({'a': 2, 'b': 4, 'c': 7}[T_])): R = rot('y', a); return [k.xf(R, (x, 0, z)) for k in [box(-.2, .2, .42, .46, -.2, .2, FABRIC, 0, seed=s), box(-.19, .19, .50, .86, -.215, -.18, FABRIC, 0, seed=s)] + [box(u * .18 - .012, u * .18 + .012, 0, .86 if b < 0 else .42, b * .18 - .014, b * .18 + .014, PAINT, 0, seed=sd(5), hide='+y -y') for u in (-1, 1) for b in (-1, 1)]]
 G_ = [[box(-.6, .6, .69, .72, -.375, .375, WOOD, .006, seed=sd(4)), cyl((0, .02, 0), (0, .69, 0), .035, 6, PAINT, seed=sd(5)), box(-.24, .24, 0, .02, -.24, .24, PAINT, 0, seed=sd(5), hide='-y'), box(-.42, -.36, .72, .84, .06, .12, PLASTIC, 0, seed=sd(2), hide='-y'), box(.30, .52, .72, .73, -.2, .1, PLASTIC, 0, seed=sd(0), hide='-y')], seat(-.3, .62, 180), seat(.3, .62, 172), seat(-.32, -.62, 6), seat(.3, -.60, 0)]
 slim(G_, .9, ('-y',)); A.proto('f_table', 'prop', 'wood', G_, .5, 'box', 2, mass=34, groups=[G_[:3], G_[3:]])
 r_ = np.random.default_rng(17)
@@ -232,7 +251,7 @@ def cluster():
         for sz in (-1, 1):
             R = rot('y', 0 if sz > 0 else 180); g = [box(-.6, .6, .69, .72, .02, .72, PANEL, 0, seed=sd(6)), box(.28, .58, .04, .68, .10, .68, PAINT, 0, seed=sd(7), hide='+y'), box(-.27, .27, .84, 1.18, .16, .185, PLASTIC, 0, {'+z': S(None, .16, SIGN, sub('p_timetable', .1, .1, .5, .4).rect)}, seed=sd(2)), box(-.03, .03, .72, .86, .14, .165, PLASTIC, 0, seed=sd(2)), box(-.2, .2, .72, .735, .36, .50, PLASTIC, 0, seed=sd(2)), box(.32, .52, .72, .72 + r_.uniform(.03, .22), .2, .46, PLASTIC, 0, seed=sd(int(r_.choice([0, 7, 4])))), box(-.22, .22, .42, .48, .92, 1.34, FABRIC, 0, seed=sd(5)), box(-.2, .2, .52, 1.0, 1.30, 1.36, FABRIC, 0, seed=sd(5)), cyl((0, .1, 1.12), (0, .42, 1.12), .03, 6, PLASTIC, seed=sd(2)), box(-.26, .26, .03, .08, 1.09, 1.15, PLASTIC, 0, seed=sd(2)), box(-.03, .03, .03, .08, .86, 1.38, PLASTIC, 0, seed=sd(2))]; c.append([k.xf(R, (sx, 0, 0)) for k in g])
     c.append([box(-1.22, 1.22, .72, 1.06, -.012, .012, FABRIC, 0, seed=sd(7))]); return c
-cl = slim(cluster(), .9, ('-y',)); A.proto('cluster', 'prop', 'wood', cl, .5, 'box', 2, mass=160, groups=[cl[:2] + cl[4:], cl[2:4]])
+cl = slim(slim(cluster(), .9, ('-y',)), .3, ('-z',)); A.proto('cluster', 'prop', 'wood', cl, .5, 'box', 2, mass=160, groups=[cl[:2] + cl[4:], cl[2:4]])
 def partition(name, L_, door=True, seed=sd(1), hh=2.5):
     x = L_ * .62; c = [box(0, x - .45, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('x', [L_ * .3]).split('y', [.4, 2.]), box(x + .45, L_, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('y', [.4, 2.]), box(x - .45, x + .45, 2.1, hh, -.05, .05, IWALL, 0, seed=seed)] + [box(a, a + .07, 0, 2.1, -.065, .065, WOOD, 0, seed=sd(4)) for a in (x - .45, x + .38)] + [box(x - .45, x + .45, 2.1, 2.17, -.065, .065, WOOD, 0, seed=sd(4))] if door else [box(0, L_, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('x', [L_ / 3, L_ * .66]).split('y', [.4, 2.])]
     A.proto(name, 'wall', 'wood', c, .35, 'box', 3, mass=170, cap=IWALL)
@@ -256,7 +275,7 @@ BW_ = {'吧': ('bw_w', [box(-hw, hw, 0, 2.75, 0, .05, WOOD, 0, seed=sd(4)).split
       '桌': ('bw_b', [box(-hw, hw, 0, 2.75, 0, .06, BRICK, 0, seed=sd(5)).split('x', [-hw / 3, hw / 3]).split('y', [1., 2.]), box(-hw, hw, 0, .95, .06, .09, WOOD, 0, seed=sd(7)).split('x', [0]), card([(-.9, 1.25, .075), (-.25, 1.25, .075), (-.25, 2.45, .075), (-.9, 2.45, .075)], S('p_menu', .14)), card([(.5, 1.35, .075), (1.05, 1.35, .075), (1.05, 2.4, .075), (.5, 2.4, .075)], S('p_travel', .14))]),
       '衣': ('bw_s', [box(-hw, hw, 0, 2.6, 0, .03, WOOD, 0, seed=sd(6)).split('x', [0]).split('y', [1.3])] + [box(-hw, hw, y, y + .03, .03, .38, WOOD, 0, seed=sd(6)) for y in (.1, .52, .94, 1.36, 1.78, 2.2)] + [box(x - .015, x + .015, .1, 2.23, .03, .38, WOOD, 0, seed=sd(6)) for x in np.linspace(-hw, hw, 5)] + [k for y in (.13, .55, .97, 1.39, 1.81) for a, b in zip(np.linspace(-hw, hw, 5)[:-1], np.linspace(-hw, hw, 5)[1:]) for k in folded(a + .06, b - .04, y, .06, .34)][::2] + [box(-hw, hw, 2.42, 2.46, .03, .30, PAINT, 0, {'-y': S(None, .7, BLANK, [0, 0, 1, .2])}, seed=sd(0))])}
 BW_['店'] = ('bw_c', [box(-hw, hw, 0, 2.8, 0, .04, PANEL, 0, seed=sd(0)).split('x', [-hw / 3, hw / 3]).split('y', [1.4])] + [box(-hw, hw, y, y + h_, .04, .046, PLASTIC, 0, seed=sd(c_)) for y, h_, c_ in ((2.42, .07, 6), (2.50, .07, 0), (2.58, .07, 3))] + [card([(x, 1.2, .045), (x + .4, 1.2, .045), (x + .4, 2.0, .045), (x, 2.0, .045)], S(q, .2)) for x, q in ((-hw + .08, 'p_job'), (hw - .5, 'p_recycle'))]); BW_['橱'] = BW_['衣']; BW_['沙'] = BW_['桌']
-for k in set(v[0] for v in BW_.values()): c_ = next(v[1] for v in BW_.values() if v[0] == k); A.proto(k, 'prop', 'wood', c_, .5, 'box', 4, mass=190)
+for k in set(v[0] for v in BW_.values()): c_ = next(v[1] for v in BW_.values() if v[0] == k); A.proto(k, 'prop', 'wood', slim(c_, .4, ('-y',)), .5, 'box', 4, mass=190)
 LM = {'吧': 1.3, '桌': 1.3, '店': 1.7, '衣': 1.6, '橱': 1.5, '厅': 1.2, '沙': 1.1, '仓': .5, '办公': 1.2}
 def deck(f, use):
     """一层的隔断、吊顶、家具。use 每一间给一种用途"""
@@ -301,19 +320,19 @@ def upper():
             q = R_.random(); a = u + 1.15 + 1.6 * R_.random(); w_ = 2.2 if i + 1 < len(UR) and UR[i + 1][0] == s else 1.6
             if fl < .72:
                 if q < .62: P('desk_u', s, u + w_ + .3 * R_.random(), F[f], 100 + f, -.95, 180 + float(R_.integers(-6, 7)))
-                elif q < .82: P('cab_u', s, u + w_, F[f], 100 + f, -DU + .02)
+                elif q < .82: P('cab_u', s, u + w_, F[f], 100 + f, -DU + .43)
                 elif q < .92: P('stack', s, a, F[f], 100 + f, -.95)
                 if q < .62 and R_.random() < .35: P('door', s, u + w_ + .4, F[f], 100 + f, -DU)
             else:  # 仓库、空置
-                q < .55 and P('stack', s, a, F[f], 100 + f, -.95); .55 < q < .75 and P('cab_u', s, u + w_, F[f], 100 + f, -DU + .02)
+                q < .55 and P('stack', s, a, F[f], 100 + f, -.95); .55 < q < .75 and P('cab_u', s, u + w_, F[f], 100 + f, -DU + .43)
 def parts(f, L_):
     for i, (s, u) in enumerate(L_):
         k = 'part_w' if f == 0 else 'part' if (i + f) % 2 else 'part_s'; P(k, s, u, F[f], IN(f), CD - CW_ / 2 - .02, 90)
 
 # ================= 屋顶 =================
 Y = F[n]
-def acbox(): return [box(-1.3, 1.3, .3, 1.75, -.8, .8, PANEL, .02, seed=sd(6)).split('y', [1.])] + [box(-1.2, 1.2, .45 + i * .15, .53 + i * .15, .8, .815, PANEL, 0, seed=sd(1), hide='-z') for i in range(7)] + [k for x in (-.65, .65) for k in (lathe([(.52, 0), (.52, .12), (.46, .13), (.44, .02), (0, .02)], (x, 1.75, 0), n=14, lay=PAINT, seed=sd(7)),)] + [box(x - .06, x + .06, 0, .3, -.8, .8, GALV, 0) for x in (-1.1, 1.1)]
-def louver(L_=3.2, hh=2.5): return [box(x - .05, x + .05, 0, hh, -.05, .05, GALV, 0) for x in (0, L_ / 2, L_)] + [box(-.02, L_ + .02, .25 + i * .32, .50 + i * .32, .05, .075, PANEL, 0, seed=sd(7)) for i in range(7)]
+def acbox(): return [box(-1.3, 1.3, .3, 1.75, -.8, .8, PANEL, .02, seed=sd(6)).split('y', [1.])] + [box(-1.2, 1.2, .45 + i * .15, .53 + i * .15, .8, .815, PANEL, 0, seed=sd(1), hide='-z') for i in range(7)] + [k for x in (-.65, .65) for k in (lathe([(.52, 0), (.52, .12), (.46, .13), (.44, .02), (0, .02)], (x, 1.75, 0), n=8, lay=PAINT, seed=sd(7)),)] + [box(x - .06, x + .06, 0, .3, -.8, .8, GALV, 0) for x in (-1.1, 1.1)]
+def louver(L_=3.2, hh=2.5): return [box(x - .05, x + .05, 0, hh, -.05, .05, GALV, 0) for x in (0, L_ / 2, L_)] + [box(-.02, L_ + .02, .25 + i * .37, .53 + i * .37, .05, .075, PANEL, 0, seed=sd(7)) for i in range(6)]
 def roof(w_, z_, ls):
     A.proto('acbox', 'prop', 'steel', acbox(), .6, 'box', 3, mass=420, bend=14); A.proto('louver', 'prop', 'steel', louver(), .6, 'box', 3, mass=130, bend=18)
     A.proto('hut', 'core', 'concrete', [box(-3.2, 3.2, 0, 3.6, -2.4, 2.4, PLASTER, .02, {'+y': ROOF}, seed=sd(6)).split('y', [.6, 2.6]).split('x', [0])] + [k.xf(t=(1.6, 0, 2.4)).detail() for k in drs], 1e6, 'box', 0, mass=40000); A.put('hut', (w_, Y, z_), 0, n, True)
@@ -361,4 +380,4 @@ for k, v in (('gondola', few(.12)), ('rib', few(1.)), ('bw_s', few(.2)), ('acbox
 def far_v(p): return [f for c in p.comps for f in (lodbox(c) if c.convex else [q.copy() for q in c.f if not q.hide] if float(np.linalg.norm(np.ptp(c.pts(), axis=0))) > .8 and len(c.f) < 7 else [])]
 if 'slab_v' in A.protos: A.protos['slab_v'].lowf = far_v
 u_ = {q['p'] for q in A.pieces}; [A.protos.pop(k) for k in list(A.protos) if k not in u_]
-A.small = True; A.aofab = .2; A.finish(ord(T_))
+A.small = A.weld = True; A.aofab = .2; A.finish(ord(T_))

@@ -1,4 +1,5 @@
 """Cycles 预览：读 GLB + JSON 摆出整件，黄昏光。
+环境变量 HIDE=前缀,前缀 不画这些原型（掀掉外皮看里面）。
 用法：blender -b --python preview.py -- 输出.jpg 资产[,资产@x,z,yaw...] 相机x,y,z 看向x,y,z 焦距 [宽x高] [采样] [模式 lit|ao|chunks|dirt]"""
 import bpy, sys, os, json, struct, math
 import numpy as np
@@ -57,7 +58,9 @@ def mesh(name, d, glass):
 CM = Matrix([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])
 def put(name, x=0., z=0., yaw=0., y=0.):
     G, J = load(name), json.load(open(CITY + name + '.json')); me = {}; W = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(yaw), 4, 'Y')
+    hid = tuple(k for k in os.environ.get('HIDE', '').split(',') if k)
     for p in J['pieces']:
+        if hid and p['p'].startswith(hid): continue
         pr = J['protos'][p['p']]; q = p.get('q', [0, 0, 0, 1]); M = W @ Matrix.Translation(p['t']) @ Quaternion((q[3], q[0], q[1], q[2])).to_matrix().to_4x4()
         L_ = [(c['mesh'], c['pos']) for c in pr['chunks']] if MODE == 'chunks' and pr['chunks'] else [(pr['mesh'], (0, 0, 0))]
         for nm, off in L_:
