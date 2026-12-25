@@ -22,7 +22,9 @@ def half(u):
     import scipy.ndimage as nd
     f = nd.zoom(u.astype(np.float32), (VN/24,)*3+(1,), order=1, grid_mode=True, mode='nearest'); f[..., 3] = 0; return (f+.5).astype(np.uint8)
 def frame(q):
-    v, u, tmp = q; X, Y, Z, _ = v.shape; b = bc7(np.ascontiguousarray(v.transpose(2, 1, 0, 3)).reshape(Z*Y, X, 4), tmp)[0]; assert len(b) == X*Y*Z; return b+half(u).transpose(2, 1, 0, 3).tobytes()
+    import scipy.ndimage as nd
+    v, u, tmp = q; X, Y, Z, _ = v.shape; v = v.copy(); e = nd.maximum_filter(v[..., 0], 5) < 7; v[e] = (0, 90, 200, 0)  # 没烟的地方（着色器本来就跳过）填成一个数，好压；挨着烟的留着，免得边上插出黑圈
+    u = u & 0xF8 | 4; b = bc7(np.ascontiguousarray(v.transpose(2, 1, 0, 3)).reshape(Z*Y, X, 4), tmp)[0]; assert len(b) == X*Y*Z; return b+half(u).transpose(2, 1, 0, 3).tobytes()
 def vol(src, out, n, ex, tmp):
     z = np.load(f'{src}/{n}.npz'); T = z['times']; box = z['box']; V = [z[f'v{i}'] for i in range(len(T))]; com = []
     for v, b in zip(V, box):
@@ -33,14 +35,18 @@ def vol(src, out, n, ex, tmp):
     return dict(name=n, times=r(T), dims=[list(v.shape[:3]) for v in V], box=[r(b) for b in box], com=[r(c) for c in com], glow=[[round(float(g[0]/G[:, 0].max()), 5), round(float(g[1]), 3), round(float(g[2]))] for g in G], org=list(ORG[n]), vel=VN, file=f, bytes=len(raw))
 def edge(n, k): x = np.clip((np.arange(n)+.5)/(k*n), 0, 1); return x*x*(3-2*x)
 def card(src, out, n, tmp):
-    z = np.load(f'{src}/{n}.npz'); F = z['F'].astype(np.float32); N, H, W, _ = F.shape; cols = int(os.environ.get('COLS', '0')) or max(1, min(4096//W, int(np.ceil(np.sqrt(N*H/W))))); rows = -(-N//cols)
+    z = np.load(f'{src}/{n}.npz'); F = z['F'].astype(np.float32); k = int(os.environ.get('SKIP', '1')); F = F[::k]; F[..., 8:10] *= k; times = z['times'][::k]; N, H, W, _ = F.shape; cols = int(os.environ.get('COLS', '0')) or max(1, min(4096//W, int(np.ceil(np.sqrt(N*H/W))))); rows = -(-N//cols)
     win = edge(W, .08)*edge(W, .08)[::-1]*edge(H, .08)[:, None]; F[..., 6] *= win; E = np.clip(F[..., 7]*win**2, 0, 4); C2 = 14388/.62; e = E.sum((1, 2)); y = (E*(1-(np.arange(H)+.5)/H)[None, :, None]).sum((1, 2))/np.maximum(e, 1e-6); km = (E*E).sum((1, 2))/np.maximum(e, 1e-6); hot = e.max() > 50
+    if hot:  # 带火的：烟只是陪衬，六向受光抹平了再压，能小三分之一；火舌的边和不透明度不动
+        import scipy.ndimage as nd
+        for c in range(6): F[..., c] = nd.gaussian_filter(F[..., c], (0, 7, 7))
+        F[..., 7] = np.where(E < 2e-3, 0, F[..., 7]); E = np.where(E < 2e-3, 0, E)
     F[..., 7] = np.clip((np.log2(np.maximum(E, 2**-12.))+12)/14, 0, 1); F[..., :6] = np.sqrt(np.clip(F[..., :6], 0, 1)); F[..., 6] = np.clip(F[..., 6], 0, 1); mv = F[..., 8:10]; m = np.maximum(np.percentile(np.abs(mv[F[..., 6] > .05]), 99.7, axis=0), 1e-4); s = 8; mw, mh = W//s*cols, H//s*rows
     A = np.zeros((rows*H, cols*W, 4), np.uint8); B = A.copy(); M = np.full((mh, mw, 2), 128, np.uint8)
     for i in range(N):  # 上下翻过来存：贴图 v=0 是地面，第 0 帧在左下
         r, c = divmod(i, cols); sl = np.s_[r*H:(r+1)*H, c*W:(c+1)*W]; q = np.round(F[i, ::-1]*255).astype(np.uint8); A[sl] = q[..., [0, 1, 2, 6]]; B[sl] = q[..., [3, 4, 5, 7]]; v = np.clip(mv[i, ::-1]/m, -1, 1).reshape(H//s, s, W//s, s, 2).mean((1, 3)); M[r*H//s:(r+1)*H//s, c*W//s:(c+1)*W//s] = np.round((v*.5+.5)*255)
     mips = 5; raw = b''.join(b''.join(bc7(a, tmp, mips, os.environ.get('RDOC', '2.0'))) for a in (A, B))+M.tobytes(); f = f'c_{n}.fxz'; open(f'{out}/{f}', 'wb').write(gzip.compress(raw, 9, mtime=0))
-    return dict(name=n, frames=N, cols=cols, cell=[W, H], loop=bool(z['loop']), times=[round(float(t), 4) for t in z['times']], mv=[round(float(v), 5) for v in m], aspect=float(z['aspect']), glow=[[round(float(a/max(e.max(), 1e-6)), 4) if hot else 0, round(float(b), 3), round(float(1/(1/2200-np.log(max(c, 1e-6))/C2))) if hot else 0] for a, b, c in zip(e, y, km)], w=cols*W, h=rows*H, mw=mw, mh=mh, file=f, mips=mips)
+    return dict(name=n, frames=N, cols=cols, cell=[W, H], loop=bool(z['loop']), times=[round(float(t), 4) for t in times], mv=[round(float(v), 5) for v in m], aspect=float(z['aspect']), glow=[[round(float(a/max(e.max(), 1e-6)), 4) if hot else 0, round(float(b), 3), round(float(1/(1/2200-np.log(max(c, 1e-6))/C2))) if hot else 0] for a, b, c in zip(e, y, km)], w=cols*W, h=rows*H, mw=mw, mh=mh, file=f, mips=mips)
 if __name__ == '__main__':
     src, out = sys.argv[1:3]; names = sys.argv[3:]; os.makedirs(out, exist_ok=True); p = f'{out}/fire.json'; J = json.load(open(p)) if os.path.exists(p) else dict(vol=[], card=[])
     with tempfile.TemporaryDirectory() as tmp, ProcessPoolExecutor(int(os.environ.get('W', '5'))) as ex:

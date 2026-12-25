@@ -13,6 +13,9 @@ F = {
  'met': ("__fx.fire('meteorTrail',[0,0,0],1.6)", V([4, 1.7, 18], [10, 16, -10], 66), [.4, 1, 1.6, 2.1, 2.6, 3.4]),
  'wall': ("(()=>{const p=[-35.6,5,-27.4];__ctx.bus.emit('explosion',{pos:p,radius:5.5,strength:1})})()", V([-24, 1.7, -14], [-35, 6, -27.5], 60), [.07, .25, .5, 1, 2.2, 5]),
  'three': ("for(const x of [-9,0,9])__ctx.fx.spawn('fireball',{pos:[x,0,-4],radius:3})", V([0, 1.7, 14], [0, 3, -4], 66), [.12, .3, .6]),
+ 'car': ("__ctx.destruction.damage({shape:'sphere',pos:[6.6,.8,-2.4],radius:2.4,amount:6,kind:'blast',impulse:6})", V([14, 1.8, 5], [6, 2, -3], 60), [.6, .9, 1.2, 1.6, 2.4, 4, 7, 10]),
+ 'nado': ("__fx.fire('fireTornado',[0,0,0],2.6)", V([1.5, 1.7, 13], [0, 6, 0], 66), [1, 2.5, 4]),
+ 'rev': ("__fx.fire('fireball',[0,0,0],4.5)", V([1.5, 1.7, 11], [0, 2.6, 0], 62), [.3, .7, 1.2]),
  'in': ("__fx.fire('fireball',[0,0,0],4.5)", V([.6, 1.6, 2.6], [0, 1.6, 0], 66), [.13, .4, .9]),
  'top': ("__fx.fire('fireball',[0,0,0],4.5)", V([6, 16, 14], [0, 0, 0], 55), [.13, .4, .9]),
 }
@@ -20,6 +23,10 @@ if __name__ == '__main__':
     out, names = sys.argv[1], sys.argv[2].split(','); X = sys.argv[3] if len(sys.argv) > 3 else '&fx2=1'; keep = [float(x) for x in sys.argv[4].split(',')] if len(sys.argv) > 4 else None
     st = [{'eval': "window.__ctx=__game.ctx;__game.stepMode(true);0"}, {'eval': "__game.step(12).then(()=>0)"}]
     for k in names:
+        if k == 'check': continue
         js, cam, ts = F[k]; ts = keep or ts; st.append({'eval': "(async()=>{__fx.clear();__game.cam=%s;await __game.step(3);const h=(()=>{%s})();return 0})()" % (json.dumps(cam), js)}); t = 0
         for x in ts: n = max(1 if x-t < .03 else 2, min(6, round((x-t)/.05))); st += [{'eval': "__game.step(%d,%f).then(()=>0)" % (n, (x-t)/n)}, {'shot': f'{k}_{x:05.2f}'}]; t = x
+        if k == 'rev':  # 按住 R 倒回去：同一刻的图要和正着走时一样
+            st.append({'eval': "__ctx.input.inject({key:'KeyR',down:true});0"}); st += [q for j in range(6) for q in ({'eval': '__game.step(5,.0333).then(()=>+__ctx.time.now.toFixed(3))'}, {'shot': f'rev_back{j}'})]; st.append({'eval': "__ctx.input.inject({key:'KeyR',down:false});__game.step(2).then(()=>0)"})
+    if 'check' in names: st.append({'eval': "JSON.stringify(__fx.check(['fireball','fire','meteorTrail','heatHaze','fireTornado']))"})
     st.append({'eval': "JSON.stringify(__game.stats().fx)"}); json.dump(dict(query='scene=fxlab&noground=1&nowalls=1&seed=3'+X, steps=st), open(out, 'w'), ensure_ascii=False); print(len(st))

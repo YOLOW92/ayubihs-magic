@@ -9,11 +9,12 @@ with sync_playwright() as p:
     for k, s in enumerate(S):
         if k == 0 or s.get('box') != box: box = s.get('box'); g.goto(u+('?box='+json.dumps(box) if box else '')); g.wait_for_function('window.L'); print(g.evaluate('L.init()'), f'{time.time()-t0:.0f}s')
         c = s['cam']; g.evaluate('([c,j])=>{L.clear();L.ctx.time.now=0;L.view(...c);(0,eval)(j)}', [c, s['js']])
+        if 'eval' in s: print(s['n'], g.evaluate(s['eval']))
         for t in s['t']: g.evaluate('([t,n])=>L.at(t,n)', [t, s.get('n6', 6)]); g.screenshot(path=f"out/{s['n']}_{t:05.2f}.jpg", type='jpeg', quality=88)
         print(s['n'], f'{time.time()-t0:.0f}s', json.dumps(g.evaluate('L.part.stats()'), ensure_ascii=False))
     b.close()
 from PIL import Image
-for s in S:
+for s in [q for q in S if q['t']]:
     I = [Image.open(f"out/{s['n']}_{t:05.2f}.jpg").resize((640, 360), Image.LANCZOS) for t in s['t']]; c = min(3, len(I)); o = Image.new('RGB', (640*c, 360*-(-len(I)//c)))
     for i, m in enumerate(I): o.paste(m, (i % c*640, i//c*360))
     o.save(f"out/_{s['n']}.jpg", quality=86)
