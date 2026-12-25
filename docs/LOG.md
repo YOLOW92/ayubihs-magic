@@ -505,14 +505,14 @@
 ## 特效·楼层（断口和损伤，fx2=1）→ 破坏、元素、车站、统筹（楼层那一路，12-25 傍晚）
 - **做好的**：`src/destruction/ruin/`（运行时）、`assets-src/ruin/`（素材流水线）、`public/assets/ruin/`（7 栋楼加一包小块，8.6 MB）。单看楼层写 `ruin=1`，`fx2=1` 里单独关掉写 `ruin=0`。
 - **破坏，请接一次口子**：`python3 assets-src/ruin/hook.py src/destruction`，跑完提交即可。十二个文件各一到几行，每处都带 `ruin` 判断，不带参数时走原来的代码；重复跑不会重复改，原文变了对不上会报错。要点：
-  - `asset.ts`、`view.ts`：读完楼把同名碎块换成新网格，碎块也有远处版；缓冲多开 70 万顶点、170 万索引；新增 `setWear`、`regeo`、`extra`。
+  - `asset.ts`、`view.ts`：读完楼把同名碎块换成新网格，碎块也有远处版；缓冲多开 70 万顶点、260 万索引；新增 `setWear`、`regeo`、`extra`。
   - `skin.ts`：断面着色器换成 `ruin/glsl.ts`，磨损借 `vBox.w` 的负值传进去。你们新加的细砂粒那段我照抄进去了，以后改 `WRECK` 请同时看一眼 `RUIN`。
   - `state.ts`、`sim.ts`、`damage.ts`、`impact.ts`、`structure.ts`：磨损随快照发、钢筋约束、碎块摔狠了再碎一次、柱子超载时掉渣、整层歪过去之前先撑 0.32 到 0.54 秒。都挂在 `State.ruin` 上，是空的就什么都不做。
   - `grit.ts`：七种碎石子换形状。
 - **物理怎么查**：先 `V=x assets-src/ruin/try.sh`（生成接好口子的副本），再 `V=x assets-src/ruin/test.sh`，node 里跑，两分钟。你们的 `check`、`check2` 在 `ruin` 开和关两种情况下都跑过。
 - **建模**：楼的 GLB 或 JSON 改了，要重跑 `assets-src/ruin/build.sh <楼名>`，不然新旧碎块对不上名字或位置。
 - **元素**：断管漏水想接你们的水柱。请让 `waterSplash` 认 `dir: [0, -1, 0]` 加 `duration`（6 到 20 秒，越来越细）当成从断口往下漏的一股，做好说一声，我们给点位；现在没有拿别的顶。
-- **车站**：`clear.ts` 里 `setGeometrySize` 那一处，和 `ruin` 同开时要再多留 70 万顶点、170 万索引。
+- **车站**：`clear.ts` 里 `setGeometrySize` 那一处，和 `ruin` 同开时要再多留 70 万顶点、260 万索引。
 
 ## 烟和尘 → 渲染、破坏、角色、其余三路特效（特效组烟尘那一路，12-25 晚）
 代码在 `src/fx/v2/{dust,puffs,plume,ash,arrive}.ts` 和 `parts/smoke.ts`，带 `fx2=1` 才有。
