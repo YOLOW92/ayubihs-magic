@@ -58,6 +58,8 @@ void wreck(int li, float fr, vec3 gW, vec3 P, inout vec3 al, inout vec3 nw, inou
  vec2 u=vM*uLay[2].x+fr; vec3 bc=textureGrad(tAlb,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).rgb*vec3(1.05,1.02,.97); float bh=textureGrad(tHgt,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).r; vec2 bn=textureGrad(tNrm,vec3(u,2.),gx*uLay[2].x,gy*uLay[2].x).rg*2.-1.;
  chip*=k; cr*=k; al=mix(al,bc*(.55+.8*bh),chip); al*=1.-.35*lip*k; al*=1.-.93*cr; ro=mix(ro,.95,max(chip,cr)); met*=1.-chip; em*=1.-max(chip,cr);
  vec3 T=normalize(abs(gW.y)>.8?cross(gW,vec3(1.,0.,0.)):cross(vec3(0.,1.,0.),gW)), B=cross(gW,T); nw=normalize(nw+(T*bn.x+B*bn.y)*chip*1.1);
+ // 一两米内看：水泥的细砂粒和气孔。贴图本身一米只有几百个点，贴近了会糊
+ float fine=smoothstep(.006,.0015,px)*k*hard; if(fine>.01){ vec4 a4=textureGrad(tNoise,vM*9.+fr*2.,gx*9.,gy*9.), a5=textureGrad(tNoise,vM*31.+a4.xy*.3,gx*31.,gy*31.); float pit=smoothstep(.70,.78,a4.g*.7+a5.r*.3); al*=1.+fine*((a4.r-.5)*.34+(a5.g-.5)*.42-.55*pit); nw=normalize(nw+(T*(a4.g-.5+(a5.r-.5)*.8)+B*(a4.b-.5+(a5.b-.5)*.8))*.55*fine); ro=mix(ro,1.,.5*pit*fine); }
  // 朝上的面：灰铺底，上面散着碎渣，大小两档，成片聚着
  float up=smoothstep(.35,.8,gW.y)*k; if(up>.01){ float ds=smoothstep(.34,.70,a1.b*.45+a2.r*.4+a3.g*.25); al=mix(al,vec3(.265,.25,.225)*(.5+.85*a3.r)*(.7+.6*a2.g),up*(.38+.45*ds)); /* 灰有厚有薄、有水渍，匀匀一层看着像白纸板 */ ro=mix(ro,.96,up*.8);
   grains(P.xz*6.5+a1.rg*.8,.46+.28*ds,px*6.5,up,al,nw); grains(P.xz*19.+a1.gb*.6,.40+.42*ds,px*19.,up,al,nw); }
