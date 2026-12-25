@@ -113,7 +113,7 @@ with sync_playwright() as p:
         q.evaluate('__mq.LOD.a=9,__mq.LOD.b=26')
         pic('undo_0', "(d=>(__at(d,9,.6,2.2,.8),window.__u=d,window.__t=__game.ctx.time.now,d))(__by((r,s)=>s.zone==='cross'))", 40); t0 = q.evaluate('__game.ctx.time.now')
         q.evaluate("async()=>{ const P=new Float64Array(8); __mq.link.whole(__u,P); __game.ctx.destruction.damage({shape:'sphere',pos:[P[0]+1,P[1]+.6,P[2]],radius:4.8,amount:3.3,kind:'blast',impulse:15,upBias:.5}); await __game.step(150) }"); q.screenshot(path=f'{O}/s_undo_1.jpg', type='jpeg', quality=92, timeout=120000)
-        q.evaluate("async t=>{ __game.key('KeyR',true); for(let i=0;i<900&&__game.ctx.time.now>t+1/120;i++) await __game.step(1); __game.key('KeyR',false); }", t0); q.screenshot(path=f'{O}/s_undo_2.jpg', type='jpeg', quality=92, timeout=120000); P('倒回前后：时刻', t0, q.evaluate('__game.ctx.time.now'), json.dumps(q.evaluate('__mq.stats()'))); q.close()
+        q.evaluate("async t=>{ __game.key('KeyR',true); for(let i=0;i<900&&__game.ctx.time.now>t+1/120;i++) await __game.step(1); await __game.step(1); /* 画面比倒流的指令晚一帧 */ __game.key('KeyR',false); }", t0); q.screenshot(path=f'{O}/s_undo_2.jpg', type='jpeg', quality=92, timeout=120000); P('倒回前后：时刻', t0, q.evaluate('__game.ctx.time.now'), json.dumps(q.evaluate('__mq.stats()'))); q.close()
     try:
         if not os.environ.get('NOPLAY'): play()
         g.close()

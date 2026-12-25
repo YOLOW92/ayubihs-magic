@@ -27,6 +27,7 @@ vec4 tri(vec3 p,vec3 n,float k){ vec3 w=abs(n); w*=w; w/=w.x+w.y+w.z; return tex
 vec3 beads(vec2 p,float dens){ vec2 i=floor(p); vec3 h=h33(vec3(i,11.)); vec2 d=fract(p)-.5-(h.xy-.5)*.5; float r=.09+.25*h.z*h.z, l=length(d*vec2(1.,.85))/r, m=step(1.-dens,fract(h.z*17.))*smoothstep(1.,.72,l); return vec3(d/r*m,m); }
 void dummySurf(){
  int su=int(vSu.x+.5), zn=int(vSu.y+.5); float dist=length(vViewPosition), seed=vSu.z, near=smoothstep(10.,5.,dist); vec3 al=vCol.rgb, wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz, nW=transformNormalByInverseViewMatrix(normalize(vNormal),viewMatrix); vec3 pn=normalize(vPN); mRo=vCol.a; mMe=0.; mEm=vec3(0.); mNm=vec3(0.,0.,1.); mAO=vZA.x; mWet=0.;
+ if(dist<.95&&uPass<.5&&ign(gl_FragCoord.xy+uFrame*5.588)>smoothstep(.4,.95,dist)) discard; /* 镜头从人偶身上穿过去时化开，不糊一屏 */
  vec4 n1=tri(vP+seed*7.,pn,1.7), n2=tri(vP+seed*3.,pn,5.3); float out_=1.-vSu.w, up=clamp(nW.y*.5+.5,0.,1.), sho=smoothstep(.35,.95,nW.y); bool cloth=su>=1&&su<=5;
  if(cloth){ vec4 w=texture(tWeave,vec3(vU2/WTILE[su],float(su))); float fa=smoothstep(14.,4.,dist); mNm=vec3((w.rg*2.-1.)*(su==5?.9:.65)*fa,1.); al*=mix(1.,.72+.5*w.b,fa*.8); al*=.86+.28*n1.r; mAO*=mix(1.,.8+.2*w.b,fa);
   float hw=su==5?0.:su==4?.35:1.; mWet=out_*clamp(sho*1.1+smoothstep(.62,.4,n1.g+(vP.y-.9)*.12)*.35*up+smoothstep(.35,.1,vP.y)*.5,0.,1.); al*=mix(1.,.52,mWet*hw); mRo=mix(mRo,mRo-.17,mWet); if(su==4||su==5){ mRo=mix(.42,.3,mWet); } }
