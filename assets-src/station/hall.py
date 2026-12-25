@@ -44,7 +44,7 @@ def bumps(x0, x1, z0, z1, way=None, tile=.3, t=.006):
                 for k in range(4): z = b + az * (k + .5) / 4; u, v, h = a + .02, a + ax - .02, t + .005; add([(u, h, z + .008), (v, h, z + .008), (v, h, z - .008), (u, h, z - .008)]); add([(u, t, z + .015), (v, t, z + .015), (v, h, z + .008), (u, h, z + .008)]); add([(v, t, z - .015), (u, t, z - .015), (u, h, z - .008), (v, h, z - .008)])
             else:
                 for q in range(25): x, z, r = a + ax * (q % 5 + .5) / 5, b + az * (q // 5 + .5) / 5, .015; c = [(x - r, t, z + r), (x + r, t, z + r), (x + r, t, z - r), (x - r, t, z - r)]; [add([c[k], c[(k + 1) % 4], (x, t + .009, z)]) for k in range(4)]
-            for f in fs: uvbox(f.A, f.A[0, 3:6], np.zeros(3)); f.A[:, 9] = .12
+            for f in fs: uvbox(f.A, f.A[0, 3:6], np.zeros(3)); f.A[:, 9] = np.where(f.A[:, 1] > t + .001, 0., 1.)  # 凸起顶上磨亮，根部积灰，平光下也看得出
             out.append(Comp(fs, False, False))
     return out
 def glow(c):
