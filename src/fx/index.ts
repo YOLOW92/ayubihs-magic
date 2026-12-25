@@ -23,8 +23,8 @@ export function create(ctx: Ctx): Fx {
 
   function make(kind: FxKind, p: FxParams, delay = 0): Inst {
     const now = ctx.time.now, D = ctx.destruction, r = Math.max(p.radius, .05);
-    const i: Inst = { kind, born: now + delay, created: now, seed: p.seed ?? ctx.rand(), pos: [...p.pos], dir: p.dir ? norm(p.dir) : null, to: p.to ? [...p.to] : null, r, k: p.intensity ?? 1, dur: p.duration ?? DUR[kind] ?? 6, col: p.color ? [...p.color] : null, vel: p.vel ? [...p.vel] : [0, 0, 0], stop: Infinity, fade: 1, gy: D.groundHeight(p.pos[0], p.pos[2]) || 0, track: [], path: [], hist: [], slot: 0, light: null, life: 0, alive: true, prio: DEFS[kind].prio, wet: false, scrap: (p as { scrap?: number }).scrap ?? 0 };
-    if (WETTABLE.has(kind)) floor(i); if (i.pos[1] < i.gy) i.gy = i.pos[1]; if (MOVING.has(kind)) i.track.push(now, ...i.pos);
+    const i: Inst = { kind, born: now + delay, created: now, seed: p.seed ?? ctx.rand(), pos: [...p.pos], dir: p.dir ? norm(p.dir) : null, to: p.to ? [...p.to] : null, r, k: p.intensity ?? 1, dur: p.duration ?? DUR[kind] ?? 6, col: p.color ? [...p.color] : null, vel: p.vel ? [...p.vel] : [0, 0, 0], stop: Infinity, fade: 1, gy: D.groundHeight(p.pos[0], p.pos[2]) || 0, track: [], path: [], hist: [], slot: 0, light: null, life: 0, alive: true, prio: DEFS[kind].prio, wet: false, scrap: (p as { scrap?: number }).scrap ?? 0, dark: (p as { dark?: boolean }).dark };
+    if (WETTABLE.has(kind) || (i.pos[1] - i.gy > 2.5 && FLAT.has(kind))) floor(i); if (i.pos[1] < i.gy) i.gy = i.pos[1]; if (MOVING.has(kind)) i.track.push(now, ...i.pos);
     i.seed = i.seed > 1 ? (i.seed * .6180339887) % 1 : i.seed; DEFS[kind].burst?.(E, i); i.life = DEFS[kind].life(i); i.hist.push(now, i.r, i.k, i.dur); list.push(i); return i;
   }
   /** 脚下是什么：楼板上炸开起的是水泥灰，雨后的路面上起的是水雾 */
@@ -55,12 +55,14 @@ export function create(ctx: Ctx): Fx {
     const c = cellAt(cells, keyOf(pos[0], pos[1], pos[2], 2.6), mat); if (w > c.w && c.w > 0) c.mat = mat;
     c.x += pos[0] * w; c.y += pos[1] * w; c.z += pos[2] * w; c.vx += vel[0] * w; c.vy += vel[1] * w; c.vz += vel[2] * w; c.w += w; c.r = Math.max(c.r, r); c.hard += hard; if (n) { c.nx += n[0] * w; c.ny += n[1] * w; c.nz += n[2] * w; }
   }
+  /** 这儿冻着没有（法术模块接上）：冻过的东西碎了扬的是冷白的霜气，也薄一些 */
+  const ICY: V3 = [.60, .67, .76], icy = (p: V3) => (self as { icy?: (p: V3) => boolean }).icy?.(p) ?? false;
   const Z: V3 = [0, 0, 0]; let roundAt = -1, puffs = 0, bitsUsed = 0;
   /** 一格变成特效。返回有没有用掉一个扬尘名额 */
   function pop(c: Cell) {
-    const p: V3 = [c.x / c.w, c.y / c.w, c.z / c.w], r = Math.min(c.r * (1 + .15 * Math.log2(1 + c.w)), 6), dir: V3 | undefined = c.nx || c.ny || c.nz ? [c.nx, c.ny + .2 * c.w, c.nz] : undefined, vel: V3 = [c.vx / c.w * .35, Math.max(c.vy / c.w, 0) * .3, c.vz / c.w * .35], col = DUSTY[c.mat]; let used = false;
+    const p: V3 = [c.x / c.w, c.y / c.w, c.z / c.w], r = Math.min(c.r * (1 + .15 * Math.log2(1 + c.w)), 6), dir: V3 | undefined = c.nx || c.ny || c.nz ? [c.nx, c.ny + .2 * c.w, c.nz] : undefined, vel: V3 = [c.vx / c.w * .35, Math.max(c.vy / c.w, 0) * .3, c.vz / c.w * .35], cold = c.mat !== 'glass' && icy(p), col = cold && DUSTY[c.mat] ? ICY : DUSTY[c.mat]; let used = false;
     if (c.mat === 'glass') { make('glassBurst', { pos: p, dir, radius: Math.min(r, 2.5), intensity: Math.min(2.5, .25 + c.w * .35), vel }); bitsUsed += 60; return false; }
-    if (r > .35 && col) { const o = near('dustPuff', p, r * .7, .3); if (!o || o.r < r * .6) { make('dustPuff', { pos: p, dir, radius: r, intensity: Math.min(1, .45 + c.w * .12), vel, color: col }); used = true; } }
+    if (r > .35 && col) { const o = near('dustPuff', p, r * .7, .3); if (!o || o.r < r * .6) { make('dustPuff', { pos: p, dir, radius: r, intensity: Math.min(1, .45 + c.w * .12) * (cold ? .6 : 1), vel, color: col }); used = true; } }
     if (bitsUsed < 420) { if (c.hard > .3) { make('debrisSpray', { pos: p, dir, radius: Math.min(r * .7, 1.6), intensity: Math.min(1.5, .12 + c.hard * .16), vel, color: col, scrap: c.mat === 'car' ? 2 : c.mat === 'steel' ? 1 : used ? -1 : 0 } as FxParams); bitsUsed += 40; }
       if (c.mat === 'steel' || c.mat === 'car') { make('sparks', { pos: p, dir, radius: .5, intensity: Math.min(1.4, .2 + c.w * .2) }); bitsUsed += 30; } }
     return used;
@@ -77,7 +79,7 @@ export function create(ctx: Ctx): Fx {
     const b = ctx.bus; const on = <K extends Parameters<typeof b.on>[0]>(k: K, f: (e: never) => void) => b.on(k, ((e: never) => { if (ready && !ctx.time.rewinding) f(e); }) as never);
     on('explosion', (e: { pos: V3; radius: number; strength: number }) => {
       const r = Math.min(Math.max(1.2, 4.2 * Math.cbrt(e.strength)), Math.max(e.radius, 1.2)), k = Math.min(1.3, .55 + .45 * e.strength); if (near('fireball', e.pos, r, .15)) return;
-      make('fireball', { pos: e.pos, radius: r, intensity: k }); make('shockwave', { pos: e.pos, radius: Math.max(e.radius * 1.4, r * 2.4), intensity: Math.min(1, .6 * e.strength) }, .02);
+      const cold = icy(e.pos); make('fireball', { pos: e.pos, radius: cold ? r * .8 : r, intensity: cold ? k * .45 : k }); /* 冻着的地方：火被冰雾压下去，主角是冰（field.ts 出） */ make('shockwave', { pos: e.pos, radius: Math.max(e.radius * 1.4, r * 2.4), intensity: Math.min(1, .6 * e.strength) }, .02);
       const g = ctx.destruction.groundHeight(e.pos[0], e.pos[2]) || 0; if (e.pos[1] - g < r * 1.2) for (let n = 0; n < 3; n++) { const a = ctx.rand() * 6.283, d = r * (.2 + .5 * ctx.rand()); make('steam', { pos: [e.pos[0] + Math.cos(a) * d, g, e.pos[2] + Math.sin(a) * d], radius: r * (.18 + .14 * ctx.rand()), duration: 6 + 5 * ctx.rand(), intensity: .4 }, 1.6 + n * .8); }
     });
     on('impact', (e: { pos: V3; normal: V3; energy: number; mat: MatKind }) => { const q = Math.log10(Math.max(e.energy, 1)); if (q < 2.4) return; const w = (q - 2) ** 2 * .35; gather(e.pos, w, .18 * (q - 1.4) ** 1.5, Z, e.mat, q > 3.6 ? q - 3.4 : 0, e.normal); if (q > 3.8 && e.normal[1] > .6) wetSplash(e.pos, Math.min(.5 * (q - 3), 2), .8); });
@@ -94,7 +96,7 @@ export function create(ctx: Ctx): Fx {
       // 半空中某一层被压碎：灰从那一层的四周横着喷出来
       if (e.size[1] < 3.8 && e.pos[1] - g > 4.5) { const n = 4 + Math.round(3 * ctx.rand()); for (let k = 0; k < n; k++) { const s = Math.floor(ctx.rand() * 4), u = (ctx.rand() - .5) * .9, d: V3 = s === 0 ? [1, .05, 0] : s === 1 ? [-1, .05, 0] : s === 2 ? [0, .05, 1] : [0, .05, -1], p: V3 = [e.pos[0] + (s < 2 ? d[0] * sx * .5 : u * sx), e.pos[1] + (ctx.rand() - .5) * 1.5, e.pos[2] + (s < 2 ? u * sz : d[2] * sz * .5)]; if (!near('dustPuff', p, 2, .25)) make('dustPuff', { pos: p, dir: d, radius: 1.7 + 1.5 * ctx.rand(), intensity: .95, vel: [d[0] * (3 + 4 * ctx.rand()), -1.2, d[2] * (3 + 4 * ctx.rand())] }, ctx.rand() * .15); } return; }
       const r = Math.min(26, Math.max(5, Math.max(sx, sz) * .75)); if (near('dustSurge', [e.pos[0], g, e.pos[2]], r, 1.6)) return;
-      make('dustSurge', { pos: [e.pos[0], g, e.pos[2]], radius: r }, e.size[1] < 3.8 ? .05 : .55); for (let n = 0; n < 6; n++) make('dustPuff', { pos: [e.pos[0] + (ctx.rand() - .5) * sx, Math.max(g, e.pos[1] + (ctx.rand() - .6) * e.size[1] * .5), e.pos[2] + (ctx.rand() - .5) * sz], radius: 2.2 + 2.2 * ctx.rand(), intensity: .85, vel: [0, -2, 0] }, n * .16);
+      const cold = icy([e.pos[0], g + 1, e.pos[2]]), tint = cold ? ICY : undefined; make('dustSurge', { pos: [e.pos[0], g, e.pos[2]], radius: r, color: tint, intensity: cold ? .7 : 1 }, e.size[1] < 3.8 ? .05 : .55); for (let n = 0; n < 6; n++) make('dustPuff', { pos: [e.pos[0] + (ctx.rand() - .5) * sx, Math.max(g, e.pos[1] + (ctx.rand() - .6) * e.size[1] * .5), e.pos[2] + (ctx.rand() - .5) * sz], radius: 2.2 + 2.2 * ctx.rand(), intensity: .85, vel: [0, -2, 0], color: tint }, n * .16);
     });
     b.on('rewind', e => { if (!e.active) cut(ctx.time.now); }); b.on('reset', () => { cut(-1e8); });
   }
@@ -103,7 +105,7 @@ export function create(ctx: Ctx): Fx {
     for (const l of [list, past]) for (let n = l.length - 1; n >= 0; n--) { const i = l[n]; if (i.created > now + 1e-6) { drop(i); l.splice(n, 1); } else { if (i.stop > now) i.stop = Infinity; const t = i.track, h = i.hist; while (t.length > 4 && t[t.length - 4] > now) t.length -= 4; recall(i, now); while (h.length > 4 && h[h.length - 4] > now) h.length -= 4; } }
     revive(now, true); /* 停用被撤销的，结束时刻变了，要整遍找 */ bits.purge(now); bolts.ring.purge(now); cracks.seg.purge(now); cracks.slab.purge(now); ice.ring.purge(now); shards.ring.purge(now); for (const c of cells.values()) pool.push(c); for (const c of big.values()) pool.push(c); cells.clear(); big.clear(); roundAt = -1;
   }
-  function drop(i: Inst) { i.alive = false; i.light?.stop(); }
+  function drop(i: Inst) { i.alive = false; i.light?.stop(); if (i.more) for (const l of i.more) l.stop(); }
   /** 倒流：结束时刻又在 now 之后的，搬回来接着播 */
   function revive(now: number, all = false) { for (let n = past.length - 1; n >= 0; n--) { const i = past[n]; if (!all && over(i) < now - 1) break; if (over(i) > now) { past.splice(n, 1); list.push(i); } } }
 
@@ -170,6 +172,8 @@ export function create(ctx: Ctx): Fx {
   // 自查用（fxlab 的 __fx.check）：在时刻 now 求一遍值但不画，返回这一刻全部面片的数据
   return Object.assign(self, { probe(now: number, back = false) { const T = ctx.time, keep = T.now, rw = T.rewinding; T.now = now; T.rewinding = back; self.late!(ctx, 0); T.now = keep; T.rewinding = rw; return sp.data.slice(0, sp.n * STRIDE); }, cut });
 }
+/** 贴着地面铺开的：放在屋顶、桥面上时认脚下那层，不掉到街上去 */
+const FLAT = new Set<FxKind>(['groundDust', 'coldFog', 'frostSpread', 'fire', 'steam', 'waterSplash', 'debrisSpray', 'dustSurge']);
 const WETTABLE = new Set<FxKind>(['fireball', 'shockwave', 'tornado', 'fireTornado']);
 const DUR: Partial<Record<FxKind, number>> = { smokeColumn: 12, heatHaze: 3, embers: 2, coldFog: 8, tornado: 10, fireTornado: 10, steam: 6, fire: 12, meteorTrail: 3, frostSpread: 8, lens: 5, scorch: 4, groundCrack: 0 };
 function norm(d: V3): V3 { const l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; }

@@ -6,6 +6,7 @@ import { placedList } from '../city';
 import { sway, swayCut } from '../destruction/skin';
 import type { Act, Make } from './core';
 import { ss, v3 } from './core';
+import { follow } from './ult';
 import { Rift, route } from './rift';
 
 /** 裂缝沿线碰到的一栋：进、出的里程（米），碰到的那面墙的朝外方向和墙面上那一点 */
@@ -13,7 +14,8 @@ interface Cross { a: number; b: number; soft: boolean; at: V3; size: V3; yaw: nu
 export const quake: Make = (ctx, core) => {
   core.knob('地裂长度', 1, .4, 2); core.knob('地裂强度', 1, .3, 3); const rift = new Rift(ctx), o = new THREE.Vector3(), d3 = new THREE.Vector3();
   ctx.bus.on('rewind', e => { if (!e.active) swayCut(ctx.time.now); }); ctx.bus.on('reset', () => swayCut(-1e9));
-  const G = (x: number, z: number) => ctx.destruction.groundHeight(x, z);
+  /** 脚下那层面的高度：站在屋顶、桥面上拍，裂缝就在那层上跑（ult.ts 的 follow），到边为止 */
+  let G = (x: number, z: number) => ctx.destruction.groundHeight(x, z);
   /** 顺着真正弯弯曲曲的那条路走一遍，看穿过哪几栋。擦着墙边 2 米内过去也算，那一侧的柱子照断 */
   function crossing(at: (q: number) => V3, L: number) {
     const out: Cross[] = []; for (const p of placedList()) {
@@ -23,7 +25,7 @@ export const quake: Make = (ctx, core) => {
     } return out;
   }
   function go() {
-    const k = core.tune('地裂强度'), h = core.hand(), t = core.aim(); let dx = t.point.x - h.x, dz = t.point.z - h.z, l = Math.hypot(dx, dz); if (l < 2) { dx = -Math.sin(ctx.player.yaw); dz = -Math.cos(ctx.player.yaw); l = 1; } dx /= l; dz /= l; const L = 44 * core.tune('地裂长度');
+    const k = core.tune('地裂强度'), h = core.hand(), t = core.aim(); let dx = t.point.x - h.x, dz = t.point.z - h.z, l = Math.hypot(dx, dz); if (l < 2) { dx = -Math.sin(ctx.player.yaw); dz = -Math.cos(ctx.player.yaw); l = 1; } dx /= l; dz /= l; G = follow(ctx, ctx.player.pos.y); let L = 44 * core.tune('地裂长度'); { const y = G(h.x, h.z); if (y - (ctx.destruction.groundHeight(h.x, h.z) || 0) > 2.5) for (let q = 1; q < L; q++) if (G(h.x + dx * q, h.z + dz * q) < y - 1.2) { L = Math.max(3, q - .6); break; } }
     const O: V3 = [h.x + dx * .9, G(h.x, h.z), h.z + dz * .9], to: V3 = [O[0] + dx * L, O[1], O[2] + dz * L], v = Math.max(18, L / 1.1), D = ctx.destruction, bus = ctx.bus, fx = ctx.fx, R = ctx.rand, cues: Act['cues'] = [], seed = .05 + .9 * R(), pt = route(O, to, seed), step = L / (pt.length - 1), W = .26 * 2.5 * Math.sqrt(k); // 速度公式和特效 groundCrack 一致，裂口走到哪伤害到哪
     const at = (q: number, y = 0): V3 => { const i = Math.max(0, Math.min(pt.length - 1.001, q / step)), j = Math.floor(i), f = i - j, x = pt[j][0] + (pt[j + 1][0] - pt[j][0]) * f, z = pt[j][1] + (pt[j + 1][1] - pt[j][1]) * f; return [x, G(x, z) + y, z]; };
     const cross = crossing(at, L), inside = (q: number) => cross.some(c => q > c.a + 2 && q < c.b - 2), stop = Math.min(L, ...cross.filter(c => !c.soft).map(c => c.a + 5)); /* 大楼地基硬，裂缝钻进去几米就收 */

@@ -81,8 +81,9 @@ export class Director {
   /** 每类只放比最近均值突出的撞击；没有突出的就隔一阵补一声轻的，其余能量只推铺底 */
   private flush(dt: number) {
     const now = this.now, kd = Math.exp(-dt / 0.15), km = 1 - Math.exp(-dt / 0.8);
+    let storm = 1; for (const l of this.loops) if (now >= l.birth && now < l.until && l.key.startsWith('sp:firestorm')) storm = 5; // 火龙卷里磕磕碰碰的不逐个出声，只留火和风的循环；省下的声部和线程时间都给它
     for (const c of CATS) {
-      const a = this.acc[c]; a.since += dt; const calm = now < this.hush && c === 'conc', peak = a.e > (calm ? 5 : 2.2) * a.m, go = a.hit && a.since >= GAP[c] && (peak || (a.since >= LAZY[c] && a.e > 0.4 * a.m)); a.hit = false;
+      const a = this.acc[c]; a.since += dt; const calm = now < this.hush && c === 'conc', peak = a.e > (calm ? 5 : 2.2) * a.m, go = a.hit && a.since >= GAP[c] * storm && (peak || (a.since >= LAZY[c] * storm && a.e > 0.4 * a.m)); a.hit = false;
       if (go) { this.voice(c, [a.x, a.y, a.z], a.e, a.size, peak ? 1 : 0.45, calm); a.e = a.best = a.size = a.since = 0; } a.m += (a.w - a.m) * km; a.e *= kd; a.w *= kd; a.best *= kd;
     }
     this.roar = this.roar * Math.exp(-dt / 0.35) + this.eF / 0.35; this.rub = this.rub * Math.exp(-dt / 1.2) + this.eF / 1.2; this.rub4 = this.rub4 * Math.exp(-dt / 4) + this.eF / 4; this.eF = 0; this.gls = Math.min(this.gls, 40) * Math.exp(-dt / 0.8);
@@ -160,7 +161,7 @@ export class Director {
   private hold(id: string, name: string, pos: V3, gain = 1, rate = 1, max = 25) { this.drop(id + name); const l = this.mkLoop(id + name, name, pos, gain); l.birth = this.now; l.until = l.birth + max; l.rate = rate; this.push(l); }
   private drop(prefix: string) { for (const l of this.loops) if (l.key.startsWith(prefix)) l.until = Math.min(l.until, this.now); }
   private spell(id: SpellId, ph: 'charge' | 'release' | 'end', p: V3) {
-    if (this.rewinding) return; const k = 'sp:' + id + ':'; if (ph === 'end') { this.drop(k); return; } const c = ph === 'charge'; if (!c) this.drop(k);
+    if (this.rewinding) return; const k = 'sp:' + id + ':'; if (ph === 'end') { this.drop(k); if (id === 'meteor') { this.e.stopAll(0.05, v => v.name === 'meteor_in' || v.name === 'meteor_loop'); this.near.push({ t: this.now, k: 0, bed: 0.03, hold: 0.15 }); } /* 落地前那一瞬声音抽空 */ return; } const c = ph === 'charge'; if (!c) this.drop(k);
     switch (id) {
       case 'blast': if (c) { this.hold(k, 'fire_loop', p, 0.4, 1.25, 8); this.at('fire_ignite', p, { gain: 0.35, rate: 1.4 }); } else this.at('whoosh', p, { gain: 1, rate: 0.8 }); break;
       case 'quake': if (c) this.at('gravity_charge', p, { gain: 0.4, rate: 0.8 }); else this.at('slab_impact', p, { gain: 0.8, rate: 0.9 }); break;
@@ -168,8 +169,8 @@ export class Director {
       case 'lightning': if (c) this.hold(k, 'spark_loop', p, 1, 1, 8); break;
       case 'wind': this.at('whoosh', p, { gain: 1.1, rate: 0.55, variant: 1 }); this.hold(k, c ? 'wind_loop' : 'tornado_loop', p); break;
       case 'frost': if (c) this.at('frost_spread', p, { gain: 0.5, rate: 1.2 }); else this.at('whoosh', p, { gain: 0.8, rate: 0.7, variant: 1 }); break;
-      case 'firestorm': this.hold(k, 'tornado_loop', p, c ? 0.5 : 1.1, 0.95); this.hold(k, 'fire_loop', p, c ? 0.6 : 1.7, 0.8); if (!c) this.at('fire_ignite', p, { gain: 1.5, rate: 0.8 }); break;
-      case 'shatter': if (c) { this.at('frost_spread', p, { gain: 0.9, rate: 0.9 }); this.at('gravity_charge', p, { gain: 0.5 }); } else { this.at('ice_shatter', p, { gain: 1.4, rate: 0.75 }); this.at('sub_boom', p, {}); } break;
+      case 'firestorm': this.hold(k, 'tornado_loop', p, c ? 0.9 : 2.6, c ? 0.95 : 0.8); if (!c) { this.hold(k, 'fire_loop', p, 4.5, 0.7); this.at('fire_ignite', p, { gain: 3, rate: 0.65 }); this.at('explosion_mid', p, { gain: 0.8, rate: 1.2 }); } break;
+      case 'shatter': if (c) { this.at('frost_spread', p, { gain: 1.6, rate: 0.9 }); this.at('gravity_charge', p, { gain: 0.5 }); /* 拍地前那一口气，街上的底噪收掉 */ this.near.push({ t: this.now + 1.1, k: 0, bed: 0.05, hold: 0.4 }); } else { this.at('collapse_slam', p, { gain: 0.9, rate: 1.45 }); this.at('ice_shatter', p, { gain: 3, rate: 0.55 }); this.at('ice_shatter', p, { gain: 2, rate: 0.85 }, 0.05); this.at('glass_facade', p, { gain: 1.6, rate: 0.75 }, 0.02); this.at('sub_boom', p, { gain: 1.3 }); } break;
       case 'meteor': if (c) { this.hold(k, 'gravity_loop', p, 0.7, 0.9); this.at('gravity_charge', p, { gain: 0.8, rate: 0.8 }); } else { this.hold(k, 'meteor_loop', p, 1, 1, 14); this.at('meteor_in', p, { gain: 0.9, offset: 1.4 }); } break;
     }
   }

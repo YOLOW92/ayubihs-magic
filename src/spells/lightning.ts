@@ -32,8 +32,10 @@ void main() { float r = abs(vQ.x), c = exp(-r * r / (vI.y * vI.y) * 1.2), g = po
       v[0] = p[0]; v[1] = p[1]; v[2] = p[2]; v[3] = 0; v[4] = q[0]; v[5] = q[1]; v[6] = q[2]; v[7] = w0 + (w1 - w0) * u; v[8] = r[0]; v[9] = r[1]; v[10] = r[2]; v[11] = br * (1 - .5 * u); v[12] = s[0]; v[13] = s[1]; v[14] = s[2]; v[15] = step; v[16] = at(u); v[17] = end; v[18] = step > 1.5 ? seed : seed + i * .013; v[19] = tau; this.ring.push(v, birth, birth + end, birth); }
   }
 }
+/** 场上那一套细电弧，field.ts（电沿积水窜、风里闪）也往里画 */
+export const arcs = { on: null as Arcs | null };
 /** 中点位移折线 */
-const jag = (R: () => number, p: V3, q: V3, n: number, amp: number) => { let l: V3[] = [p, q]; for (let k = 0; k < n; k++) { const o: V3[] = [l[0]]; for (let i = 1; i < l.length; i++) { const s = l[i - 1], e = l[i], d = Math.hypot(e[0] - s[0], e[1] - s[1], e[2] - s[2]) * amp; o.push([(s[0] + e[0]) / 2 + (R() - .5) * d, (s[1] + e[1]) / 2 + (R() - .5) * d * .5, (s[2] + e[2]) / 2 + (R() - .5) * d], e); } l = o; } return l; };
+export const jag = (R: () => number, p: V3, q: V3, n: number, amp: number) => { let l: V3[] = [p, q]; for (let k = 0; k < n; k++) { const o: V3[] = [l[0]]; for (let i = 1; i < l.length; i++) { const s = l[i - 1], e = l[i], d = Math.hypot(e[0] - s[0], e[1] - s[1], e[2] - s[2]) * amp; o.push([(s[0] + e[0]) / 2 + (R() - .5) * d, (s[1] + e[1]) / 2 + (R() - .5) * d * .5, (s[2] + e[2]) / 2 + (R() - .5) * d], e); } l = o; } return l; };
 
 /** 每段再折两下：主干近看有细碎的拐角，不是一根光滑的管子 */
 const fine = (l: V3[], seed: number) => { const R = mulberry(seed * 9e5 | 0), o: V3[] = [l[0]]; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], d = Math.min(.8, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * .22); for (const u of [.36, .7]) o.push([a[0] + (b[0] - a[0]) * u + (R() - .5) * d, a[1] + (b[1] - a[1]) * u + (R() - .5) * d * .6, a[2] + (b[2] - a[2]) * u + (R() - .5) * d]); o.push(b); } return o; };
@@ -41,21 +43,21 @@ const fine = (l: V3[], seed: number) => { const R = mulberry(seed * 9e5 | 0), o:
 interface Strike { act: Act; p: V3 }
 export const lightning: Make = (ctx, core) => {
   ctx.tuning['落雷威力'] = { value: 1, min: .3, max: 2.5, label: '落雷威力' }; ctx.tuning['停电秒数'] = { value: 9, min: 0, max: 30, label: '停电秒数' };
-  const arcs = new Arcs(), strikes: Strike[] = [], FR = 46, zone: V3 = [0, 0, 0]; let flick = false; ctx.render.scene.add(arcs.mesh);
-  ctx.bus.on('rewind', e => { if (e.active) return; const n = ctx.time.now; arcs.ring.purge(n); for (let i = strikes.length - 1; i >= 0; i--) if (strikes[i].act.birth > n) strikes.splice(i, 1); });
-  ctx.bus.on('reset', () => { arcs.ring.purge(-1e9); strikes.length = 0; });
+  const bolts = arcs.on = new Arcs(), strikes: Strike[] = [], FR = 46, zone: V3 = [0, 0, 0]; let flick = false; ctx.render.scene.add(bolts.mesh);
+  ctx.bus.on('rewind', e => { if (e.active) return; const n = ctx.time.now; bolts.ring.purge(n); for (let i = strikes.length - 1; i >= 0; i--) if (strikes[i].act.birth > n) strikes.splice(i, 1); });
+  ctx.bus.on('reset', () => { bolts.ring.purge(-1e9); strikes.length = 0; });
 
   /** 梯级先导：和特效模块 ribbon.ts 里 strike() 用同一个种子、同一串随机数，走的就是等会儿主干要走的那条路 */
   function leader(a: V3, b: V3, seed: number, now: number) {
     const R = mulberry(seed * 1e6 | 0), main = jag(R, a, b, 6, .34), when = (u: number) => .03 + (T - .05) * (1 - (1 - u) ** 1.35); for (let i = 1; i < main.length; i++) R();
-    arcs.line(main, .03, .04, 15, when, T, seed, .06, 1, now); arcs.line(fine(main, seed), .085, .11, 58, () => T, T + .75, seed, .03, 2, now); const H = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    bolts.line(main, .03, .04, 15, when, T, seed, .06, 1, now); bolts.line(fine(main, seed), .085, .11, 58, () => T, T + .75, seed, .03, 2, now); const H = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     for (let i = 0; i < 9; i++) { const k = 4 + Math.floor(R() * (main.length - 14)), p = main[k], L = H * (.10 + .24 * R()) * (1 - k / main.length * .5), an = R() * 6.283, q: V3 = [p[0] + Math.cos(an) * L * .75, p[1] + (b[1] - a[1]) / H * L * (.5 + .5 * R()), p[2] + Math.sin(an) * L * .75], bl = jag(R, p, q, 4, .42), u = k / main.length; for (let j = 1; j < bl.length; j++) R();
-      arcs.line(bl, .02, .01, 9, x => when(Math.min(1, u + x * .3)), T, seed + i, .08, 1, now); arcs.line(fine(bl, seed + i), .045, .016, 32, () => T, T + .6, seed, .03, 2, now); if (R() < .7) { const m = bl[5 + Math.floor(R() * 6)], l = L * .4, a2 = R() * 6.283, s = jag(R, m, [m[0] + Math.cos(a2) * l, m[1] - l * .6, m[2] + Math.sin(a2) * l], 3, .45); for (let j = 1; j < s.length; j++) R(); arcs.line(s, .03, .01, 20, () => T, T + .5, seed, .03, 2, now); } }
+      bolts.line(bl, .02, .01, 9, x => when(Math.min(1, u + x * .3)), T, seed + i, .08, 1, now); bolts.line(fine(bl, seed + i), .045, .016, 32, () => T, T + .6, seed, .03, 2, now); if (R() < .7) { const m = bl[5 + Math.floor(R() * 6)], l = L * .4, a2 = R() * 6.283, s = jag(R, m, [m[0] + Math.cos(a2) * l, m[1] - l * .6, m[2] + Math.sin(a2) * l], 3, .45); for (let j = 1; j < s.length; j++) R(); bolts.line(s, .03, .01, 20, () => T, T + .5, seed, .03, 2, now); } }
   }
   /** 上行先导：落点和周围高处的尖角各冒出一两根往上够的细丝 */
   function streamers(p: V3, n: V3, a: V3, seed: number, now: number) {
-    const R = mulberry(seed * 7e5 | 0), one = (s: V3, len: number, t0: number, br: number) => { const x = a[0] - s[0], y = a[1] - s[1], z = a[2] - s[2], l = Math.hypot(x, y, z) || 1, e: V3 = [s[0] + (x / l * .8 + (R() - .5) * .7) * len, s[1] + len * (.7 + .3 * R()), s[2] + (z / l * .8 + (R() - .5) * .7) * len], L = jag(R, s, e, 4, .4); arcs.line(L, .010, .004, br * 4, u => t0 + (T - t0) * u, T + .02, seed + s[0], .07, 1, now);
-      for (let k = 0; k < 3; k++) { const m = L[4 + Math.floor(R() * 9)], q = len * (.15 + .25 * R()), an = R() * 6.283; arcs.line(jag(R, m, [m[0] + Math.cos(an) * q * .6, m[1] + q, m[2] + Math.sin(an) * q * .6], 3, .45), .006, .002, br * 2.4, u => t0 + (T - t0) * (.4 + .6 * u), T + .02, seed + k, .07, 1, now); } };
+    const R = mulberry(seed * 7e5 | 0), one = (s: V3, len: number, t0: number, br: number) => { const x = a[0] - s[0], y = a[1] - s[1], z = a[2] - s[2], l = Math.hypot(x, y, z) || 1, e: V3 = [s[0] + (x / l * .8 + (R() - .5) * .7) * len, s[1] + len * (.7 + .3 * R()), s[2] + (z / l * .8 + (R() - .5) * .7) * len], L = jag(R, s, e, 4, .4); bolts.line(L, .010, .004, br * 4, u => t0 + (T - t0) * u, T + .02, seed + s[0], .07, 1, now);
+      for (let k = 0; k < 3; k++) { const m = L[4 + Math.floor(R() * 9)], q = len * (.15 + .25 * R()), an = R() * 6.283; bolts.line(jag(R, m, [m[0] + Math.cos(an) * q * .6, m[1] + q, m[2] + Math.sin(an) * q * .6], 3, .45), .006, .002, br * 2.4, u => t0 + (T - t0) * (.4 + .6 * u), T + .02, seed + k, .07, 1, now); } };
     one([p[0] + n[0] * .05, p[1] + n[1] * .05, p[2] + n[2] * .05], 3.5 + 2 * R(), .1, 3.2);
     for (let k = 0; k < 9; k++) { const an = R() * 6.283, d = 2.5 + 11 * R(), x = p[0] + n[0] * 2 + Math.cos(an) * d, z = p[2] + n[2] * 2 + Math.sin(an) * d, h = ctx.destruction.raycast(O3.set(x, p[1] + 9, z), DOWN, 40); if (h && h.point.y > (ctx.destruction.groundHeight(x, z) || 0) - .1) one(v3(h.point), h.kind === 'ground' ? .5 + .6 * R() : 1.1 + 1.8 * R(), .14 + .1 * R(), 1.6); }
   }
@@ -63,13 +65,13 @@ export const lightning: Make = (ctx, core) => {
   function crawl(p: V3, n: V3, seed: number, now: number) {
     const R = mulberry(seed * 3e5 | 0), flat = n[1] > .6, U: V3 = flat ? [1, 0, 0] : [-n[2], 0, n[0]], V: V3 = flat ? [0, 0, 1] : [0, 1, 0];
     const run = (x: number, y: number, a: number, steps: number, w: number, t0: number, br: number, lev: number) => { const l: V3[] = [], st = .22 + .12 * R(); let b = a; for (let i = 0; i <= steps; i++) { const X = p[0] + U[0] * x + V[0] * y, Z = p[2] + U[2] * x + V[2] * y; l.push(flat ? [X, (ctx.destruction.groundHeight(X, Z) || 0) + .025 + (R() < .15 ? .12 * R() : 0), Z] : [X + n[0] * .06, p[1] + y, Z + n[2] * .06]); b = a + (R() - .5) * 2.1; x += Math.cos(b) * st; y += Math.sin(b) * st; if (lev < 2 && i > 1 && R() < .16) run(x, y, a + (R() < .5 ? -1 : 1) * (.5 + .6 * R()), Math.round(steps * .45), w * .55, t0 + i * .004, br * .6, lev + 1); }
-      arcs.line(l, w, w * .3, br, u => t0 + u * steps * .004, t0 + .16 + .3 * R() * (lev ? .6 : 1), seed + a, .05, 1, now); };
+      bolts.line(l, w, w * .3, br, u => t0 + u * steps * .004, t0 + .16 + .3 * R() * (lev ? .6 : 1), seed + a, .05, 1, now); };
     const N = 8; for (let k = 0; k < N; k++) run(0, 0, (k + R() * .8) / N * 6.283, 9 + Math.floor(13 * R()), .012, .01 + .05 * R(), 34, 0); for (let k = 0; k < 4; k++) run(0, 0, R() * 6.283, 7 + Math.floor(8 * R()), .008, .14 + .12 * R(), 20, 1);
   }
 
   /** 预热：开场头几十帧（在加载画面后面）把找路、射线、撒电弧的代码各跑几遍，第一次施法时主线程不顿 */
-  let warm = 24; const warmUp = () => { warm--; if (strikes.length || arcs.ring.live(ctx.time.now)) return; const s = (warm + .5) / 25, p: V3 = [40 * Math.cos(warm), .05, 40 * Math.sin(warm)], n: V3 = [0, 1, 0], a: V3 = [p[0] + 9, 84, p[2] - 7]; if (warm % 3 === 0) leader(a, p, s, -50); else if (warm % 3 === 1) streamers(p, n, a, s, -50); else crawl(p, n, s, -50);
-    for (let i = 0; i < 4; i++) ctx.destruction.raycast(O3.set(p[0], 1.2, p[2]), D3.set(Math.cos(i * 1.57 + warm), 0, Math.sin(i * 1.57 + warm)), 12); arcs.ring.purge(-1e9); };
+  let warm = 24; const warmUp = () => { warm--; if (strikes.length || bolts.ring.live(ctx.time.now)) return; const s = (warm + .5) / 25, p: V3 = [40 * Math.cos(warm), .05, 40 * Math.sin(warm)], n: V3 = [0, 1, 0], a: V3 = [p[0] + 9, 84, p[2] - 7]; if (warm % 3 === 0) leader(a, p, s, -50); else if (warm % 3 === 1) streamers(p, n, a, s, -50); else crawl(p, n, s, -50);
+    for (let i = 0; i < 4; i++) ctx.destruction.raycast(O3.set(p[0], 1.2, p[2]), D3.set(Math.cos(i * 1.57 + warm), 0, Math.sin(i * 1.57 + warm)), 12); bolts.ring.purge(-1e9); };
   return {
     id: 'lightning', name: '落雷', cooldown: .75,
     press() {
@@ -103,7 +105,7 @@ export const lightning: Make = (ctx, core) => {
     },
     update() {
       if (warm > 0 && !ctx.time.rewinding) warmUp();
-      const now = ctx.time.now, cam = ctx.render.camera; arcs.u.uNow.value = now; arcs.mesh.visible = arcs.ring.live(now); arcs.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(ctx.render.renderer.domElement.height * ctx.quality.scale, 270);
+      const now = ctx.time.now, cam = ctx.render.camera; bolts.u.uNow.value = now; bolts.mesh.visible = bolts.ring.live(now); bolts.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(ctx.render.renderer.domElement.height * ctx.quality.scale, 270);
       // 先兆：附近的招牌电压不稳
       let s: Strike | null = null; for (let i = strikes.length - 1; i >= 0; i--) { const a = now - strikes[i].act.birth; if (a >= 0 && a < T) { s = strikes[i]; break; } }
       if (s) { const a = now - s.act.birth, h = Math.sin(Math.floor(a * 34) * 127.1 + s.act.birth * 13) * 43758.5453, r = h - Math.floor(h); if (flick && (zone[0] !== s.p[0] || zone[2] !== s.p[2])) ctx.render.setPower(zone, FR, 1); zone[0] = s.p[0]; zone[2] = s.p[2]; ctx.render.setPower(zone, FR, r > .62 - a * .7 ? .55 + .3 * r : .97); flick = true; } else if (flick) { ctx.render.setPower(zone, FR, 1); flick = false; }
