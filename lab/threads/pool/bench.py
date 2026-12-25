@@ -35,6 +35,7 @@ H.extensions_map.update({'.mjs':'text/javascript'})
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=root)); threading.Thread(target=srv.serve_forever,daemon=True).start()
 if not soft: q=open('/tmp/gpuq.lock','a'); fcntl.flock(q,fcntl.LOCK_EX); L=[open(f'/tmp/gpu{i}.lock','a') for i in (0,1)]; [fcntl.flock(x,fcntl.LOCK_EX) for x in L]; fcntl.flock(q,fcntl.LOCK_UN)
 else: os.nice(-12) # 和 perf.py、cap.py 一样让测试优先，不然几组人挤着时量的全是排队
+if os.environ.get('CORES'): i,j=map(int,os.environ['CORES'].split('-')); os.sched_setaffinity(0,range(i,j+1)) # 限在几个核里，装成小机器
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,args=['--no-sandbox','--disable-gpu']); R={}
     for one in query.split(' '):

@@ -18,6 +18,7 @@ export const calc = createPool({ n: B.calc, kernels, worker: () => new Worker(ne
 X
 python3 - "$D/src/main.ts" <<'X'
 import sys; p=sys.argv[1]; s=open(p).read()
+if 'core/calc' in s: sys.exit() # 接过了，只更新上面那几个文件
 def r(a,b):
     global s; assert s.count(a)==1,(s.count(a),a); s=s.replace(a,b)
 r("import { createInput } from './core/input';\n","import { createInput } from './core/input';\nimport { calc, B } from './core/calc'; import { place } from './core/calc/kernels';\n")
