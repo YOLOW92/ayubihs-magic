@@ -6,7 +6,7 @@ import { createHover } from './move_air';
 import { Push, dipAt } from './move_push';
 import { look, phaseAt, prepare, reach, sample, tilt, turnBone, yawAt, type One } from './move_clip';
 import type { Ground } from './legs';
-import { clamp, damp, noise1, qmul, qnlerp, smooth, wrap } from './qmath';
+import { clamp, damp, noise1, qmul, qnlerp, qrot, smooth, wrap } from './qmath';
 import { newPose, type Pose } from './rig';
 
 export const enum St { LOCO, START, STOP, TURN, SPIN, AIR, LAND, ROLL, HOVER, OVER, VAULT }
@@ -165,11 +165,12 @@ if (cr > .5 && b.grounded) { if (tick % 4 === 0) { const h = (k: number) => s.ra
     W *= (1 - .15 * clamp(rough * 3, 0, 1)) * (1 - .42 * smooth(.2, .5, Math.abs(slope))); phase += sp / (S * W) * dt; phase -= Math.floor(phase); warp = W; if (sp > .25) { let r = wrap(rel - dir); r = clamp(r, -.75, .75); resid += clamp(wrap(r - resid), -9 * dt, 9 * dt); } else resid = damp(resid, 0, 8, dt);
     o.foot = 0; o.con.set(con); o.phase = phase; o.warp = warp; o.resid = resid; ground(dt, s, b, p); body(dt, b, p, 1);
   }
-  const WN = [0, 0]; let lead0 = 0; const tmp = newPose(), qt = new Float32Array(12);
+  const WN = [0, 0]; let lead0 = 0; const tmp = newPose(), qt = new Float32Array(12), NECK = [BI.neck, BI.head];
   /** 冲刺的上半身。没施法：头稳住（躯干前倾、肩来回拧都不带着头走），眼睛主要看要跑去的地方；边跑边放：施法层会把躯干整个换掉，前倾和反拧从倾倒通道补回来，朝着跑的方向倒，不管胸口朝哪 */
   function sprint(dt: number, s: Sense, b: Body, o: Out, aim: boolean, mh: number, w: number) {
     const p = o.p; if (throwW > .02) { const u = smooth(1.9, 3.2, slow) * throwW * (1 - cr), r = wrap(mh - b.heading), P = rig.P, H = rig.core[BI.hips] * 3, N = rig.core[BI.neck] * 3, now = Math.atan2((P[N] - P[H]) * Math.sin(mh) + (P[N + 2] - P[H + 2]) * Math.cos(mh), P[N + 1] - P[H + 1]); throwL = damp(throwL, clamp(.42 - now + throwL * u, .08, .5), 7, dt); /* 片段自己往那边倒了多少就少补多少 */ const f = Math.cos(r) * throwL * u, l = Math.sin(r) * throwL * u, c = Math.cos((phase - .078) * 2 * Math.PI) * u; o.tf += f * .4; o.ts -= l * .4; o.lean += f * .6; o.side -= l * .6; o.twist += c * .16 * Math.cos(r); }
-    if (aim || w < .01) return; for (let i = 0; i < 4; i++) qt[i] = p[3 + i]; for (let i = 1; i < 4; i++) { qmul(qt, 4, qt, 0, p, 3 + i * 4); for (let k = 0; k < 4; k++) qt[k] = qt[4 + k]; } const y = 2 * Math.atan2(qt[1], qt[3]) * w; turnBone(p, BI.neck, 0, 1, 0, -y * .45); turnBone(p, BI.head, 0, 1, 0, -y * .45); turnBone(p, BI.neck, 1, 0, 0, -.09 * w); turnBone(p, BI.head, 1, 0, 0, -.07 * w);
+    if (aim || w < .01) return; for (let i = 0; i < 4; i++) qt[i] = p[3 + i]; for (let i = 1; i < 4; i++) { qmul(qt, 4, qt, 0, p, 3 + i * 4); for (let k = 0; k < 4; k++) qt[k] = qt[4 + k]; }
+    qrot(qt, 8, qt, 0, 0, 1, 0); const y = 2 * Math.atan2(qt[1], qt[3]) * w, r = Math.atan2(-qt[8], qt[9]) * w, f = (Math.atan2(qt[10], qt[9]) - .12) * w; for (const i of NECK) { turnBone(p, i, 0, 1, 0, -y * .45); turnBone(p, i, 0, 0, 1, -r * .45); turnBone(p, i, 1, 0, 0, -f * .45); }
     o.lookYaw = mh + wrap(s.yaw + Math.PI - mh) * .3; o.lookPitch = 0; o.lookW = w * .9;
   }
   /** 从蹲着站起来：重心先往前压到脚掌上，胯起、胸晚一点、头最后抬 */
