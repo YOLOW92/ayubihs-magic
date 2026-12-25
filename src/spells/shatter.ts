@@ -15,7 +15,8 @@ export const shatter: Make = (ctx, core) => { const R = relics(ctx), o = new THR
     const cues: Act['cues'] = [], at = (t: number, f: () => void) => cues.push([t, f]), spot = (n: number, r: number, a0: number) => Array.from({ length: n }, (_, i): V3 => { const a = a0 + i / n * 6.283 + .3 * Math.sin(i * 5.7 + a0), d = r * (.85 + .3 * Math.abs(Math.sin(i * 3.3))), x = C[0] + Math.cos(a) * d, z = C[2] + Math.sin(a) * d; return [x, gy(x, z), z]; });
     // 一、寒潮
     at(0, () => { ctx.player.pose('hold', 0); ctx.bus.emit('spell', { id: 'shatter', phase: 'charge', pos: C }); });
-    at(.08, () => { ctx.bus.emit('freeze', { pos: C, radius: 9 }); D.damage({ shape: 'sphere', pos: [C[0], C[1] + 5, C[2]], radius: REACH, amount: 1.7, kind: 'frost', impulse: 0 }); });
+    at(.05, () => ctx.bus.emit('freeze', { pos: C, radius: 9 })); // 和下面记霜的分开，两样都不便宜
+    at(.16, () => { D.damage({ shape: 'sphere', pos: [C[0], C[1] + 5, C[2]], radius: 27, amount: 1.7, kind: 'frost', impulse: 0 }); });
     // 地上的霜：好几片叠着往外铺，不是一个大圆
     [C, ...spot(5, 11, 1.1), ...spot(9, 21, .5)].forEach((p, i) => at(when(Math.hypot(p[0] - C[0], p[2] - C[2]) * .8), () => ctx.render.decal({ pos: p, normal: [0, 1, 0], radius: i ? 11.5 : 13, kind: 'frost', birth: ctx.time.now, grow: 1.1 })));
     at(.2, () => fx.spawn('coldFog', { pos: C, radius: 15, duration: 6, intensity: .8, color: FOG }));
