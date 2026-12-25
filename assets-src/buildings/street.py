@@ -110,7 +110,7 @@ def spill(name, seed, sdc):
     """重击就破：瘪下去的破袋子，加漏出来的纸盒、塑料瓶、铝罐、便当盒、团成球的纸"""
     def brk(p, _):
         r = np.random.default_rng(seed); c0 = p.c; put = lambda comps, t, R=None, box=1.: seal(p, [f for c in comps for f in (c.xf(R if R is not None else np.eye(3), np.array(t) - c0)).f], box); h0 = p.half[1] * 2
-        put([film(name + '_t', sdc, True)], (0, .002, 0), None, .82)
+        put([film(name + '_t', sdc, True)], (0, .002, 0))
         w, h, d = r.uniform(.09, .13), r.uniform(.05, .08), r.uniform(.07, .1); k = sd(4 if r.random() < .6 else 6, r.uniform(.2, .8)); bx = [box(-w, w, -h, h, -d, d, FABRIC, .004, {'+z': pack(int(r.integers(12, 20)), 0.)}, seed=k), card([(-w, h, d), (w, h, d), (w * .9, h + .05, d + .07), (-w * .9, h + .05, d + .07)], FABRIC, None, k, both=True), card([(-w, h + .0012, -.022), (w, h + .0012, -.022), (w, h + .0012, .022), (-w, h + .0012, .022)][::-1], PLASTIC, None, sd(2))]
         put(bx, (-.08, h0 * .42, .05), rot('y', r.uniform(0, 180)) @ rot('x', r.uniform(-30, 30)), .9)
         for i, (b, x, y, z) in enumerate(((True, .10, .30, -.04), (True, .02, .45, -.10), (False, .12, .5, .06))): put([q.xf(None, (0, -.09 if b else -.06, 0)) for q in drink(0, 0, 0, b, r, em=0., n=9)], (x, h0 * y, z), rot('z', r.uniform(40, 140)) @ rot('y', r.uniform(0, 360)), .95)
