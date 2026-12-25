@@ -52,7 +52,7 @@ def floor_(A, name, x0, x1, z0, z1, path, seed=1, t=.30, tac=()):
     c += list(tac); A.proto(name, 'slab', 'tile', [k.xf(t=(-X, 0, -Z)) for k in c], 5., 'box', 4, amp=.03, cells=1, cap=BROKEN); return A.w(name, X, GF, Z, anc=True)
 def column(A):
     e = C_; b = e - .06; H_ = 4.9 - GF; pts = [(-b, -b), (b, -b), (b, b), (-b, b), (0, -b), (0, b), (-b, 0), (b, 0)]
-    A.proto('col', 'column', 'concrete', [box(-e - .03, e + .03, 0, 1.2, -e - .03, e + .03, TILE_BE, .012, {'-y': BROKEN}, seed=sd(1)).split('y', [.25]), box(-e, e, 1.2, H_, -e, e, PLASTER, .02, {'+y': BROKEN}, hide='-y', seed=sd(0)).split('y', [2.4, 4.0]), box(-e - .034, e + .034, 0, .1, -e - .034, e + .034, KERB, 0, seed=sd(6), hide='-y +y')], 3.2, 'box', 6, [((x, .03, z), (x, H_ - .02, z)) for x, z in pts], [((x, H_ - .02, z), (x, H_ + .3, z)) for x, z in pts[:4]], bar_r=.0125, amp=.07)
+    A.proto('col', 'column', 'concrete', [box(-e - .03, e + .03, 0, 1.2, -e - .03, e + .03, TILE_BE, 0, {'-y': BROKEN}, seed=sd(1)).split('y', [.25]), box(-e, e, 1.2, H_, -e, e, PLASTER, .02, {'+y': BROKEN}, hide='-y', seed=sd(0)).split('y', [2.4, 4.0]), box(-e - .034, e + .034, 0, .1, -e - .034, e + .034, KERB, 0, seed=sd(6), hide='-y +y')], 3.2, 'box', 6, [((x, .03, z), (x, H_ - .02, z)) for x, z in pts], [((x, H_ - .02, z), (x, H_ + .3, z)) for x, z in pts[:4]], bar_r=.0125, amp=.07)
 def hbeam(l, h, b, ax='x', y=0.):
     a = l / 2; q = (lambda u0, u1, y0, y1, v0, v1, **k: box(u0, u1, y0, y1, v0, v1, PAINT, 0, seed=DARK_, **k)) if ax == 'x' else (lambda u0, u1, y0, y1, v0, v1, **k: box(v0, v1, y0, y1, u0, u1, PAINT, 0, seed=DARK_, **k))
     return [q(-a, a, y, y + .02, -b / 2, b / 2), q(-a, a, y + h - .02, y + h, -b / 2, b / 2), q(-a, a, y + .02, y + h - .02, -.007, .007, hide='+y -y')]
@@ -180,9 +180,8 @@ def st_hall_n():
     # 标识：检票口上方两段方向牌、三块信息屏、售票口横条和运价图
     for k, s_, c_ in ((0, '1番のりば 月見台方面', sd(6)), (1, '2番のりば 東桜木方面', sd(4))):
         A.proto(f'dir{k}', 'sign', 'plastic', hang(3.40, .46, .16, [panel_(3.30, .40, .083, sd(0), .8), box(-1.65, 1.65, -.20, -.15, .083, .086, PLASTIC, 0, seed=c_, em=.35, hide='-z'), text(s_, .27, 0, .025, .087, PLASTIC, BLK_)], None, 1.15), .4, 'box', 2, mass=46); hook(A, A.w(f'dir{k}', 53.3, 2.80, 30.15 + 3.5 * k, -90, 1), 'roof', 8)
-    J = lambda x, y, w, h, u0, u1: card([(x, y, .075), (x + w, y, .075), (x + w, y + h, .075), (x, y + h, .075)], sub('h_led', u0, .53, u1, .99, 1.))
-    A.proto('led_a', 'sign', 'plastic', hang(1.86, .62, .14, [k for i, tm in enumerate(('18:47', '18:52')) for k in (J(-.88, .03 - .28 * i, .26, .25, .50, .605) if i == 0 else J(-.88, .03 - .28 * i, .26, .25, .0, .20), J(-.55, .03 - .28 * i, .62, .25, .615, .985), text(tm, .21, .86, .155 - .28 * i, .075, PLASTIC, YEL, .95, 'r'))] + [box(-.93, .93, -.31, -.29, .07, .075, PLASTIC, 0, seed=GREEN, em=.4, hide='-z')], None, .62), .4, 'box', 2, mass=30)
-    A.proto('led_b', 'sign', 'plastic', hang(1.86, .62, .14, [k for i, tm in enumerate(('18:49', '18:57')) for k in (J(-.88, .03 - .28 * i, .26, .25, .0, .20), text('東桜木', .23, -.24, .155 - .28 * i, .075, PLASTIC, YEL, .95), text(tm, .21, .86, .155 - .28 * i, .075, PLASTIC, YEL, .95, 'r'))] + [box(-.93, .93, -.31, -.29, .07, .075, PLASTIC, 0, seed=sd(4), em=.4, hide='-z')], None, .62), .4, 'box', 2, mass=30)
+    # 发车屏：这里只有黑壳和绿、蓝色条，字由 hall.ts 贴上去，和站台的发车标同一张画布，时刻跟着电车走
+    for k, c_ in (('led_a', GREEN), ('led_b', sd(4))): A.proto(k, 'sign', 'plastic', hang(1.90, .68, .14, [box(-.95, .95, -.34, -.31, .07, .075, PLASTIC, 0, seed=c_, em=.4, hide='-z')], None, .59), .4, 'box', 2, mass=30)
     for k, z in (('led_a', 29.9), ('led_b', 32.0), ('led_a', 34.1)): hook(A, A.w(k, 51.2, 3.27, z, -90, 1), 'roof', 6)
     A.proto('fare', 'sign', 'plastic', faremap(), .4, 'box', 2, mass=62); A.w('fare', 56.41, 2.25, 22.5, -90)
     A.proto('kippu', 'sign', 'plastic', [box(-2.6, 2.6, 0, .42, 0, .09, PAINT, .006, seed=sd(1), hide='-z'), text('きっぷうりば', .30, -1.2, .21, .092, BLANK, .5, .85), text('Tickets', .20, .9, .20, .092, BLANK, .5, .7)], .4, 'box', 2, mass=24); A.w('kippu', 56.41, 3.55, 22.5, -90)
@@ -255,7 +254,7 @@ def shelf(r, L_=2.2):
         for y, dd in ((.12, .38), (.46, .33), (.80, .30), (1.12, .27)):
             b = [box(-L_ / 2, L_ / 2, y - .02, y, .012, dd, PAINT, 0, seed=WHT, hide='-z'), box(-L_ / 2, L_ / 2, y - .03, y + .008, dd, dd + .005, PLASTIC, 0, {'+z': sub('h_vend', 0, .55, .5, 1, 0)}, seed=WHT, hide='-z -y')]; x = -L_ / 2 + .02
             while x < L_ / 2 - .16:
-                w = r.uniform(.12, .30); h = r.uniform(.14, .27)
+                w = r.uniform(.18, .40); h = r.uniform(.14, .27)
                 if r.random() > .07: b.append(box(x, x + w - .01, y, y + h, .04, dd - .02 - r.choice([0, 0, .06]), PLASTIC, 0, {'+z': label(r)}, seed=sd(int(r.integers(8))), hide='-y -z'))
                 x += w
             c += [k.xf(R) for k in b]
@@ -283,7 +282,7 @@ def st_shed():
         for x in (XA + .24, XB - .14): a = A.w('base', x, GF - .02, z, anc=True); b = A.w('col', x, GF, z); A.link(a, b, 400)
         A.w('bm', (XA + XB) / 2 + .05, YH - .3, z, floor=1)
     def wall(name, w, y0, y1, seed, op=None, inn=IWALL, marks=()):
-        h = y1 - y0; q = dict(lay=PAINT, bev=0, seed=DARK_); c = [box(0, w - .008, 0, h, -.10, 0, PANEL, 0, {'-z': inn}, seed=seed).split('y', [h * .2, h * .8]).split('x', [w * .2, w * .8])] if not op else panel(w - .008, h, .10, (op[0], op[1], op[2] - y0, op[3] - y0), PANEL, inn, seed=seed, bev=0)
+        h = y1 - y0; q = dict(lay=PAINT, bev=0, seed=DARK_); c = [box(0, w - .008, 0, h, -.10, 0, PANEL, 0, {'-z': inn}, seed=seed).split('x', [w * .2, w * .8])] if not op else panel(w - .008, h, .10, (op[0], op[1], op[2] - y0, op[3] - y0), PANEL, inn, seed=seed, bev=0)
         c = streak(c, marks)
         if op: a, b, ya, yb = op[0], op[1], op[2] - y0, op[3] - y0; c = c + [box(a, b, y, y + .05, -.08, .0, **q) for y in (ya, yb - .05)] + [box(max(a, x - .025), min(b, x + .025), ya + .05, yb - .05, -.08, 0, hide='+y -y', **q) for x in np.linspace(a, b, 4)]; A.proto(name + '_g', 'glass', 'glass', pane(a + .02, b - .02, ya + .04, yb - .04, -.05), .1, 'none')
         A.proto(name, 'wall', 'steel', c, .8, 'box', 3, mass=32 * w * h, bend=12)
