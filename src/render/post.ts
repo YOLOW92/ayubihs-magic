@@ -130,11 +130,17 @@ void main(){ float sl=floor(vUv.y*8.); vec2 P=(vec2(vUv.x,fract(vUv.y*8.))-.5)*2
 /** 每盏灯的八面体距离图：从灯往每个方向走，碰到楼（俯视高度图围出的实心体）就记下距离。r = 距离/作用半径，g = 平方。
  * 高架桥、横臂这类悬空的东西靠仰视图 tLow 知道底面高度，灯在桥下照样能照出去 */
 export const LVIS = `uniform sampler2D tTop,tLow; uniform float uTopY,uRange; uniform vec4 uP[${OCOLS}];
-bool solid(vec3 p){ vec2 q=vec2(p.x/256.+.5,.5-p.z/256.); if(any(greaterThan(abs(q-.5),vec2(.498)))) return false; float H=uTopY-textureLod(tTop,q,0.).r*uRange; if(p.y>H-.25||H<.5) return false; float lo=textureLod(tLow,vec2(q.x,1.-q.y),0.).r*uRange-1.; return lo<4.6||lo>190.||p.y>lo; }
-void main(){ ivec2 px=ivec2(gl_FragCoord.xy); int col=px.x/${OCT}; vec4 L=uP[col]; if(L.w<=0.){ o=vec4(1.); return; } vec2 p=(vec2(px.x%${OCT},px.y%${OCT})+.5-1.)/${OCT - 2}.*2.-1.;
+bool roofed=false; float roofY=0.,lampY=0.;
+bool solid(vec3 p){ vec2 q=vec2(p.x/256.+.5,.5-p.z/256.); if(any(greaterThan(abs(q-.5),vec2(.498)))) return false; float H=uTopY-textureLod(tTop,q,0.).r*uRange; if(roofed&&abs(H-roofY)<1.2) return p.y<lampY-5.; if(p.y>H-.25||H<.5) return false; float lo=textureLod(tLow,vec2(q.x,1.-q.y),0.).r*uRange-1.; return lo<4.6||lo>190.||p.y>lo; }
+void main(){ ivec2 px=ivec2(gl_FragCoord.xy); int col=px.x/${OCT}; vec4 L=uP[col]; if(L.w<=0.){ o=vec4(1.); return; }
+ // 灯常常贴着墙、嵌在招牌里：先往空的那边挪一点
+ vec3 a=vec3(0.); int nf=0; for(int i=0;i<8;i++){ float t=float(i)*.7853982; vec3 e=vec3(cos(t),0.,sin(t)); if(!solid(L.xyz+e*.9)){ a+=e; nf++; } }
+ // 四周全是实心、头顶不远就是屋面：站台雨棚、大雨篷底下的灯。高度图只知道顶面，把棚下当成了实心，光走两米半就断；同一片屋面底下按空的算，往下五米才算地板
+ if(nf==0){ float h=uTopY-textureLod(tTop,vec2(L.x/256.+.5,.5-L.z/256.),0.).r*uRange; if(h>2.&&h>L.y&&h-L.y<2.2){ roofed=true; roofY=h; lampY=L.y; } }
+ vec3 s=L.xyz+(dot(a,a)>.05&&dot(a,a)<50.?normalize(a)*.7:vec3(0.));
+ // 一格射四条错开的线再平均：高度图是方格，一条线的话影子边上全是台阶
+ float m1=0.,m2=0.; for(int r=0;r<4;r++){ vec2 p=(vec2(px.x%${OCT},px.y%${OCT})+.5-1.+vec2(r==0?-.5:r==1?1.5:r==2?-1.5:.5,r==0?-1.5:r==1?-.5:r==2?.5:1.5))/${OCT - 2}.*2.-1.;
  if(abs(p.x)>1.) p=vec2(sign(p.x)*(2.-abs(p.x)),-p.y); if(abs(p.y)>1.) p=vec2(-p.x,sign(p.y)*(2.-abs(p.y)));
  vec3 d=vec3(p.x,1.-abs(p.x)-abs(p.y),p.y); if(d.y<0.) d.xz=(1.-abs(d.zx))*vec2(d.x<0.?-1.:1.,d.z<0.?-1.:1.); d=normalize(d);
- // 灯常常贴着墙、嵌在招牌里：先往空的那边挪一点
- vec3 a=vec3(0.); for(int i=0;i<8;i++){ float t=float(i)*.7853982; vec3 e=vec3(cos(t),0.,sin(t)); if(!solid(L.xyz+e*.9)) a+=e; } vec3 s=L.xyz+(dot(a,a)>.05&&dot(a,a)<50.?normalize(a)*.7:vec3(0.));
- float t=.3,h=L.w; bool fr=false; for(int i=0;i<52;i++){ if(t>=L.w) break; vec3 q=s+d*t; if(q.y<-.5||q.y>90.) break; if(!solid(q)) fr=true; else if(fr||t>2.5){ h=t; break; } t+=max(.42,t*.075); }
- h/=L.w; o=vec4(h,h*h,0.,1.); }`;
+ float t=.2+.1*float(r),tp=t,h=L.w; bool fr=false; for(int i=0;i<52;i++){ if(t>=L.w) break; vec3 q=s+d*t; if(q.y<-.5||q.y>90.) break; if(!solid(q)) fr=true; else if(fr||t>2.5){ for(int k=0;k<3;k++){ float c=(tp+t)*.5; if(solid(s+d*c)) t=c; else tp=c; } h=t; break; } tp=t; t+=max(.42,t*.075); }
+ h/=L.w; m1+=h; m2+=h*h; } o=vec4(m1*.25,m2*.25,0.,1.); }`;

@@ -6,8 +6,8 @@ const tex = (d: ArrayBufferView, w: number, h: number, f: THREE.PixelFormat, t: 
 export const GRID = 64, CELL = 4, MAXL = 192, MAXD = 200;
 /** 灯的八面体阴影图集：每盏灯一格 96x96，16 列 12 行；第 0 行给瞬时的灯，其余给常亮的灯 */
 export const OCT = 96, OCOLS = 16, OROWS = 12;
-export const lightData = new Float32Array(MAXL * 4 * 3), lightHalf = new Uint16Array(MAXL * 4 * 2), decalData = new Float32Array(MAXD * 4 * 3), gridData = new Uint8Array(GRID * 4 * GRID * 4).fill(255);
-export const lightTex = tex(lightData, MAXL, 3, THREE.RGBAFormat, THREE.FloatType), lightTex2 = tex(lightHalf, MAXL, 2, THREE.RGBAFormat, THREE.HalfFloatType), decalTex = tex(decalData, MAXD, 3, THREE.RGBAFormat, THREE.FloatType), gridTex = tex(gridData, GRID * 4, GRID, THREE.RGBAIntegerFormat, THREE.UnsignedByteType, 'RGBA8UI');
+export const lightData = new Float32Array(MAXL * 4 * 3), /** 表面着色用的灯：一盏压成一个 128 位纹素，读一次就够 */ lightPack = new Uint32Array(MAXL * 4), decalData = new Float32Array(MAXD * 4 * 3), gridData = new Uint8Array(GRID * 4 * GRID * 4).fill(255);
+export const lightTex = tex(lightData, MAXL, 3, THREE.RGBAFormat, THREE.FloatType), lightTex2 = tex(lightPack, MAXL, 1, THREE.RGBAIntegerFormat, THREE.UnsignedIntType, 'RGBA32UI'), decalTex = tex(decalData, MAXD, 3, THREE.RGBAFormat, THREE.FloatType), gridTex = tex(gridData, GRID * 4, GRID, THREE.RGBAIntegerFormat, THREE.UnsignedByteType, 'RGBA8UI');
 const blank = tex(new Uint8Array([128, 128, 128, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
 const u = <T>(value: T) => ({ value });
 
@@ -48,32 +48,37 @@ float skyVis(vec3 P, vec3 n){ if(uSkyVisOn<.5) return 1.; vec2 q=(P.xz+n.xz*.8)/
  vec4 a=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i)/8.),0.), b=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i+1.)/8.),0.); vec4 v=mix(a,b,s-i); return clamp(v.x+dot(v.yzw*2.-1.,n)*.75,.03,1.); }
 `;
 /** 格子灯。tLights（32 位，特效也读）三行：0 pos,range  1 color,束角余弦(-2 点光,-3 由投影灯画)  2 dir,1。
- * tLights2（16 位，表面用，读得快）两行：0 color,束角余弦  1 dir.x, dir.z, (阴影格号+2)×dir.y 的符号, 光源半径（常亮灯为负） */
+ * tLights2（表面用）一盏一个 uvec4：x = 位置 x、z 各 16 位（-160 到 160 米）；y = 高度 16 位（-8 到 120 米）、作用半径 8 位（0.75 米一档）、光源半径 8 位（1/64 米）；
+ *  z = 颜色 9+9+9 位和共用指数 5 位；w = 朝向（八面体 8+8 位）、束角余弦 7 位（127 点光，126 由投影灯画）、常亮 1 位、阴影格号 8 位（255 没有） */
 export const LIGHTS_PARS = /* glsl */`
 uniform sampler2D tLights; uniform highp usampler2D tGrid;
 bool gridCell(vec3 P, out ivec2 c){ c=ivec2(floor((P.xz+${(GRID * CELL / 2).toFixed(1)})/${CELL.toFixed(1)})); return all(greaterThanEqual(c,ivec2(0)))&&all(lessThan(c,ivec2(${GRID}))); }
 #ifdef SURFACE_LIGHTS
-uniform sampler2D tLightVis,tLights2;
+uniform sampler2D tLightVis; uniform highp usampler2D tLights2;
 // 灯到这一点有没有被楼挡住：每盏灯一张八面体距离图（由俯视高度图算出，见 LVIS），存距离的均值和平方均值，一次采样就有软边
-float lightVis(float sl, vec3 L, float len, float R){ 
+float lightVis(float sl, vec3 L, float len, float R, vec2 jit){ // jit：逐像素逐帧的小偏移（图的格子数），交给 TAA 抹平
 #ifdef OFF_VISMAP
  return 1.;
 #endif
- if(sl<0.) return 1.; vec3 d=-L/len, a=abs(d); vec2 p=d.xz/(a.x+a.y+a.z); if(d.y<0.) p=(1.-abs(p.yx))*vec2(p.x<0.?-1.:1.,p.y<0.?-1.:1.);
- vec2 m=textureLod(tLightVis,(vec2(mod(sl,${OCOLS}.),floor(sl/${OCOLS}.))*${OCT}.+1.+(p*.5+.5)*${OCT - 2}.)/vec2(${OCT * OCOLS}.,${OCT * OROWS}.),0.).rg; float k=(len-1.1-.035*len)/R-m.x; if(k<=0.) return 1.; float v=max(m.y-m.x*m.x,1.5e-4); return smoothstep(.25,.95,v/(v+k*k)); }
+ if(sl>254.) return 1.; vec3 d=-L/len, a=abs(d); vec2 p=d.xz/(a.x+a.y+a.z); if(d.y<0.) p=(1.-abs(p.yx))*vec2(p.x<0.?-1.:1.,p.y<0.?-1.:1.);
+ vec2 m=textureLod(tLightVis,(vec2(mod(sl,${OCOLS}.),floor(sl/${OCOLS}.))*${OCT}.+1.+clamp((p*.5+.5)*${OCT - 2}.+jit,-.5,${OCT - 2}.5))/vec2(${OCT * OCOLS}.,${OCT * OROWS}.),0.).rg; float k=(len-1.1-.035*len)/R-m.x; if(k<=0.) return 1.; float v=max(m.y-m.x*m.x,1.5e-4); return smoothstep(.25,.95,v/(v+k*k)); }
 #endif
 float lightFall(float d2, float R){ float w=d2/(R*R); w=1.-w*w; return w*w/(d2+.12); }
 float coneFall(vec3 n, vec3 dir, float c){ float x=-dot(n,dir); if(abs(dir.y)<.5) return x<0.?0.:exp(-(1.-x)*3.4/(1.-c)); /* 平射的车灯：高斯状散开，没有边界。湿路面的高光会把任何边界放大成一道硬弧 */ float q=clamp((x-c)/(1.-c),0.,1.); return q*q*(3.-2.*q); }
 #ifdef SURFACE_LIGHTS
 /** 表面用：n 是指向灯的单位向量。col 已含距离和束角衰减，不含阴影；ex = 阴影格号, 光源半径, 是否常亮 */
-bool lightCol(int id, vec3 n, float d2, float R, out vec3 col, out vec3 ex){ vec4 c=texelFetch(tLights2,ivec2(id,0),0); if(c.w<-2.5) return false; /* 投影的那盏由 three 的点光画 */ float k=lightFall(d2,R); vec4 e=texelFetch(tLights2,ivec2(id,1),0); ex=vec3(abs(e.z)-2.,abs(e.w),step(e.w,0.));
- if(c.w>-1.5){ k*=coneFall(n,vec3(e.x,sign(e.z)*sqrt(max(1.-e.x*e.x-e.y*e.y,0.)),e.y),c.w); if(k<=0.) return false; } col=c.rgb*k; return true; }
+vec3 lightPos(uvec4 c){ return vec3(float(c.x&65535u)*${(320 / 65535).toFixed(9)}-160.,float(c.y&65535u)*.001953125-8.,float(c.x>>16u)*${(320 / 65535).toFixed(9)}-160.); }
+float lightRange(uvec4 c){ return float(c.y>>16u&255u)*.75; }
+bool lightCol(uvec4 c, vec3 n, float d2, float R, out vec3 col, out vec3 ex){ uint ck=c.w>>16u&127u; if(ck==126u) return false; /* 投影的那盏由 three 的点光画 */ float k=lightFall(d2,R); ex=vec3(float(c.w>>24u),float(c.y>>24u)*.015625,float(c.w>>23u&1u));
+ if(ck<126u){ vec2 e=vec2(float(c.w&255u),float(c.w>>8u&255u))/127.5-1.; vec3 d=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y); if(d.y<0.) d.xz=(1.-abs(d.zx))*vec2(d.x<0.?-1.:1.,d.z<0.?-1.:1.); k*=coneFall(n,normalize(d),float(ck)*.008); if(k<=0.) return false; }
+ col=vec3(float(c.z&511u),float(c.z>>9u&511u),float(c.z>>18u&511u))*(k*exp2(float(c.z>>27u)-15.)*${(1 / 511).toFixed(9)}); return true; }
 #endif
 /** 给树叶、特效用：一点处的漫射照度（不含方向） */
-vec3 lightFlux(vec3 P){ ivec2 c; vec3 s=vec3(0); if(!gridCell(P,c)) return s; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return s; int id=int(q[k]); vec4 a=texelFetch(tLights,ivec2(id,0),0); vec3 L=a.xyz-P, col; float d2=dot(L,L); if(d2>=a.w*a.w) continue; float len=sqrt(d2)+1e-4;
+vec3 lightFlux(vec3 P){ ivec2 c; vec3 s=vec3(0); if(!gridCell(P,c)) return s; for(int t=0;t<2;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return s; int id=int(q[k]);
 #ifdef SURFACE_LIGHTS
- vec3 ex; if(lightCol(id,L/len,d2,a.w,col,ex)) s+=col*lightVis(ex.x,L,len,a.w);
+ uvec4 c2=texelFetch(tLights2,ivec2(id,0),0); vec3 L=lightPos(c2)-P, col, ex; float R=lightRange(c2), d2=dot(L,L); if(d2>=R*R) continue; float len=sqrt(d2)+1e-4; if(lightCol(c2,L/len,d2,R,col,ex)) s+=col*lightVis(ex.x,L,len,R,vec2(0.));
 #else
+ vec4 a=texelFetch(tLights,ivec2(id,0),0); vec3 L=a.xyz-P; float d2=dot(L,L); if(d2>=a.w*a.w) continue; float len=sqrt(d2)+1e-4;
  vec4 e=texelFetch(tLights,ivec2(id,1),0); float f=lightFall(d2,a.w); if(e.w>-1.5) f*=coneFall(L/len,texelFetch(tLights,ivec2(id,2),0).xyz,e.w); s+=e.rgb*f;
 #endif
  } } return s; }

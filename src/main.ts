@@ -6,6 +6,7 @@ import { create as createRender } from './render';
 import { create as createDestruction, rehearse } from './destruction';
 import { create as createLights } from './render/lights';
 import { create as createFx } from './fx';
+import { rehearseSpells } from './render/rehearse';
 import { create as createPlayer } from './character';
 import { create as createSpells } from './spells';
 import { create as createCity, layout } from './city';
@@ -37,6 +38,7 @@ const START = ((): { pos: V3; yaw: number; pitch: number } => {
 const breath = () => new Promise<void>(r => requestAnimationFrame(() => setTimeout(r, 0)));
 // 顺序即 update 顺序；render 最后
 const ui = createUi(ctx), systems: System[] = [ctx.player, createSpells(ctx), ctx.destruction, createCity(ctx), ctx.fx, ctx.lights, ctx.audio, ui, ctx.render];
+if (params.get('dummies') === '1') systems.splice(4, 0, (await import('./mannequin')).create(ctx)); // 人偶：没验收，网址带 dummies=1 才读
 const cost: Record<string, number> = {}; const kick = createKick(ctx), clear = createClear(ctx); let stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
 
 function frame(realDt: number) {
@@ -84,8 +86,8 @@ try {
   else clear.survey(), (ctx.player as Player & { warp?(p: V3, yaw: number, pitch: number): void }).warp?.(START.pos, START.yaw, START.pitch);
   const auto = quality.auto; quality.auto = false;
   boot.stage('first'); if (human && !sc) { await breath(); for (let i = 0; i < 4; i++) { frame(1 / 60); await breath(); } } else frame(1 / 60);
-  // 在加载画面后面真塌一次楼再复原，第一次塌楼就不会一顿一顿的
-  if (!sc && (human || params.has('warm')) && !params.has('cold')) { boot.stage('rehearse'); await rehearse(ctx, game.step); }
+  // 在加载画面后面真塌一次楼、九个法术各放一遍再复原，第一次塌楼、第一次出手就不会一顿一顿的
+  if (!sc && (human || params.has('warm')) && !params.has('cold')) { boot.stage('rehearse'); await rehearse(ctx, game.step); await rehearseSpells(ctx, game.step); }
   // 加载和排练时的帧时间不算数，进了游戏再让自动画质看表，不然一开局就被降到低档
   setTimeout(() => { quality.auto = auto && saved.q === 'auto'; }, 1500);
   boot.ready(); if (test) console.log('@载入 ' + JSON.stringify(boot.times));

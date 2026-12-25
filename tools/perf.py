@@ -3,7 +3,7 @@
 HOST=sim 时在 16 核机器上用软件显卡跑小画面：显卡数和帧间隔没有意义，只看主线程火焰图和占核，不用排测试显卡 的队。
 场景：idle 开局静止；after 接在 fight 后面，打完那一刻的废墟和火；views 固定机位巡一圈（layout.json 的 views）；walk 跑动转镜头；fight 九个法术轮着放一遍加强制连塌两栋楼；rewind 紧接 fight 倒流和重置。用逗号连写，按次序跑。模式里另有 vsync：和玩家一样按 60 帧上屏，“掉帧”是间隔超过 25 毫秒的次数，最接近真实手感。
 验收线看两样，都不受抢核影响：
- step 步进：一帧画完、等显卡交差再画下一帧，同一段放三轮，逐帧取最小。显卡按趟计时，主线程只算同步那一段。报平均、最重连续八帧、最长一帧和是谁。场景固定：静止、mess（爆炎、火龙卷、陨石、冰封碎城）、rest（其余五个）。同时在几个固定帧存 1080p 原图，两份源码能逐帧对比画质。
+ step 步进：一帧画完、等显卡交差再画下一帧，同一段放三轮，逐帧取最小。显卡按趟计时，主线程只算同步那一段。报平均、最重连续八帧、最长一帧和是谁。场景固定：静止、mess（爆炎、火龙卷、陨石、冰封碎城）、rest（其余五个）。同时在几个固定帧存 1080p 原图，两份源码能逐帧对比画质。stepflame 多放一轮，给主线程最长的帧归因；step:nop=1、stepflame:nop=1 连画图命令也换成空操作，可以放到 16 核机器上跑。
  null 空画：画图命令换成空操作，只看主线程自己要多久。HOST=sim 在 16 核机器上跑（那台忙的时候也不准，看“别人”一列）。
 另有 gc：实时跑，把脚本引擎每次整体回收的时刻、停顿、起因记进 gc.txt。
 实时场景每段默认三轮，汇总报中位数和范围：一个物理核上四家抢，同一份代码的超时帧能差几十倍，单次数不能当改好改坏的依据。
@@ -17,7 +17,7 @@ HOST=sim 时在 16 核机器上用软件显卡跑小画面：显卡数和帧间�
 import sys,json,time,os,base64,subprocess,threading,http.server,functools,fcntl,bisect,statistics as st
 from collections import defaultdict
 from playwright.sync_api import sync_playwright
-root,out,spec=sys.argv[1],sys.argv[2],json.load(open(sys.argv[3])); os.makedirs(out,exist_ok=True)
+CHROME=os.environ.get('CHROME','/usr/bin/google-chrome'); root,out,spec=sys.argv[1],sys.argv[2],json.load(open(sys.argv[3])); os.makedirs(out,exist_ok=True)
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
     def translate_path(self,q):
@@ -151,17 +151,20 @@ def page(b,extra='',src=0,nop=False):
     t=time.time(); (g.add_init_script(NOP) if nop else None); g.goto(f'http://127.0.0.1:{port}/{src}/index.html?test=1&{base}{extra}'); g.wait_for_function('window.__game&&window.__game.ready',timeout=900000 if soft else 240000)
     if spec.get('tiny',True): g.add_style_tag(content='canvas{width:32px!important;height:18px!important}') # 照样按 1080p 画，只是贴到页面上时缩成邮票：无界面 Chrome 每帧要把整屏读回内存，白占 4 毫秒处理器，真机没有这一步
     res.setdefault('ready_s',round(time.time()-t,1)); (None if 'mute' in extra+base else g.keyboard.press('F9')); g.wait_for_timeout(3000); g.evaluate(JS); return g
-STEP=r"""async([seq,tail,idle,shots])=>{ const g=__game,P=g.ctx.player,R=g.ctx.render,GT=R.gpu,cv=R.renderer.domElement,out=[],pics={},NM=['blast','quake','gravity','lightning','wind','frost','firestorm','shatter','meteor']; g.stepMode(true);
+STEP=r"""async([seq,tail,idle,shots])=>{ const g=__game,P=g.ctx.player,R=g.ctx.render,GT=R.gpu,cv=R.renderer.domElement,out=[],pics={},I=R.renderer.info.render,NM=['blast','quake','gravity','lightning','wind','frost','firestorm','shatter','meteor']; g.stepMode(true);
  const face=(tx,ty,tz)=>{ const dx=tx-P.pos.x,dz=tz-P.pos.z; P.yaw=Math.atan2(-dx,-dz); P.pitch=Math.atan2(ty-P.pos.y-1.6,Math.hypot(dx,dz)); };
  const T=[[-36,6,-30],[-36,2,-30],[-20,1,-16],[-10,12,-30],[-24,1,-18],[-36,3,-30],[-40,2,-26],[-58,3,-24],[-58,8,-24]],H=[.1,.1,2.2,.1,2.4,1.8,2.4,1.5,1.5];
- let ev='';const one=async()=>{ for(const k in GT.sum) GT.sum[k]=0; const n=out.length,a=performance.now(),p=g.step(1),b=performance.now()-a; if(shots.includes(n)) pics[n]=cv.toDataURL('image/jpeg',.92); await p; const w=performance.now()-a; for(let i=0;i<40;i++){ await new Promise(r=>setTimeout(r,i<3?0:1)); GT.poll(); if(!GT.q.length) break; } const o={t:+g.ctx.time.now.toFixed(2),cpu:+b.toFixed(2),phys:+(w-b).toFixed(1)}; if(ev){o.ev=ev;ev='';} let s=0; for(const k in GT.sum){ if(GT.sum[k]>.03) o[k]=+GT.sum[k].toFixed(2); s+=GT.sum[k]; } o.sum=+s.toFixed(2); out.push(o); };
+ const at=[],mark=window.__sync(); let ev='';const one=async()=>{ for(const k in GT.sum) GT.sum[k]=0; const n=out.length,hot=window.__dgAt?.includes(n); if(hot) window.__dg=[]; const a=performance.now(),p=g.step(1),b=performance.now()-a; if(hot){ window.__dgOut[n]=window.__dg; window.__dg=null; } if(shots.includes(n)) pics[n]=cv.toDataURL('image/jpeg',.92); await p; const w=performance.now()-a; for(let i=0;i<40;i++){ await new Promise(r=>setTimeout(r,i<3?0:1)); GT.poll(); if(!GT.q.length) break; } at.push(a+b); const o={t:+g.ctx.time.now.toFixed(2),cpu:+b.toFixed(2),phys:+(w-b).toFixed(1),tri:I.triangles/1000|0,draw:I.calls}; if(ev){o.ev=ev;ev='';} let s=0; for(const k in GT.sum){ if(GT.sum[k]>.03) o[k]=+GT.sum[k].toFixed(2); s+=GT.sum[k]; } o.sum=+s.toFixed(2); out.push(o); };
  g.key('Backspace',true); await g.step(1); g.key('Backspace',false); await g.step(30); if(seq.length) P.pos.set(-14,g.ctx.destruction.groundHeight(-14,-8),-8); await g.step(10); for(let k=0;k<4;k++){ await new Promise(r=>setTimeout(r,30)); GT.poll(); }
  for(let k=0;k<idle;k++) await one();
  for(const i of seq){ face(...T[i]); g.key('Digit'+(i+1),true); for(let k=0;k<5;k++) await one(); g.key('Digit'+(i+1),false); await one(); ev=NM[i]+'按'; g.mouse('left',true); for(let k=0;k<H[i]*60;k++) await one(); if(i===2) face(-36,8,-30); ev=NM[i]+'放'; g.mouse('left',false); for(let k=0;k<tail*60;k++) await one(); }
- g.stepMode(false); return {out,pics}; }"""
+ g.stepMode(false); return {out,pics,at,mark}; }"""
+# drawgpu：在几个固定帧给每一笔绘制单独计显卡时间，看主画面的时间花在谁身上
+DRAWGPU="at=>{const R=__game.ctx.render,r=R.renderer,g=r.getContext(),x=g.getExtension('EXT_disjoint_timer_query_webgl2'),o=r.renderBufferDirect.bind(r);R.gpu.ext=null;window.__dgAt=at;window.__dgOut={};window.__dg=null;r.renderBufferDirect=function(c,s,e,m,ob,gr){const L=window.__dg;if(!L)return o(c,s,e,m,ob,gr);const q=g.createQuery(),t=r.getRenderTarget();g.beginQuery(x.TIME_ELAPSED_EXT,q);o(c,s,e,m,ob,gr);g.endQuery(x.TIME_ELAPSED_EXT);L.push([t?t.width:0,(ob.name||ob.parent?.name||'')+'/'+(ob.type||''),m.name||m.type,q])}}"
+DRAWOUT="async()=>{const g=__game.ctx.render.renderer.getContext(),O={};await new Promise(r=>setTimeout(r,300));for(const k in __dgOut)O[k]=__dgOut[k].map(x=>[x[0],x[1],x[2],g.getQueryParameter(x[3],g.QUERY_RESULT)/1e6]);return O}"
 SCN={'idle':([],0,120,[60]),'met':([8],3,0,[]),'mess':([0,6,8,7],4.5,0,spec.get('shots') or [30,60,220,420,520,760,790,830,900,1180,1300]),'rest':([1,2,3,4,5],3,0,[90,420,560,880,1240])}
-# step:again=1 主画面紧接着再画一遍：第二遍深度已经齐了，计成 again，和 main 的差就是重复着色白花的
-AGAIN="()=>{const R=__game.ctx.render,r=R.renderer,o=r.render.bind(r);r.render=(s,c)=>{o(s,c);if(s===R.scene&&c===R.camera&&r.getRenderTarget()===R.buf.main){R.gpu.end();R.gpu.begin('again');s.visible=true;const a=r.shadowMap.autoUpdate;r.shadowMap.autoUpdate=false;o(s,c);r.shadowMap.autoUpdate=a}}}"
+# step:again=1 主画面紧接着再画一遍：第二遍深度已经齐了，计成 again，和 main 的差就是重复着色白花的；again=tiny 第二遍只画到一个像素里，剩下的就是顶点
+AGAIN="()=>{const R=__game.ctx.render,r=R.renderer,o=r.render.bind(r);r.render=(s,c)=>{o(s,c);if(s===R.scene&&c===R.camera&&r.getRenderTarget()===R.buf.main){R.gpu.end();R.gpu.begin('again');s.visible=true;const a=r.shadowMap.autoUpdate;r.shadowMap.autoUpdate=false;const m=R.buf.main,tiny=location.search.includes('again=tiny'),w=m.viewport.z,h=m.viewport.w;if(tiny){m.viewport.set(0,0,1,1);r.setRenderTarget(m)}o(s,c);if(tiny){m.viewport.set(0,0,w,h);r.setRenderTarget(m)}r.shadowMap.autoUpdate=a}}}"
 def heavy(o,k):
     v=[x.get(k,0) for x in o]; n=len(v); m=max(range(max(1,n-7)),key=lambda i:sum(v[i:i+8])); return round(sum(v)/n,2),round(sum(v[m:m+8])/8,2),m,round(max(v),2),v.index(max(v))
 def after(o,i): # 第 i 帧离最近一次按键多少帧
@@ -180,18 +183,18 @@ def one(g,sec,go):
     x={k:c1[k]-c0.get(k,0) for k in c1}; r['cpu']={next((v for a,v in NAME.items() if k.startswith(a)),k):round(v/n,2) for k,v in sorted(x.items(),key=lambda z:-z[1]) if v/n>.15 and k[0]!='_'}; r['host']=[round(x['_偷']/w*50,1),round(max(0,x['_别人'])/w*50,1)]; return r
 try:
     with sync_playwright() as p:
-        wrap=out+'/chrome.sh'; open(wrap,'w').write(f'#!/bin/bash\nexec /usr/bin/google-chrome "$@" >> {os.path.abspath(out)}/gc.log 2>/dev/null\n'); os.chmod(wrap,0o755)
-        launch=lambda free,gc=False: p.chromium.launch(executable_path=wrap if gc else '/usr/bin/google-chrome',headless=True,ignore_default_args=['--disable-gpu'],args=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu',*(['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if soft else ['--use-gl=angle','--use-angle=gl-egl']),'--mute-audio','--autoplay-policy=no-user-gesture-required','--enable-precise-memory-info',*(['--js-flags=--trace-gc'] if gc else [])]+(['--disable-frame-rate-limit','--disable-gpu-vsync'] if free else []))
+        wrap=out+'/chrome.sh'; open(wrap,'w').write(f'#!/bin/bash\nexec {CHROME} "$@" >> {os.path.abspath(out)}/gc.log 2>/dev/null\n'); os.chmod(wrap,0o755)
+        launch=lambda free,gc=False: p.chromium.launch(executable_path=wrap if gc else CHROME,headless=True,ignore_default_args=['--disable-gpu'],args=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu',*(['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if soft else ['--use-gl=angle','--use-angle=gl-egl']),'--mute-audio','--autoplay-policy=no-user-gesture-required','--enable-precise-memory-info',*(['--js-flags=--trace-gc'] if gc else [])]+(['--disable-frame-rate-limit','--disable-gpu-vsync'] if free else []))
         b=launch(True); free=True
         g=None; have=''
         srcs=spec.get('srcs') or ['']; plan=[(m,i,r) for m in spec.get('modes',['step','clean','flame']) for r in range(1) for i in range(len(srcs))] # 几份源码交替着测，主频和抢核的飘动两边摊匀
         for mode,src,turn in plan:
             who=srcs[src]+'/' if srcs[src] else ''
             if who: os.makedirs(out+'/'+who,exist_ok=True)
-            if mode.split(':')[0]=='step': # 步进：显卡分趟和主线程同步段，都不受抢核影响
+            if mode.split(':')[0] in('step','stepflame'): # 步进：显卡分趟和主线程同步段，都不受抢核影响
                 if g: g.close(); g=None
                 if not free: b.close(); free=True; b=launch(True)
-                more=mode.partition(':')[2]; g=page(b,'&prof'+('&'+more if more else ''),src); (g.evaluate(AGAIN) if 'again' in more else None)
+                more=mode.partition(':')[2]; g=page(b,'&prof'+('&'+more if more else ''),src,'nop' in more); (g.evaluate(AGAIN) if 'again' in more else None)
                 for n in [x for x in names if x in SCN] or ['idle','mess']:
                     seq,tail,idle,shots=SCN[n]; tag=f"{who}step-{n}{'+'+more if more else ''}"; R=[]; info=[]
                     for turn in range(spec.get('steprounds',3)): # 同一段重放几轮。每一帧做的事都一样，逐帧取各轮最小的那次：被抢核、显卡进程饿着的那几帧就筛掉了
@@ -200,20 +203,32 @@ try:
                         for k,v in r['pics'].items(): open(f'{out}/{tag}-{int(k):04d}.jpg','wb').write(base64.b64decode(v.split(',')[1]))
                     o=[]
                     for fs in zip(*R):
-                        x={'t':fs[0]['t'],'cpu':min(f['cpu'] for f in fs),'phys':min(f['phys'] for f in fs)}; b_=min(fs,key=lambda f:f['sum']); ks={k for f in fs for k in f if k not in('t','cpu','phys','sum','ev')}
+                        x={'t':fs[0]['t'],'tri':fs[0]['tri'],'draw':fs[0]['draw'],'cpu':min(f['cpu'] for f in fs),'phys':min(f['phys'] for f in fs)}; b_=min(fs,key=lambda f:f['sum']); ks={k for f in fs for k in f if k not in('t','cpu','phys','tri','draw','sum','ev')}
                         for k in ks: x[k]=min(f.get(k,0) for f in fs) if sum(k in f for f in fs)==len(fs) else b_.get(k,0)
                         x['sum']=round(sum(x[k] for k in ks),2); o.append({**x,**({'ev':fs[0]['ev']} if 'ev' in fs[0] else {})})
+                    if 'flame' in mode.split(':')[0]: # 再放一轮开着采样，给主线程最长的十几帧归因
+                        cdp=g.context.new_cdp_session(g); cdp.send('Profiler.enable'); cdp.send('Profiler.setSamplingInterval',{'interval':200}); cdp.send('Profiler.start'); r=g.evaluate(STEP,[seq,tail,idle,[]]); r['d']=[x['cpu'] for x in r['out']]; r['b']=r['d']; F=flame(cdp.send('Profiler.stop')['profile'],r,len(r['d'])); L=text('步进 '+n,F).split('-- 最长的帧'); ix=sorted(range(len(r['d'])),key=lambda i:-r['d'][i])[:14]
+                        open(f'{out}/{who}flame-step-{n}.txt','w').write(L[0]+'-- 最长的帧：'+' '.join(f"{r['d'][i]:.0f}@{after(r['out'],i)}" for i in ix)+L[1])
                     json.dump(o,open(f'{out}/{tag}.json','w')); G=heavy(o,'sum'); M=heavy(o,'cpu'); P=defaultdict(float); m=G[2]
                     for x in o:
                         for k,v in x.items():
-                            if k not in('t','cpu','phys','sum','ev'): P[k]+=v
+                            if k not in('t','cpu','phys','tri','draw','sum','ev'): P[k]+=v
                     top=sorted(range(len(o)),key=lambda i:-o[i]['cpu'])[:10]
-                    x={'mode':'step','src':srcs[src],'scene':n+('+'+more if more else ''),'round':0,'info':info,'clock':info[0]['clock'],'frames':len(o),'gpu_avg':G[0],'gpu_w8':G[1],'gpu_w8_at':after(o,m),'gpu_max':G[3],'cpu_avg':M[0],'cpu_w8':M[1],'cpu_max':M[3],'cpu_over16':sum(y['cpu']>16.7 for y in o),'cpu_over33':sum(y['cpu']>33.4 for y in o),'cpu_top':[f"{o[i]['cpu']}@{after(o,i)}" for i in top],'phys_avg':round(sum(y['phys'] for y in o)/len(o),1),'main_cpu':min(i['main_cpu'] for i in info),'gpuproc_cpu':min(i['gpuproc_cpu'] for i in info),'passes':{k:round(v/len(o),2) for k,v in sorted(P.items(),key=lambda z:-z[1])},'w8_passes':{k:round(sum(y.get(k,0) for y in o[m:m+8])/8,2) for k in P if sum(y.get(k,0) for y in o[m:m+8])>.8}}
+                    x={'mode':'step','src':srcs[src],'scene':n+('+'+more if more else ''),'round':0,'info':info,'clock':info[0]['clock'],'frames':len(o),'gpu_avg':G[0],'gpu_w8':G[1],'gpu_w8_at':after(o,m),'gpu_max':G[3],'cpu_avg':M[0],'cpu_w8':M[1],'cpu_max':M[3],'cpu_over16':sum(y['cpu']>16.7 for y in o),'cpu_over33':sum(y['cpu']>33.4 for y in o),'cpu_top':[f"{o[i]['cpu']}@{after(o,i)}" for i in top],'phys_avg':round(sum(y['phys'] for y in o)/len(o),1),'tri':round(sum(y['tri'] for y in o)/len(o)),'draw':round(sum(y['draw'] for y in o)/len(o)),'main_cpu':min(i['main_cpu'] for i in info),'gpuproc_cpu':min(i['gpuproc_cpu'] for i in info),'passes':{k:round(v/len(o),2) for k,v in sorted(P.items(),key=lambda z:-z[1])},'w8_passes':{k:round(sum(y.get(k,0) for y in o[m:m+8])/8,2) for k in P if sum(y.get(k,0) for y in o[m:m+8])>.8}}
                     res['runs'].append(x); json.dump(res,open(f'{out}/result.json','w'),ensure_ascii=False,indent=1)
                 g.close(); g=None; continue
+            if mode.split(':')[0]=='drawgpu':
+                if g: g.close(); g=None
+                more=mode.partition(':')[2]; g=page(b,'&'+more if more else '',src); g.evaluate(DRAWGPU,spec.get('drawat') or [60,250,520,760,900,1000,1290,1400]); g.evaluate(STEP,[*SCN['mess'][:2],0,[]]); O=g.evaluate(DRAWOUT); L=[]
+                for k,v in O.items():
+                    A=defaultdict(lambda:[0,0.])
+                    for w,n_,m_,t_ in v: x=A[(w,n_,m_)]; x[0]+=1; x[1]+=t_
+                    L.append(f'== mess 第 {k} 帧，{len(v)} 笔，合计 {sum(x[3] for x in v):.2f} 毫秒'); L+=[f'{t_:7.2f} ms {c_:3d} 笔 {w:5d} 宽 {n_:36} {m_}' for (w,n_,m_),(c_,t_) in sorted(A.items(),key=lambda z:-z[1][1])[:22]]
+                open(f'{out}/{who}drawgpu.txt','w').write('\n'.join(L)); g.close(); g=None; continue
             if mode.split(':')[0]=='pics': # 固定机位各存一张 1080p 原图，两份源码逐张对比画质；pics:网址参数 可以带调试开关
                 if g: g.close(); g=None
                 more=mode.partition(':')[2]; g=page(b,'&'+more if more else '',src); g.evaluate('()=>{__game.stepMode(true);document.documentElement.style.cursor="none"}')
+                json.dump(g.evaluate('__game.ctx.lights.list.map(l=>[...l.pos,l.intensity,l.range,...l.color,l.duration===Infinity?1:0,l.cos,l.dir?1:0])'),open(f'{out}/{who}lights.json','w'))
                 for k,v in {**views,**(spec.get('pics') or {})}.items():
                     u=g.evaluate("async c=>{const g=__game,cv=g.ctx.render.renderer.domElement;g.cam=c;await g.step(28);const p=g.step(1),u=cv.toDataURL('image/jpeg',.93);await p;return u}",v); open(f"{out}/{who}pic{'+'+more if more else ''}-{k}.jpg",'wb').write(base64.b64decode(u.split(',')[1]))
                 g.close(); g=None; continue
@@ -263,7 +278,7 @@ stop=True; smi('-rgc'); json.dump(res,open(f'{out}/result.json','w'),ensure_asci
 print(f"锁频 {'成功' if locked else '失败：'+res['lock_msg']}，等显卡 {waited}s，加载 {res.get('ready_s')}s")
 for r in res['runs']:
     w=(r.get('src') or '')+' '
-    if r['mode']=='step': print(f"步进 {w}{r['scene']:6} #{r['round']} 核频{r['clock']} {r['frames']}帧 | 显卡 均{r['gpu_avg']} 最重八帧{r['gpu_w8']}（{r['gpu_w8_at']}）最大{r['gpu_max']} | 主线程 均{r['cpu_avg']} 最重八帧{r['cpu_w8']} 最大{r['cpu_max']} >16:{r['cpu_over16']} >33:{r['cpu_over33']}，占核 {r['main_cpu']}，显卡进程占核 {r['gpuproc_cpu']} | 等物理 均{r['phys_avg']}\n      各轮 {' '.join(f"{i['clock']}兆赫/别人{i['other']}%/占核{i['main_cpu']}" for i in r['info'])}\n      分趟 {json.dumps(r['passes'])}\n      最重八帧 {json.dumps(r['w8_passes'])}\n      主线程最长 {' '.join(r['cpu_top'])}"); continue
+    if r['mode']=='step': print(f"步进 {w}{r['scene']:6} #{r['round']} 核频{r['clock']} {r['frames']}帧 | 显卡 均{r['gpu_avg']} 最重八帧{r['gpu_w8']}（{r['gpu_w8_at']}）最大{r['gpu_max']} | 主线程 均{r['cpu_avg']} 最重八帧{r['cpu_w8']} 最大{r['cpu_max']} >16:{r['cpu_over16']} >33:{r['cpu_over33']}，占核 {r['main_cpu']}，显卡进程占核 {r['gpuproc_cpu']} | 等物理 均{r['phys_avg']} | {r['draw']} 笔 {r['tri']} 千三角\n      各轮 {' '.join(f"{i['clock']}兆赫/别人{i['other']}%/占核{i['main_cpu']}" for i in r['info'])}\n      分趟 {json.dumps(r['passes'])}\n      最重八帧 {json.dumps(r['w8_passes'])}\n      主线程最长 {' '.join(r['cpu_top'])}"); continue
     print(f"{r['mode']:5} {w}{r['scene']:12} #{r['round']} 核频{r['clock']} 帧 均{r['avg']} 中{r['p50']} 99%{r['p99']} 最大{r['max']} >16:{r['over16']} >33:{r['over33']}/{r['frames']} 掉帧{r['miss']} | 主 均{r['main_avg']} 99%{r['main_p99']} 最大{r['main_max']} | 显卡 {json.dumps(r['gpu'])} | 占核/帧 {' '.join(f'{k}{v}' for k,v in list(r['cpu_ms_per_frame'].items())[:5])} | 被偷{r['steal_other_pct'][0]}% 别人{r['steal_other_pct'][1]}%"+(f" | 调用{r['gl']['calls']} 三角{r['gl']['tris']//1000}k 堆{r['heap']}M+缓冲{r['buffers']}M 比例{r['scale']}" if r['mode'] in('clean','vsync') else ''))
 S=defaultdict(list)
 for r in res['runs']: S[(r['mode'],r.get('src') or '',r['scene'])].append(r)

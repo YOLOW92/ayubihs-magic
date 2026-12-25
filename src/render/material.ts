@@ -14,9 +14,11 @@
 import * as THREE from 'three';
 import { U, HASH, SKYVIS, LIGHTS_PARS, POWER, MAXD } from './shared';
 
+/** 调试：?off=LIGHTS,PLANAR,VISMAP,DECAL,BREAK,HERO,SUN,ALL 关掉着色器里的某一段，量它花多少 */
+const OFFS = (new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean), OFF = OFFS.map(k => `#define OFF_${k}\n`).join('');
 // 背光面不采阴影贴图
 // 投影灯没亮、像素在作用范围外、背光面：整段高光漫射都跳过。倒影里不算余晖（太弱看不出），落雷时才算
-const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'LVIS && receiveShadow').replaceAll('RE_Direct( directLight', 'if(LVIS) RE_Direct( directLight').replace(/([ \t]*)(getPointLightInfo|getSpotLightInfo|getSunLightInfo|getDirectionalLightInfo)\(([^;]*)\);/g, (m, _t, f) => `${m}\n#undef LVIS\n#define LVIS ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0${f === 'getPointLightInfo' || f === 'getSpotLightInfo' ? '' : ' && (uPass<.5||uFlash.w>.02)'} )`)
+const LIGHTS_BEGIN = THREE.ShaderChunk.lights_fragment_begin.replaceAll('directLight.visible && receiveShadow', 'LVIS && receiveShadow').replaceAll('RE_Direct( directLight', 'if(LVIS) RE_Direct( directLight').replace(/([ \t]*)(getPointLightInfo|getSpotLightInfo|getSunLightInfo|getDirectionalLightInfo)\(([^;]*)\);/g, (m, _t, f) => `${m}\n#undef LVIS\n#define LVIS ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0${f === 'getPointLightInfo' || f === 'getSpotLightInfo' ? OFFS.includes('HERO') ? ' && false' : '' : ' && (uPass<.5||uFlash.w>.02)' + (OFFS.includes('SUN') ? ' && false' : '')} )`)
   // 投影灯是火球，不是点：高光按半径/距离放宽，湿地上才是一大片暖光，也和格子灯那条路接得上
   .replace(/if\(LVIS\) RE_Direct\( directLight[^;]*;/, m => `float hr=material.roughness; material.roughness=min(1.,sqrt(hr*hr+uHeroR*.5/(length(pointLight.position-geometryPosition)+.3))); ${m} material.roughness=hr;`);
 // 玻璃不采太阳的阴影（几乎没有漫射），但投影灯的要采，不然楼背后的爆炸会在正面玻璃上闪高光
@@ -26,14 +28,12 @@ const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
 const CLUSTER = /* glsl */`
 #ifndef OFF_LIGHTS
 { ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix), Vv=normalize(cameraPosition-wP), F0=material.specularColorBlended, dC=material.diffuseContribution*.31831, sD=vec3(0.), sS=vec3(0.); float r0=material.roughness, a0=r0*r0; bool shiny=r0<.72||F0.g>.1;
- float eye=dot(vViewPosition,vViewPosition), tier=1.; for(int t=0;t<2;t++){ if(t==1){ if(eye>3000.) break; tier=smoothstep(3000.,1600.,eye); } /* 五十米外只算本格最亮的四盏 */ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } int id=int(q[k]); vec4 la=texelFetch(tLights,ivec2(id,0),0); vec3 L=la.xyz-wP; float d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=la.w*la.w) continue; // 先用一次读取把照不到的筛掉
-  vec3 col,ex; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(id,L,d2,la.w,col,ex)||cLit<.5&&ex.z>.5) continue; float mc=max(col.r,max(col.g,col.b))*nl*(shiny?16.:1.); if(mc<.002) continue; nl*=smoothstep(.002,.008,mc); /* 太弱的不算；慢慢淡掉，湿路面的高光会把硬切放大成一道弧 */ float lv=lightVis(ex.x,L*len,len,la.w)*tier; if(lv<=.01) continue;
+ float eye=dot(vViewPosition,vViewPosition), tier=1.; vec2 sj=(vec2(ign(gl_FragCoord.xy+uFrame*5.588),ign(gl_FragCoord.yx+uFrame*3.17+17.))-.5)*1.4; for(int t=0;t<2;t++){ if(t==1){ if(eye>1700.) break; tier=smoothstep(1700.,700.,eye); } /* 四十米外只算本格最亮的四盏 */ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } uvec4 lc=texelFetch(tLights2,ivec2(int(q[k]),0),0); vec3 L=lightPos(lc)-wP; float R=lightRange(lc), d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=R*R) continue; // 一盏灯只读一次贴图，照不到的马上筛掉
+  vec3 col,ex; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(lc,L,d2,R,col,ex)||cLit<.5&&ex.z>.5) continue; float mc=max(col.r,max(col.g,col.b))*nl*(shiny?16.:1.); if(mc<.002) continue; nl*=smoothstep(.002,.008,mc); /* 太弱的不算；慢慢淡掉，湿路面的高光会把硬切放大成一道弧 */ float lv=lightVis(ex.x,L*len,len,R,sj)*tier; if(lv<=.01) continue;
   col*=nl*lv; sD+=col; if(shiny){ float a1=min(1.,a0+ex.y*.5/(len+.3)), a2=a1*a1; /* 光源不是点：高光按半径/距离放宽 */ vec3 H=normalize(L+Vv); float nh=max(dot(Nw,H),0.), lh=max(dot(L,H),.0), d=(nh*a2-nh)*nh+1.; float sp=a2/(12.566*d*d*max(.1,lh*lh)*(sqrt(a1)+.5)); sS+=col*sp*(F0+(1.-F0)*exp2(-9.28*lh)); } } if(fin) break; }
  reflectedLight.directDiffuse+=sD*dC; reflectedLight.directSpecular+=sS; } }
 #endif
 `;
-/** 调试：?off=LIGHTS,PLANAR,VISMAP 关掉着色器里的某一段，量它花多少 */
-const OFF = (new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean).map(k => `#define OFF_${k}\n`).join('');
 const COMMON_PARS = `${OFF}#define SURFACE_LIGHTS\nuniform float uPass; uniform float uNow; uniform float uFrame; uniform vec4 uFlash; uniform float uHeroR; float cLit=1.; /* 0 = 自己就是灯箱，不吃常亮灯 */\n${HASH}${SKYVIS}${LIGHTS_PARS}`;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string; defines?: Record<string, unknown> };
 /** 阴影采样：噪声逐帧转，交给 TAA 抹平；火光是横着宽的一团，半影以水平方向为主，竖直方向收窄免得地面自己挡自己 */
@@ -126,8 +126,8 @@ float fern(vec2 m, float px){ float s=0.; m+=(textureLod(tNoise,m*.45,3.6).rg-.5
   float L=mix(.26,.65,fract(sin(floor(a)*4.7+h.z*91.)*437.5)), stem=smoothstep(.016+w0,.004,v)*smoothstep(L,L-.05,u), bp=abs(fract((u-v*.75)*21.)-.5)/21., barb=smoothstep(.017+w0,.002,bp)*smoothstep((L-u)*.50+.01,(L-u)*.36,v)*step(u,L); s=max(s,max(stem*.9,barb*.62*(1.-.5*v/L))); } } return s; }
 void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3 nw, inout float wet, inout vec3 em){
  ivec2 c; if(!gridCell(P,c)) return; for(int t=2;t<4;t++){ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return; int id=int(q[k]);
-  vec4 a=texelFetch(tDecals,ivec2(id,0),0); vec3 d=P-a.xyz; if(dot(d,d)>a.w*a.w*2.) continue; vec4 b=texelFetch(tDecals,ivec2(id,1),0); float fc=dot(gn,b.xyz); if(fc<.25) continue; vec4 e=texelFetch(tDecals,ivec2(id,2),0);
-  float kd=floor(b.w), h=dot(d,b.xyz); vec3 T=normalize(abs(b.y)>.9?vec3(1.,0.,0.)-b.xyz*b.x:cross(vec3(0.,1.,0.),b.xyz)),B=cross(b.xyz,T); vec2 g=vec2(dot(d,T),dot(d,B))/a.w; float cs=cos(e.z*6.2831853),sn=sin(e.z*6.2831853); vec2 g2=mat2(cs,sn,-sn,cs)*g; float r=length(g); if(r>=1.) continue;
+  vec4 a=texelFetch(tDecals,ivec2(id,0),0); vec3 d=P-a.xyz; if(dot(d,d)>a.w*a.w*1.25+a.w*.4+.16) continue; /* 圆盘半径 r、厚 r/2+0.4 的外接球 */ vec4 b=texelFetch(tDecals,ivec2(id,1),0); float fc=dot(gn,b.xyz); if(fc<.25) continue; vec4 e=texelFetch(tDecals,ivec2(id,2),0);
+  float kd=floor(b.w), h=dot(d,b.xyz); vec3 T=normalize(abs(b.y)>.9?vec3(1.,0.,0.)-b.xyz*b.x:cross(vec3(0.,1.,0.),b.xyz)),B=cross(b.xyz,T); vec2 g=vec2(dot(d,T),dot(d,B))/a.w; float r=length(g); if(r>=1.) continue; float cs=cos(e.z*6.2831853),sn=sin(e.z*6.2831853); vec2 g2=mat2(cs,sn,-sn,cs)*g;
   float age=e.y>0.?clamp((uNow-e.x)/e.y,0.,1.):1.; age=1.-(1.-age)*(1.-age); vec3 m=textureLod(tDecalA,vec3(g2*.5+.5,kd),max(0.,log2(px*256./a.w))).rgb; float f=smoothstep(.25,.6,fc)*smoothstep(a.w*.5+.4,a.w*.25,abs(h));
   if(kd<.5){ float s=smoothstep(1.-age,1.62-age,m.r+(m.g-.5)*.35)*f; /* 烟熏的边是渐淡的，不是剪纸 */ al=mix(al,vec3(.012,.011,.010)*(1.+m.g*2.),s*.93); al=mix(al,vec3(.16,.15,.14),m.b*f*.5*(1.-s)*age); ro=mix(ro,.92,s*.8); wet*=1.-s*.75; em+=vec3(3.,.55,.08)*smoothstep(.75,1.,m.r)*smoothstep(.62,.8,m.g)*exp(-(uNow-e.x)*.7)*f*3.; }
   else if(kd<1.5){ vec2 M=g*a.w+b.xy*7.; vec3 z0=textureLod(tNoise,M*.23,max(0.,log2(px*59.))).rgb, z1=mix((textureLod(tNoise,M*.61,max(0.,log2(px*156.))).rgb+textureLod(tNoise,mat2(.8,.6,-.6,.8)*M*.43+.4,max(0.,log2(px*110.))).rgb-1.)*.95+.5,textureLod(tNoise,M*2.3,max(0.,log2(px*590.))).rgb,.45*smoothstep(.016,.004,px)), z2=textureLod(tNoise,mat2(.6,.8,-.8,.6)*M*.071,max(0.,log2(px*18.))).rgb; /* 两层转开叠，看不出重复 */ f*=smoothstep(1.,.80,r+(z0.r-.5)*.30+(z1.r-.5)*.10); /* 按米取样：贴花多大，霜的颗粒都一样细 */
@@ -225,7 +225,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
  float ch=vScar.r,fs=vScar.g,du=vScar.b; vec4 n3=texture(tNoise,vM*.6+vLS.y); float cov=clamp(du*1.2*n3.r+fs*(.4+.8*n3.b)+ch*n3.g*1.3,0.,1.); vec3 cc=(vec3(.36,.33,.30)*du+vec3(.75,.84,.92)*fs+vec3(.015)*ch)/max(du+fs+ch,1e-3);
  diffuseColor.rgb=mix(tint+dg*.03,cc,cov); cR=mix(cR,.75,cov); cE=inside*(1.-cov)*(1.-.35*pow(1.-max(dot(Vw,gW),0.),4.)); cF0=mix(cF0,.04,cov);
  // 车窗（31 层、COLOR_0.b = 透过率）：抖动透明，看得见座椅和方向盘；斜着看、脏了才不透。噪点交给 TAA 抹平，反射按留下的比例补回来
- if(li==31&&vC.b>.02){ if(uPass>.5) discard; /* 倒影里不画，店里的灯才照得进湿地 */ float op=clamp((1.-vC.b)+.85*pow(1.-max(dot(Vw,gW),0.),3.)+smoothstep(.12,.55,cov),0.,1.); if(ign(gl_FragCoord.xy+uFrame*5.588)>op) discard; cF0=min(.35,cF0/op); }
+ if(li==31&&vC.b>.02){ if(uPass>.5) discard; /* 倒影里不画，店里的灯才照得进湿地 */ float op=clamp((vC.b>.9?max(0.,.85*pow(1.-max(dot(Vw,gW),0.),5.)-.05)/* 店面大玻璃：正着看全透，斜看才有反光，省得一片网点 */:(1.-vC.b)+.85*pow(1.-max(dot(Vw,gW),0.),3.))+smoothstep(.12,.55,cov),0.,1.); if(ign(gl_FragCoord.xy+uFrame*5.588)>op) discard; cF0=min(.35,cF0/op); }
 }
 `;
 // 玻璃上的贴花：焦黑、霜、灰把玻璃盖住，屋里的光跟着挡掉。放在表面着色之后，街区自己的窗材质也一起生效
