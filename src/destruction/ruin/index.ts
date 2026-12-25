@@ -31,7 +31,7 @@ export class Ruin {
   private worn(p: number, v: number, rew: boolean) {
     const V = this.view, was = V.wear[p]; V.setWear(p, v);
     // 刚伤到掉皮那一档：崩下来一把瓷砖或抹灰片（真碰撞的大块归物理，这里是碎渣那一套）
-    if (!rew && was < 0.35 && v >= 0.35 && V.mat[p] <= M.brick && this.peeled < 5) { this.peeled++; V.partPose(p, PP); const n = V.insts[V.instOf[p]].pose, dx = PP[0] - n[0], dz = PP[2] - n[2], d = Math.hypot(dx, dz) || 1; this.ctx.bus.emit('fracture', { pos: [PP[0] + dx / d * 0.25, PP[1], PP[2] + dz / d * 0.25], size: 0.35, mat: MATS[V.mat[p]], vel: [dx / d * 1.4, 0.2, dz / d * 1.4], count: 5 }); }
+    if (!rew && was < 0.35 && v >= 0.35 && V.owner[p] !== HIDDEN && V.mat[p] <= M.brick && this.peeled < 5) { this.peeled++; V.partPose(p, PP); const n = V.insts[V.instOf[p]].pose, dx = PP[0] - n[0], dz = PP[2] - n[2], d = Math.hypot(dx, dz) || 1; this.ctx.bus.emit('fracture', { pos: [PP[0] + dx / d * 0.25, PP[1], PP[2] + dz / d * 0.25], size: 0.35, mat: MATS[V.mat[p]], vel: [dx / d * 1.4, 0.2, dz / d * 1.4], count: 5 }); }
     if (V.kind[p] !== K.column || V.parentOf[p] >= 0) return; const n = V.insts[V.instOf[p]], id = this.bulge.get(n.name)?.get(n.L.json.pieces[p - n.base].p); if (id !== undefined) V.regeo(p, v > 0.7 ? id : -1); }
   /** 断茬露出来的那一刻，有的楼板边上垂下一截线，头几秒还带着电 */
   private dangle(p: number, at: [number, number, number], out: [number, number, number], kind: number) {
