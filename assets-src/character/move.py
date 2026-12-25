@@ -5,6 +5,7 @@ import numpy as np, sys, json
 import anim as A, pack
 from pack import warp, smooth, add
 from mocap import get, CI, CORE
+from dash import dash
 from scipy.spatial.transform import Rotation as R
 C = {}
 YR = lambda c, a: A.turn(c['L'], c['root'], a)
@@ -17,6 +18,7 @@ def gait(name, want, sym=False, clr=.03, duty=None, roll=.28, **kw):
 C['m_rl'] = gait('style:Neutral_SR', 90, skip=6.5, v=(1.2, 9)); C['m_rr'] = gait('style:Neutral_SR', -90, skip=6.5, v=(1.2, 9))
 C['m_bw'] = gait('style:Neutral_BW', 180, skip=6.5); C['m_br'] = gait('accad:Male1_C07_RunBack', 180, dmin=.45)
 C['m_cw'] = gait('cmu:136_09', 0, skip=3)
+C['m_dash'] = dash('cmu:127_07')
 # ---------------------------------------------------------------- 一次性
 def one(k, name, a, b, m=False, **kw): L, r = get(name, a, b, mir=m); C[k] = dict(L=L, root=r, **kw); return C[k]
 def ball(c, a, b, g=9.81):

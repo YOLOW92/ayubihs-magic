@@ -169,7 +169,7 @@
 - 外墙砖的排布、金属板缝、卷帘、钢筋螺纹、斑马线磨损、车漆、贴花遮罩（焦黑、霜、裂缝、积灰、湿痕）为程序生成，自有。
 - 角色人体、皮肤贴图：MakeHuman 底模、变形目标、权重和系统素材，MakeHuman Community，https://github.com/makehumancommunity/makehuman ，素材 CC0 1.0
 - 角色走、快走、小跑、跑、跳的动作：CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu，可自由使用），BVH 转换 Bruce Hahne（cgspeed），https://github.com/una-dinosauria/cmu-mocap ，用了 07_01 07_12 35_18 16_45 16_07
-- 主角的停步、转身、跳、落地、翻滚、跨越、下蹲、施法、掀翻和起身、踉跄、闲置小动作：同上 CMU 数据库，用了 13_11 22_12 49_18 56_02 69_16 76_03 79_01 80_41 82_02 82_03 82_04 90_01 90_16 90_17 120_03 120_04 124_07 124_09 127_05 127_21 127_25 128_11 136_09 139_02 139_16 139_18 140_08 141_09 144_28，已重定向到本作骨架，裁剪、拼接、改时间并叠加手工调整
+- 主角的停步、转身、跳、落地、翻滚、跨越、下蹲、施法、掀翻和起身、踉跄、闲置小动作：同上 CMU 数据库，用了 13_11 22_12 49_18 56_02 69_16 76_03 79_01 80_41 82_02 82_03 82_04 90_01 90_16 90_17 120_03 120_04 124_07 124_09 127_05 127_07 127_21 127_25 128_11 136_09 139_02 139_16 139_18 140_08 141_09 144_28，已重定向到本作骨架，裁剪、拼接、改时间并叠加手工调整
 - 主角的起步、停步、急转、倒跑、下蹲、出拳改掌、挡脸、甩臂、四下看、整理衣服：ACCAD Open Motion Project，Advanced Computing Center for the Arts and Design, The Ohio State University，https://accad.osu.edu/research/motion-lab/mocap-system-and-data ，CC BY 3.0，用了 Female1_D1 Male1_A3 Male1_A4 Male1_A7 Male1_B1 Male1_B2 Male1_C01 Male1_C07 Male1_C11 Male1_C13 Male1_C17 Male2_C2 Male2_D9 Male2_E2 Male2_E4 Male2_E7 Male2_E8 Male2_E11，已重定向、裁剪并改编
 - 角色站立、侧移和后退动作：100STYLE Dataset（Neutral_ID、Neutral_SR、Neutral_BW），Ian Mason、Sebastian Starke、Taku Komura，https://zenodo.org/records/8127870 ，CC BY 4.0，已重定向、裁剪成循环
 - 招牌、大屏图集里的字：Noto Sans CJK JP、Noto Serif CJK JP，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用来画图，没有分发字体文件）

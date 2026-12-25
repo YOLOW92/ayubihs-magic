@@ -67,7 +67,7 @@ export function createCast(k: Kit): Cast | null {
     if (go && clip) {
       if (calm) rest += dt; else rest = 0;
       if (mode === HOLD) { const h = go as Hold; if (!calm) { const u = h.at(g.age, g.weight); T = clip.loop || g.age < .3 ? u : damp(T, u, 16, dt); } else { T += dt; if (rest > h.stay) stop(.12); } }
-      else { const wait = n === 'slam' && g.wait; if (wait) T = Math.min(T + dt, .13); else if (!calm) T = (go as Go).from + g.age; else T += dt; if (n === 'slam' && walking && !g.plant && !wait && !off) { off = true; } if (off) { stop(.13); } else if (T >= clip.dur || (walking && calm && T > (go as Go).from + 1.0 && id !== 8) || (id === 8 && walking && T > 4.0)) stop(.16); }
+      else { const wait = n === 'slam' && g.wait; if (wait) T = Math.min(T + dt, .13); else if (!calm) T = (go as Go).from + g.age; else T += dt; if (n === 'slam' && walking && !g.plant && !wait && !off) { off = true; } if (off) { stop(.13); } else if (T >= clip.dur || (walking && calm && T > (s.run ? Math.max(go.back, (go as Go).from + .55) : (go as Go).from + 1.0) && id !== 8) || (id === 8 && walking && T > 4.0)) stop(.16); }
     }
     const on = go && clip ? 1 : 0, stand = on && b.grounded && b.launch < 0 && !b.held && !g.wait && (!walking || g.plant) ? 1 : 0; if (stand !== legs) { if (mode !== OFF || legs) k.cut(stand ? .05 : .13); legs = stand; } // 换不换腿是硬切，过渡交给惯性
     // 悬停、倒流这几个仍是老手势：把它的通道原样放行；法术收尾时老手势的余量不许漏出来
