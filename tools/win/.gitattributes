@@ -1,0 +1,4 @@
+# 换行和编码原样进出：.bat、.txt、.ps1 都是 CRLF，后两个带 BOM
+*.bat -text
+*.txt -text
+*.ps1 -text
