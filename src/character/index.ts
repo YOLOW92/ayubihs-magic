@@ -31,7 +31,7 @@ export function create(ctx: Ctx): P2 {
   const C = newPose(), idle0 = newPose(), t = new Float32Array(64), tw = new Float32Array(24), v3 = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), capeV = new Float32Array(4), sagV = new Float32Array(2);
   /** 身体的运动状态，三层都改它 */
   const B: Body = { pos, vel, visY: 0, heading: Math.PI, grounded: true, airT: 0, landT: 9, landV: 0, hovering: false, energy: 1, launch: -1, lastFoot: 0, held: false };
-  let visY = 0, clock = 0, slamT = -1, airW = 0, aimW = 0, twistW = 0, slow = 0, headYaw = 0, headPitch = 0, crouchJ = 0, wasRewind = false, moved = 0, muted = false;
+  let visY = 0, clock = 0, slamT = -1, airW = 0, slow = 0, headYaw = 0, headPitch = 0, crouchJ = 0, wasRewind = false, moved = 0, muted = false;
   const flinch = { x: 0, z: 0, vx: 0, vz: 0 }, hoodS = { x: 0, z: 0, vx: 0, vz: 0, px: 0, py: 0, pz: 0, ux: 0, uz: 0, uy: 0 }, yokeS = { o: 0, s: 0, vo: 0, vs: 0 }, con = new Float32Array(4);
   const tm = { move: 0, pose: 0, cloth: 0, cam: 0 }, gait: Gait = { speed: 0, grounded: true, hover: false, energy: 1, slam: -1 };
   let mv: Move, ct: Cast, fe: Feel, owned = false, back0 = false, broke = true, was: V3 = [0, 0, 0]; const inert = new Inert(), tape = new Tape(TL + SLOT * 3 + 7, TL);
@@ -56,7 +56,7 @@ export function create(ctx: Ctx): P2 {
 
   // ---------------------------------------------------------------- 移动
   const S: Sense = { now: 0, clock: 0, rig: null as never, idle: idle0, wx: 0, wz: 0, run: false, crouch: false, jump: false, hoverKey: false, yaw: 0, pitch: 0, busy: 0, plant: false, gest, react, low: false, ground: (x, z, o) => ground(x, z, o), ray(x, y, z, dx, dy, dz, max) { const h = D().raycast(v3.set(x, y, z), rayD.set(dx, dy, dz), max); if (!h) return -1; S.rayN[0] = h.normal.x; S.rayN[1] = h.normal.y; S.rayN[2] = h.normal.z; S.rayMat = h.mat; return h.distance; }, rayN: new Float32Array(3), rayMat: '', step: (x, z, g) => step1(x, z, g), splash: k => splash(k), punch: k => { if (!muted) cam.punch(k); } }, rayD = new THREE.Vector3();
-  const O: Out = { p: C, foot: 0, con, phase: 0, warp: 1, resid: 0, plant: new Float32Array(2), lean: 0, side: 0, twist: 0, drop: 0, tf: 0, ts: 0, lookYaw: 0, lookPitch: 0, lookW: 0, x: new Float32Array(GN), handFree: 1, aim: 0, fing: new Float32Array(8) };
+  const O: Out = { p: C, foot: 0, con, phase: 0, warp: 1, resid: 0, plant: new Float32Array(2), lean: 0, side: 0, twist: 0, drop: 0, tf: 0, ts: 0, lookYaw: 0, lookPitch: 0, lookW: 0, x: new Float32Array(GN), handFree: 1, handYaw: 0, pole: new Float32Array(8), aim: 0, fing: new Float32Array(8) };
   function sense(input: boolean) { const i = ctx.input, f = input ? (i.down('KeyW') ? 1 : 0) - (i.down('KeyS') ? 1 : 0) : 0, r = input ? (i.down('KeyD') ? 1 : 0) - (i.down('KeyA') ? 1 : 0) : 0; S.run = input && (i.down('ShiftLeft') || i.down('ShiftRight')); S.crouch = input && i.down('KeyC'); S.jump = input && i.pressed('Space'); S.hoverKey = input && i.down('KeyE'); look(f, r); if (ride) { S.wx = ride.x; S.wz = ride.z; S.run = true; S.crouch = S.jump = S.hoverKey = S.plant = false; S.busy = 0; } }
   function look(f: number, r: number) { const l = Math.hypot(f, r) || 1, sy = Math.sin(api.yaw), cy = Math.cos(api.yaw); S.now = ctx.time.now; S.clock = clock; S.wx = (-sy * f + cy * r) / l; S.wz = (-cy * f - sy * r) / l; S.yaw = api.yaw; S.pitch = api.pitch; S.busy = gest.name === 'hover' ? 0 : gest.active; S.plant = gest.plant; S.low = ctx.quality?.level === 'low'; }
   /** 受力层先问：身体归不归它（掀翻、踉跄）；不归才轮到移动层。交回来时移动层从头接，不把那一段的速度变化当成又被推了一把 */
@@ -84,13 +84,11 @@ export function create(ctx: Ctx): P2 {
   function add(b: string, x: number, y: number, z: number, rad: number) { if (Math.abs(rad) < 1e-5) return; qaxis(t, 40, x, y, z, rad); rig.pre(rig.id[b], t, 40); }
   function pose(dt: number) {
     const G = O.x, P = rig.P, ha = api.yaw + Math.PI; slow = damp(slow, B.grounded ? Math.hypot(vel.x, vel.z) : slow * .98, 14, dt); airW = damp(airW, B.grounded ? 0 : 1, B.grounded ? 16 : 13, dt); relay(dt); rig.apply(C); const h = B.heading, sh = Math.sin(h), ch = Math.cos(h);
-    /* 人立着多少：翻滚、躺着时不往准星拧腰 */ const up = smooth(.3, .85, 1 - 2 * (C[3] * C[3] + C[5] * C[5])); aimW = damp(aimW, O.aim, O.aim > .3 ? 14 : 5, dt);
+    /* 人立着多少：翻滚、躺着时不往准星拧腰 */ const up = smooth(.3, .85, 1 - 2 * (C[3] * C[3] + C[5] * C[5]));
     // 气浪和阵风把上身推开，再慢慢回来
     react.gust(pos.x, pos.y + 1.2, pos.z, t); const gx = t[0] * .62, gz = t[2] * .62; for (let k = 0; k < 2; k++) { const q = dt / 2; flinch.vx += (gx - flinch.x * 58 - flinch.vx * 8.5) * q; flinch.vz += (gz - flinch.z * 58 - flinch.vz * 8.5) * q; flinch.x += flinch.vx * q; flinch.z += flinch.vz * q; } const fl = clamp(flinch.x * sh + flinch.z * ch, -.5, .5) * up, fs = clamp(flinch.x * ch - flinch.z * sh, -.5, .5) * up;
     crouchJ = damp(crouchJ, B.launch >= 0 ? .24 : clamp(.88 - C[1], 0, .5) * (B.grounded || owned ? 1 : 0), B.launch >= 0 ? 20 : 8, dt); gest.mix = damp(gest.mix, 1 - smooth(-.5, 5, vel.y), 5, dt);
-    // 上身扭向准星。准星正好在背后时左右会来回翻，所以限着转速走
-    { const w = clamp(wrap(ha - h), -1.25, 1.25) * aimW * up; twistW += clamp(w - twistW, -15 * dt, 15 * dt); }
-    const twist = twistW + (gest.name === 'hover' ? 0 : G[20] * Math.max(G[9], .2)) + O.twist, lean = G[21] + fl * .75 + O.lean, sd = fs * -.8 + G[34] + O.side; for (let i = 0; i < 3; i++) { const b = SP[i], k = SK[i]; add(b, 0, 1, 0, twist * k); add(b, 1, 0, 0, lean * k); add(b, 0, 0, 1, sd * k); }
+    const twist = (gest.name === 'hover' ? 0 : G[20] * Math.max(G[9], .2)) + O.twist /* 朝准星拧的那份由 cast_aim.ts 的 Facing 给 */, lean = G[21] + fl * .75 + O.lean, sd = fs * -.8 + G[34] + O.side; for (let i = 0; i < 3; i++) { const b = SP[i], k = SK[i]; add(b, 0, 1, 0, twist * k); add(b, 1, 0, 0, lean * k); add(b, 0, 0, 1, sd * k); }
     // 手臂离雨衣远一点；手举过肩时肩胛一起上提
     const abd = .05 * (1 - smooth(2.4, 4, slow)) + .035 + airW * .09 * (B.hovering ? 0 : 1); add('uparmL', 0, 0, 1, abd); add('uparmR', 0, 0, 1, -abd); add('clavL', 0, 0, 1, smooth(.05, .5, G[11]) * .40 * G[19]); add('clavR', 0, 0, 1, -smooth(.05, .5, G[1]) * .40 * G[9]);
     // 头看向准星方向，超过脖子能转的角度就放弃
@@ -106,7 +104,7 @@ export function create(ctx: Ctx): P2 {
   }
   /** 三层接力：move 写底，feel 垫，cast 盖，feel 再盖，最后过一遍惯性过渡 */
   function relay(dt: number) {
-    O.p = C; O.lean = O.side = O.twist = O.drop = O.tf = O.ts = O.lookW = O.aim = O.resid = 0; O.handFree = O.warp = 1; O.plant[0] = O.plant[1] = 1; O.foot = 0; O.fing.fill(0);
+    O.p = C; O.lean = O.side = O.twist = O.drop = O.tf = O.ts = O.lookW = O.aim = O.resid = O.handYaw = O.pole[3] = O.pole[7] = 0; O.handFree = O.warp = 1; O.plant[0] = O.plant[1] = 1; O.foot = 0; O.fing.fill(0);
     if (!owned) mv.pose(dt, S, B, O); fe.under(dt, S, B, O); ct.pose(dt, S, B, O); fe.over(dt, S, B, O); inert.apply(C, dt);
   }
   // ---------------------------------------------------------------- 倒流录带
@@ -119,7 +117,7 @@ export function create(ctx: Ctx): P2 {
     /* 躺着、滚着时不叠手势，手会按进地里 */ const g = gest.x, w = smooth(0, .25, gest.age) * smooth(.45, .9, 1 - 2 * (C[3] * C[3] + C[5] * C[5])); for (let i = 0; i < 3; i++) add(SP[i], 0, 1, 0, g[20] * SK[i] * w); headYaw = damp(headYaw, clamp(wrap(api.yaw + Math.PI - h), -1.05, 1.05), 6, dt); add('head', 0, 1, 0, headYaw * .6 * w); ct.fingers(); rig.fk(); O.handFree = 1; arms(dt, w); tame(dt); shade(); return true;
   }
   /** 松开 R：从录带那一刻接着走 */
-  function resume() { const r = row, f = TL + SLOT * 3; mv.load(r, TL); ct.load(r, TL + SLOT); fe.load(r, TL + SLOT * 2); B.grounded = r[f] % 2 > .5; B.lastFoot = r[f] > 1.5 ? 1 : 0; B.hovering = r[f + 1] > .5; B.energy = r[f + 2]; B.launch = r[f + 3]; B.landT = r[f + 4]; B.landV = r[f + 5]; B.airT = r[f + 6]; slow = Math.hypot(vel.x, vel.z); airW = B.grounded ? 0 : 1; twistW = 0; owned = false; legs.adopt(pos.x, visY, pos.z); inert.cut(.12); }
+  function resume() { const r = row, f = TL + SLOT * 3; mv.load(r, TL); ct.load(r, TL + SLOT); fe.load(r, TL + SLOT * 2); B.grounded = r[f] % 2 > .5; B.lastFoot = r[f] > 1.5 ? 1 : 0; B.hovering = r[f + 1] > .5; B.energy = r[f + 2]; B.launch = r[f + 3]; B.landT = r[f + 4]; B.landV = r[f + 5]; B.airT = r[f + 6]; slow = Math.hypot(vel.x, vel.z); airW = B.grounded ? 0 : 1; owned = false; legs.adopt(pos.x, visY, pos.z); inert.cut(.12); }
   /** 倒流时脱开录带：身体从画面上这一刻的状态接着走，手上还是倒流的手势 */
   function leave(found: boolean) { back0 = false; broke = true; if (found) { resume(); ct.reset(); } else { mv.reset(); ct.reset(); fe.reset(); vel.set(0, 0, 0); legs.adopt(pos.x, visY, pos.z); } }
   const shade = () => { slamT = -1; for (let i = 0; i < 2; i++) { const c = legs.feet[i].c * 3, gy = groundY(rig.P[c] + pos.x, rig.P[c + 2] + pos.z), hgt = Math.max(0, rig.P[c + 1] + visY - gy - rig.ankle); contact.put(i, rig.P[c] + pos.x, gy, rig.P[c + 2] + pos.z, B.heading, .30 + hgt * .8, .52 + hgt * .8, .80 * Math.exp(-hgt * 9)); } const gy = groundY(pos.x, pos.z); contact.put(2, pos.x + rig.P[0], gy, pos.z + rig.P[2], B.heading, 1.15, 1.0, .42 * Math.exp(-Math.max(0, pos.y - gy) * 1.4)); };
@@ -134,11 +132,11 @@ export function create(ctx: Ctx): P2 {
   let armFree = -1;
   function arms(dt: number, k0: number) {
     const G = O.x, P = rig.P; if ((G[9] < .01 && G[19] < .01) || k0 < .01) { armFree = -1; return; } const free = O.handFree > .5 ? 1 : 0; armFree = armFree < 0 ? free : damp(armFree, free, 14, dt);
-    const a = api.yaw + wrap(B.heading + Math.PI - api.yaw) * armFree, sy = Math.sin(a), cy = Math.cos(a), pt = api.pitch * G[30] * .85, cp = Math.cos(pt), sp = Math.sin(pt), uL = rig.id.uparmL * 3, uR = rig.id.uparmR * 3;
+    const a = api.yaw + O.handYaw + wrap(B.heading + Math.PI - api.yaw) * armFree, sy = Math.sin(a), cy = Math.cos(a), pt = api.pitch * G[30] * .85, cp = Math.cos(pt), sp = Math.sin(pt), uL = rig.id.uparmL * 3, uR = rig.id.uparmR * 3;
     const ox = (P[uL] + P[uR]) / 2, oy = (P[uL + 1] + P[uR + 1]) / 2 + .015, oz = (P[uL + 2] + P[uR + 2]) / 2, V = (i: number, o: number, tilt: boolean) => { const r = G[i], u0 = G[i + 1], f0 = G[i + 2], u = tilt ? u0 * cp + f0 * sp : u0, f = tilt ? f0 * cp - u0 * sp : f0; tw[o] = cy * r - sy * f; tw[o + 1] = u; tw[o + 2] = -sy * r - cy * f; };
     for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9] * k0; if (w < .01) continue; V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (s === 0 && G[31] > .01) { const g = groundY(pos.x + tw[0], pos.z + tw[2]) - visY + .048; tw[1] = Math.max(g, tw[1] + (g - tw[1]) * G[31]); }
       // 肘朝外下；手举过肩时肘朝外
-      const k = s === 0 ? 1 : -1, hi = smooth(.15, .5, G[i + 1]), ot = .75 + hi * .5 - .45 * smooth(-.1, -.35, G[i + 1]); tw[9] = cy * ot * k + sy * .35; tw[10] = -.85 + hi * .75; tw[11] = -sy * ot * k + cy * .35; rig.arm(rig.id[s === 0 ? 'uparmR' : 'uparmL'], s === 0 ? -1 : 1, tw, 0, tw, 9, tw, 3, tw, 6, smooth(0, 1, w)); }
+      const k = s === 0 ? 1 : -1, hi = smooth(.15, .5, G[i + 1]), ot = .75 + hi * .5 - .45 * smooth(-.1, -.35, G[i + 1]); tw[9] = cy * ot * k + sy * .35; tw[10] = -.85 + hi * .75; tw[11] = -sy * ot * k + cy * .35; { const n = s * 4, q = O.pole[n + 3]; if (q > .01) { const r = O.pole[n], u = O.pole[n + 1], f = O.pole[n + 2], l = q / (Math.hypot(r, u, f) || 1), e = (1 - q) / Math.hypot(tw[9], tw[10], tw[11]); tw[9] = tw[9] * e + (cy * r - sy * f) * l; tw[10] = tw[10] * e + u * l; tw[11] = tw[11] * e + (-sy * r - cy * f) * l; } } rig.arm(rig.id[s === 0 ? 'uparmR' : 'uparmL'], s === 0 ? -1 : 1, tw, 0, tw, 9, tw, 3, tw, 6, smooth(0, 1, w)); }
   }
   /** 手臂一帧最多转这么多：反解在肘伸直、掌心翻过半圈那几处会突然换一边，分几帧转过去 */
   const ARM = [0, 0, 0, 0, 0, 0], old = new Float32Array(24); let oldOk = false;
@@ -214,7 +212,7 @@ export function create(ctx: Ctx): P2 {
     /** 空中拍地：先急坠，落地那一刻才拍（看 gait.slam） */
     pose(n: PoseName, w = 1) { if (n === 'slam' && !B.grounded && !(gest.name === 'slam' && gest.wait)) { gest.set(n, w); gest.wait = true; vel.y = Math.min(vel.y, -3); return; } if (n !== 'slam') gest.wait = false; gest.set(n, w); },
     /** 瞬移，测试和重置用 */
-    warp(p: V3, yaw?: number, pitch?: number) { pos.set(...p); if (yaw !== undefined) { api.yaw = yaw; B.heading = yaw + Math.PI; } if (pitch !== undefined) api.pitch = pitch; B.grounded = true; B.hovering = false; B.launch = -1; B.airT = 0; B.landT = 9; owned = oldOk = false; aimW = twistW = airW = crouchJ = 0; flinch.x = flinch.z = flinch.vx = flinch.vz = 0; broke = true; inert.reset(); if (ready) { mv.reset(); ct.reset(); fe.reset(); } place(); },
+    warp(p: V3, yaw?: number, pitch?: number) { pos.set(...p); if (yaw !== undefined) { api.yaw = yaw; B.heading = yaw + Math.PI; } if (pitch !== undefined) api.pitch = pitch; B.grounded = true; B.hovering = false; B.launch = -1; B.airT = 0; B.landT = 9; owned = oldOk = false; airW = crouchJ = 0; flinch.x = flinch.z = flinch.vx = flinch.vz = 0; broke = true; inert.reset(); if (ready) { mv.reset(); ct.reset(); fe.reset(); } place(); },
     /** 倒流时被领着走：这一帧走到 (x,z)，朝 (dx,dz) 跑。每帧都要叫，不叫就还给玩家 */
     carry(x: number, z: number, dx: number, dz: number) { rideO.tx = x; rideO.tz = z; rideO.x = dx; rideO.z = dz; ride = rideO; },
     /** 自检用 */

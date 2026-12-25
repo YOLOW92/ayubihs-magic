@@ -39,9 +39,9 @@ const DEF: Record<PoseName, Def> = {
 const FQ = new Float32Array(GN).fill(3.6), ZT = new Float32Array(GN).fill(.72); for (const i of [9, 19]) { FQ[i] = 3.2; ZT[i] = 1; } for (const i of [20, 21, 22, 23, 32, 33, 34]) { FQ[i] = 2.5; ZT[i] = .85; } for (let i = 24; i < 30; i++) { FQ[i] = 4.2; ZT[i] = .9; } FQ[30] = FQ[31] = 3; ZT[30] = ZT[31] = ZT[32] = 1;
 const FAST: Partial<Record<PoseName, number>> = { cast: 1.55, slam: 1.75 };
 export class Gestures {
-  name: PoseName = 'idle'; age = 0; weight = 1; /** 浮空：0 上升 1 下降 */ mix = 0; /** 空中拍地：停在举手那一刻等落地 */ wait = false; /** 每次重新起手加一 */ serial = 0; /** 地裂、碎城贴地 0.45 秒后就放开双脚（新施法层开着时由它打开） */ early = false; /** 每步算完后叫一声：倒带时身体不走施法层，双手和手指靠它更新 */ after: ((dt: number) => void) | null = null; readonly x = new Float32Array(REST); private v = new Float32Array(GN); private tg = new Float32Array(GN); private clock = 0;
+  name: PoseName = 'idle'; age = 0; weight = 1; /** 浮空：0 上升 1 下降 */ mix = 0; /** 空中拍地：停在举手那一刻等落地 */ wait = false; /** 每次重新起手加一 */ serial = 0; /** 地裂、碎城贴地 0.45 秒后就放开双脚（新施法层开着时由它打开） */ early = false; /** 每步算完后叫一声：倒带时身体不走施法层，双手和手指靠它更新 */ after: ((dt: number) => void) | null = null; /** 施法层告诉它：正在演的不是现在选中的法术，连点也算新起手 */ other: (() => boolean) | null = null; readonly x = new Float32Array(REST); private v = new Float32Array(GN); private tg = new Float32Array(GN); private clock = 0;
   /** 一次性动作（cast、slam）重复调用会重新起手；持续动作重复调用只更新 weight */
-  set(n: PoseName, w = 1) { const once = n === 'cast' || n === 'slam'; if (n !== this.name || (once && this.age > .22)) { this.name = n; this.age = 0; this.serial++; if (n === 'cast' || n === 'slam') { const k = DEF[n].keys[0][1]; for (let i = 0; i < 20; i++) if (this.x[9] < .3 || i === 9) this.v[i] += (k[i] - this.x[i]) * 9; } } this.weight = w; }
+  set(n: PoseName, w = 1) { const once = n === 'cast' || n === 'slam'; if (n !== this.name || (once && (this.age > .22 || (n === 'cast' && !!this.other?.())))) { this.name = n; this.age = 0; this.serial++; if (n === 'cast' || n === 'slam') { const k = DEF[n].keys[0][1]; for (let i = 0; i < 20; i++) if (this.x[9] < .3 || i === 9) this.v[i] += (k[i] - this.x[i]) * 9; } } this.weight = w; }
   /** 正在占用上半身的程度 */
   get active() { return Math.max(this.x[9], this.x[19] * .6); }
   /** 脚下是否该停住 */
