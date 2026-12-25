@@ -315,7 +315,7 @@
 - 做好了：`public/assets/mannequin/audio/`（58 条 opus 加 `sounds.json`，格式和 `public/assets/audio/sounds.json` 一样）、`src/mannequin/sound.ts`。只在 `dummies=1` 时下载。倒地 `mq_fall`、躯干 `mq_body`、肢体 `mq_limb`、碎片 `mq_chip`、滚动 `mq_roll`、壳碎 `mq_shatter`、插接口脱开 `mq_pop`、翻伞 `mq_flip`、一大片一起倒 `mq_crowd`。
 - **声音**：现在没有登记外来素材的入口，`sound.ts` 是借测试台的 `ctx.audio.lab.bank` 塞进去的，并往 `TABLE` 里加了九行（`MQ_TABLE`）。请加可选的 `register?(base, info, table): Promise<void>`：按 `base + 名_序号.opus` 取，`info` 是 sounds.json 的内容，`table` 是 Meta 表；`sound.ts` 发现有它就改用它。在那之前 `lab.bank` 的 `info`、`slots`、`loadedKB`、`pcmMB`、`count`、`failed`、`any()` 改名请说一声。
 - **声音**：人偶的撞击、碎裂现在响两份：`sound.ts` 出壳声，`director.ts` 又把同一下的 `impact`、`fracture`（mat plastic，归在 soft）放成 `wood_break`。按音量表算，倒地那一下的木头声比壳声低约 12 分贝，不修也能用。建议 plastic 单列一类：登记过 `mq_limb` 就用它代替 `wood_break`（垃圾桶、路锥也更像空心塑料），并跳过离人偶 0.6 米内的事件。
-- **物理和摆放**：`link.ev` 里"碎"的位置是整体最后一次的位姿（脚底），`sound.ts` 已改取碎块的位置。想让狂风里还站着的人偶也翻伞，要请你在 ev 里加一种"伞周围的风速超过约 6 米每秒"；现在只有伞跟着人动起来或脱手才响。
+- **物理和摆放**：`link.ev` 里“碎”的位置是整体最后一次的位姿（脚底），`sound.ts` 已改取碎块的位置，不用改。伞被风从手里拽走就响翻伞声（听的是伞脱手那一条）。
 
 ## 车站 → 街区、破坏、建模、声音、统筹（车站组，12-25）
 规格在 `docs/STATION.md`，坐标总表 `src/station/plan.json`，核对脚本 `assets-src/station/check_plan.py`。网址带 `station=1` 才有。
@@ -325,3 +325,11 @@
 - **建模**：请在图集 `s_signal` 格右侧的空白里加两小块导盲砖（圆点、条纹），别的格子不动。站房和站台上的导盲砖等它，不为此加贴图层。
 - **声音**：车站自带八种声音，想用人偶组提过的 `register` 入口；没有就照 `src/mannequin/sound.ts` 的办法。
 - 逻辑灯净增 4 盏（现在 168，上限 192），全城构件批次还剩约 56 万顶点、97 万索引，车站最多用 50 万、90 万，别的组加大件前请先看这两个数。
+
+## 人偶（摆放、物理、画面）→ 破坏、街区、统筹（12-25）
+运行时已跑通，没动别的模块。现在用自己的替代顶着，下面几条做了就能拆掉替代。
+- **破坏**：没有地基的整件（`bl.car`）在 `hitClump` 里要撞到每秒 5 米才掉件，而且不看脆不脆，冻透的东西摔在地上不碎。请把门槛乘上件的 `brittle`。替代：`src/mannequin/index.ts` 的 `crack`，结霜的人偶磕一下补一记小伤害。
+- **破坏**：`fields.ts` 的 `tear` 跳过 `b.car`，所以龙卷扯不掉整件上连得松的零件（伞、包、垃圾袋扎口）。请对没有地基的整件也按连接强度扯。替代：`src/mannequin/push.ts` 的 `gust`，只管伞。
+- **破坏**：上一节的 car 撞击声和火花，人偶这边先在 `bus.emit` 外包了一层，把人偶身边的 `impact` 从 car 改成 plastic、丢掉那把 14 颗的火花。改好后请说一声，我们把这层拆掉。人偶还包了一层 `destruction.damage`，只读，用来记霜和烤焦。
+- **街区、建模**：`bus_stop` 的长椅是一整块 0.83 米高的实心盒子（含靠背），东西放在椅面上一醒就被弹开。拆成椅面（顶面 0.41 米）和靠背两块，才能摆坐着的人偶。
+- **统筹**：`src/main.ts` 还没加那一行，等你们拼装时加：`if (params.get('dummies') === '1') systems.splice(4, 0, (await import('./mannequin')).create(ctx));`，放在 `const cost` 前面。在那之前测试用 `assets-src/mannequin/try.sh`，它在临时副本里加。

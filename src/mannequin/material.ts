@@ -31,8 +31,8 @@ void dummySurf(){
  if(cloth){ vec4 w=texture(tWeave,vec3(vU2/WTILE[su],float(su))); float fa=smoothstep(14.,4.,dist); mNm=vec3((w.rg*2.-1.)*(su==5?.9:.65)*fa,1.); al*=mix(1.,.72+.5*w.b,fa*.8); al*=.86+.28*n1.r; mAO*=mix(1.,.8+.2*w.b,fa);
   float hw=su==5?0.:su==4?.35:1.; mWet=out_*clamp(sho*1.1+smoothstep(.62,.4,n1.g+(vP.y-.9)*.12)*.35*up+smoothstep(.35,.1,vP.y)*.5,0.,1.); al*=mix(1.,.52,mWet*hw); mRo=mix(mRo,mRo-.17,mWet); if(su==4||su==5){ mRo=mix(.42,.3,mWet); } }
  else if(su==0||su==6){ // 玻璃钢喷漆：淡淡的橘皮、磕掉漆的白点、浮灰
-  mNm=near>0.?vec3((texture(tWeave,vec3(vU2/WTILE[6],6.)).rg*2.-1.)*.35*near,1.):vec3(0.,0.,1.); al*=.95+.1*n1.r; mRo=clamp(mRo+(n2.r-.5)*.10,.04,1.); if(zn==0){ float ch=smoothstep(.80,.86,n2.b*.6+n1.b*.35+vZA.y*.12+seed*.05); al=mix(al,vec3(.62,.60,.55),ch*.85); mRo=mix(mRo,.7,ch); al=mix(al,al*vec3(.80,.77,.72),smoothstep(.55,.8,n1.g)*.35); }
-  mWet=out_*sho; if(near>0.&&out_>.5&&nW.y>-.1){ vec3 b=beads(vU2*70.,.42*up+.1)*near; mNm.xy+=b.xy*.55; mRo=mix(mRo,.05,b.z); } }
+  mNm=near>0.?vec3((texture(tWeave,vec3(vU2/WTILE[6],6.)).rg*2.-1.)*.14*near,1.):vec3(0.,0.,1.); al*=.95+.1*n1.r; mRo=clamp(mRo+(n2.r-.5)*.10,.04,1.); if(zn==0){ float ch=smoothstep(.80,.86,n2.b*.6+n1.b*.35+vZA.y*.12+seed*.05); al=mix(al,vec3(.62,.60,.55),ch*.85); mRo=mix(mRo,.7,ch); al=mix(al,al*vec3(.80,.77,.72),smoothstep(.55,.8,n1.g)*.35); }
+  mWet=out_*sho; if(near>0.&&out_>.5&&nW.y>-.1){ vec3 b=beads(vU2*70.,.26*up+.05)*near; mNm.xy+=b.xy*.4; mRo=mix(mRo,.05,b.z); } }
  else if(su==7){ vec4 w=texture(tWeave,vec3(vU2/WTILE[7],7.)); mNm=vec3((w.rg*2.-1.)*.9,1.); al*=.55+.8*w.b; al*=.8+.4*n1.r; mRo=.88; mAO*=.62; }
  else if(su==8){ al*=.42+.2*n1.r; mMe=.9; mRo=clamp(max(mRo,.3)+(texture(tNoise,vec2(vU2.x*.3,vU2.y*40.)).r-.5)*.16,.12,.6); }
  else if(su==9){ vec2 q=vU2; float g=floor(q.y*4.)+floor(q.x*2.)*7.; vec3 c=mix(vec3(.30,.42,.62),vec3(.85,.72,.55),fract(sin(g*12.9+seed*78.)*43.)); c=mix(c,vec3(.9),step(.82,fract(q.y*9.))*.6); al=vec3(.02); mRo=.12; mEm=c*1.6; }
