@@ -45,8 +45,8 @@ def st_subway():
     L_ = 6.4 / 3; g = {'+x': ROUGH, '-x': TILE_W, '+z': ROUGH, '-z': ROUGH, '-y': ROUGH}  # 右侧井壁，左侧转 180 度用同一件
     sl = unit([0, RUN, -UP]); so = float(sl @ (0, 0, ZN)) + .004  # 踏步鼻线的斜面：井壁沿它切开，线以下埋着的部分发黑，不许渗到线以上
     def well(k, s_):
-        z0, z1 = .2 + (k - 1.5) * L_, .2 + (k - .5) * L_; c = [box(X0, 1.25, YB - .16, -.02, z0 + .001, z1 - .001, TILE_W, 0, g, seed=w, hide='+x').split('y', [YB + .3, -1.2]).split('z', [(z0 + z1) / 2])]
-        for q in c: q.f = splitf(splitf(q.f, sl, [so, so + .10]), np.array([0, 1., 0]), [YB + .002])
+        z0, z1 = .2 + (k - 1.5) * L_, .2 + (k - .5) * L_; c = [box(X0, 1.25, YB - .16, -.02, z0 + .001, z1 - .001, TILE_W, 0, g, seed=w, hide='+x')]
+        for q in c: f = [k_ for k_ in q.f if k_.tag == '-x']; q.f = [k_ for k_ in q.f if k_.tag != '-x'] + splitf(splitf(splitf(f, sl, [so]), np.array([0, 1., 0]), [YB + .002, -1.85, -1.4, -.95, -.5]), np.array([0, 0, 1.]), [z0 + (z1 - z0) / 3, z1 - (z1 - z0) / 3])  # 格线对齐，明暗才接得上
         if k == 0: c.append(box(X0 - .006, X0, YB, YB + .12, max(z0, -2.88), min(z1, ZB), TILE_BR, 0, hide='+x', seed=sd(7)))
         return c if s_ > 0 else [q.xf(sc=np.array([-1., 1, 1])) for q in c]
     for k in range(3):
@@ -57,7 +57,7 @@ def st_subway():
         for yw in (0, 180): A.put('kerb', (0, 0, z), yw, 0, True)
     e = panel(2 * X0, -YB + .15, .12, (.34, 1.86, 0, 2.02), CON, TILE_W, sd(0), 0); A.proto('endw', 'wall', 'concrete', [c.xf(rot('y', 180), (X0, YB, -3.0)) for c in e], 4., 'box', 5); A.put('endw', anchored=True)
     A.proto('kerb_e', 'prop', 'concrete', [box(-1.44, 1.44, -.02, .17, -3.28, -2.86, KERB, .014).split('x', [0])], 3., 'box', 3); A.put('kerb_e', anchored=True)
-    sh = [box(-.77, .77, YB + .01, YB + 1.98, -2.965, -2.945, SHUTTER, 0, seed=sd(2)), box(-.77, .77, YB + .01, YB + .09, -2.945, -2.925, GALV, .004), box(-.80, -.76, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(.76, .80, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(-.30, .30, YB + 1.05, YB + 1.32, -2.945, -2.938, PLASTIC, 0, seed=WHT), text('立入禁止', .105, 0, YB + 1.185, -2.937, PLASTIC, sd(3))]
+    sh = [box(-.77, .77, YB + .01, YB + 2.06, -2.965, -2.945, SHUTTER, 0, seed=sd(2)), box(-.77, .77, YB + .01, YB + .09, -2.945, -2.925, GALV, .004), box(-.80, -.76, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(.76, .80, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(-.30, .30, YB + 1.05, YB + 1.32, -2.945, -2.938, PLASTIC, 0, seed=WHT), text('立入禁止', .105, 0, YB + 1.185, -2.937, PLASTIC, sd(3))]
     A.proto('shutter', 'prop', 'steel', sh, .7, 'box', 3, mass=70); A.put('shutter')
     A.proto('landing', 'slab', 'concrete', [box(-X0, X0, YB - .16, YB, -3.0, ZB, IFLOOR, 0, {'+y': KERB}, seed=sd(6)).split('x', [0])] + [c for c in tactile(-X0 + .1, X0 - .1, ZB - .92, ZB - .32, YB)], 4., 'box', 4); A.put('landing', anchored=True)
     R = rot('x', -math.degrees(math.atan2(UP, RUN)))
@@ -84,7 +84,7 @@ def st_subway():
     A.proto('rails', 'prop', 'steel', [box(-W_ / 2, W_ / 2, y, y + .04, -.022, .022, PAINT, 0, seed=DG, hide='+x -x') for y in (.26, 1.94)], .5, 'box', 1, mass=11); A.proto('g_side', 'glass', 'glass', gpane(-W_ / 2, W_ / 2, .30, 1.94, 0, .005, .86), .1, 'none')
     for i in range(3):
         for x in (-PX, PX): z = (PZ[i] + PZ[i + 1]) / 2; A.put('rails', (x, 0, z), 90); A.put('g_side', (x, 0, z), 90)
-    A.proto('back', 'wall', 'steel', [box(-1.19, 1.19, .22, H, -3.02, -2.97, PANEL, .004, seed=sd(4)).split('y', [1.2]).split('x', [0])] + [k.xf(t=(x, .62, -2.97)) for x, f in ((-.62, 'p_travel'), (.62, 'p_movie')) for k in ad(.74, 1.44, f, .55, .06)] + [card([(-.5, 0, 0), (.5, 0, 0), (.5, 1, 0), (-.5, 1, 0)], sub('p_map', 0, .09, 1, .55, .3)).xf(rot('y', 180), (0, 1.0, -3.024))], .8, 'box', 2, mass=85, bend=14); A.put('back')
+    A.proto('back', 'wall', 'steel', [box(-1.19, 1.19, .172, H, -3.02, -2.97, PANEL, .004, seed=sd(4)).split('y', [1.2]).split('x', [0])] + [k.xf(t=(x, .62, -2.97)) for x, f in ((-.62, 'p_travel'), (.62, 'p_movie')) for k in ad(.74, 1.44, f, .55, .06)] + [card([(-.5, 0, 0), (.5, 0, 0), (.5, 1, 0), (-.5, 1, 0)], sub('p_map', 0, .09, 1, .55, .3)).xf(rot('y', 180), (0, 1.0, -3.024))], .8, 'box', 2, mass=85, bend=14); A.put('back')
     fc = [box(-1.36, 1.36, H + .17, H + .62, 3.40, 3.62, PAINT, .010, seed=sd(4)), text('地下鉄', .27, -.52, H + .405, 3.622, BLANK, .5, 1., gap=.03), box(.30, .76, H + .22, H + .57, 3.62, 3.626, PLASTIC, 0, seed=YEL, em=.35).detail(), text('A2', .27, .53, H + .405, 3.628, PLASTIC, BLK_), box(.86, 1.26, H + .22, H + .57, 3.62, 3.626, PLASTIC, 0, seed=WHT, em=.35).detail(), text('↓', .26, 1.06, H + .405, 3.628, PLASTIC, BLK_)] + [box(x - .02, x + .02, H + .10, H + .20, 3.46, 3.56, GALV, 0) for x in (-1.1, 1.1)]
     A.proto('sign', 'sign', 'steel', fc, .6, 'box', 1, mass=58); A.put('sign', floor=1); A.proto('tube', 'prop', 'plastic', [q.xf(t=(0, H + .03, 0)) for q in battens(1.5, .14)], .2, 'box', 1, mass=4); [A.put('tube', (0, 0, z), floor=1) for z in (2.1, -.2)]
     A.proto('tube_w', 'prop', 'plastic', [q.xf(t=(0, YB + 2.26, -2.55)) for q in battens(1.3, .14, 'x')] + [box(-.65, .65, YB + 2.26, YB + 2.32, -2.90, -2.5, PAINT, 0, seed=LIGHT_)], .2, 'box', 1, mass=5); A.put('tube_w')
