@@ -1,0 +1,2933 @@
+{
+"rapier-full-collapse-c16": {
+"engine": "rapier",
+"kind": "full",
+"scene": "collapse",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:17:52.112Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.09,
+1.06
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 4.86,
+"worst": 5.1,
+"best": 4.67
+},
+"p95": {
+"median": 9.74,
+"worst": 10.29,
+"best": 9.45
+},
+"p99": {
+"median": 11.51,
+"worst": 15.29,
+"best": 11.16
+},
+"max": {
+"median": 21.97,
+"worst": 27.32,
+"best": 19.47
+},
+"over8": {
+"median": 10.62,
+"worst": 11.98,
+"best": 10
+},
+"over16": {
+"median": 0.25,
+"worst": 0.74,
+"best": 0.12
+},
+"cpuPerStep": {
+"median": 5.05,
+"worst": 5.72,
+"best": 4.71
+},
+"denoised": {
+"mean": 4.76,
+"p95": 9.67,
+"p99": 11.51,
+"max": 21.97
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.25,
+"引擎解算": 3.96,
+"读回和限速": 0.11,
+"撞击断裂停稳录制": 0.19,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 3.93,
+"user": 0.02,
+"detect": 1.98,
+"broad": 0.36,
+"narrow": 1.55,
+"island": 0,
+"solver": 0.72,
+"assemble": 0.02,
+"resolve": 0.67,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 274,
+"active_peak": 734,
+"hash": [
+"4f64bca1"
+],
+"reps": 5
+},
+"rapier-full-collapse-c2": {
+"engine": "rapier",
+"kind": "full",
+"scene": "collapse",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T02:54:21.190Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+0.99,
+0.99
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 5.03,
+"worst": 5.12,
+"best": 4.95
+},
+"p95": {
+"median": 10.18,
+"worst": 10.53,
+"best": 9.93
+},
+"p99": {
+"median": 11.89,
+"worst": 12.23,
+"best": 11.54
+},
+"max": {
+"median": 24.1,
+"worst": 25.36,
+"best": 20.99
+},
+"over8": {
+"median": 14.44,
+"worst": 15.31,
+"best": 12.22
+},
+"over16": {
+"median": 0.25,
+"worst": 0.49,
+"best": 0.12
+},
+"cpuPerStep": {
+"median": 5.16,
+"worst": 5.53,
+"best": 5.09
+},
+"denoised": {
+"mean": 4.97,
+"p95": 10.08,
+"p99": 11.73,
+"max": 22.24
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.11,
+"同步给引擎": 0.29,
+"引擎解算": 4.19,
+"读回和限速": 0.12,
+"撞击断裂停稳录制": 0.23,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 4.15,
+"user": 0.02,
+"detect": 2.1,
+"broad": 0.39,
+"narrow": 1.64,
+"island": 0,
+"solver": 0.76,
+"assemble": 0.02,
+"resolve": 0.7,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 274,
+"active_peak": 734,
+"hash": [
+"4f64bca1"
+],
+"reps": 5
+},
+"rapier-full-collapse-c8": {
+"engine": "rapier",
+"kind": "full",
+"scene": "collapse",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:10:46.731Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1,
+1
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 4.83,
+"worst": 4.93,
+"best": 4.76
+},
+"p95": {
+"median": 9.79,
+"worst": 10.09,
+"best": 9.5
+},
+"p99": {
+"median": 11.5,
+"worst": 11.77,
+"best": 11.28
+},
+"max": {
+"median": 22.19,
+"worst": 24.48,
+"best": 19.83
+},
+"over8": {
+"median": 11.23,
+"worst": 15.19,
+"best": 10
+},
+"over16": {
+"median": 0.12,
+"worst": 0.37,
+"best": 0.12
+},
+"cpuPerStep": {
+"median": 5.03,
+"worst": 5.38,
+"best": 4.9
+},
+"denoised": {
+"mean": 4.76,
+"p95": 9.64,
+"p99": 11.19,
+"max": 22.19
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.11,
+"同步给引擎": 0.29,
+"引擎解算": 4.13,
+"读回和限速": 0.12,
+"撞击断裂停稳录制": 0.21,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 4.11,
+"user": 0.02,
+"detect": 2.08,
+"broad": 0.38,
+"narrow": 1.63,
+"island": 0,
+"solver": 0.75,
+"assemble": 0.02,
+"resolve": 0.69,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 274,
+"active_peak": 734,
+"hash": [
+"4f64bca1"
+],
+"reps": 5
+},
+"rapier-full-gravity-c16": {
+"engine": "rapier",
+"kind": "full",
+"scene": "gravity",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:18:47.909Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.18,
+1.18
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 3.02,
+"worst": 3.07,
+"best": 2.99
+},
+"p95": {
+"median": 5.7,
+"worst": 5.86,
+"best": 5.64
+},
+"p99": {
+"median": 9.75,
+"worst": 10.66,
+"best": 9.73
+},
+"max": {
+"median": 24.9,
+"worst": 25.72,
+"best": 22.96
+},
+"over8": {
+"median": 1.82,
+"worst": 2.42,
+"best": 1.82
+},
+"over16": {
+"median": 0.3,
+"worst": 0.45,
+"best": 0.3
+},
+"cpuPerStep": {
+"median": 3.15,
+"worst": 3.19,
+"best": 3.09
+},
+"denoised": {
+"mean": 3,
+"p95": 5.6,
+"p99": 9.74,
+"max": 24.9
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.06,
+"分体和唤醒": 0.08,
+"同步给引擎": 0.35,
+"引擎解算": 2.33,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 2.3,
+"user": 0.01,
+"detect": 1.18,
+"broad": 0.26,
+"narrow": 0.85,
+"island": 0,
+"solver": 0.39,
+"assemble": 0.01,
+"resolve": 0.36,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 202,
+"active_peak": 461,
+"hash": [
+"cdb8eedf"
+],
+"reps": 5
+},
+"rapier-full-gravity-c2": {
+"engine": "rapier",
+"kind": "full",
+"scene": "gravity",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T02:56:38.544Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.17
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 3.23,
+"worst": 3.29,
+"best": 3.08
+},
+"p95": {
+"median": 6.1,
+"worst": 6.3,
+"best": 5.7
+},
+"p99": {
+"median": 10.66,
+"worst": 11.06,
+"best": 9.95
+},
+"max": {
+"median": 25.74,
+"worst": 27.92,
+"best": 24.35
+},
+"over8": {
+"median": 2.42,
+"worst": 3.03,
+"best": 1.67
+},
+"over16": {
+"median": 0.45,
+"worst": 0.45,
+"best": 0.3
+},
+"cpuPerStep": {
+"median": 3.25,
+"worst": 3.56,
+"best": 3.15
+},
+"denoised": {
+"mean": 3.16,
+"p95": 6.02,
+"p99": 10.72,
+"max": 24.99
+},
+"seg": {
+"命令": 0,
+"结构和力场": 0.07,
+"分体和唤醒": 0.08,
+"同步给引擎": 0.36,
+"引擎解算": 2.37,
+"读回和限速": 0.1,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 2.34,
+"user": 0.01,
+"detect": 1.2,
+"broad": 0.28,
+"narrow": 0.85,
+"island": 0,
+"solver": 0.39,
+"assemble": 0.01,
+"resolve": 0.36,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 202,
+"active_peak": 461,
+"hash": [
+"cdb8eedf"
+],
+"reps": 5
+},
+"rapier-full-gravity-c8": {
+"engine": "rapier",
+"kind": "full",
+"scene": "gravity",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:12:57.971Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.02
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+},
+"mean": {
+"median": 3.25,
+"worst": 3.29,
+"best": 3.17
+},
+"p95": {
+"median": 6.15,
+"worst": 6.34,
+"best": 6.07
+},
+"p99": {
+"median": 10.77,
+"worst": 11.61,
+"best": 10.19
+},
+"max": {
+"median": 27.58,
+"worst": 33.95,
+"best": 26.38
+},
+"over8": {
+"median": 2.42,
+"worst": 3.03,
+"best": 2.12
+},
+"over16": {
+"median": 0.45,
+"worst": 0.61,
+"best": 0.3
+},
+"cpuPerStep": {
+"median": 3.37,
+"worst": 3.5,
+"best": 3.19
+},
+"denoised": {
+"mean": 3.19,
+"p95": 6.07,
+"p99": 10.44,
+"max": 26.79
+},
+"seg": {
+"命令": 0,
+"结构和力场": 0.07,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.38,
+"引擎解算": 2.48,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 2.45,
+"user": 0.01,
+"detect": 1.25,
+"broad": 0.28,
+"narrow": 0.89,
+"island": 0,
+"solver": 0.44,
+"assemble": 0.01,
+"resolve": 0.4,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 202,
+"active_peak": 461,
+"hash": [
+"cdb8eedf"
+],
+"reps": 5
+},
+"rapier-full-meteor-c16": {
+"engine": "rapier",
+"kind": "full",
+"scene": "meteor",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:18:14.282Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.06,
+1.04
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 4.3,
+"worst": 4.34,
+"best": 4.05
+},
+"p95": {
+"median": 14.25,
+"worst": 14.58,
+"best": 13
+},
+"p99": {
+"median": 16.37,
+"worst": 18.3,
+"best": 15.03
+},
+"max": {
+"median": 23.74,
+"worst": 25.02,
+"best": 18.86
+},
+"over8": {
+"median": 25.56,
+"worst": 26.05,
+"best": 24.81
+},
+"over16": {
+"median": 0.86,
+"worst": 2.59,
+"best": 0.37
+},
+"cpuPerStep": {
+"median": 4.56,
+"worst": 4.79,
+"best": 4.2
+},
+"denoised": {
+"mean": 4.22,
+"p95": 13.81,
+"p99": 15.88,
+"max": 23.74
+},
+"seg": {
+"命令": 0.09,
+"结构和力场": 0.06,
+"分体和唤醒": 0.07,
+"同步给引擎": 0.29,
+"引擎解算": 3.5,
+"读回和限速": 0.12,
+"撞击断裂停稳录制": 0.18,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 3.47,
+"user": 0.01,
+"detect": 1.78,
+"broad": 0.34,
+"narrow": 1.39,
+"island": 0,
+"solver": 0.65,
+"assemble": 0.02,
+"resolve": 0.59,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 297,
+"active_peak": 1517,
+"hash": [
+"49d541ec"
+],
+"reps": 5
+},
+"rapier-full-meteor-c2": {
+"engine": "rapier",
+"kind": "full",
+"scene": "meteor",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T02:55:22.937Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1,
+1
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+},
+"mean": {
+"median": 4.25,
+"worst": 4.32,
+"best": 4.23
+},
+"p95": {
+"median": 14.4,
+"worst": 14.61,
+"best": 13.9
+},
+"p99": {
+"median": 16.92,
+"worst": 17.9,
+"best": 16.18
+},
+"max": {
+"median": 22.27,
+"worst": 25.05,
+"best": 21.44
+},
+"over8": {
+"median": 24.69,
+"worst": 25.43,
+"best": 24.44
+},
+"over16": {
+"median": 1.48,
+"worst": 2.47,
+"best": 0.99
+},
+"cpuPerStep": {
+"median": 4.45,
+"worst": 4.7,
+"best": 4.34
+},
+"denoised": {
+"mean": 4.19,
+"p95": 13.99,
+"p99": 16.23,
+"max": 21.44
+},
+"seg": {
+"命令": 0.07,
+"结构和力场": 0.06,
+"分体和唤醒": 0.08,
+"同步给引擎": 0.27,
+"引擎解算": 3.45,
+"读回和限速": 0.13,
+"撞击断裂停稳录制": 0.18,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 3.42,
+"user": 0.01,
+"detect": 1.75,
+"broad": 0.34,
+"narrow": 1.36,
+"island": 0,
+"solver": 0.63,
+"assemble": 0.02,
+"resolve": 0.58,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 297,
+"active_peak": 1517,
+"hash": [
+"49d541ec"
+],
+"reps": 5
+},
+"rapier-full-meteor-c8": {
+"engine": "rapier",
+"kind": "full",
+"scene": "meteor",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:11:43.534Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1,
+1
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 4.15,
+"worst": 4.29,
+"best": 4.01
+},
+"p95": {
+"median": 13.5,
+"worst": 13.84,
+"best": 13.15
+},
+"p99": {
+"median": 15.61,
+"worst": 16.93,
+"best": 14.8
+},
+"max": {
+"median": 21.85,
+"worst": 23.84,
+"best": 20.43
+},
+"over8": {
+"median": 25.06,
+"worst": 25.43,
+"best": 24.44
+},
+"over16": {
+"median": 0.62,
+"worst": 1.23,
+"best": 0.49
+},
+"cpuPerStep": {
+"median": 4.39,
+"worst": 4.76,
+"best": 4.16
+},
+"denoised": {
+"mean": 4.11,
+"p95": 13.35,
+"p99": 14.95,
+"max": 20.43
+},
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.05,
+"分体和唤醒": 0.06,
+"同步给引擎": 0.25,
+"引擎解算": 3.28,
+"读回和限速": 0.12,
+"撞击断裂停稳录制": 0.16,
+"事件": 0,
+"打包快照": 0.02
+},
+"timers": {
+"step": 3.26,
+"user": 0.01,
+"detect": 1.66,
+"broad": 0.32,
+"narrow": 1.29,
+"island": 0,
+"solver": 0.6,
+"assemble": 0.02,
+"resolve": 0.56,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 297,
+"active_peak": 1517,
+"hash": [
+"49d541ec"
+],
+"reps": 5
+},
+"rapier-full-rubble-c16": {
+"engine": "rapier",
+"kind": "full",
+"scene": "rubble",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:19:32.415Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.15,
+1.08
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 4.57,
+"worst": 4.75,
+"best": 4.22
+},
+"p95": {
+"median": 12.59,
+"worst": 13.19,
+"best": 11.23
+},
+"p99": {
+"median": 14.37,
+"worst": 16.54,
+"best": 12.9
+},
+"max": {
+"median": 16.65,
+"worst": 18.82,
+"best": 13.74
+},
+"over8": {
+"median": 19.67,
+"worst": 21.83,
+"best": 17
+},
+"over16": {
+"median": 0,
+"worst": 0.83,
+"best": 0
+},
+"cpuPerStep": {
+"median": 4.6,
+"worst": 4.89,
+"best": 4.31
+},
+"denoised": {
+"mean": 4.44,
+"p95": 12.31,
+"p99": 14.68,
+"max": 15.88
+},
+"seg": {
+"命令": 0.38,
+"结构和力场": 0.06,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.34,
+"引擎解算": 3.36,
+"读回和限速": 0.14,
+"撞击断裂停稳录制": 0.18,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 3.32,
+"user": 0.01,
+"detect": 1.72,
+"broad": 0.34,
+"narrow": 1.31,
+"island": 0,
+"solver": 0.7,
+"assemble": 0.02,
+"resolve": 0.64,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 275,
+"active_peak": 1081,
+"hash": [
+"27ecdacf"
+],
+"reps": 5
+},
+"rapier-full-rubble-c2": {
+"engine": "rapier",
+"kind": "full",
+"scene": "rubble",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T02:58:28.810Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.2,
+1.22
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 4.57,
+"worst": 4.62,
+"best": 4.39
+},
+"p95": {
+"median": 12.15,
+"worst": 12.49,
+"best": 11.46
+},
+"p99": {
+"median": 14.3,
+"worst": 14.72,
+"best": 13.42
+},
+"max": {
+"median": 15.96,
+"worst": 16.71,
+"best": 14.29
+},
+"over8": {
+"median": 20,
+"worst": 21.33,
+"best": 18.5
+},
+"over16": {
+"median": 0,
+"worst": 0.17,
+"best": 0
+},
+"cpuPerStep": {
+"median": 4.64,
+"worst": 4.77,
+"best": 4.4
+},
+"denoised": {
+"mean": 4.48,
+"p95": 12.11,
+"p99": 14.23,
+"max": 15.05
+},
+"seg": {
+"命令": 0.37,
+"结构和力场": 0.06,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.35,
+"引擎解算": 3.27,
+"读回和限速": 0.14,
+"撞击断裂停稳录制": 0.18,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 3.23,
+"user": 0.01,
+"detect": 1.68,
+"broad": 0.33,
+"narrow": 1.28,
+"island": 0,
+"solver": 0.68,
+"assemble": 0.02,
+"resolve": 0.63,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 275,
+"active_peak": 1081,
+"hash": [
+"27ecdacf"
+],
+"reps": 5
+},
+"rapier-full-rubble-c8": {
+"engine": "rapier",
+"kind": "full",
+"scene": "rubble",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:14:44.234Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.04
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+},
+"mean": {
+"median": 4.58,
+"worst": 4.72,
+"best": 4.43
+},
+"p95": {
+"median": 12.5,
+"worst": 12.66,
+"best": 11.59
+},
+"p99": {
+"median": 14.91,
+"worst": 15.13,
+"best": 13.89
+},
+"max": {
+"median": 16.12,
+"worst": 17.74,
+"best": 15.51
+},
+"over8": {
+"median": 20.67,
+"worst": 21.5,
+"best": 19.67
+},
+"over16": {
+"median": 0,
+"worst": 0.17,
+"best": 0
+},
+"cpuPerStep": {
+"median": 4.68,
+"worst": 4.86,
+"best": 4.62
+},
+"denoised": {
+"mean": 4.52,
+"p95": 12.37,
+"p99": 14.41,
+"max": 15.72
+},
+"seg": {
+"命令": 0.38,
+"结构和力场": 0.06,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.35,
+"引擎解算": 3.34,
+"读回和限速": 0.14,
+"撞击断裂停稳录制": 0.18,
+"事件": 0,
+"打包快照": 0.03
+},
+"timers": {
+"step": 3.3,
+"user": 0.01,
+"detect": 1.71,
+"broad": 0.34,
+"narrow": 1.3,
+"island": 0,
+"solver": 0.69,
+"assemble": 0.02,
+"resolve": 0.64,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 275,
+"active_peak": 1081,
+"hash": [
+"27ecdacf"
+],
+"reps": 5
+},
+"rapier-nocut-collapse-c16": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "collapse",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:21:51.234Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.01,
+1.01
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 7.45,
+"worst": 7.85,
+"best": 7.26
+},
+"p95": {
+"median": 24.18,
+"worst": 26.75,
+"best": 22.91
+},
+"p99": {
+"median": 28.92,
+"worst": 32.3,
+"best": 27.7
+},
+"max": {
+"median": 33.83,
+"worst": 37.98,
+"best": 32.24
+},
+"over8": {
+"median": 39.51,
+"worst": 41.6,
+"best": 37.41
+},
+"over16": {
+"median": 12.59,
+"worst": 14.2,
+"best": 11.36
+},
+"cpuPerStep": {
+"median": 7.64,
+"worst": 8.37,
+"best": 7.4
+},
+"denoised": {
+"mean": 7.48,
+"p95": 25.24,
+"p99": 29.01,
+"max": 31.99
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.44,
+"引擎解算": 6.63,
+"读回和限速": 0.19,
+"撞击断裂停稳录制": 0.37,
+"事件": 0,
+"打包快照": 0.04
+},
+"timers": {
+"step": 6.59,
+"user": 0.02,
+"detect": 3.57,
+"broad": 0.58,
+"narrow": 2.91,
+"island": 0,
+"solver": 1.27,
+"assemble": 0.03,
+"resolve": 1.16,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 395,
+"active_peak": 1721,
+"hash": [
+"1c5c3da1"
+],
+"reps": 5
+},
+"rapier-nocut-collapse-c2": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "collapse",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:05:44.766Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.35,
+1.21
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 7.93,
+"worst": 8.22,
+"best": 7.8
+},
+"p95": {
+"median": 26.93,
+"worst": 27.65,
+"best": 25.5
+},
+"p99": {
+"median": 30.54,
+"worst": 32.7,
+"best": 30.4
+},
+"max": {
+"median": 34.9,
+"worst": 36.95,
+"best": 33.12
+},
+"over8": {
+"median": 42.1,
+"worst": 42.96,
+"best": 39.63
+},
+"over16": {
+"median": 13.46,
+"worst": 13.95,
+"best": 12.96
+},
+"cpuPerStep": {
+"median": 8.03,
+"worst": 8.7,
+"best": 7.94
+},
+"denoised": {
+"mean": 7.92,
+"p95": 27.05,
+"p99": 30.42,
+"max": 33.1
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.48,
+"引擎解算": 6.68,
+"读回和限速": 0.2,
+"撞击断裂停稳录制": 0.38,
+"事件": 0,
+"打包快照": 0.04
+},
+"timers": {
+"step": 6.64,
+"user": 0.03,
+"detect": 3.58,
+"broad": 0.58,
+"narrow": 2.92,
+"island": 0,
+"solver": 1.26,
+"assemble": 0.03,
+"resolve": 1.15,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 395,
+"active_peak": 1721,
+"hash": [
+"1c5c3da1"
+],
+"reps": 5
+},
+"rapier-nocut-collapse-c8": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "collapse",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:12:21.941Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.04
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 7.53,
+"worst": 7.85,
+"best": 7.45
+},
+"p95": {
+"median": 24.45,
+"worst": 26.78,
+"best": 23.05
+},
+"p99": {
+"median": 29.21,
+"worst": 31.26,
+"best": 28.56
+},
+"max": {
+"median": 35.78,
+"worst": 36.48,
+"best": 33.33
+},
+"over8": {
+"median": 38.15,
+"worst": 39.63,
+"best": 36.54
+},
+"over16": {
+"median": 13.09,
+"worst": 13.21,
+"best": 12.72
+},
+"cpuPerStep": {
+"median": 7.78,
+"worst": 8.39,
+"best": 7.54
+},
+"denoised": {
+"mean": 7.52,
+"p95": 24.8,
+"p99": 29.1,
+"max": 35.05
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.49,
+"引擎解算": 6.22,
+"读回和限速": 0.18,
+"撞击断裂停稳录制": 0.35,
+"事件": 0,
+"打包快照": 0.04
+},
+"timers": {
+"step": 6.19,
+"user": 0.02,
+"detect": 3.37,
+"broad": 0.56,
+"narrow": 2.73,
+"island": 0,
+"solver": 1.16,
+"assemble": 0.03,
+"resolve": 1.06,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 395,
+"active_peak": 1721,
+"hash": [
+"1c5c3da1"
+],
+"reps": 5
+},
+"rapier-nocut-meteor-c16": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "meteor",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:22:53.884Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.03
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 12.47,
+"worst": 13.16,
+"best": 12.01
+},
+"p95": {
+"median": 41.11,
+"worst": 42.15,
+"best": 38.68
+},
+"p99": {
+"median": 45.11,
+"worst": 48.84,
+"best": 43.69
+},
+"max": {
+"median": 52.94,
+"worst": 55.88,
+"best": 51.59
+},
+"over8": {
+"median": 38.52,
+"worst": 38.89,
+"best": 38.27
+},
+"over16": {
+"median": 30.49,
+"worst": 30.99,
+"best": 29.14
+},
+"cpuPerStep": {
+"median": 12.69,
+"worst": 13.75,
+"best": 12.21
+},
+"denoised": {
+"mean": 12.53,
+"p95": 40.36,
+"p99": 44.54,
+"max": 52.94
+},
+"seg": {
+"命令": 0.07,
+"结构和力场": 0.07,
+"分体和唤醒": 0.16,
+"同步给引擎": 1.02,
+"引擎解算": 9.76,
+"读回和限速": 0.34,
+"撞击断裂停稳录制": 0.55,
+"事件": 0,
+"打包快照": 0.05
+},
+"timers": {
+"step": 9.69,
+"user": 0.02,
+"detect": 5.03,
+"broad": 0.8,
+"narrow": 4.1,
+"island": 0,
+"solver": 1.9,
+"assemble": 0.05,
+"resolve": 1.74,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 710,
+"active_peak": 3938,
+"hash": [
+"475139a2"
+],
+"reps": 5
+},
+"rapier-nocut-meteor-c2": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "meteor",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:07:04.025Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.23,
+1.14
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 12.99,
+"worst": 13.28,
+"best": 12.31
+},
+"p95": {
+"median": 41.52,
+"worst": 42.92,
+"best": 40.76
+},
+"p99": {
+"median": 47.27,
+"worst": 48.57,
+"best": 45.82
+},
+"max": {
+"median": 55.92,
+"worst": 60.17,
+"best": 54.83
+},
+"over8": {
+"median": 39.01,
+"worst": 39.63,
+"best": 37.78
+},
+"over16": {
+"median": 29.88,
+"worst": 31.85,
+"best": 28.89
+},
+"cpuPerStep": {
+"median": 13.21,
+"worst": 13.63,
+"best": 12.52
+},
+"denoised": {
+"mean": 12.83,
+"p95": 41.03,
+"p99": 46.31,
+"max": 55.3
+},
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.07,
+"分体和唤醒": 0.16,
+"同步给引擎": 1,
+"引擎解算": 10.02,
+"读回和限速": 0.37,
+"撞击断裂停稳录制": 0.58,
+"事件": 0,
+"打包快照": 0.05
+},
+"timers": {
+"step": 9.97,
+"user": 0.03,
+"detect": 5.2,
+"broad": 0.82,
+"narrow": 4.24,
+"island": 0,
+"solver": 1.95,
+"assemble": 0.05,
+"resolve": 1.78,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 710,
+"active_peak": 3938,
+"hash": [
+"475139a2"
+],
+"reps": 5
+},
+"rapier-nocut-meteor-c8": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "meteor",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:13:58.968Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.01
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 12.03,
+"worst": 12.39,
+"best": 11.91
+},
+"p95": {
+"median": 39.01,
+"worst": 40.56,
+"best": 38.61
+},
+"p99": {
+"median": 43.47,
+"worst": 46.87,
+"best": 42.6
+},
+"max": {
+"median": 52.1,
+"worst": 56.28,
+"best": 51.58
+},
+"over8": {
+"median": 38.02,
+"worst": 38.52,
+"best": 38.02
+},
+"over16": {
+"median": 29.26,
+"worst": 29.63,
+"best": 29.14
+},
+"cpuPerStep": {
+"median": 12.51,
+"worst": 12.75,
+"best": 12.14
+},
+"denoised": {
+"mean": 11.96,
+"p95": 38.9,
+"p99": 43.44,
+"max": 52.1
+},
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.07,
+"分体和唤醒": 0.16,
+"同步给引擎": 1.03,
+"引擎解算": 10.09,
+"读回和限速": 0.36,
+"撞击断裂停稳录制": 0.58,
+"事件": 0,
+"打包快照": 0.04
+},
+"timers": {
+"step": 10.03,
+"user": 0.03,
+"detect": 5.23,
+"broad": 0.82,
+"narrow": 4.28,
+"island": 0,
+"solver": 1.96,
+"assemble": 0.05,
+"resolve": 1.79,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 710,
+"active_peak": 3938,
+"hash": [
+"475139a2"
+],
+"reps": 5
+},
+"rapier-nocut-rubble-c16": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "rubble",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:25:36.450Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.25,
+1.02
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 20.09,
+"worst": 20.46,
+"best": 19.65
+},
+"p95": {
+"median": 49.51,
+"worst": 49.95,
+"best": 48.07
+},
+"p99": {
+"median": 59.02,
+"worst": 62.98,
+"best": 56.44
+},
+"max": {
+"median": 88.26,
+"worst": 91.58,
+"best": 78.38
+},
+"over8": {
+"median": 61.67,
+"worst": 62.5,
+"best": 60
+},
+"over16": {
+"median": 47,
+"worst": 47.33,
+"best": 46.17
+},
+"cpuPerStep": {
+"median": 20.22,
+"worst": 20.67,
+"best": 19.68
+},
+"denoised": {
+"mean": 19.94,
+"p95": 48.28,
+"p99": 56.76,
+"max": 88.26
+},
+"seg": {
+"命令": 0.74,
+"结构和力场": 0.07,
+"分体和唤醒": 0.45,
+"同步给引擎": 1.88,
+"引擎解算": 15.66,
+"读回和限速": 0.58,
+"撞击断裂停稳录制": 0.92,
+"事件": 0.01,
+"打包快照": 0.07
+},
+"timers": {
+"step": 15.56,
+"user": 0.05,
+"detect": 8.65,
+"broad": 1.26,
+"narrow": 7.17,
+"island": 0.01,
+"solver": 3.39,
+"assemble": 0.09,
+"resolve": 3.07,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 924,
+"active_peak": 3062,
+"hash": [
+"a2c88790"
+],
+"reps": 5
+},
+"rapier-nocut-rubble-c2": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "rubble",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:10:07.777Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.09,
+1.01
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 19.21,
+"worst": 19.64,
+"best": 19.03
+},
+"p95": {
+"median": 47.23,
+"worst": 47.95,
+"best": 46.24
+},
+"p99": {
+"median": 57.31,
+"worst": 59.97,
+"best": 56.43
+},
+"max": {
+"median": 80.08,
+"worst": 111.44,
+"best": 77.46
+},
+"over8": {
+"median": 60,
+"worst": 60.67,
+"best": 59.5
+},
+"over16": {
+"median": 46.17,
+"worst": 46.5,
+"best": 45.33
+},
+"cpuPerStep": {
+"median": 19.4,
+"worst": 19.76,
+"best": 19.24
+},
+"denoised": {
+"mean": 19.08,
+"p95": 46.41,
+"p99": 56.84,
+"max": 80.08
+},
+"seg": {
+"命令": 0.72,
+"结构和力场": 0.07,
+"分体和唤醒": 0.43,
+"同步给引擎": 1.72,
+"引擎解算": 14.78,
+"读回和限速": 0.58,
+"撞击断裂停稳录制": 0.9,
+"事件": 0,
+"打包快照": 0.07
+},
+"timers": {
+"step": 14.69,
+"user": 0.04,
+"detect": 8.14,
+"broad": 1.21,
+"narrow": 6.74,
+"island": 0,
+"solver": 3.3,
+"assemble": 0.08,
+"resolve": 3,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 924,
+"active_peak": 3062,
+"hash": [
+"a2c88790"
+],
+"reps": 5
+},
+"rapier-nocut-rubble-c8": {
+"engine": "rapier",
+"kind": "nocut",
+"scene": "rubble",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:17:26.971Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.01
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 20.72,
+"worst": 21.39,
+"best": 20.33
+},
+"p95": {
+"median": 50.95,
+"worst": 51.39,
+"best": 50.34
+},
+"p99": {
+"median": 61.81,
+"worst": 64.62,
+"best": 60.51
+},
+"max": {
+"median": 89.1,
+"worst": 91.88,
+"best": 81.53
+},
+"over8": {
+"median": 62,
+"worst": 63.83,
+"best": 61.67
+},
+"over16": {
+"median": 47.33,
+"worst": 48.67,
+"best": 46.5
+},
+"cpuPerStep": {
+"median": 20.76,
+"worst": 21.42,
+"best": 20.56
+},
+"denoised": {
+"mean": 20.71,
+"p95": 51.12,
+"p99": 61.81,
+"max": 89.1
+},
+"seg": {
+"命令": 0.76,
+"结构和力场": 0.07,
+"分体和唤醒": 0.45,
+"同步给引擎": 1.94,
+"引擎解算": 16.45,
+"读回和限速": 0.63,
+"撞击断裂停稳录制": 0.99,
+"事件": 0.01,
+"打包快照": 0.08
+},
+"timers": {
+"step": 16.34,
+"user": 0.05,
+"detect": 8.93,
+"broad": 1.29,
+"narrow": 7.42,
+"island": 0.01,
+"solver": 3.74,
+"assemble": 0.1,
+"resolve": 3.38,
+"update": 0,
+"writeback": 0,
+"ccd": 0
+},
+"active_mean": 924,
+"active_peak": 3062,
+"hash": [
+"a2c88790"
+],
+"reps": 5
+},
+"rapier-snap-clump-c16": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "clump",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:20:22.402Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.06,
+1.04
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 15.86,
+"worst": 16.23,
+"best": 14.39
+},
+"p95": {
+"median": 21.8,
+"worst": 22.64,
+"best": 20.49
+},
+"p99": {
+"median": 23.19,
+"worst": 24.08,
+"best": 22.1
+},
+"max": {
+"median": 49.77,
+"worst": 50.6,
+"best": 48.25
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 32,
+"worst": 36.33,
+"best": 25.33
+},
+"cpuPerStep": {
+"median": 16.14,
+"worst": 16.75,
+"best": 14.98
+},
+"denoised": {
+"mean": 15.63,
+"p95": 21.78,
+"p99": 23.08,
+"max": 49.77
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"447ead4f"
+],
+"reps": 5
+},
+"rapier-snap-clump-c2": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "clump",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:02:46.178Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.04
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 15.41,
+"worst": 15.7,
+"best": 14.29
+},
+"p95": {
+"median": 20.07,
+"worst": 23.4,
+"best": 19.43
+},
+"p99": {
+"median": 22.32,
+"worst": 25.04,
+"best": 21.55
+},
+"max": {
+"median": 52.34,
+"worst": 57.41,
+"best": 44.38
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 24,
+"worst": 34,
+"best": 22
+},
+"cpuPerStep": {
+"median": 15.71,
+"worst": 16.02,
+"best": 14.85
+},
+"denoised": {
+"mean": 15.14,
+"p95": 20.89,
+"p99": 22.11,
+"max": 52.34
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"447ead4f"
+],
+"reps": 5
+},
+"rapier-snap-clump-c8": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "clump",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:07:31.451Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.21,
+1.13
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 16.03,
+"worst": 16.51,
+"best": 15.9
+},
+"p95": {
+"median": 22.13,
+"worst": 23.33,
+"best": 20.8
+},
+"p99": {
+"median": 24.53,
+"worst": 26.19,
+"best": 23.4
+},
+"max": {
+"median": 50.91,
+"worst": 53.95,
+"best": 48.23
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 34.67,
+"worst": 34.67,
+"best": 31.33
+},
+"cpuPerStep": {
+"median": 16.5,
+"worst": 16.9,
+"best": 16.26
+},
+"denoised": {
+"mean": 16.08,
+"p95": 21.89,
+"p99": 24.01,
+"max": 50.91
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"447ead4f"
+],
+"reps": 5
+},
+"rapier-snap-collapse-c16": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "collapse",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:19:41.253Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.08,
+1.07
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+},
+"mean": {
+"median": 4.95,
+"worst": 5.07,
+"best": 4.83
+},
+"p95": {
+"median": 8.16,
+"worst": 8.77,
+"best": 7.6
+},
+"p99": {
+"median": 9.08,
+"worst": 9.46,
+"best": 8.48
+},
+"max": {
+"median": 18.88,
+"worst": 21.37,
+"best": 17.65
+},
+"over8": {
+"median": 4,
+"worst": 9,
+"best": 1
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 5.09,
+"worst": 5.59,
+"best": 5.08
+},
+"denoised": {
+"mean": 4.89,
+"p95": 8.18,
+"p99": 9.35,
+"max": 18.88
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"43c0c0e4"
+],
+"reps": 5
+},
+"rapier-snap-collapse-c2": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "collapse",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:01:16.506Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.03
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 4.79,
+"worst": 4.93,
+"best": 4.74
+},
+"p95": {
+"median": 7.91,
+"worst": 8.2,
+"best": 7.61
+},
+"p99": {
+"median": 9.05,
+"worst": 10.46,
+"best": 8.43
+},
+"max": {
+"median": 18.04,
+"worst": 18.93,
+"best": 16.11
+},
+"over8": {
+"median": 2,
+"worst": 4,
+"best": 1
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0
+},
+"cpuPerStep": {
+"median": 5,
+"worst": 5.39,
+"best": 4.87
+},
+"denoised": {
+"mean": 4.76,
+"p95": 7.65,
+"p99": 8.38,
+"max": 18.04
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"43c0c0e4"
+],
+"reps": 5
+},
+"rapier-snap-collapse-c8": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "collapse",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:05:04.185Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.06
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+},
+"mean": {
+"median": 4.96,
+"worst": 5.12,
+"best": 4.71
+},
+"p95": {
+"median": 8.42,
+"worst": 8.84,
+"best": 7.56
+},
+"p99": {
+"median": 9.4,
+"worst": 9.95,
+"best": 8.53
+},
+"max": {
+"median": 18.64,
+"worst": 23.46,
+"best": 16.39
+},
+"over8": {
+"median": 6,
+"worst": 8.67,
+"best": 1.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0
+},
+"cpuPerStep": {
+"median": 5.11,
+"worst": 5.72,
+"best": 4.83
+},
+"denoised": {
+"mean": 4.83,
+"p95": 8.28,
+"p99": 9.25,
+"max": 18.64
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"43c0c0e4"
+],
+"reps": 5
+},
+"rapier-snap-meteor-c16": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "meteor",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:19:56.055Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.07,
+1.06
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+},
+"mean": {
+"median": 8.48,
+"worst": 8.8,
+"best": 8.04
+},
+"p95": {
+"median": 11.91,
+"worst": 12.48,
+"best": 11.13
+},
+"p99": {
+"median": 12.5,
+"worst": 13.8,
+"best": 11.96
+},
+"max": {
+"median": 23.29,
+"worst": 25.16,
+"best": 20.37
+},
+"over8": {
+"median": 47.33,
+"worst": 50.33,
+"best": 45
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 8.85,
+"worst": 9.29,
+"best": 8.25
+},
+"denoised": {
+"mean": 8.35,
+"p95": 11.44,
+"p99": 12.24,
+"max": 23.29
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"4bc165e6"
+],
+"reps": 5
+},
+"rapier-snap-meteor-c2": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "meteor",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:01:57.774Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.01
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 8.71,
+"worst": 8.85,
+"best": 8.48
+},
+"p95": {
+"median": 12.02,
+"worst": 12.58,
+"best": 11.72
+},
+"p99": {
+"median": 12.96,
+"worst": 13.29,
+"best": 12.49
+},
+"max": {
+"median": 22.82,
+"worst": 33.06,
+"best": 20.95
+},
+"over8": {
+"median": 48.67,
+"worst": 49.67,
+"best": 47
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 9,
+"worst": 9.17,
+"best": 8.75
+},
+"denoised": {
+"mean": 8.62,
+"p95": 11.87,
+"p99": 12.22,
+"max": 22.82
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"4bc165e6"
+],
+"reps": 5
+},
+"rapier-snap-meteor-c8": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "meteor",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:05:59.571Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.35,
+1.3
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+},
+"mean": {
+"median": 8.42,
+"worst": 8.72,
+"best": 8.3
+},
+"p95": {
+"median": 12.06,
+"worst": 12.35,
+"best": 11.28
+},
+"p99": {
+"median": 13.22,
+"worst": 13.75,
+"best": 11.74
+},
+"max": {
+"median": 22.73,
+"worst": 25.83,
+"best": 21.07
+},
+"over8": {
+"median": 48.67,
+"worst": 50.33,
+"best": 47.67
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 8.79,
+"worst": 8.98,
+"best": 8.65
+},
+"denoised": {
+"mean": 8.43,
+"p95": 11.69,
+"p99": 12.5,
+"max": 22.73
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"4bc165e6"
+],
+"reps": 5
+},
+"rapier-snap-meteor-nocut-c16": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "meteor-nocut",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:21:12.710Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.01
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 21.27,
+"worst": 22.11,
+"best": 20.59
+},
+"p95": {
+"median": 33.27,
+"worst": 34.35,
+"best": 31.41
+},
+"p99": {
+"median": 36.08,
+"worst": 36.59,
+"best": 34.43
+},
+"max": {
+"median": 62.76,
+"worst": 64.87,
+"best": 55.22
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 73.33,
+"worst": 88.67,
+"best": 63.67
+},
+"cpuPerStep": {
+"median": 21.72,
+"worst": 22.51,
+"best": 21.12
+},
+"denoised": {
+"mean": 21.2,
+"p95": 33.36,
+"p99": 35.66,
+"max": 62.76
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"5ed3b598"
+],
+"reps": 5
+},
+"rapier-snap-meteor-nocut-c2": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "meteor-nocut",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:04:55.314Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.12,
+1.07
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 21.67,
+"worst": 22.23,
+"best": 20.91
+},
+"p95": {
+"median": 34.2,
+"worst": 35.87,
+"best": 30.84
+},
+"p99": {
+"median": 36.83,
+"worst": 38.7,
+"best": 32.95
+},
+"max": {
+"median": 60.01,
+"worst": 74.15,
+"best": 56.69
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 75,
+"worst": 90,
+"best": 68.33
+},
+"cpuPerStep": {
+"median": 22.1,
+"worst": 22.74,
+"best": 21.25
+},
+"denoised": {
+"mean": 21.53,
+"p95": 34.38,
+"p99": 36.45,
+"max": 60.01
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"5ed3b598"
+],
+"reps": 5
+},
+"rapier-snap-meteor-nocut-c8": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "meteor-nocut",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:11:21.635Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1,
+1
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 20.69,
+"worst": 21.48,
+"best": 18.76
+},
+"p95": {
+"median": 31.29,
+"worst": 32.37,
+"best": 29.1
+},
+"p99": {
+"median": 35.49,
+"worst": 36.99,
+"best": 31.41
+},
+"max": {
+"median": 60.72,
+"worst": 67.48,
+"best": 55.08
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 66.33,
+"worst": 73.67,
+"best": 51.67
+},
+"cpuPerStep": {
+"median": 21.22,
+"worst": 22.15,
+"best": 19.12
+},
+"denoised": {
+"mean": 20.2,
+"p95": 31.09,
+"p99": 34.59,
+"max": 60.72
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"5ed3b598"
+],
+"reps": 5
+},
+"rapier-snap-rubble-c16": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "rubble",
+"cores": 16,
+"src": "feeff93",
+"date": "2026-12-25T03:20:36.198Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.04,
+1.03
+],
+"threads": "16",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 7.97,
+"worst": 8.01,
+"best": 7.62
+},
+"p95": {
+"median": 11.3,
+"worst": 11.53,
+"best": 10.53
+},
+"p99": {
+"median": 11.92,
+"worst": 13.14,
+"best": 10.98
+},
+"max": {
+"median": 29.68,
+"worst": 31,
+"best": 27.16
+},
+"over8": {
+"median": 36.67,
+"worst": 40.33,
+"best": 32
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 8.32,
+"worst": 8.39,
+"best": 7.82
+},
+"denoised": {
+"mean": 7.85,
+"p95": 11.05,
+"p99": 11.61,
+"max": 29.68
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"81498790"
+],
+"reps": 5
+},
+"rapier-snap-rubble-c2": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "rubble",
+"cores": 2,
+"src": "feeff93",
+"date": "2026-12-25T03:03:34.175Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.02,
+1.02
+],
+"threads": "2",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 8.01,
+"worst": 8.26,
+"best": 7.93
+},
+"p95": {
+"median": 11.53,
+"worst": 12.82,
+"best": 11.41
+},
+"p99": {
+"median": 12.59,
+"worst": 14.12,
+"best": 12.43
+},
+"max": {
+"median": 31.75,
+"worst": 33.4,
+"best": 27.54
+},
+"over8": {
+"median": 38,
+"worst": 40.67,
+"best": 34.67
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 8.31,
+"worst": 8.65,
+"best": 8.18
+},
+"denoised": {
+"mean": 8,
+"p95": 11.44,
+"p99": 12.08,
+"max": 31.75
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"81498790"
+],
+"reps": 5
+},
+"rapier-snap-rubble-c8": {
+"engine": "rapier",
+"kind": "snap",
+"scene": "rubble",
+"cores": 8,
+"src": "feeff93",
+"date": "2026-12-25T03:10:21.840Z",
+"cpu": "服务器处理器 64-Core Processor",
+"load": [
+1.01,
+1
+],
+"threads": "8",
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"mean": {
+"median": 8.12,
+"worst": 8.25,
+"best": 7.83
+},
+"p95": {
+"median": 11.79,
+"worst": 12.24,
+"best": 10.86
+},
+"p99": {
+"median": 13.47,
+"worst": 13.61,
+"best": 12.6
+},
+"max": {
+"median": 29.74,
+"worst": 31.64,
+"best": 27.2
+},
+"over8": {
+"median": 39.67,
+"worst": 41.67,
+"best": 33.67
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 8.46,
+"worst": 8.54,
+"best": 8.05
+},
+"denoised": {
+"mean": 7.97,
+"p95": 11.49,
+"p99": 12.6,
+"max": 29.74
+},
+"seg": null,
+"timers": null,
+"active_mean": 0,
+"active_peak": 0,
+"hash": [
+"81498790"
+],
+"reps": 5
+}
+}

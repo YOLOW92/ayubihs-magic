@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>物理擂台</title><style>body{font:14px/1.6 monospace;margin:2em}</style>
+<p>网址参数：cmd=full|snap engine=rapier scene=collapse reps=2 threads=8。结果也放在 window.result。</p><pre id="o">在跑……</pre>
+<script type="module">
+const q = { cmd: 'full', engine: 'rapier', scene: 'collapse', reps: 2, data: new URL('./data/', location.href).href, ...Object.fromEntries(new URLSearchParams(location.search)) }; q.reps = +q.reps; if (q.secs) q.secs = +q.secs;
+const w = new Worker('./worker.mjs', { type: 'module' }), o = document.getElementById('o'); w.onerror = e => { window.result = { error: e.message }; o.textContent = '出错 ' + e.message; document.title = 'done'; };
+w.onmessage = e => { if (e.data.log) o.textContent += '\n' + e.data.log; if (e.data.done) { window.result = e.data.done; o.textContent += '\n' + JSON.stringify(e.data.done, null, 1); document.title = 'done'; } }; w.postMessage(q);
+</script>
