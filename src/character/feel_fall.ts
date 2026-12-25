@@ -13,7 +13,7 @@ const GR = 14;
 const DIVE = .29;
 export class Fall {
   on = 0; clip = 0; t = 0; H = 0; vH = 0; hd = 0; he = 0; age = 0; v0 = 0; mir = 0; rate = 1; low = 9;
-  private g: Ground = { y: 0, sx: 0, sz: 0 }; private w: F32 = new Float32Array(6); private d: THREE.Vector3; /** 躺多久才起，随落点变 */ seed = 0; private B!: Body; private keep = true; lift = 0; /** 躺下时还剩的滑行速度 */ sx = 0; sz = 0; /** 自己换片段用自己的过渡：过渡完了再压到地面上，不然滚的时候头和手会陷进地里 */ private inert = new Inert(); private wall: Wall; /** 贴着肚皮滑的时候慢慢打横的转速 */ private get spin() { return (this.seed * 7.3 % 1 - .5) * 2.4; }
+  private g: Ground = { y: 0, sx: 0, sz: 0 }; private g2: Ground = { y: 0, sx: 0, sz: 0 }; private w: F32 = new Float32Array(6); private d: THREE.Vector3; /** 躺多久才起，随落点变 */ seed = 0; private B!: Body; private keep = true; lift = 0; /** 躺下时还剩的滑行速度 */ sx = 0; sz = 0; /** 自己换片段用自己的过渡：过渡完了再压到地面上，不然滚的时候头和手会陷进地里 */ private inert = new Inert(); private wall: Wall; /** 贴着肚皮滑的时候慢慢打横的转速 */ private get spin() { return (this.seed * 7.3 % 1 - .5) * 2.4; }
   constructor(private kit: Kit, private m: Mini, V: new () => THREE.Vector3) { this.d = new V(); this.wall = new Wall(m); }
   get c() { return this.kit.rig.clips[CLIPS[this.clip]] as Take; }
   save(o: F32, i: number) { o[i] = this.on * 100 + this.clip * 10 + this.mir; F.forEach((k, n) => { o[i + 1 + n] = this[k]; }); }
@@ -22,7 +22,7 @@ export class Fall {
   /** (x,z) 单位方向，dv 速度变化（米/秒） */
   start(b: Body, x: number, z: number, dv: number) {
     const my = Math.atan2(x, z), back = Math.abs(wrap(my - b.heading)) > 1.571, v = Math.min(dv * .8, 6.4); this.hd = back ? wrap(my + Math.PI) : my; this.he = wrap(b.heading - this.hd); this.on = 1; this.clip = back ? 0 : 1; this.t = 0; this.age = 0; this.mir = hash(b.pos.x * 7.3 + b.pos.z * 3.1) > .5 ? 1 : 0; this.rate = 1; this.seed = hash(b.pos.x * 1.7 + b.pos.z * 5.3);
-    this.H = b.pos.y + .93; this.vH = clamp(1.6 + .28 * dv, 2.4, 4.4) + Math.max(0, b.vel.y) * .4; b.vel.x = b.vel.x * .3 + x * v; b.vel.z = b.vel.z * .3 + z * v; b.vel.y = 0; b.grounded = false; b.hovering = false; b.launch = -1; this.low = 9; this.lift = 0; this.inert.reset(); this.wall.reset(); this.sx = this.sz = 0; this.kit.cut(back ? .09 : .12);
+    this.H = b.pos.y + .93; this.vH = clamp(1.6 + .28 * dv, 2.4, 4.4) + Math.max(0, b.vel.y) * .4; b.vel.x = b.vel.x * .3 + x * v; b.vel.z = b.vel.z * .3 + z * v; b.vel.y = 0; b.grounded = false; b.hovering = false; b.launch = -1; this.low = 9; this.lift = 0; this.inert.reset(); this.wall.reset(); this.sx = this.sz = this.bx = this.bz = 0; this.kit.cut(back ? .09 : .12);
   }
   private go(on: number, clip: number, t: number, cut: number) { this.on = on; this.clip = clip; this.t = t; this.age = 0; this.rate = 1; this.keep = on !== 4; this.inert.cut(cut); }
   private release(b: Body, cut: number, ground: boolean) { this.on = 0; b.grounded = ground; b.vel.y = 0; b.airT = 0; b.landT = 9; b.landV = 0; this.kit.cut(cut); }
@@ -67,12 +67,19 @@ export class Fall {
   pose(dt: number, s: Sense, b: Body, o: Out) {
     const { m } = this, c = this.c, p = o.p, w = this.w, g = this.g; take(this.kit.rig, c, this.t, p); if (this.mir) m.mirror(p); wayAt(c, this.t, w); const yaw = this.mir ? -w[2] : w[2], air = this.on === 1; if (air) b.heading = wrap(this.hd + yaw + this.he * (1 - smooth(0, .26, this.age))); // 腾空时真的在转身
     else { if (!this.keep) this.he = wrap(b.heading - this.hd - yaw); else this.he = damp(this.he, 0, 5, dt); this.keep = true; b.heading = wrap(this.hd + yaw + this.he); m.spin(p, -this.he); } // 着地后身体在世界里不许转：朝向和胯互相抵消
-    s.ground(b.pos.x, b.pos.z, g); const g0 = clamp(g.y - b.pos.y, -.5, .5), sh = Math.sin(b.heading), ch = Math.cos(b.heading), lie = this.on < 3 ? 1 : this.on === 3 ? 1 - smooth(c.at.up - .3, c.at.up, this.t) : 1 - smooth(c.at.up * .5, c.at.up * .85, this.t);
+    s.ground(b.pos.x, b.pos.z, g); if (!air) this.bridge(s, b, dt); const g0 = clamp(g.y - b.pos.y, -.5, .5), sh = Math.sin(b.heading), ch = Math.cos(b.heading), lie = this.on < 3 ? 1 : this.on === 3 ? 1 - smooth(c.at.up - .3, c.at.up, this.t) : 1 - smooth(c.at.up * .5, c.at.up * .85, this.t);
     if (!air) { m.turn(p, 0, 1, 0, 0, -(g.sx * sh + g.sz * ch) * .9 * lie); m.turn(p, 0, 0, 0, 1, -(g.sz * sh - g.sx * ch) * .9 * lie); }
     if (this.on === 2 && this.clip === 1) { const v = Math.hypot(b.vel.x, b.vel.z), q = smooth(0, .15, this.age) * smooth(.3, 3.5, v), a = s.clock, n = noise1(a * 5.1, 91), n2 = noise1(a * 3.7, 92); m.turn(p, BI.spine2, 0, 1, 0, q * .05 * n); m.turn(p, BI.chest, 0, 0, 1, q * .06 * n2); m.turn(p, BI.neck, 1, 0, 0, -q * .14); m.turn(p, BI.head, 1, 0, 0, -q * (.16 + .05 * noise1(a * 8.3, 93))); m.turn(p, BI.thighL, 0, 0, 1, q * (.10 + .07 * n2)); m.turn(p, BI.thighR, 0, 0, 1, -q * (.05 + .07 * n)); m.turn(p, BI.calfL, 1, 0, 0, q * .12 * noise1(a * 6.4, 94)); m.turn(p, BI.calfR, 1, 0, 0, q * .10 * noise1(a * 5.7, 95)); } // 贴地滑的时候身子一颠一颠，头抬着不蹭地
     if (this.on < 3) p[1] = this.H - b.pos.y; else p[1] += g0; this.inert.apply(p, dt); if (this.on < 3) p[1] = this.H - b.pos.y; m.fk(p, b.heading); this.wall.keep(s, b, p, air, dt); const low = this.low = m.low(g0, g.sx, g.sz);
     if (this.on < 3) { if (low < 0) { const up = Math.min(-low, .5); p[1] += up; this.H += up; for (let i = 1; i < 66; i += 3) m.P[i] += up; if (air) this.land(s, b); else if (this.vH < 0) this.vH = this.vH < -2.4 ? -this.vH * .16 : 0; } } else { this.lift = low < 0 ? Math.max(-low, damp(this.lift, 0, 9, dt)) : damp(this.lift, 0, 9, dt); p[1] += this.lift * lie; }
     const foot = this.on === 4 ? this.t > c.at.up * .5 : this.on === 3 && this.t > c.at.up - .12; o.foot = foot && b.grounded ? 2 : 3; if (this.mir) { o.plant[0] = planted(c, 1, this.t); o.plant[1] = planted(c, 0, this.t); } else { o.plant[0] = planted(c, 0, this.t); o.plant[1] = planted(c, 1, this.t); } o.resid = 0; o.warp = 1; o.lookYaw = b.heading; o.lookPitch = 0; o.lookW = Math.max(lie, this.on === 4 ? 1 - smooth(c.at.up, c.dur, this.t) : 0); void dt;
+  }
+  /** 台阶、路沿、碎石上脚底点那一处是平的，人却横着搭在好几级上：在头和脚的位置各查一次地面，按连线的坡度躺 */
+  private bx = 0; private bz = 0;
+  private bridge(s: Sense, b: Body, dt: number) {
+    const { m, g, g2 } = this, P = m.P, h = BI.head * 3, f = P[BI.footL * 3 + 1] < P[BI.footR * 3 + 1] ? BI.footL * 3 : BI.footR * 3, x = P[h] - P[f], z = P[h + 2] - P[f + 2], l = Math.sqrt(x * x + z * z); let k = 0;
+    if (l > .7) { s.ground(b.pos.x + P[h], b.pos.z + P[h + 2], g2); const a = g2.y; s.ground(b.pos.x + P[f], b.pos.z + P[f + 2], g2); k = clamp((a - g2.y) / l, -.75, .75); if (Math.abs(k) < .06) k = 0; }
+    this.bx = damp(this.bx, l > .7 ? k * x / l : 0, 12, dt); this.bz = damp(this.bz, l > .7 ? k * z / l : 0, 12, dt); if (Math.abs(g.sx) + Math.abs(g.sz) < .04) { g.sx = this.bx; g.sz = this.bz; }
   }
   /** 躺着、滚着施法：手臂是施法层摆的，它不知道地有多近。手低于地面就抬到地面上，反解的目标（o.x）也一起抬 */
   hands(b: Body, o: Out) {
