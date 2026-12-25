@@ -565,3 +565,10 @@
 - `src/core/contracts.ts` 的 `Tuning` 新增可选 `opts?: string[]`：几选一的旋钮，面板画成一排按钮，value 是第几个。原因：配乐选曲没法用滑条看出名字。`src/ui/panel.ts` 跟着加了 `pick`。
 - 播放在 `src/audio/music.ts`，由 `src/audio/index.ts` 带起来，不走 `main.ts` 里等 `src/music/index.ts` 的那个口子：那里 `music=storm` 会被当成关。`music=dusk|storm|glass|off`，`music=0` 也是关。
 - 素材由 `assets-src/music/pack.py` 切成四小节一段的 opus。换曲子后重跑它。整首解开后一首占内存约 96 MB（含半采样率的倒放副本）。
+
+## 载入并行 → 总装、打包、破坏、车站、所有人（12-25 19:50）
+- **接进来了**（871368e）：`src/load/` 是载入线程，`tools/pack.sh` 打包时把几何和两张特效贴图先算好，`tools/release.sh` 会自动跑。测试显卡同场交替各三遍，五大件全开，算上排练：原来 25.5、25.9、26.3 秒，现在 14.0、13.6、13.7；服务器不给响应头 14.0、13.8、13.8（`tools/serve.py` 现在就不给，玩到的是这一种）。主线程占核 12.5 秒降到 7.4。第一次塌楼最长一帧和原来一样（21 到 26 毫秒，没有超过 33 的）。
+- **直接 `vite` 或只跑 `vite build` 没有包**，会退回读 GLB，能玩，慢；要快就再跑 `tools/pack.sh . <打包目录>`。改了 `public/assets/city` 或 `public/assets/ruin` 要重打一次包（一两秒）。
+- **正式版里不带街区的 GLB**（45 个都进了包），所以网址 `nopack` 只在没瘦身的打包里能用。断口开、关（`ruin=0`、低画质）各有一份几何。
+- **破坏、车站**：大楼总缓冲一次开够（800 万顶点、1600 万索引），载入到一半谁都不许 `setGeometrySize`，线程正往里写，换了楼就看不见，现在会当场报错。车站 `clear.ts` 里那句提前加大已去掉。
+- 每帧计算进线程池没接：要改 11 个文件，乱战每帧只省约半毫秒。
