@@ -6,20 +6,20 @@ import type { Ground } from './legs';
 import { clamp, damp, hash, smooth, wrap, type F32 } from './qmath';
 export const CLIPS = ['f_airB', 'f_airF', 'f_rollB', 'f_rollF', 'f_upB', 'f_upF', 'f_upS'];
 /** on：0 没事 1 在天上 2 着地（滑、躺） 3 滚 4 起身。clip 是 CLIPS 的下标；t 段内秒；H 胯的世界高度；hd 片段坐标系的朝向，he 画面朝向比它多转的角（换片段时补上，再慢慢还掉，身体在世界里不动）；v0 着地时的水平速度 */
-const F = ['on', 'clip', 't', 'H', 'vH', 'hd', 'he', 'age', 'v0', 'mir', 'rate', 'sx', 'sz'] as const;
+const F = ['t', 'H', 'vH', 'hd', 'he', 'age', 'v0', 'rate', 'sx', 'sz', 'lift'] as const; // 加上打包的 on、clip、mir 正好 12 个
 const GR = 14;
 export class Fall {
   on = 0; clip = 0; t = 0; H = 0; vH = 0; hd = 0; he = 0; age = 0; v0 = 0; mir = 0; rate = 1; low = 9;
-  private g: Ground = { y: 0, sx: 0, sz: 0 }; private w: F32 = new Float32Array(6); private d: THREE.Vector3; private seed = 0; private B!: Body; private keep = true; private lift = 0; /** 躺下时还剩的滑行速度 */ sx = 0; sz = 0; /** 自己换片段用自己的过渡：过渡完了再压到地面上，不然滚的时候头和手会陷进地里 */ private inert = new Inert();
+  private g: Ground = { y: 0, sx: 0, sz: 0 }; private w: F32 = new Float32Array(6); private d: THREE.Vector3; /** 躺多久才起，随落点变 */ seed = 0; private B!: Body; private keep = true; lift = 0; /** 躺下时还剩的滑行速度 */ sx = 0; sz = 0; /** 自己换片段用自己的过渡：过渡完了再压到地面上，不然滚的时候头和手会陷进地里 */ private inert = new Inert();
   constructor(private kit: Kit, private m: Mini, V: new () => THREE.Vector3) { this.d = new V(); }
   get c() { return this.kit.rig.clips[CLIPS[this.clip]] as Take; }
-  save(o: F32, i: number) { F.forEach((k, n) => { o[i + n] = this[k]; }); }
-  load(o: F32, i: number) { F.forEach((k, n) => { this[k] = o[i + n]; }); this.keep = true; this.inert.reset(); }
+  save(o: F32, i: number) { o[i] = this.on * 100 + this.clip * 10 + this.mir; F.forEach((k, n) => { o[i + 1 + n] = this[k]; }); }
+  load(o: F32, i: number) { const c = o[i]; this.on = Math.floor(c / 100); this.clip = Math.floor(c / 10) % 10; this.mir = c % 10; F.forEach((k, n) => { this[k] = o[i + 1 + n]; }); this.keep = true; this.inert.reset(); }
   reset() { this.on = 0; this.low = 9; this.inert.reset(); }
   /** (x,z) 单位方向，dv 速度变化（米/秒） */
   start(b: Body, x: number, z: number, dv: number) {
     const my = Math.atan2(x, z), back = Math.abs(wrap(my - b.heading)) > 1.571, v = Math.min(dv * .8, 6.4); this.hd = back ? wrap(my + Math.PI) : my; this.he = wrap(b.heading - this.hd); this.on = 1; this.clip = back ? 0 : 1; this.t = 0; this.age = 0; this.mir = hash(b.pos.x * 7.3 + b.pos.z * 3.1) > .5 ? 1 : 0; this.rate = 1; this.seed = hash(b.pos.x * 1.7 + b.pos.z * 5.3);
-    this.H = b.pos.y + .93; this.vH = clamp(1.6 + .28 * dv, 2.4, 4.4) + Math.max(0, b.vel.y) * .4; b.vel.x = b.vel.x * .3 + x * v; b.vel.z = b.vel.z * .3 + z * v; b.vel.y = 0; b.grounded = false; b.hovering = false; b.launch = -1; this.low = 9; this.inert.reset(); this.kit.cut(back ? .09 : .12);
+    this.H = b.pos.y + .93; this.vH = clamp(1.6 + .28 * dv, 2.4, 4.4) + Math.max(0, b.vel.y) * .4; b.vel.x = b.vel.x * .3 + x * v; b.vel.z = b.vel.z * .3 + z * v; b.vel.y = 0; b.grounded = false; b.hovering = false; b.launch = -1; this.low = 9; this.lift = 0; this.inert.reset(); this.kit.cut(back ? .09 : .12);
   }
   private go(on: number, clip: number, t: number, cut: number) { this.on = on; this.clip = clip; this.t = t; this.age = 0; this.rate = 1; this.keep = on !== 4; this.inert.cut(cut); }
   private release(b: Body, cut: number, ground: boolean) { this.on = 0; b.grounded = ground; b.vel.y = 0; b.airT = 0; b.landT = 9; b.landV = 0; this.kit.cut(cut); }
@@ -45,13 +45,13 @@ export class Fall {
       if (this.t >= at) { b.grounded = true; if (act || s.busy > .3) { if (key) { const u = this.clip === 2 ? 1.6 : 3.2; b.vel.x = s.wx * u; b.vel.z = s.wz * u; } this.turnOut(b); this.release(b, .10, true); return false; } if (this.t >= c.dur - .02) { this.turnOut(b); this.release(b, .16, true); return false; } } return true;
     }
     // 起身：先躺着缓一口气（还在滑就接着滑），没人催就慢慢来，按着键就快
-    const push = act || s.busy > .3; this.rate = damp(this.rate, push ? 2.35 : this.age < .45 + .55 * this.seed ? .06 : 1.12, push ? 14 : 5, dt); { const dec = 6.5 * dt, k = v > dec ? 1 - dec / v : 0, w = this.w; this.sx *= k; this.sz *= k; wayAt(c, this.t, w, 0); this.t = Math.min(this.t + dt * this.rate, c.dur); wayAt(c, this.t, w, 3); const h = this.hd, x = this.mir ? w[0] - w[3] : w[3] - w[0], z = w[4] - w[1], dx = x * Math.cos(h) + z * Math.sin(h) + this.sx * dt, dz = -x * Math.sin(h) + z * Math.cos(h) + this.sz * dt; if (dt > 0) { b.vel.x = dx / dt; b.vel.z = dz / dt; } this.slide(b, dx, -3 * dt, dz, dt); }
+    const push = act || s.busy > .3; this.rate = damp(this.rate, push ? 2.35 : this.age < .25 + .4 * this.seed ? .22 : 1.15, push ? 14 : 5, dt); { const dec = 6.5 * dt, k = v > dec ? 1 - dec / v : 0, w = this.w; this.sx *= k; this.sz *= k; wayAt(c, this.t, w, 0); this.t = Math.min(this.t + dt * this.rate, c.dur); wayAt(c, this.t, w, 3); const h = this.hd, x = this.mir ? w[0] - w[3] : w[3] - w[0], z = w[4] - w[1], dx = x * Math.cos(h) + z * Math.sin(h) + this.sx * dt, dz = -x * Math.sin(h) + z * Math.cos(h) + this.sz * dt; if (dt > 0) { b.vel.x = dx / dt; b.vel.z = dz / dt; } this.slide(b, dx, -3 * dt, dz, dt); }
     if (this.t > c.at.up * .55) b.grounded = true; if (this.t >= c.dur - .02 || (act && this.t >= c.at.up * .92)) { this.turnOut(b); this.release(b, act ? .10 : .18, true); return false; } return true;
   }
   private turnOut(b: Body) { void b; } // pose 里已经是真朝向
   private roll(_b: Body, back: boolean) { if (back) { this.go(3, 2, .33, .08); } else { this.go(3, 3, .40, .09); } this.rate = 1.25; }
   /** 按胸口朝向选起身：仰面、趴着、侧躺，身子的朝向接上 */
-  private rise() { const b = this.B; const m = this.m, up = m.chestUp(), ax = m.axis(), r = m.rightUp(); const k = up < -.35 ? 5 : up > .2 ? 4 : 6; this.mir = k === 6 ? (r > 0 ? 0 : 1) : 0; this.go(4, k, 0, .20); this.hd = ax; this.keep = false; this.rate = .06; this.sx = b.vel.x; this.sz = b.vel.z; }
+  private rise() { const b = this.B; const m = this.m, up = m.chestUp(), ax = m.axis(), r = m.rightUp(); const k = up < -.35 ? 5 : up > .2 ? 4 : 6; this.mir = k === 6 ? (r > 0 ? 0 : 1) : 0; this.go(4, k, 0, .13); this.hd = ax; this.keep = false; this.rate = .06; this.sx = b.vel.x; this.sz = b.vel.z; }
   /** 写出整个姿势（连高度），顺便判落地 */
   pose(dt: number, s: Sense, b: Body, o: Out) {
     const { m } = this, c = this.c, p = o.p, w = this.w, g = this.g; take(this.kit.rig, c, this.t, p); if (this.mir) m.mirror(p); wayAt(c, this.t, w); const yaw = this.mir ? -w[2] : w[2], air = this.on === 1; if (air) b.heading = wrap(this.hd + yaw + this.he * (1 - smooth(0, .26, this.age))); // 腾空时真的在转身

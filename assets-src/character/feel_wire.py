@@ -21,5 +21,5 @@ patch('index.ts', [
 patch('legs.ts', [
     ('胯放低以后回不来（老毛病）：need 只会让 pelvis 往下走，之后一直停在那里，直到离地。够得着时要能升回来', "let low = 0, need = 0;", "let low = 0, need = -9;"),
     ('同上', "this.pelvis - need) : 0;", "need > -9 ? this.pelvis - need : 0) : 0;"),
-    ('只在平地上慢慢升回来；坡和台阶照旧，不然两步之间会弹', "goal < this.pelvis ? 30 : 9, dt)", "goal < this.pelvis ? 30 : !gr ? 9 : low < -.02 ? 0 : 2.5, dt)"),
+    ('只在平地上慢慢升回来；坡和台阶照旧，不然两步之间会弹', "goal < this.pelvis ? 30 : 9, dt)", "goal < this.pelvis ? 30 : !gr ? 9 : Math.abs(this.feet[0].g) + Math.abs(this.feet[1].g) + Math.abs(this.feet[0].sx) + Math.abs(this.feet[0].sz) > .04 ? 0 : 2.5, dt)"),
 ])
