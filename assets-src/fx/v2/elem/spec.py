@@ -49,6 +49,14 @@ def wind():
 def frost():
     warp([0, 0, 14], 0, -.16); key('Digit6'); tap(); frames('fro', [.2, .4, .6, .8, 1.1, 1.6, 3, 6], 3 / 60); cam([1.2, 1.3, 6], [.4, 0, 2], 55); adv(6, 6); shot('fro_near'); nocam(); reset()
     key('Digit6'); tap(); frames('frw', [.5, .8, 1.1, 1.6, 3], 3 / 60); reset()
+def look():  # 软件渲染用的短版：每样两三张
+    warp([0, 0, 14], 0, -.06); key('Digit5'); ev("__game.mouse('left',true);0"); adv(3, 1); frames('wind', [1.5, 3, 3.15], 3 / 60); ev("__game.mouse('left',false);0"); frames('windr', [.5]); reset()
+    warp([0, 0, 14], 0, -.16); key('Digit6'); tap(); frames('fro', [.6, 1.6, 4], 3 / 60); cam([1.2, 1.3, 6], [.4, 0, 2], 55); adv(6, 6); shot('fro_near'); nocam(); reset()
+    key('Digit6'); tap(); frames('frw', [1.6], 3 / 60); reset()
+    cam([-3, 1.7, 13], [0, 1.4, 0], 60); fire("c.bus.emit('explosion',{pos:[0,.6,0],radius:9,strength:1.2})"); frames('cur', [.1, .2, .3]); nocam(); reset()
+    cam([1.8, 1.6, 8], [0, 3, 0], 62); fire("for(let k=0;k<3;k++)c.bus.emit('glass',{pos:[k*2.2-2.2,6,-1],normal:[0,0,1],area:4,vel:[0,0,1.5]})"); frames('gls', [.75, 1.15]); nocam(); reset()
+def wind2():  # 近一点看漏斗脚下
+    warp([0, 0, 14], 0, -.09); key('Digit5'); ev("__game.mouse('left',true);0"); adv(120, 1); ev("(()=>{let p=null;__game.ctx.render.fxScene.traverse(o=>{if(o.name=='spell.funnel'&&o.visible)p=o.material.uniforms.uBase.value});__game.cam={pos:[p.x+2,1.8,p.z+17],look:[p.x,5,p.z],fov:62};return [p.x,p.y,p.z]})()"); adv(4, 4); shot('w2_a'); adv(6, 3); shot('w2_b'); adv(6, 3); shot('w2_c'); ev("__game.mouse('left',false);0"); nocam(); reset()
 def frostcar():
     cam([9.5, 1.6, 2.2], [6.6, .8, -2.4], 55); fire("c.bus.emit('freeze',{pos:[6.6,0,-2.4],radius:6})"); frames('frc', [.2, .5, .8, 1.2, 2, 4]); nocam(); reset()
 def rew():

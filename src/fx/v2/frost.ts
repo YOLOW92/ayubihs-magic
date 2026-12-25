@@ -36,6 +36,8 @@ export class Ice {
           else if (rays-- > 0) { const h = G.raycast(O.set(x, y + 3.2, z), D, 3.4); if (h && h.kind !== 'ground' && h.normal.y > .6 && h.point.y > y + .2) { y = h.point.y; len = .05; cnt = 18; rr = .12; } else if (rnd(s + 7) < .55) continue; } else continue; } }
       else { x = p[0] - n[2] * u; y = p[1] + w; z = p[2] + n[0] * u; if (rays-- < 0) break; const h = G.raycast(O.set(x + n[0] * .5, y + n[1] * .5, z + n[2] * .5), D.set(-n[0], -n[1], -n[2]).normalize(), .95); D.set(0, -1, 0); if (!h || h.kind === 'ground') continue; x = h.point.x; y = h.point.y; z = h.point.z; nn = [h.normal.x, h.normal.y, h.normal.z]; len = .045; cnt = 14; rr = .10; }
       const t = this.tuft(x, y, z, nn, rr * (.7 + .8 * rnd(s + 8)), len * (.6 + 1.1 * rnd(s + 9) ** 2), cnt, at, life, created, rnd, s * 7); if (!flat || up) { this.tufts.push(t); if (this.tufts.length > 160) this.tufts.shift(); } }
+    // 范围里的车、箱子、倒下的招牌：顶上和棱边各来几丛
+    if (flat) { let m = 0; for (const b of G.nearbyBodies([p[0], p[1] + 1, p[2]], r, 24)) { if (b.size < .6 || ++m > 7) continue; for (let q = 0; q < 6; q++) { const s = 60000 + m * 211 + q * 13, a = rnd(s) * 6.283, d = b.size * (.25 + .7 * rnd(s + 1)), x = b.pos[0] + Math.cos(a) * d, z = b.pos[2] + Math.sin(a) * d, h = G.raycast(O.set(x, b.pos[1] + b.size + 1, z), D, b.size * 2 + 1); if (!h || h.kind === 'ground' || h.normal.y < .5) continue; this.tufts.push(this.tuft(x, h.point.y, z, [h.normal.x, h.normal.y, h.normal.z], .11 + .1 * rnd(s + 2), .035 + .035 * rnd(s + 3), 18, born + Math.hypot(x - p[0], z - p[2]) / speed, life, created, rnd, s * 7)); if (this.tufts.length > 160) this.tufts.shift(); } } }
   }
   /** 依托没了（墙被打掉）跟着没，倒回去又在。一帧只查一丛 */
   update(now: number, rewinding: boolean) {

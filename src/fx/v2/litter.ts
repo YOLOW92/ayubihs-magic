@@ -27,7 +27,7 @@ bool on = orb ? stormOn(b4.w, b4.z) : t >= 0. && t <= b1.w; if (on) {
   if (ty > 1.5 && ty < 2.5) { f.z *= sqrt(max(0., 1. - pow(abs(position.x), 1.7))) + .04; f.y = -.35 * f.z * f.z + .25 * position.x * position.x * (h1(sd * 7.) - .3); } // 叶：两头尖，微卷
   else if (ty > 3.5) { f.xz *= vec2(.5 + h1(sd * 3.), .5 + h1(sd * 5.)); f.y = .16 * position.x * position.z; }
   else f.y = (.10 + .22 * h1(sd * 9.)) * sin(position.x * 2.1 + t * (orb ? 9. : 5.) + ph) + .10 * position.x * position.z * (h1(sd * 11.) - .5);
-  if (orb) { p = stormAt(0., b1, b2, b4, vis); M = spin(normalize(vec3(h1(sd * 1.7) - .5, h1(sd * 2.9) - .5, h1(sd * 3.3) - .5) + 1e-3), sd * 40. + t * (5. + 9. * h1(sd * 8.3))); }
+  if (orb) { p = stormAt(0., b1, b2, b4, vis); vis *= clamp(distance(p, cameraPosition) / 12., 1., 2.6); /* 远处一片顶几片，不然只剩一两个像素 */ M = spin(normalize(vec3(h1(sd * 1.7) - .5, h1(sd * 2.9) - .5, h1(sd * 3.3) - .5) + 1e-3), sd * 40. + t * (5. + 9. * h1(sd * 8.3))); }
   else { float air = min(t, b2.w); p = flight(air, b0, b1, b3, b4); bool tumble = h1(sd * 2.3) < .38 && ty < 3.5; vec2 h = vec2(cos(yaw), sin(yaw)); float g = smoothstep(0., .7, air) * smoothstep(b2.w, b2.w - .35, t), A = ty > 3.5 ? 0. : .34 * (.6 + .8 * h1(sd * 6.7)) * (sz / .15 * .6 + .4);
     // 摆着飘：横移最快时最平，两头翘起来；翻着滑：一直转，顺一个方向溜
     float a = tumble ? air * (6. + 5. * h1(sd * 8.3)) : cos(air * om * .75 + ph) * .85; p.xz += tumble ? h * air * .55 * g : h * sin(air * om * .75 + ph) * A * g; p.y += tumble ? 0. : abs(sin(air * om * .75 + ph)) * A * .22 * g;

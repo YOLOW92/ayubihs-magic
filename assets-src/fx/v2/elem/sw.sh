@@ -7,6 +7,7 @@ if [ -z "$NOBUILD" ]; then
   [ -n "$FROST" ] && python3 assets-src/fx/v2/elem/frost_patch.py $W/src/render/material.ts
   (cd $W && npx tsc --noEmit | grep -E "^src/fx/v2"); (cd $W && NOPUBLIC=1 OUT=$HOME/try/$D npx vite build --minify false --logLevel error) || exit 2
 fi
+[ -n "$GPU" ] && { T=${T:-1500} exec tools/gpu.sh play $L "$2" $D; } # GPU=1：真显卡，排队
 python3 - $L $R "$2" $H <<'P'
 import sys,json; L,R,J,H=sys.argv[1:]; s=json.load(open(J)); s['ready_ms']=900000; json.dump(s,open(f'.run/{L}.sw.json','w'),ensure_ascii=False)
 q=open('tools/runner.py').read(); q=q.replace("alt='/content/public'",f"alt='{R}/public'").replace("'--enable-gpu','--use-gl=angle','--use-angle=gl-egl'","'--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'").replace("quality=90)","quality=90,timeout=600000)").replace("quality=85)","quality=85,timeout=600000)").replace("/tmp/gpu","/tmp/fxelem")
