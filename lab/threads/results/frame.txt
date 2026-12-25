@@ -1,0 +1,390 @@
+
+===== idle：2 遍共 1376 帧，主线程占核 3.31 毫秒每帧（采样墙上 9.64）；下面都已折算成占核毫秒每帧
+  2.131  渲染   [three 的脚本 1.21 GL 命令 0.69 自己的脚本 0.23]
+           1.257 主画面
+           0.468 倒影
+           0.114 阴影
+           0.059 更新矩阵
+           0.053 其余
+           0.040 合成
+           0.035 灯进格子
+  0.531  不在主循环里：浏览器自己   [(program) 0.53]
+  0.302  角色   [自己的脚本 0.29]
+           0.212 cloth@character/index:182
+  0.163  破坏   [浏览器自带函数 0.13 自己的脚本 0.03]
+           0.129 send@destruction/index:14
+  0.054  街区   [自己的脚本 0.05]
+  0.050  不在主循环里：测试台   [浏览器自带函数 0.05]
+  0.035  主循环自身   [自己的脚本 0.03]
+-- 自身最多
+  0.531 (program)
+  0.132 postMessage
+  0.103 setProgram@npm:three/build/three.module.js:18670
+  0.101 WebGLRenderer.renderBufferDirect@npm:three/build/three.module.js:17474
+  0.098 uniformMatrix4fv
+  0.084 bindVertexArray
+  0.074 step@character/skirt:51
+  0.070 bindTexture@npm:three/build/three.module.js:10779
+  0.068 push@character/skirt:108
+  0.055 upload@npm:three/build/three.module.js:6378
+  0.053 activeTexture
+  0.051 uniform3f
+  0.051 bindTexture
+  0.042 flatten@npm:three/build/three.module.js:5246
+  0.040 cullEye@destruction/batch:80
+  0.040 toArray@npm:three/build/three.core.js:9145
+  0.039 drawElements
+  0.037 uniform1f
+  0.037 projectObject@npm:three/build/three.module.js:18147
+  0.036 multiDrawElementsInstancedWEBGL
+  0.034 update@npm:three/build/three.module.js:240
+  0.034 uniform4fv
+  0.034 needsUpdate@npm:three/build/three.module.js:2528
+  0.033 updateMatrixWorld@npm:three/build/three.core.js:13189
+  0.033 setTexture2D@npm:three/build/three.module.js:11848
+  0.032 texSubImage2D
+  0.031 buildLights@render/lights:49
+  0.031 setValue@npm:three/build/three.module.js:6227
+  0.030 setValueV1f@npm:three/build/three.module.js:5335
+  0.029 frame@main:40
+  0.027 pack$1@destruction/batch:88
+  0.027 multiplyMatrices@npm:three/build/three.core.js:10660
+-- 自己的函数，含被调用的
+  2.130 render@render/index:190
+  2.000 pass@render/index:167
+  1.371 (匿名)@render/index:205
+  0.468 renderReflection@render/index:91
+  0.302 update@character/index:238
+  0.302 step@character/index:204
+  0.212 cloth@character/index:182
+  0.173 step@character/skirt:51
+  0.163 update@destruction/index:61
+  0.161 step@destruction/index:68
+  0.137 send@destruction/index:14
+  0.124 _updateDrawParameters@destruction/batch:57
+  0.114 run@render/post:36
+  0.088 u.setValue@render/shareu:20
+  0.088 g.bindVertexArray@render/post:23
+  0.081 collide@character/skirt:118
+  0.068 push@character/skirt:108
+  0.062 u.setValue@render/shareu:22
+  0.046 update@city/index:86
+  0.043 sendRows@destruction/texup:4
+  0.040 cullEye@destruction/batch:80
+  0.040 (匿名)@render/index:210
+  0.036 buildLights@render/lights:49
+  0.034 (匿名)@render/index:213
+  0.031 write@character/skirt:129
+  0.028 (匿名)@render/index:212
+  0.027 pack$1@destruction/batch:88
+  0.027 update@character/camera:22
+  0.026 check@city/index:29
+  0.025 pose@character/index:115
+  0.024 lightRows@render/index:107
+  0.024 lightRow@render/index:106
+  0.022 (匿名)@render/index:83
+  0.020 bodyPose@destruction/index:41
+  0.019 loop@main:54
+  0.019 noise1@character/qmath:40
+  0.019 raycast@destruction/index:49
+  0.018 cast@destruction/query:37
+  0.018 hash@character/qmath:38
+  0.015 (匿名)@render/index:211
+  0.015 blur@character/skirt:123
+  0.013 g.pixelStorei@render/post:23
+  0.012 hung@city/index:42
+  0.012 renderTop@render/index:104
+  0.011 eat@destruction/index:22
+  0.011 box@destruction/query:41
+  0.010 (匿名)@render/index:197
+  0.010 rank@render/index:82
+  0.009 standing@destruction/index:46
+  0.009 cullFlat@destruction/batch:72
+  0.009 (匿名)@render/index:206
+  0.008 update@spells/index:18
+  0.008 late@fx/index:156
+  0.008 step@character/legs:35
+  0.008 worker.onmessage@destruction/index:17
+  0.008 partPose@destruction/view:196
+  0.007 update@city/treelife:63
+  0.007 late@city/index:90
+  0.007 lap@character/index:210
+  0.006 drive@character/index:82
+
+===== fight：2 遍共 4281 帧，主线程占核 8.36 毫秒每帧（采样墙上 20.59）；下面都已折算成占核毫秒每帧
+  4.495  渲染   [three 的脚本 2.09 自己的脚本 1.28 GL 命令 1.13]
+           2.164 主画面
+           0.715 倒影
+           0.382 灯进格子
+           0.355 特效层
+           0.323 阴影
+           0.133 倒影里的特效
+           0.086 其余
+           0.077 更新矩阵
+           0.052 合成
+           0.046 贴花进格子
+           0.045 俯视高度
+           0.036 泛光
+  1.081  破坏   [自己的脚本 0.86 GL 命令 0.14 浏览器自带函数 0.07]
+           0.586 pose@destruction/view:172
+           0.104 eat@destruction/index:22
+           0.094 at@destruction/grit:117
+           0.069 upload@destruction/grit:117
+           0.063 send@destruction/index:14
+           0.040 age@destruction/view:168
+  0.793  特效   [自己的脚本 0.77 three 的脚本 0.02]
+           0.131 late@fx/index:156
+           0.115 sprites@fx/kinds:166
+           0.107 tide@fx/kinds:80
+           0.075 puff@fx/kinds:92
+           0.060 put@fx/kinds:36
+           0.041 sd@fx/kinds:52
+           0.040 pop@fx/index:60
+           0.038 seen@fx/index:127
+           0.035 fogRing@fx/kinds:235
+  0.738  角色   [自己的脚本 0.72]
+           0.549 cloth@character/index:182
+           0.061 pose@character/index:115
+           0.053 update@character/camera:22
+  0.691  不在主循环里：浏览器自己   [(program) 0.69]
+  0.185  街区   [自己的脚本 0.14 three 的脚本 0.05]
+           0.062 bodyPose@destruction/index:41
+  0.177  法术   [自己的脚本 0.18]
+           0.147 run@spells/core:56
+  0.067  主循环自身   [自己的脚本 0.06]
+           0.061 frame@main:40
+  0.049  不在主循环里：垃圾回收   [(garbage collector) 0.05]
+  0.046  不在主循环里：测试台   [浏览器自带函数 0.04]
+  0.015  界面   []
+-- 自身最多
+  0.691 (program)
+  0.293 put$1@render/lights:40
+  0.252 cullEye@destruction/batch:80
+  0.217 step@character/skirt:51
+  0.186 push@character/skirt:108
+  0.173 texSubImage2D
+  0.169 setProgram@npm:three/build/three.module.js:18670
+  0.161 WebGLRenderer.renderBufferDirect@npm:three/build/three.module.js:17474
+  0.158 drawBody@destruction/view:180
+  0.154 end@fx/sprites:136
+  0.143 put@fx/kinds:36
+  0.132 uniformMatrix4fv
+  0.131 late@fx/index:156
+  0.129 place@destruction/batch:47
+  0.125 bindVertexArray
+  0.123 pack$1@destruction/batch:88
+  0.107 pose@destruction/view:172
+  0.104 bindTexture
+  0.103 sprites@fx/kinds:166
+  0.097 upload@npm:three/build/three.module.js:6378
+  0.076 uniform3f
+  0.076 bindTexture@npm:three/build/three.module.js:10779
+  0.074 toArray@npm:three/build/three.core.js:9145
+  0.071 hs@fx/kinds:22
+  0.071 activeTexture
+  0.069 getParameters@npm:three/build/three.module.js:7564
+  0.066 postMessage
+  0.066 projectObject@npm:three/build/three.module.js:18147
+  0.063 update@npm:three/build/three.module.js:240
+  0.063 flatten@npm:three/build/three.module.js:5246
+  0.061 frame@main:40
+  0.059 drawElements
+-- 自己的函数，含被调用的
+  4.494 render@render/index:190
+  3.925 pass@render/index:167
+  2.487 (匿名)@render/index:205
+  1.081 update@destruction/index:61
+  1.076 step@destruction/index:68
+  0.848 renderReflection@render/index:91
+  0.745 late@fx/index:156
+  0.738 update@character/index:238
+  0.733 step@character/index:204
+  0.586 pose@destruction/view:172
+  0.549 cloth@character/index:182
+  0.484 step@character/skirt:51
+  0.471 _updateDrawParameters@destruction/batch:57
+  0.383 buildLights@render/lights:49
+  0.355 (匿名)@render/index:207
+  0.326 drawBody@destruction/view:180
+  0.311 put$1@render/lights:40
+  0.295 sprites@fx/kinds:166
+  0.252 cullEye@destruction/batch:80
+  0.228 collide@character/skirt:118
+  0.226 sendRows@destruction/texup:4
+  0.223 R.fxScene.onBeforeRender@fx/index:144
+  0.215 end@fx/sprites:136
+  0.186 push@character/skirt:108
+  0.176 update@spells/index:18
+  0.156 update@spells/core:55
+  0.154 flush@destruction/texup:14
+  0.153 update@city/index:86
+  0.149 place@destruction/batch:47
+  0.148 u.setValue@render/shareu:22
+  0.147 run@spells/core:56
+  0.143 put@fx/kinds:36
+  0.137 u.setValue@render/shareu:20
+  0.136 run@render/post:36
+  0.133 reflectFx@render/index:87
+  0.128 g.bindVertexArray@render/post:23
+  0.123 pack$1@destruction/batch:88
+  0.107 tide@fx/kinds:80
+  0.104 eat@destruction/index:22
+  0.103 cast@destruction/query:37
+  0.094 at@destruction/grit:117
+  0.093 check@city/index:29
+  0.093 at@destruction/grit:34
+  0.090 raycast@destruction/index:49
+  0.089 upload@destruction/batch:55
+  0.081 make@fx/index:24
+  0.081 puff@fx/kinds:92
+  0.077 sd@fx/kinds:52
+  0.074 send@destruction/index:14
+  0.071 hs@fx/kinds:22
+  0.069 upload@destruction/grit:117
+  0.068 upload@destruction/bits:17
+  0.065 bodyPose@destruction/index:41
+  0.061 pose@character/index:115
+  0.061 run@render/post:11
+  0.060 seat@render/lights:59
+  0.058 place@destruction/grit:45
+  0.058 sprites@fx/kinds:173
+  0.058 swept@fx/kinds:75
+  0.056 sprites@fx/kinds:140
+
+===== rewind：2 遍共 832 帧，主线程占核 8.73 毫秒每帧（采样墙上 22.26）；下面都已折算成占核毫秒每帧
+  4.639  渲染   [three 的脚本 2.05 GL 命令 1.35 自己的脚本 1.23]
+           2.284 主画面
+           0.780 倒影
+           0.429 灯进格子
+           0.326 阴影
+           0.267 特效层
+           0.105 倒影里的特效
+           0.083 更新矩阵
+           0.075 贴花进格子
+           0.073 其余
+           0.052 合成
+           0.049 俯视高度
+           0.043 泛光
+  1.265  破坏   [自己的脚本 0.94 GL 命令 0.17 浏览器自带函数 0.14]
+           0.621 pose@destruction/view:172
+           0.164 eat@destruction/index:22
+           0.130 send@destruction/index:14
+           0.114 at@destruction/grit:117
+           0.065 age@destruction/view:168
+           0.061 upload@destruction/grit:117
+  0.939  不在主循环里：浏览器自己   [(program) 0.94]
+  0.759  角色   [自己的脚本 0.74]
+           0.581 cloth@character/index:182
+           0.050 pose@character/index:115
+           0.043 update@character/camera:22
+  0.613  特效   [自己的脚本 0.60]
+           0.157 late@fx/index:156
+           0.075 tide@fx/kinds:80
+           0.060 puff@fx/kinds:92
+           0.046 fogRing@fx/kinds:235
+           0.043 put@fx/kinds:36
+           0.033 sprites@fx/kinds:166
+           0.032 seen@fx/index:127
+  0.193  街区   [自己的脚本 0.14 three 的脚本 0.05]
+           0.061 bodyPose@destruction/index:41
+  0.107  法术   [自己的脚本 0.11]
+           0.087 run@spells/core:56
+  0.080  不在主循环里：测试台   [浏览器自带函数 0.06]
+  0.070  主循环自身   [自己的脚本 0.06]
+           0.059 frame@main:40
+  0.026  不在主循环里：垃圾回收   [(garbage collector) 0.03]
+  0.021  界面   [自己的脚本 0.02]
+-- 自身最多
+  0.939 (program)
+  0.348 put$1@render/lights:40
+  0.256 cullEye@destruction/batch:80
+  0.240 step@character/skirt:51
+  0.211 push@character/skirt:108
+  0.197 texSubImage2D
+  0.179 WebGLRenderer.renderBufferDirect@npm:three/build/three.module.js:17474
+  0.174 setProgram@npm:three/build/three.module.js:18670
+  0.159 uniformMatrix4fv
+  0.157 late@fx/index:156
+  0.150 drawBody@destruction/view:180
+  0.139 postMessage
+  0.130 pack$1@destruction/batch:88
+  0.126 bindVertexArray
+  0.123 place@destruction/batch:47
+  0.120 bindTexture
+  0.113 pose@destruction/view:172
+  0.104 put@fx/kinds:36
+  0.099 activeTexture
+  0.097 end@fx/sprites:136
+  0.095 uniform3f
+  0.094 upload@npm:three/build/three.module.js:6378
+  0.090 consume@destruction/view:123
+  0.081 drawElements
+  0.080 toArray@npm:three/build/three.core.js:9145
+  0.077 bufferSubData
+  0.074 buildDecals@render/index:147
+  0.071 place@destruction/grit:45
+  0.070 uniform1f
+  0.066 multiDrawElementsInstancedWEBGL
+  0.066 projectObject@npm:three/build/three.module.js:18147
+  0.065 update@npm:three/build/three.module.js:240
+-- 自己的函数，含被调用的
+  4.638 render@render/index:190
+  3.999 pass@render/index:167
+  2.610 (匿名)@render/index:205
+  1.237 update@destruction/index:61
+  1.225 step@destruction/index:68
+  0.885 renderReflection@render/index:91
+  0.758 update@character/index:238
+  0.740 step@character/index:204
+  0.621 pose@destruction/view:172
+  0.599 late@fx/index:156
+  0.581 cloth@character/index:182
+  0.528 step@character/skirt:51
+  0.486 _updateDrawParameters@destruction/batch:57
+  0.429 buildLights@render/lights:49
+  0.364 put$1@render/lights:40
+  0.313 drawBody@destruction/view:180
+  0.267 (匿名)@render/index:207
+  0.256 cullEye@destruction/batch:80
+  0.255 sendRows@destruction/texup:4
+  0.247 collide@character/skirt:118
+  0.211 push@character/skirt:108
+  0.188 flush@destruction/texup:14
+  0.164 eat@destruction/index:22
+  0.148 send@destruction/index:14
+  0.144 update@city/index:86
+  0.143 run@render/post:36
+  0.140 place@destruction/batch:47
+  0.138 u.setValue@render/shareu:22
+  0.136 R.fxScene.onBeforeRender@fx/index:144
+  0.135 u.setValue@render/shareu:20
+  0.134 end@fx/sprites:136
+  0.133 consume@destruction/view:123
+  0.130 g.bindVertexArray@render/post:23
+  0.130 pack$1@destruction/batch:88
+  0.129 upload@destruction/batch:55
+  0.128 sprites@fx/kinds:166
+  0.114 at@destruction/grit:117
+  0.112 at@destruction/grit:34
+  0.111 seat@render/lights:59
+  0.105 reflectFx@render/index:87
+  0.104 put@fx/kinds:36
+  0.103 update@spells/index:18
+  0.097 check@city/index:29
+  0.095 update@spells/core:55
+  0.093 raycast@destruction/index:49
+  0.090 cast@destruction/query:37
+  0.087 run@spells/core:56
+  0.075 tide@fx/kinds:80
+  0.075 buildDecals@render/index:147
+  0.074 tick@spells/firestorm:30
+  0.074 place@destruction/grit:45
+  0.065 age@destruction/view:168
+  0.065 at@destruction/marks:32
+  0.063 bodyPose@destruction/index:41
+  0.061 upload@destruction/bits:17
+  0.061 upload@destruction/grit:117
+  0.060 puff@fx/kinds:92
+  0.059 at@destruction/marks:15
+  0.056 hop@destruction/view:77
+  0.054 swept@fx/kinds:75
