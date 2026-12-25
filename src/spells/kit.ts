@@ -24,7 +24,7 @@ void main() { vec3 v = normalize(cameraPosition - i0.xyz), D = i1.xyz; float s =
 void main() { vec2 q = vQ.xy; float T = vP.z, y = q.y > 0. ? q.y : q.y / (1. + T * .62), sd = vP.y; float back = clamp(-q.y / (1. + T), 0., 1.);
   vec2 n = textureLod(tNoise, vec2(q.x * .11 + sd, q.y * .055 + uNow * 1.1), 0.).rg + textureLod(tNoise, vec2(q.x * .27 - sd, q.y * .12 + uNow * 2.3), 0.).gr * .5 - .75;
   float d = length(vec2((q.x + n.x * (.35 + back * 1.3)) * (1. + back * .7), y + n.y * .45)), e = smoothstep(1.35, .25, d + n.x * .5), core = exp(-d * d * 4.5), glow = exp(-dot(q, q) * .9) * .06;
-  float heat = clamp(e * (1. - back * .55) + core, 0., 1.6); vec3 c = mix(vec3(1., .16, .02), vec3(1., .46, .13), smoothstep(.15, .75, heat)); c = mix(c, vec3(1., .82, .58), smoothstep(.8, 1.5, heat));
+  float heat = clamp(e * (1. - back * .55) + core, 0., 1.6); vec3 c = mix(vec3(1., .16, .02), vec3(1., .46, .13), smoothstep(.15, .75, heat)); c = mix(c, vec3(1., .82, .58), smoothstep(.8, 1.5, heat)); c = mix(c, vec3(1., .86, .68), smoothstep(1.1, 2.1, vP.x) * smoothstep(.35, .9, heat) * .8); // 蓄得越满，芯子越白
   float a = e * .55; o = vec4(c * (e * e * 9. + core * 34. + glow * 7.) * vP.x, a * min(vP.x, 1.)) * clear_(vQ.z, vP.w * 1.2); o *= smoothstep(2.2, 1.7, abs(q.x)) * smoothstep(2.2, 1.7, q.y) * smoothstep(-2.2 - T, -1.5 - T, q.y); }` });
     this.ball = this.add(g, bm, 'spell.ball', 22);
     for (const n of [260, 520]) {
