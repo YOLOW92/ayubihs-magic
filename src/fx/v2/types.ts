@@ -8,7 +8,7 @@ export interface Part {
   /** 从旧特效手里接过来的种类。没接的照旧由旧特效画 */
   kinds: FxKind[];
   init(S: Shared): Promise<void>;
-  /** 事件和法术都走这里。now 用 S.ctx.time.now + delay 当出生时刻；返回 null 表示这一次不接，交回旧特效 */
+  /** 事件和法术都走这里。now 用 S.ctx.time.now + delay 当出生时刻；返回 null 表示这一次不接，交回旧特效去画。重复的、故意不画的要返回一个空把手（alive: false），不能返回 null */
   spawn(kind: FxKind, p: FxParams, delay: number): FxHandle | null;
   /** 每帧求值：只能由 now 和出生时记下的参数决定画面，不许累加。不分配对象，不打射线，不生新东西（将来要能搬去别的线程） */
   late(now: number): void;
@@ -34,7 +34,7 @@ export interface CardSpec {
 }
 /** 高分辨率序列图（芯、壳、烟分开的那一套） */
 export interface Cards { put(c: CardSpec): void; /** 这一层某一刻的总发光量 0..1、重心高度 0..1、亮度色温（开），火光照这个走 */ glow(layer: string, t: number): { e: number; y: number; k: number } }
-/** 小体积：主角火球、火龙卷、狂风 */
+/** 小体积：主角火球。火龙卷、狂风、寒潮的雾由法术自己画（docs/FX.md 4.1） */
 export interface Volumes { put(o: { clip: string; x: number; y: number; z: number; /** 体积边长（米） */ size: number; t: number; yaw: number; glow: number; opacity: number; /** 整体自转，弧度 */ spin?: number }): boolean }
 
 export interface Shared {
@@ -44,6 +44,8 @@ export interface Shared {
   dust: DustField | null; cards: Cards | null; volumes: Volumes | null;
   /** 填充量总管：先报这一帧想画多少（占屏比例 × 层数或步数折算），返回 0..1 的配额，乘到步数或透明度上 */
   fill(part: string, want: number): number;
+  /** 龙卷、火龙卷扫过 (x,z)，born 以后的灰还剩几成：1 没动，0 吹干净。按轨迹求值，倒流成立 */
+  swept(x: number, z: number, born: number): number;
   /** 同类、同地、within 秒内只出一次 */
   once(kind: string, pos: V3, dist: number, within: number): boolean;
 }
