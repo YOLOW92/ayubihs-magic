@@ -5,7 +5,7 @@ import type { FxHandle, FxKind, FxParams, GameEvents, V3 } from '../../../core/c
 import { hero } from '../../../render/lights';
 import layoutJson from '../../../city/layout.json';
 import type { Part, Shared } from '../types';
-import { Dust, GREY, MIST, ROAD } from '../dust';
+import { Dust, GREY, MIST, ROAD, sane } from '../dust';
 import type { Box, Field } from '../arrive';
 import { Puffs } from '../puffs';
 import { Plumes } from '../plume';
@@ -30,11 +30,11 @@ export function create(): Part {
   const fallen = (now: number) => new Set(falls.filter(f => f.t < now).map(f => f.b.name)), key = (b: Bld, g: Set<string>) => b.name + '|' + [...g].filter(n => n !== b.name).sort().join(',');
   const prepare = (b: Bld, g: Set<string>, use?: (f: Field) => void) => { const k = key(b, g), f = ready.get(k); if (f) return use?.(f); calc(b.box, g, q => { if (ready.size > 24) ready.delete(ready.keys().next().value!); ready.set(k, q); use?.(q); }); };
 
-  const add = (k: Kind, o: Partial<Em> & { x: number; y: number; z: number }, delay = 0): Em => { const now = S.ctx.time.now, e: Em = { k, born: now + delay, created: now, seed: S.ctx.rand(), dx: 0, dy: 0, dz: 0, r: 1, a: 1, dur: 0, life: 4, stop: Infinity, fade: 1, tint: GREY, gy: 0, track: [], hist: [], ...o }; ems.push(e); if (ems.length > 160) { let m = -1; for (let i = 0; i < ems.length; i++) if (ems[i].k !== 'column' && (m < 0 || ems[i].born + ems[i].life < ems[m].born + ems[m].life)) m = i; if (m >= 0) past.push(...ems.splice(m, 1)); } return e; };
+  const add = (k: Kind, o: Partial<Em> & { x: number; y: number; z: number }, delay = 0): Em => { const now = S.ctx.time.now, e: Em = { k, born: now + delay, created: now, seed: S.ctx.rand(), dx: 0, dy: 0, dz: 0, r: 1, a: 1, dur: 0, life: 4, stop: Infinity, fade: 1, tint: GREY, gy: 0, track: [], hist: [], ...o }; if (!sane('烟团 ' + k, e.x, e.y, e.z, e.dx, e.dy, e.dz, e.r, e.a, e.dur, e.life, e.gy, e.seed)) { e.stop = -1; return e; } ems.push(e); if (ems.length > 160) { let m = -1; for (let i = 0; i < ems.length; i++) if (ems[i].k !== 'column' && (m < 0 || ems[i].born + ems[i].life < ems[m].born + ems[m].life)) m = i; if (m >= 0) past.push(...ems.splice(m, 1)); } return e; };
   const at = (e: Em, now: number, o: V3) => { const t = e.track, n = t.length; if (!n) { o[0] = e.x; o[1] = e.y; o[2] = e.z; return o; } let i = n - 4; while (i > 0 && t[i] > now) i -= 4; const j = Math.min(i + 4, n - 4), u = j > i ? clamp((now - t[i]) / (t[j] - t[i] || 1)) : 0; for (let k = 0; k < 3; k++) o[k] = t[i + 1 + k] + (t[j + 1 + k] - t[i + 1 + k]) * u; return o; };
   const level = (e: Em, now: number) => { const h = e.hist; let i = h.length - 2; while (i >= 0 && h[i] > now) i -= 2; return i >= 0 ? h[i + 1] : e.a; };
   function handle(e: Em): FxHandle {
-    return { set(q) { const now = S.ctx.time.now; if (S.ctx.time.rewinding) return; if (q.pos) { const t = e.track; if (!t.length) t.push(e.born, e.x, e.y, e.z); if (now > t[t.length - 4] + 1 / 30) t.push(now, ...q.pos); else { t[t.length - 3] = q.pos[0]; t[t.length - 2] = q.pos[1]; t[t.length - 1] = q.pos[2]; } if (t.length > 4800) t.splice(4, 400); } if (q.intensity !== undefined && Math.abs(q.intensity - level(e, now)) > .01) { e.hist.push(now, q.intensity); if (e.hist.length > 2000) e.hist.splice(0, 200); } },
+    return { set(q) { const now = S.ctx.time.now; if (S.ctx.time.rewinding) return; if (q.pos && sane('烟团挪动 ' + e.k, ...q.pos)) { const t = e.track; if (!t.length) t.push(e.born, e.x, e.y, e.z); if (now > t[t.length - 4] + 1 / 30) t.push(now, ...q.pos); else { t[t.length - 3] = q.pos[0]; t[t.length - 2] = q.pos[1]; t[t.length - 1] = q.pos[2]; } if (t.length > 4800) t.splice(4, 400); } if (q.intensity !== undefined && sane('烟团浓度 ' + e.k, q.intensity) && Math.abs(q.intensity - level(e, now)) > .01) { e.hist.push(now, q.intensity); if (e.hist.length > 2000) e.hist.splice(0, 200); } },
       stop(f = .6) { if (e.stop === Infinity) { e.stop = Math.max(S.ctx.time.now, e.born); e.fade = Math.max(f, .05); } }, get alive() { const n = S.ctx.time.now; return n >= e.created && n < Math.min(e.born + e.life, e.stop + (e.k === 'column' ? 8 : e.fade)); } };
   }
   const ground = (x: number, z: number) => S.ctx.destruction.groundHeight(x, z) || 0, icy = (p: V3) => (S.ctx.fx as unknown as { icy?: (p: V3) => boolean }).icy?.(p) ?? false;

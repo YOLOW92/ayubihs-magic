@@ -100,6 +100,9 @@ function pass(vs: string, fs: string, u: Record<string, THREE.IUniform>, add: bo
 export const OVER = { glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor } as const;
 export function unit() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; }
 
+/** 坏数（NaN、无穷）一进来就把整片尘和倒影带没了，在门口拦下来，测试时报一次是谁 */
+const told = new Set<string>(); export function sane(who: string, ...v: number[]) { for (const x of v) if (!Number.isFinite(x)) { if (!told.has(who)) { told.add(who); console.warn('@特效 坏数：' + who + ' ' + v.join(',')); } return false; } return true; }
+
 export class Dust implements DustField {
   readonly surges: Surge[] = []; far!: THREE.Mesh; near!: THREE.Mesh; readonly u: Record<string, THREE.IUniform>;
   /** 走多少步；镜头里最亮的火、烟团离镜头多远（没有就是 0，一趟画完） */ steps = 24; split = 0; wind = new THREE.Vector2(.9, .35); live = false; eye = 0; private cap = 3;
@@ -139,13 +142,13 @@ export class Dust implements DustField {
   surge(o: { pos: V3; size: V3; mass: number; born: number; created: number; tint?: V3; yaw?: number; h?: number; field?: Field | null; rho?: number }): Surge {
     // 名额满了：先用没人占的，再挤掉最早的
     const used = new Set(this.surges.map(s => s.slot)); let slot = 0; while (used.has(slot)) slot++; if (slot >= SLOTS) { slot = this.surges[0].slot; this.surges.shift(); }
-    const H = o.h ?? Math.max(o.size[1], 9), s: Surge = { box: [o.pos[0], o.pos[2], o.size[0] / 2, o.size[2] / 2, o.yaw ?? 0], field: null, slot, born: o.born, created: o.created, dead: Infinity, u0: 9 + 1.2 * Math.sqrt(o.mass / 100), h0: clamp(.36 * H, 3.2, 13.5), h1: clamp(.10 * H, 1.6, 3.4), rho: o.rho ?? 1.3, tint: o.tint ?? GREY, reach: 64 };
+    if (!sane('尘潮', o.mass) || o.mass < 0) o.mass = 100; const H = o.h ?? Math.max(o.size[1], 9), s: Surge = { box: [o.pos[0], o.pos[2], o.size[0] / 2, o.size[2] / 2, o.yaw ?? 0], field: null, slot, born: o.born, created: o.created, dead: Infinity, u0: 9 + 1.2 * Math.sqrt(o.mass / 100), h0: clamp(.36 * H, 3.2, 13.5), h1: clamp(.10 * H, 1.6, 3.4), rho: o.rho ?? 1.3, tint: o.tint ?? GREY, reach: 64 };
     this.surges.push(s); if (o.field) this.lay(s, o.field); return s;
   }
   /** 到达场算好了：传上显卡 */
   lay(s: Surge, f: Field) { s.field = f; (this.arr.image.data as unknown as Uint16Array).set(f.d, s.slot * AN * AN * 4); this.arr.addLayerUpdate(s.slot); this.arr.needsUpdate = true; }
   splat(o: { pos: V3; r0: number; r1: number; tau: number; h: number; rho: number; life: number; tint: V3; born: number; created: number; vel?: V3; swirl?: number; /** 0 实心一团，1 一圈往外跑的环 */ ring?: number }) {
-    // 先找播完很久的，没有就挤掉最早的
+    if (!sane('贴地尘', ...o.pos, o.r0, o.r1, o.tau, o.h, o.rho, o.life, o.born, o.vel?.[0] ?? 0, o.vel?.[2] ?? 0)) return; // 先找播完很久的，没有就挤掉最早的
     let i = this.head; this.head = (this.head + 1) % SPLATS; const d = this.data, k = i * ST; this.made[i] = o.created; this.top = Math.max(this.top, i + 1);
     d[k] = o.pos[0]; d[k + 1] = o.pos[2]; d[k + 2] = o.r0; d[k + 3] = o.r1; d[k + 4] = Math.max(o.tau, .02); d[k + 5] = o.h; d[k + 6] = o.rho; d[k + 7] = o.life; d[k + 8] = o.tint[0]; d[k + 9] = o.tint[1]; d[k + 10] = o.tint[2]; d[k + 11] = o.born; d[k + 12] = o.vel?.[0] ?? 0; d[k + 13] = o.vel?.[2] ?? 0; d[k + 14] = o.ring ?? 0; this.pb.addUpdateRange(k, ST); this.pb.needsUpdate = true;
   }
@@ -169,9 +172,9 @@ export class Dust implements DustField {
       const r = Math.min(64, L26 * (Math.sqrt(1 + 2 * s.u0 * (T + 1.2) / L26) - 1) / .68 + Math.hypot(s.box[2], s.box[3])); x0 = Math.min(x0, s.box[0] - r); x1 = Math.max(x1, s.box[0] + r); z0 = Math.min(z0, s.box[1] - r); z1 = Math.max(z1, s.box[1] + r); y1 = Math.max(y1, s.h0 * 1.55 * (1 + 1.15 * .8) * settle(T) * 1.6 + 1.5); }
     const d = this.data; let any = false; for (let i = 0; i < this.top; i++) { const k = i * ST, q = now - d[k + 11], life = d[k + 7]; if (q < 0 || q > life) continue; any = true; const R = (Math.max(d[k + 3], d[k + 2]) * (1 + .03 * q)) * 1.25 + 1 + q * .4, vx = d[k + 12] * .72, vz = d[k + 13] * .72, X = d[k], Z = d[k + 1]; x0 = Math.min(x0, X - R + Math.min(vx, 0)); x1 = Math.max(x1, X + R + Math.max(vx, 0)); z0 = Math.min(z0, Z - R + Math.min(vz, 0)); z1 = Math.max(z1, Z + R + Math.max(vz, 0)); y1 = Math.max(y1, d[k + 5] * (1 + .1 * q) * 1.9 + .6); }
     this.mu.uN.value = n; this.sg.instanceCount = tide ? n : 0; this.surgeMesh.visible = tide; this.pg.instanceCount = any ? this.top : 0; this.splatMesh.visible = any; this.live = tide || any; this.far.visible = this.mirror.visible = this.live; this.near.visible = this.live && this.split > 0; const h = SPAN / 2 - 1; lo.set(Math.max(x0, -h), 0, Math.max(z0, -h)); hi.set(Math.min(x1, h), y1, Math.min(z1, h));
-    // 镜头被淹了：远处能见度先七米，一秒半后十二米，六秒后二十五米；镜头前六米总厚度不过 0.9
+    // 镜头被淹了：远处能见度先十三米，一秒半后二十二米，五秒后四十米；镜头前六米总厚度不过 0.9
     let age = -9, rho = 0; const o = this.tmp; for (const s of this.surges) { this.tideAt(s, C.x, C.z, now, o); if (o[2] > 0 && C.y < o[1] * 1.5) { const r = o[2] * ss(-.35, .35, o[0]) * ss(1.5, .9, C.y / Math.max(o[1], .1)); if (r > rho) { rho = r; age = o[0]; } } } const small = this.live ? this.at(C.x, C.y, C.z, now) : 0;
-    this.eye = Math.max(ss(.04, .35, rho), ss(.05, .5, small)); const vis = age < -1 ? 12 : 6.5 + 5.5 * ss(.3, 1.6, age) + 14 * ss(2.5, 6, age); this.cap = 3.9 / vis; (this.u.uEye.value as THREE.Vector4).set(this.eye, this.cap * 1.25, .15, .11); const p = this.S.ctx.player?.pos; if (p) (this.u.uPl.value as THREE.Vector4).set(p.x, p.y + 1, p.z, .55 * this.eye);
+    this.eye = Math.max(ss(.04, .35, rho), ss(.05, .5, small)); const vis = age < -1 ? 24 : 13 + 9 * ss(.3, 1.6, age) + 18 * ss(2, 5, age); /* 作者嫌尘把画面全糊住：最浓时也看得见自己和十来米外 */ this.cap = 3.9 / vis; (this.u.uEye.value as THREE.Vector4).set(this.eye, this.cap * 1.25, .15, .11); const p = this.S.ctx.player?.pos; if (p) (this.u.uPl.value as THREE.Vector4).set(p.x, p.y + 1, p.z, .55 * this.eye);
     const lm = (this.scB.children[0] as THREE.Mesh).material as THREE.RawShaderMaterial; for (let i = 0; i < 2; i++) (lm.uniforms.uBo0.value as THREE.Vector4[])[i].w = 0; let bn = 0; for (let i = this.bolts.length - 1; i >= 0 && bn < 2; i--) { const b = this.bolts[i], k = flash(now - b.born) * b.k; if (k <= .003) continue; (lm.uniforms.uBo0.value as THREE.Vector4[])[bn].set(b.a[0], b.a[1], b.a[2], k); (lm.uniforms.uBo1.value as THREE.Vector4[])[bn].set(b.b[0], b.b[1], b.b[2], 0); bn++; }
   }
   /** 尘潮过去越久越薄，越不用细走 */ thin(now: number) { let k = this.surges.length ? .5 : .75; for (const s of this.surges) if (s.field && now > s.born && now < s.dead) k = Math.max(k, Math.min(1, .5 + .7 * Math.exp(-Math.max(now - s.born - 4, 0) * .35))); return k; }
