@@ -56,7 +56,7 @@ export class Bits {
       if (st) { a[o + 8] = hot ? Bit.Ember : Bit.Drop; a[o + 9] = hot ? .014 + .02 * R() : .012 + .012 * R(); a[o + 15] = 1500 + 600 * R(); } else { a[o + 8] = hot === 2 ? Bit.Chunk : q < .36 ? Bit.Paper : q < .60 ? Bit.Glass : Bit.Chunk; a[o + 9] = (a[o + 8] === Bit.Paper ? .13 : .05) + .1 * R() ** 3; } } return geo(new THREE.InstancedInterleavedBuffer(a, S, 1), 0, st); };
     const g = geo(this.rs.buf, nSolid, false), og = orb(OS, false), oq = orb(OK, true);
     // 同一批实例画两遍：不透明的碎块和纸；半透明的玻璃片
-    const make = (gl: boolean) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, metalness: 0, flatShading: true, side: THREE.DoubleSide, transparent: gl, depthWrite: !gl, premultipliedAlpha: true }); m.name = gl ? 'fx-glass' : 'fx-bits'; m.customProgramCacheKey = () => m.name; m.onBeforeCompile = s => {
+    const make = (gl: boolean) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, metalness: 0, flatShading: true, side: THREE.DoubleSide, transparent: gl, depthWrite: !gl, premultipliedAlpha: true }); m.name = gl ? 'fx-glass' : 'fx-bits'; m.forceSinglePass = true; /* 不然 three 把双面透明的画两遍，还每次重算一遍程序参数 */ m.customProgramCacheKey = () => m.name; m.onBeforeCompile = s => {
       patchStandard(s as never);
       Object.assign(s.uniforms, { uNow: this.u.uNow, uTor: this.u.uTor, uTorP: this.u.uTorP, uTorQ: this.u.uTorQ });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>

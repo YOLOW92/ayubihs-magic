@@ -33,7 +33,7 @@ void main() {
   vec3 F = normalize(cross(R, U)); vec2 uv = mix(a3.xy, a3.zw, position.xy); float qx = (uv.x - .5) * a5.y + a6.z * uv.y * uv.y; // a6.z：整体被风吹斜
   vec3 P = C + U0 * ((rc.y - pv) * a1.y) + R * (qx * a1.x) + U * ((uv.y - rc.y) * a1.y * hs); if (a7.z > 0.) P += axisAt(clamp(uv.y, 0., 1.), uNow) * a7.z;
   float vy = lie ? abs(normalize(cameraPosition - P).y) : sy, top = smoothstep(.34, .74, vy), vis = near * (lie ? (a2.x < 0. ? smoothstep(.01, .10, vy) : a7.w < 0. ? smoothstep(.012, .09, vy) : smoothstep(.10, .42, vy)) : 1.) * (a7.w > 0. ? mix(1., top, a7.w) : mix(1., 1. - top, -a7.w));
-  vec4 v = viewMatrix * vec4(P, 1.); vUv = vec3(uv, -v.z); vQ = (uv - .5) * 2.; vTex = a2; vCol = vec4(a4.rgb, a4.a * vis); vSz = a1.xy; vPar = vec4(lie ? a7.y : 0., a5.z, a1.z, a5.w); vEx = vec2(a5.x * vis, lie ? 0. : a7.y); gl_Position = projectionMatrix * v;
+  vec4 v = viewMatrix * vec4(P, 1.); vUv = vec3(uv, -v.z); vQ = (uv - .5) * 2.; vTex = a2; vCol = vec4(a4.rgb, a4.a * vis); vSz = a1.xy; vPar = vec4(lie ? a7.y : 0., a5.z, lie ? a1.z * clamp(.6 / max(vy, .04), 1., 7.) : a1.z, a5.w); /* 躺平的雾平视时几乎是一条线，和人相交的地方要按视角放宽，不然腰上一刀切 */ vEx = vec2(a5.x * vis, lie ? 0. : a7.y); gl_Position = projectionMatrix * v;
   if (!lie && vis <= .003) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // 六个方向各收到多少光：天光 + 夕阳 + 灯池里的火和灯
   vec3 X = R * a5.y; float th = a1.z, am = a6.x * .30 * (lie ? 1. : mix(a1.w > .99 && a2.x >= 0. ? .42 : .8, 1.10, max(smoothstep(-.05, .75, uv.y), top * .7))); // 贴地的烟尘底下暗、顶上亮

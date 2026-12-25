@@ -68,7 +68,7 @@ export function create(ctx: Ctx): Fx {
   function flush() {
     const now = ctx.time.now; if (now - roundAt > .25 || now < roundAt) { roundAt = now; puffs = 0; bitsUsed = 0; } if (!cells.size && !big.size) return;
     const c0 = ctx.render.camera.position, rank = (c: Cell) => c.w / (1 + Math.hypot(c.x / c.w - c0.x, c.z / c.w - c0.z) * .035); let round = 0;
-    while (cells.size && round++ < 24) { let best: Cell | null = null, bk = 0, bw = 0; for (const [k, c] of cells) { const w = rank(c); if (w > bw) { bw = w; best = c; bk = k; } } if (!best) break; if (puffs >= (best.w > 3 ? 12 : 9)) break; cells.delete(bk); if (pop(best)) puffs++; pool.push(best); } // 晚到的大块允许超额 3 个
+    while (cells.size && round++ < 24) { if (round > 5) return; /* 一帧最多变五格，剩下的下一帧接着变，不挤在一帧里 */ let best: Cell | null = null, bk = 0, bw = 0; for (const [k, c] of cells) { const w = rank(c); if (w > bw) { bw = w; best = c; bk = k; } } if (!best) break; if (puffs >= (best.w > 3 ? 12 : 9)) break; cells.delete(bk); if (pop(best)) puffs++; pool.push(best); } // 晚到的大块允许超额 3 个
     for (const c of cells.values()) { const p = 1 / c.w, b = cellAt(big, keyOf(c.x * p, c.y * p, c.z * p, 8), c.mat); b.x += c.x; b.y += c.y; b.z += c.z; b.vx += c.vx; b.vy += c.vy; b.vz += c.vz; b.w += c.w; b.r = Math.max(b.r, Math.min(c.r * 1.5 + .35, 3.4)); b.hard = Math.max(b.hard, c.hard); b.nx += c.nx; b.ny += c.ny; b.nz += c.nz; pool.push(c); } cells.clear();
     for (const [k, b] of big) { if (puffs >= 12 && now - b.at < .7) continue; big.delete(k); if (now - b.at < .7 && pop(b)) puffs++; pool.push(b); }
   }
