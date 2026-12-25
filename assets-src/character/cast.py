@@ -121,7 +121,7 @@ L = arm(L, r, 'L', {0: ((-.28, -.3, .15), (0, -.4, .9), (.9, -.2, 0), .6), .14: 
 pl = ([0, .20, .33, 1.3], [0, .17, .31, 1.3]); L = swing(L, r, pl); out('c_bolt', L, r, plant=pl, at=dict(up=.14, hit=.34))
 # ---------------------------------------------------------------- 5 狂风：身子跟着手画大圈（循环）；松手旋身一甩
 T = 1.2; D = [0, T]; L, r = src('cmu:120_04', [3.33, 4.40], D, fps=30); L, r = loopify(L, r); n = len(L); T = n / 30; u = np.arange(n) / n; c, s_ = np.cos(2 * np.pi * u), np.sin(2 * np.pi * u); kt = lambda v: {i / 30: v[i] for i in range(n)}
-L, r = body(L, r, 30, yaw=kt(24 * c), lean=kt(5 + 7 * s_), side=kt(-10 * c), hyaw=kt(9 * np.cos(2 * np.pi * u + .5)), wide=8, up=kt(-.10 - .035 * np.sin(4 * np.pi * u)), right=kt(-.07 * c), fwd=kt(.03 * s_)); r = r - [r[:, 0].mean(), 0, 0]; r = center(L, r - (r.mean(0) * [0, 0, 1]), 0, 30)
+L, r = body(L, r, 30, yaw=kt(24 * c), lean=kt(5 + 7 * s_), side=kt(-10 * c), hyaw=kt(9 * np.cos(2 * np.pi * u + .5)), wide=5, up=kt(-.085 - .035 * np.sin(4 * np.pi * u)), right=kt(-.07 * c), fwd=kt(.03 * s_)); r = r - [r[:, 0].mean(), 0, 0]; r = center(L, r - (r.mean(0) * [0, 0, 1]), 0, 30)
 def armc(L, r, s, q, fps, pole=None):   # 循环段：关键帧跨过首尾
     n = len(L); off = T; t = sorted(q); L3 = np.concatenate([L, L, L]); r3 = np.concatenate([r, r, r]); q3 = {a + off: v for a, v in q.items()}; return arm(L3, r3, s, q3, fps, pole or (.7 if s == 'R' else -.7, -.5, -.8))[n:2 * n]
 def ring(s, ph): a = 2 * np.pi * u + ph; x = 1 if s == 'R' else -1; P = np.stack([.10 * x + .46 * np.cos(a), .10 + .40 * np.sin(a), .30 + .06 * np.sin(a + 1)], 1); f = np.stack([.65 * np.cos(a) + .15 * x, .75 + .3 * np.sin(a), np.full(n, .12)], 1); return {i / 30: (tuple(P[i]), tuple(f[i]), (-.25 * np.sin(a[i]), .1 * np.cos(a[i]), 1), .9) for i in range(n)}

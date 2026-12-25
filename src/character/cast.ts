@@ -101,7 +101,7 @@ export function createCast(k: Kit): Cast | null {
     get palm() { return palm; }, pose,
     save(o, i) { o[i] = mode; o[i + 1] = id; o[i + 2] = T; o[i + 3] = mir ? 1 : 0; o[i + 4] = legs; o[i + 5] = pass; o[i + 6] = combo; o[i + 7] = go ? (go === SHOW[IDS[id]].hold ? 0 : go === SHOW[IDS[id]].slam ? 2 : go === SHOW[IDS[id]].raise ? 3 : 1) : -1; o[i + 8] = clip === rig.clips.c_jab ? 1 : 0; o[i + 9] = comboId; o[i + 10] = shake; o[i + 11] = sag; },
     load(o, i) { mode = o[i]; id = o[i + 1]; T = o[i + 2]; mir = o[i + 3] > .5; legs = o[i + 4]; pass = o[i + 5]; combo = o[i + 6]; const d = SHOW[IDS[id]], w = o[i + 7]; go = (w === 0 ? d.hold : w === 1 ? d.go ?? BLAST : w === 2 ? d.slam : w === 3 ? d.raise : null) ?? null; clip = go ? rig.clips[o[i + 8] > .5 ? 'c_jab' : go.clip] as Take : null; if (!go) mode = OFF; comboId = o[i + 9]; shake = o[i + 10]; sag = o[i + 11]; palm = go && mir ? 1 : 0; rest = 0; off = false; pass = 1; ease = 7; if (gest) seen = gest.serial; comboAt = evAt = -99; },
-    reset() { mode = OFF; go = null; clip = null; legs = 0; palm = 0; shake = sag = 0; if (gest) seen = gest.serial; },
+    reset() { comboId = -1; mode = OFF; go = null; clip = null; legs = 0; palm = 0; shake = sag = 0; if (gest) seen = gest.serial; },
     stats: () => go ? `${IDS[id]} ${go.clip}@${T.toFixed(2)}${mir ? ' 左' : ''}` : '',
   };
 }
