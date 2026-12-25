@@ -188,7 +188,7 @@ export class Dust implements DustField {
   }
   cut(now: number) {
     for (let i = this.surges.length - 1; i >= 0; i--) { const s = this.surges[i]; if (s.created > now + 1e-6) this.surges.splice(i, 1); else if (s.dead > now) s.dead = Infinity; } for (let i = this.bolts.length - 1; i >= 0; i--) if (this.bolts[i].created > now + 1e-6) this.bolts.splice(i, 1);
-    let hit = false; for (let i = 0; i < this.top; i++) if (this.made[i] > now + 1e-6 && this.data[i * ST + 7] > 0) { this.data[i * ST + 7] = 0; hit = true; } if (hit) { this.pb.clearUpdateRanges(); this.pb.needsUpdate = true; }
+    let hit = false; for (let i = 0; i < this.top; i++) if (this.made[i] > now + 1e-6 && this.data[i * ST + 7] > 0) { this.data[i * ST + 7] = 0; hit = true; } if (hit) { this.pb.addUpdateRange(0, this.top * ST); this.pb.needsUpdate = true; } /* 必须记成一段：清空以后这张图先不画，下一团尘再记一小段，光写“全传”就被顶掉，显卡里还留着上一场的尘，被外接盒切成一堵方墙 */
   }
   probe(now: number): Float32Array { this.late(now); const o: number[] = [], lo = this.u.uLo.value as THREE.Vector3, hi = this.u.uHi.value as THREE.Vector3; o.push(this.sg.instanceCount, this.pg.instanceCount, this.eye, this.cap, lo.x, lo.z, hi.x, hi.y, hi.z); for (let k = 0; k < 24; k++) o.push(this.at(lo.x + (hi.x - lo.x) * (k % 5 + .5) / 5, 1 + k % 3, lo.z + (hi.z - lo.z) * (Math.floor(k / 5) + .5) / 5, now)); return Float32Array.from(o); }
 }
