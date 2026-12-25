@@ -390,7 +390,7 @@ def st_escal():
 # ================= 高架下通道 =================
 def st_pass():
     A = H('st_pass'); x0, x1, z0, z1 = 59.92, 74.86, 30.62, 37.58; X = np.linspace(x0, x1, 5); P = [((59.9, 33.2), (73.3, 34.2)), ((73.2, 34.), (73.2, 38.))]
-    for i in range(4): floor_(A, f'fl{i}', X[i], X[i + 1], z0 - .1, z1 + .1, P, 60 + i, tac=tactile(72.42, 74.04, 35.4, 36.0) if i == 3 else ())
+    for i in range(4): floor_(A, f'fl{i}', X[i] if i else 59.885, X[i + 1], z0 - .1, z1 + .1, P, 60 + i, tac=tactile(72.42, 74.04, 35.4, 36.0) if i == 3 else ())
     w = (x1 - x0) / 5; swall(A, 'pw', w, 2.95, .1, TILE_W, IWALL, PANEL, dado=2.4); [A.w('pw', x0 + w * i, GF, z0) for i in range(5)]; [A.w('pw', x0 + w * (i + 1), GF, z1, 180) for i in range(4)]
     swall(A, 'pe', 3.42, 2.95, .1, TILE_W, IWALL, PANEL, dado=2.4); [A.w('pe', x1 - .0, GF, z0 + .05 + 3.42 * i, -90) for i in range(2)]
     cw = (x1 - x0) / 6; A.proto('ceil', 'prop', 'steel', [box(-cw / 2 + .004, cw / 2 - .004, 0, .05, -1.79, 1.79, ICEIL, 0, {'+y': GALV}, seed=sd(0)).split('x', [0])], .4, 'box', 2, mass=70, bend=14)
