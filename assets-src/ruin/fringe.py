@@ -73,7 +73,7 @@ def rows(J, meshes):
                     c = np.zeros(3); c[u] = sg * h[u]; c[v] = 0 if wide else -h[v] + 2 * h[v] * (k + .5) / n; o = c.copy(); o[u] += sg * .12; wp = R @ o + t; nb = -1
                     for j in adj.get(i, []):
                         a = pr[pcs[j]['p']]
-                        if a['kind'] not in solid or a['mat'] not in ('concrete', 'tile', 'brick') or a['kind'] == 'column' and p['kind'] != 'beam' and p['kind'] != 'column' or p['kind'] == 'slab' and a['kind'] not in ('slab', 'wall') or p['kind'] == 'wall' and a['kind'] != 'wall': continue
+                        if a['kind'] not in solid or a['mat'] not in ('concrete', 'tile', 'brick') or a['kind'] == 'column' and p['kind'] not in ('beam', 'column', 'wall') or p['kind'] == 'slab' and a['kind'] not in ('slab', 'wall'): continue
                         Rj, tj, hj = Q[j]
                         if (np.abs(Rj.T @ (wp - tj)) <= hj + .02).all(): nb = j; break
                     if nb >= 0: out.append([i, cover(i, R @ (c - np.eye(3)[u] * sg * .1) + t), nb, cover(nb, wp), mid, *[round(float(x), 3) for x in c], 0 if sg > 0 else 1])

@@ -5,7 +5,7 @@ import { HIDDEN, MAX_BODIES, REST, SINGLE } from '../defs';
 import { pmul, qrot, qrotInv } from '../sim/math';
 import { edges, low } from './load';
 
-/** 同时最多露几处；碎块上的断茬排在整件后面，满了先不给 */ const MOST = 700, CHUNK_MOST = 280;
+/** 同时最多露几处；碎块上的断茬排在整件后面，满了先不给 */ const MOST = 480, CHUNK_MOST = 130;
 interface Row { /** 宿主件、盖着这段的碎块、隔壁件、隔壁盖着这段的碎块（全局块号，-1 没有） */ p: number; cp: number; n: number; cn: number; geo: number; /** 件坐标里的位姿 */ L: Float64Array; /** 相对宿主的位姿，宿主定下来时算一次 */ rel: Float64Array; slot: number; host: number; /** 宿主归谁，-1 是在原位 */ body: number; /** 在 live 里排第几 */ at: number }
 export class Edges {
   private rows: Row[] = []; private of = new Map<number, number[]>(); private dirty = new Set<number>(); private live: Row[] = []; private hot = new Uint8Array(MAX_BODIES); private geo = new Map<string, number[]>(); private nChunk = 0; private turn = 0;
