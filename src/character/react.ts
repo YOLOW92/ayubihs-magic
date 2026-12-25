@@ -16,6 +16,8 @@ export class React {
     b.on('rewind', e => { if (e.active) return; this.trim(); }); b.on('reset', () => { this.blasts.length = this.winds.length = 0; this.queue.k = 0; });
   }
   private trim() { const n = this.ctx.time.now; this.blasts = this.blasts.filter(b => b.birth <= n); this.winds = this.winds.filter(w => w.birth <= n); for (const w of this.winds) if (w.end !== Infinity && w.end > n) w.end = n; }
+  /** 预热用：当面放一股假气浪，让布和上身先走一遍这条路；不出事件，用完拿掉 */
+  sham(on: boolean) { this.blasts.length = 0; if (on) this.blasts.push({ x: this.at.x + 1.2, y: this.at.y + .8, z: this.at.z + .5, birth: this.ctx.time.now - .04, s: 1, done: true }); }
   /** 某点的瞬时气流 */
   gust = (x: number, y: number, z: number, o: F32) => {
     const now = this.ctx.time.now; o[0] = o[1] = o[2] = 0;

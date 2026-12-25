@@ -179,13 +179,13 @@ export function create(ctx: Ctx): P2 {
   }
   /** 头一帧（还在加载画面后面）把跑跳滚、九种手势、掀翻踉跄、倒带都空跑一遍：不然第一次用到时脚本引擎现场编译，一帧卡三五十毫秒。跑完回到原样 */
   let warmed = false; function rehearse() {
-    warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); rig.write(mats); slim(); cloth(h); creases(); } }, back = () => api.warp(at, yw, pt);
-    for (let r = 0; r < 2; r++) {
+    warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { n = Math.ceil(n * part); for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); rig.write(mats); slim(); cloth(h); creases(); } }, back = () => api.warp(at, yw, pt); let part = 1;
+    for (let r = 0; r < 2; r++) { part = r ? .5 : 1;
       for (const n of ['cast', 'hold', 'slam', 'raise', 'rewind', 'idle'] as PoseName[]) { gest.set(n, .7); go(14, r, 0); }
       back(); go(25, 1, 0, 's'); go(14, -1, 0, 's'); go(14, 0, 1, 's'); go(10); go(16, 1, 0, 'js'); back(); go(8, 0, 1); go(8, 0, 0, 'c'); go(14, 0, 0, 'e'); go(8, 1, 0, 'e'); pos.y = at[1] + 4; vel.y = -9; go(34, 1, 0, 's'); back(); pos.y = at[1] + 2.4; vel.y = -7; go(20); back();
-      for (const [dv, x] of [[7, 1], [7, -1], [3, 1], [1, -1]]) { fe.shove(S, B, x * Math.sin(B.heading), x * Math.cos(B.heading), dv, 1); go(dv > 6 ? 70 : 24, 0, 0, ''); back(); }
+      if (!r) for (const [dv, x] of [[7, 1], [7, -1], [3, 1], [1, -1]]) { react.sham(dv > 2); fe.shove(S, B, x * Math.sin(B.heading), x * Math.cos(B.heading), dv, 1); go(dv > 6 ? 70 : 24, 0, 0, ''); back(); }
     }
-    for (let k = 0; k < 40; k++) { record(); gest.set('rewind'); replay(h); } tape.clear(); inert.see(C, h); gest.wait = false; gest.set('idle'); back(); go(60); for (const l of [mv, ct, fe]) l.reset(); back(); go(1); oldOk = false; broke = true; muted = false;
+    for (let k = 0; k < 40; k++) { record(); gest.set('rewind'); replay(h); } tape.clear(); inert.see(C, h); gest.wait = false; gest.set('idle'); back(); react.sham(false); part = 1; go(40); for (const l of [mv, ct, fe]) l.reset(); back(); go(1); oldOk = false; broke = true; muted = false;
   }
 
   // ---------------------------------------------------------------- 准星
