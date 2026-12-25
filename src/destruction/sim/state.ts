@@ -69,14 +69,14 @@ export class State {
   /** 本步里有东西离开或挪动的地方：压在上面的静止块要醒 */
   disturbed: number[] = []; splitQueue = new Set<number>(); extraKeys = new Set<number>();
   /** 画面要再收一次位姿的体：刚停下、刚出生、倒流里变了的 */
-  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); /** 停住的体现在有没有碰撞体 */ solid = new Uint8Array(MAX_BODIES); nearT = new Float64Array(MAX_BODIES); /** 倒流时改过位姿、归属或状态 */ undone = new Uint8Array(MAX_BODIES); private gLo = new Float32Array(4096); private gHi = new Float32Array(4096); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); ready = new Uint8Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
+  sendOnce = new Set<number>(); sendFlag = new Uint8Array(MAX_BODIES); moved = new Uint8Array(MAX_BODIES); /** 停住的体现在有没有碰撞体 */ solid = new Uint8Array(MAX_BODIES); nearT = new Float64Array(MAX_BODIES); /** 倒流时改过位姿、归属或状态 */ undone = new Uint8Array(MAX_BODIES); private gLo = new Float32Array(4096); private gHi = new Float32Array(4096); private uLo = new Float32Array(4096); private uHi = new Float32Array(4096); remass: number[] = []; quiet = new Float32Array(MAX_BODIES); ready = new Uint8Array(MAX_BODIES); /** 到这个时刻为止还在垮：支点会被压碎。过了就让它搁住，不然几百吨的块会像化掉一样慢慢往下磨 */ lively = new Float64Array(MAX_BODIES); /** 最后一块也走了的体，等着清掉 */ empty: number[] = [];
   eye = [0, 2, 40]; wokeAny = false; /** 同时在动的体希望不超过这么多。实时运行时按这台机器一步花多久自动调 */ budget = 600; maxBodies: number; undoing = false;
   static = { boxes: [] as { p: number[]; q: number[]; h: number[] }[] };
 
   constructor(public R: typeof RAPIER, maxBodies: number, seed: number) { this.maxBodies = maxBodies; this.budget = maxBodies * 0.43; this.rand = mulberry(seed); this.grow(4096); this.newWorld(); }
   newWorld() {
     this.world?.free(); this.q?.free(); const w = this.world = new this.R.World({ x: 0, y: -9.81, z: 0 }); this.q = new this.R.EventQueue(true);
-    w.integrationParameters.contact_natural_frequency = 28; w.integrationParameters.maxCcdSubsteps = 1;
+    w.integrationParameters.contact_natural_frequency = 48; w.integrationParameters.maxCcdSubsteps = 1;
     this.colPart.clear(); this.shotCol.clear(); this.groundCol = null;
   }
   groundCol: RAPIER.Collider | null = null;
@@ -259,17 +259,18 @@ export class State {
       if (under < (this.parts[b].length > 1 ? 3 : 2)) this.setBst(b, ACTIVE); }
     D.length = 0;
   }
-  /** 每隔几步看一次：活动体附近的层放进物理世界，两秒没人靠近就拿出来 */
+  /** 每隔几步看一次：活动体附近的层放进物理世界，两秒没人靠近就拿出来。马上要碰到的（两步之内）当步放，其余一次最多放两百来件，剩下的下一步接着放，免得松手、出手那一步一口气建两千个碰撞体 */
   wakeCells() {
-    const a = this.act, P = this.pose, lo = this.gLo, hi = this.gHi, t = this.t; lo.fill(1e9); hi.fill(-1e9);
-    // 先把活动体（加上余量）涂到 4 米一格的平面图上，每格记高度范围，再让静止的东西去查
+    const a = this.act, P = this.pose, lo = this.gLo, hi = this.gHi, lo2 = this.uLo, hi2 = this.uHi, t = this.t; lo.fill(1e9); hi.fill(-1e9); lo2.fill(1e9); hi2.fill(-1e9); let room = 220, left = false;
+    // 先把活动体（加上余量）涂到 4 米一格的平面图上，每格记高度范围，再让静止的东西去查。近的一张、急的一张
     for (let n = 0; n < a.length; n++) {
-      const b = a[n], i = b * 7, j = b * 3, m = this.rad[b] + 1.2 + 0.1 * (Math.abs(this.lv[j]) + Math.abs(this.lv[j + 1]) + Math.abs(this.lv[j + 2])); let x = P[i], y = P[i + 1], z = P[i + 2]; if (!this.single[b]) { this.worldCom(b, C3); x = C3[0]; y = C3[1]; z = C3[2]; }
-      const x0 = cl((x - m) / 4 + 32), x1 = cl((x + m) / 4 + 32), z0 = cl((z - m) / 4 + 32), z1 = cl((z + m) / 4 + 32); for (let u = z0; u <= z1; u++) for (let v = x0; v <= x1; v++) { const k = u * 64 + v; if (y - m < lo[k]) lo[k] = y - m; if (y + m > hi[k]) hi[k] = y + m; }
+      const b = a[n], i = b * 7, j = b * 3, v = Math.abs(this.lv[j]) + Math.abs(this.lv[j + 1]) + Math.abs(this.lv[j + 2]), m = this.rad[b] + 1.2 + 0.1 * v, u0 = this.rad[b] + 0.3 + 0.04 * v; let x = P[i], y = P[i + 1], z = P[i + 2]; if (!this.single[b]) { this.worldCom(b, C3); x = C3[0]; y = C3[1]; z = C3[2]; }
+      for (let q = 0; q < 2; q++) { const r = q ? u0 : m, L = q ? lo2 : lo, H = q ? hi2 : hi, x0 = cl((x - r) / 4 + 32), x1 = cl((x + r) / 4 + 32), z0 = cl((z - r) / 4 + 32), z1 = cl((z + r) / 4 + 32); for (let u = z0; u <= z1; u++) for (let w = x0; w <= x1; w++) { const k = u * 64 + w; if (y - r < L[k]) L[k] = y - r; if (y + r > H[k]) H[k] = y + r; } }
     }
-    const near = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => { const x0 = cl(ax / 4 + 32), x1 = cl(bx / 4 + 32), z0 = cl(az / 4 + 32), z1 = cl(bz / 4 + 32); for (let u = z0; u <= z1; u++) for (let v = x0; v <= x1; v++) { const k = u * 64 + v; if (lo[k] < by && hi[k] > ay) return true; } return false; };
-    for (const b of this.blds) { if (!b || b.car) continue; for (const c of b.cells) { if (a.length && near(c.min[0], c.min[1], c.min[2], c.max[0], c.max[1], c.max[2])) { if (c.near < 0) this.cellOn(c, 1); c.near = t; } else if (c.near >= 0 && t - c.near > 1.5) { c.near = -1; this.cellOn(c, 0); } } }
-    const A = this.aabb; for (let b = 0; b < this.nb; b++) { if (!this.alive[b] || this.bst[b] !== FROZEN) continue; const i = b * 6; if (a.length && near(A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) { if (!this.solid[b]) this.bodyOn(b, 1); this.nearT[b] = t; } else if (this.solid[b] && t - this.nearT[b] > 1.5) this.bodyOn(b, 0); }
+    const near = (L: Float32Array, H: Float32Array, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => { const x0 = cl(ax / 4 + 32), x1 = cl(bx / 4 + 32), z0 = cl(az / 4 + 32), z1 = cl(bz / 4 + 32); for (let u = z0; u <= z1; u++) for (let v = x0; v <= x1; v++) { const k = u * 64 + v; if (L[k] < by && H[k] > ay) return true; } return false; };
+    for (const b of this.blds) { if (!b || b.car) continue; for (const c of b.cells) { const m = c.min, M0 = c.max; if (a.length && near(lo, hi, m[0], m[1], m[2], M0[0], M0[1], M0[2])) { if (c.near < 0) { if (room <= 0 && !near(lo2, hi2, m[0], m[1], m[2], M0[0], M0[1], M0[2])) { left = true; continue; } room -= c.parts.length; this.cellOn(c, 1); } c.near = t; } else if (c.near >= 0 && t - c.near > 1.5) { c.near = -1; this.cellOn(c, 0); } } }
+    const A = this.aabb; for (let b = 0; b < this.nb; b++) { if (!this.alive[b] || this.bst[b] !== FROZEN) continue; const i = b * 6; if (a.length && near(lo, hi, A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) { if (!this.solid[b]) { if (room <= 0 && !near(lo2, hi2, A[i], A[i + 1], A[i + 2], A[i + 3], A[i + 4], A[i + 5])) { left = true; continue; } room -= this.parts[b].length; this.bodyOn(b, 1); } this.nearT[b] = t; } else if (this.solid[b] && t - this.nearT[b] > 1.5) this.bodyOn(b, 0); }
+    return left;
   }
   private bodyOn(b: number, v: number) { this.solid[b] = v; this.touchBody(b); for (const p of this.parts[b]) this.touchPart(p); }
   private cellOn(c: Bld['cells'][number], v: number) { for (const p of c.parts) { this.awake[p] = v; this.touchPart(p); for (let k = this.chunk0[p]; k < this.chunk0[p] + this.chunkN[p]; k++) { this.awake[k] = v; if (this.owner[k] === REST) this.touchPart(k); } } }

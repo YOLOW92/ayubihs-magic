@@ -57,7 +57,7 @@ export class Sim {
     s.eps = 1e-6; for (const w of this.waves) if (s.t > w.t0 && (s.t - w.t0) * front(w.q) + 3 < w.q.radius) this.wave(w); while (this.waves.length && this.waves[0].t0 < s.t - KEEP - 5) this.waves.shift(); for (const c of this.cmds) this.run(c); this.cmds.length = 0;
     for (const b of takeShots()) this.shoot(b);
     mk?.push(performance.now()); stepStructure(s); stepFalls(s); if (s.fields.size) stepFields(s, this.step);
-    mk?.push(performance.now()); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); s.settleDisturbed(); if (this.step % 3 === 0 || s.wokeAny) { s.wakeCells(); s.wokeAny = false; }
+    mk?.push(performance.now()); for (const b of s.splitQueue) splitBody(s, b); s.splitQueue.clear(); s.sweep(); s.settleDisturbed(); if (this.step % 3 === 0 || s.wokeAny) s.wokeAny = s.wakeCells();
     mk?.push(performance.now()); s.flush(); for (const b of s.act) if (s.velDirty[b]) s.pushVel(b); if (s.drives.size) stepDrives(s, h);
     s.lv2.set(s.lv1.subarray(0, s.nb * 3)); s.av2.set(s.av1.subarray(0, s.nb * 3)); s.lv1.set(s.lv.subarray(0, s.nb * 3)); s.av1.set(s.av.subarray(0, s.nb * 3));
     s.eps = 0;
@@ -149,7 +149,7 @@ export class Sim {
       if (!s.alive[b]) { s.undone[b] = 0; continue; } const j = b * 3, live = s.bst[b] === ACTIVE; if (s.massDirty[b]) { const x = L[j], y = L[j + 1], z = L[j + 2]; s.recalc(b); L[j] = x; L[j + 1] = y; L[j + 2] = z; }
       if (!live) for (let c = j; c < j + 3; c++) L[c] = A[c] = 0; else s.extraKeys.add(b); for (let c = j; c < j + 3; c++) { V1[c] = V2[c] = L[c]; W1[c] = W2[c] = A[c]; } s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.nearT[b] = s.t; if (live && s.parts[b].length > 1) s.regroup(b);
       // 倒的时候没动过、现在也停着的，物理世界里那份还是对的；停着又没放进去的先不放，等 wakeCells 看附近有没有动静
-      if (!live && !s.undone[b]) continue; s.undone[b] = 0; s.mark(b); if (live) s.solid[b] = 1; else { s.bodyAabb(b); if (!s.rb[b]) s.solid[b] = 0; } s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b);
+      if (!live && !s.undone[b]) continue; s.undone[b] = 0; s.mark(b); if (live) s.solid[b] = 1; else { s.bodyAabb(b); s.nearT[b] = -1e9; /* 附近没动静的，这一步的 wakeCells 就把它撤出去，不白挪一遍 */ if (!s.rb[b]) s.solid[b] = 0; } s.poseDirty[b] = s.velDirty[b] = 1; s.touchBody(b);
     } s.wokeAny = true;
     for (const b of s.blds) if (b) { for (const c of b.cells) if (c.near >= 0) c.near = s.t; b.pending = 0; b.push.n = 0; b.dirty = !b.car && b.sore; if (b.sore) b.hot = s.t + 0.5; }
   }
