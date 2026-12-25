@@ -56,19 +56,19 @@ export function buildWires(ctx: Ctx, spans: Span[], /** 杆上的变压器：掉
   function snap(w: Wire, s: number, now: number, kick: number) {
     if (w.cut >> s & 1) return; push(w, now); w.cut |= 1 << s; w.cutAt = now; w.cutNode = s + (s < SEG / 2 ? 1 : 0); const x = w.x, q = w.q, i = s * 3, dx = x[i + 3] - x[i], dy = x[i + 4] - x[i + 1], dz = x[i + 5] - x[i + 2], l = Math.hypot(dx, dy, dz) || 1, v = kick * H;
     for (let k = 0; k < 4; k++) { const f = v * (1 - k / 4), a = (s - k) * 3, b = (s + 1 + k) * 3, r = () => (rnd() - 0.5) * f * 0.7; if (a >= 0) { q[a] += dx / l * f + r(); q[a + 1] += dy / l * f + r(); q[a + 2] += dz / l * f + r(); } if (b < ND * 3) { q[b] -= dx / l * f + r(); q[b + 1] -= dy / l * f + r(); q[b + 2] -= dz / l * f + r(); } }
-    push(w, now); spit(w, now, 1); if (w.hot && now - dark > 6) { dark = now; ctx.bus.emit('blackout', { pos: [x[i], 0, x[i + 2]], radius: 13, duration: 45 }); }
+    push(w, now); spit(w, now, 1); if (w.hot && now - dark > 6) { dark = now; ctx.bus.emit('blackout', { pos: [x[i], 0, x[i + 2]], radius: 11, duration: 26 }); }
   }
   function spit(w: Wire, now: number, k: number) { if (!w.hot || now - arc < 0.07 && now >= arc) return; arc = now; const i = w.cutNode * 3, p: V3 = [w.x[i], w.x[i + 1], w.x[i + 2]]; ctx.bus.emit('spark', { pos: p, dir: [0, p[1] < 0.6 ? 1 : -1, 0], count: Math.round(38 * k) }); ctx.lights.flash({ pos: [p[0], p[1] + 0.1, p[2]], color: [0.62, 0.78, 1], intensity: 900 * k, range: 15, duration: 0.16 + 0.1 * k, curve: a => (a < 0.05 ? 1 : a < 0.08 ? 0.25 : a < 0.12 ? 0.8 : 0.3) }); }
   const SPIT = [0.28, 0.61, 0.74, 1.3, 1.36, 2.2, 3.5];
   /** 风眼位置：法术一直改同一个数组 */
   const winds = new Map<string, V3>(), hooks = [...new Set(wires.flatMap(w => [w.a, w.b]))].filter(h => h.id >= 0); let tick = 0, was = 0;
   function look(h: Hook) { if (!D.partPose || !D.partPose(h.id, h.k, out)) { h.gone = true; return; } h.gone = false; Q.set(out[3], out[4], out[5], out[6]); h.p.copy(h.l).applyQuaternion(Q); h.p.x += out[0]; h.p.y += out[1]; h.p.z += out[2]; h.moved = (h.p.x - h.home[0]) ** 2 + (h.p.y - h.home[1]) ** 2 + (h.p.z - h.home[2]) ** 2 > 4e-4; }
-  const boom = cans.map(() => -1);
+  const boom = cans.map(() => -1), fire = cans.map(() => -1);
   function burst(now: number) {
     for (let i = 0; i < cans.length; i++) {
       const h = cans[i]; if (boom[i] < 0) { if ((tick + i) % 3) continue; look(h); if (!h.gone && !(h.moved && Math.hypot(h.p.x - h.home[0], h.p.y - h.home[1], h.p.z - h.home[2]) > 0.35)) continue; boom[i] = now; const p: V3 = [h.p.x, h.p.y, h.p.z];
-        ctx.bus.emit('spark', { pos: p, dir: [0, 1, 0], count: 70 }); ctx.bus.emit('spark', { pos: [p[0], p[1] - 0.3, p[2]], dir: [0, -1, 0], count: 45 }); ctx.lights.flash({ pos: p, color: [0.55, 0.85, 1], intensity: 4200, range: 26, duration: 0.5, curve: a => (a < 0.07 ? 1 : a < 0.12 ? 0.2 : a < 0.24 ? 0.9 : Math.max(0, 1 - a * 2)) }); if (now - dark > 6) { dark = now; ctx.bus.emit('blackout', { pos: [p[0], 0, p[2]], radius: 18, duration: 45 }); } }
-      else if (was < boom[i] + 1.5 && now >= boom[i] + 1.5) { look(h); ctx.bus.emit('ignite', { pos: [h.p.x, h.gone ? D.groundHeight(h.p.x, h.p.z) : h.p.y, h.p.z], radius: 0.8, duration: 9 }); }
+        ctx.bus.emit('spark', { pos: p, dir: [0, 1, 0], count: 70 }); ctx.bus.emit('spark', { pos: [p[0], p[1] - 0.3, p[2]], dir: [0, -1, 0], count: 45 }); ctx.lights.flash({ pos: p, color: [0.55, 0.85, 1], intensity: 4200, range: 26, duration: 0.5, curve: a => (a < 0.07 ? 1 : a < 0.12 ? 0.2 : a < 0.24 ? 0.9 : Math.max(0, 1 - a * 2)) }); if (now - dark > 6) { dark = now; ctx.bus.emit('blackout', { pos: [p[0], 0, p[2]], radius: 14, duration: 34 }); } }
+      else if (fire[i] < 0 && now > boom[i] + 0.6 && now < boom[i] + 14) { if ((tick + i) % 4) continue; const y0 = h.p.y; look(h); const g = D.groundHeight(h.p.x, h.p.z); if (!h.gone && (h.p.y > g + 1.6 || Math.abs(h.p.y - y0) > 0.05)) continue; /* 落了地、不动了才起火，还在天上转的不烧 */ fire[i] = now; ctx.bus.emit('ignite', { pos: [h.p.x, h.gone ? g : h.p.y, h.p.z], radius: 0.8, duration: 9 }); }
     }
   }
   function step(w: Wire, now: number) {
@@ -96,7 +96,7 @@ export function buildWires(ctx: Ctx, spans: Span[], /** 杆上的变压器：掉
   B.on('explosion', e => { if (live()) gust(e.pos, e.radius * 2.6 + 3, 17 * Math.cbrt(e.strength), ctx.time.now, e.radius * 0.62); });
   B.on('collapse', e => { if (live() && e.mass > 40) gust(e.pos, Math.max(e.size[0], e.size[2]) * 0.5 + 9, 3.5, ctx.time.now, 0); });
   B.on('spell', e => { if (e.id !== 'wind' && e.id !== 'firestorm') return; if (e.phase === 'end') winds.delete(e.id); else winds.set(e.id, e.pos); });
-  B.on('reset', () => { winds.clear(); head = 0; Fw.fill(-1); arc = -9; dark = -99; boom.fill(-1); for (const w of wires) rest(w); });
+  B.on('reset', () => { winds.clear(); head = 0; Fw.fill(-1); arc = -9; dark = -99; boom.fill(-1); fire.fill(-1); for (const w of wires) rest(w); });
   function rest(w: Wire) { if (w.live) { drawCalm(w); mark(w, 0, 0, 0); aa.addUpdateRange(w.i * RP * 8, RP * 8); aa.needsUpdate = true; } w.live = w.awake = false; w.cut = 0; w.pinA = w.pinB = true; w.last = w.next = -1; w.cutAt = -1; w.still = 0; }
   /** 倒流：读历史。读到第一帧之前就接回原样 */
   function back(w: Wire, now: number) {
@@ -109,7 +109,7 @@ export function buildWires(ctx: Ctx, spans: Span[], /** 杆上的变压器：掉
   return {
     tris: ix.length / 3,
     update() {
-      const now = ctx.time.now, rew = ctx.time.rewinding; tick++; count = 0; if (rew) { for (const w of wires) back(w, now); wasRew = true; was = now; return; } if (wasRew) { wasRew = false; winds.clear(); for (const h of hooks) look(h); for (let i = 0; i < boom.length; i++) if (boom[i] > now) boom[i] = -1; for (const w of wires) resume(w, now); acc = 0; }
+      const now = ctx.time.now, rew = ctx.time.rewinding; tick++; count = 0; if (rew) { for (const w of wires) back(w, now); wasRew = true; was = now; return; } if (wasRew) { wasRew = false; winds.clear(); for (const h of hooks) look(h); for (let i = 0; i < boom.length; i++) { if (boom[i] > now) boom[i] = -1; if (fire[i] > now) fire[i] = -1; } for (const w of wires) resume(w, now); acc = 0; }
       for (let i = 0; i < hooks.length; i++) { const h = hooks[i]; if (h.moved || h.gone || (tick + i) % 3 === 0) look(h); }
       if (winds.size && tick % 6 === 0) for (const p of winds.values()) for (const w of wires) if (!w.awake) { calm(w, 0.5, P); if (Math.hypot(P.x - p[0], P.z - p[2]) < 24) wake(w, now); }
       for (const w of wires) {

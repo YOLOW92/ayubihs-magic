@@ -160,8 +160,8 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
   al=a.rgb*pal*(1.+fr*.18); ro=clamp(a.a*LP.z,.04,1.); cMet=LP.y; al*=.82+.36*n1.r; cE=al*vC.b*uEmis.z*(li==31&&abs(fr+.25)<.1?1.:pw); /* 种子小数落在四分之一处 = 自带电瓶（车灯），停电不灭 */
   if(li==21){ ro=.055+.10*vC.g*n1.r; cMet=0.; nm*=.35; } /* 车漆：清漆层决定高光，底色只管漫射 */
   if(li==19&&fr>.47){ // 垃圾袋的薄膜（种子小数 .985）：奶白半透，贴着东西的地方（COLOR_0.g）透出里面的纸、纸箱、瓶子；细碎的皱
-   vec4 q1=texture(tNoise,vM*1.9+bk*.31), q2=texture(tNoise,vM*vec2(5.3,2.1)); vec3 c=q1.r>.52?vec3(.60,.59,.56):vec3(.34,.23,.13); if(q1.b>.60) c=q1.a>.5?vec3(.10,.24,.42):vec3(.46,.10,.07); if(q1.g<.40) c=vec3(.05,.055,.06);
-   al=mix(vec3(.50,.52,.53)*(.75+.35*pal)*(.8+.4*n1.r),c,smoothstep(.10,.72,vC.g+(q1.a-.5)*.5)*.72); nm=(q2.rg-.5)*.9; ro=.17+.16*q2.b; } }
+   vec2 q1=texture(tNoise,vM*1.9+bk*.31).rg, q3=texture(tNoise,vM*2.6+bk*.17+.37).rg; vec4 q2=texture(tNoise,vM*vec2(5.3,2.1)); vec3 c=mix(vec3(.33,.23,.14),vec3(.56,.55,.52),smoothstep(.46,.55,q1.r)); c=mix(c,q3.r>.5?vec3(.13,.21,.33):vec3(.36,.13,.10),smoothstep(.56,.60,q3.g)); c=mix(c,vec3(.06,.065,.07),smoothstep(.42,.37,q1.g));
+   al=mix(vec3(.50,.52,.53)*(.75+.35*pal)*(.8+.4*n1.r),c,smoothstep(.10,.72,vC.g+(q3.r-.5)*.5)*.66); nm=(q2.rg-.5)*.9; ro=.17+.16*q2.b; } }
  float por=LP.w, ex=vC.a*uWet;
  // 脏污：流挂 + 角落积灰
  float dg=li==19&&fr>.47?.12:vC.g; if(dg>.003){ float m=smoothstep(1.02-dg*.75,1.35-dg*.45,n2.r*.62+n1.b*.45+(1.-vC.r)*.35); al=mix(al,al*vec3(.34,.31,.27),m*.85); ro=mix(ro,.85,m*.5); }

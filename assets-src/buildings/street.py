@@ -91,7 +91,9 @@ def film(name, sdc, both=False, y0=0.):
     for t in F:
         P = V[t]
         if np.linalg.norm(newell(P)) < 1e-9: continue
-        A = mk(P, N[t]); g = newell(P); A = A if g @ N[t].sum(0) > 0 else A[::-1].copy(); uvbox(A, unit(g), np.zeros(3)); k = C[t] if g @ N[t].sum(0) > 0 else C[t][::-1]; A[:, 9] = k * .8; fs.append(Face(A, PLASTIC, sdc, 'film'))
+        w = np.arctan2(P[:, 0], P[:, 2]); w = np.where(w < w.max() - math.pi, w + 2 * math.pi, w)
+        A = mk(P, N[t]); g = newell(P); A = A if g @ N[t].sum(0) > 0 else A[::-1].copy(); o = slice(None) if g @ N[t].sum(0) > 0 else slice(None, None, -1); A[:, 6] = w[o] * .28; A[:, 7] = -P[o, 1] + .35 * np.hypot(P[o, 0], P[o, 2]); k = C[t][o];   # 绕着袋子展开，花纹才连得上
+        A[:, 9] = k * .8; fs.append(Face(A, PLASTIC, sdc, 'film'))
         if both: B = A[::-1].copy(); B[:, 3:6] *= -1; fs.append(Face(B, PLASTIC, sdc, 'film'))
     c = Comp(fs, False); return c
 def wad(r, R_, lay=FABRIC, seed=sd(0)):
@@ -127,7 +129,8 @@ def trash():
         h = r.uniform(.010, .022); t, u, a = r.uniform(-.03, .03), r.uniform(-.03, .03), r.uniform(-5, 5); w, dd = r.uniform(.28, .36), r.uniform(.22, .27); s_ = sd(4 if r.random() < .75 else 6, r.uniform(.1, .9)); cb += [k.xf(rot('y', a), (t, y, u)) for k in (box(-w, w, 0, h, -dd, dd, FABRIC, 0, {'+x': SHUTTER, '-x': SHUTTER}, seed=s_), box(-w, w, h, h + .0015, -.004, .004, PLASTIC, 0, seed=sd(2)))]; y += h + .003
     cb += [card([(-.12, y + .0005, .16), (.12, y + .0005, .16), (.12, y + .0005, .04), (-.12, y + .0005, .04)], pack(18, 0.)), tube([(-.37, y * .4, 0), (-.365, y + .004, .0), (.365, y + .004, .0), (.37, y * .4, 0)], .004, 4, PLASTIC, WH_), tube([(0, y * .4, -.28), (0, y + .004, -.272), (0, y + .004, .272), (0, y * .4, .28)], .004, 4, PLASTIC, WH_)]
     A.proto('cardboard', 'prop', 'wood', cb, .15, 'box', 3, mass=6, cap=FABRIC); A.protos['cardboard'].cells = 1
-    for n, x, z, yw in (('bag_a', -.44, 0, 10), ('bag_b', .12, .1, 80), ('bag_c', -.12, -.45, 200), ('bag_a', .57, -.30, 140), ('bag_b', -.62, -.47, 30), ('bag_c', .64, .3, 300)): A.put(n, (x, 0, z), yw)
+    # 每袋各是一个物体（split_trash 另写成单件资产），所以彼此不能叠进去；一袋搁在纸箱上
+    for n, x, z, yw in (('bag_a', -.56, .06, 10), ('bag_b', 0, 0, 80), ('bag_c', -.28, -.50, 200), ('bag_a', .56, -.08, 140), ('bag_b', .26, -.56, 30), ('bag_c', -.82, -.42, 300)): A.put(n, (x, 0, z), yw)
     bake0 = A.bake
     def bake(**k):   # 烘完把同一点在各个三角形上的遮蔽抹平，不然一片片三角形明暗不一
         bake0(**k)
@@ -135,7 +138,11 @@ def trash():
             fs = A.protos[n].faces(); V = np.concatenate([f.A for f in fs]); _, inv = np.unique(np.round(V[:, :3], 4), axis=0, return_inverse=True); inv = inv.reshape(-1); cnt = np.bincount(inv); M = np.stack([np.bincount(inv, V[:, c]) / cnt for c in (8, 9, 11)], 1)[inv]; o = 0
             for f in fs: f.A[:, [8, 9, 11]] = M[o:o + len(f.A)]; o += len(f.A)
     A.bake = bake
-    A.put('bag_a', (-.12, .27, -.12), 250, R=rot('y', 250) @ rot('x', 14)); A.put('cardboard', (.05, 0, .66), 12); return A
+    A.put('bag_a', (.05, .168, .62), 250); A.put('cardboard', (.02, 0, .62), 12); return A
+def split_trash():
+    """把 trash.json 里的四种件各写一份单件资产，共用 trash.glb：trash_a、trash_b、trash_c、trash_box"""
+    d = os.environ.get('CITY_OUT') or os.path.join(ROOT, 'public/assets/city'); J = json.load(open(os.path.join(d, 'trash.json')))
+    for p, n in (('bag_a', 'trash_a'), ('bag_b', 'trash_b'), ('bag_c', 'trash_c'), ('cardboard', 'trash_box')): h = J['protos'][p]['half']; json.dump(dict(name=n, glb='trash.glb', size=[round(2 * x, 4) for x in h], protos={p: J['protos'][p]}, pieces=[dict(p=p, t=[0, h[1], 0], floor=0)], links=[]), open(os.path.join(d, n + '.json'), 'w'), separators=(',', ':'))
 
 def bicycle():
     A = Asset('bicycle'); fr = sd(4); R_ = .33; wb = .55; AL = lambda pts, r, n=6: tube(pts, r, n, CAR, sd(2))
@@ -370,4 +377,4 @@ def bollard():
 
 if __name__ == '__main__':
     F_ = dict(lamp=lamp, signal=lambda: signal('signal', 1), signal_l=lambda: signal('signal_l', -1), guardrail=guardrail, utility_pole=utility_pole, vending=vending, vending_b=lambda: vending('vending_b', sd(0), 9, 9), trash=trash, bicycle=bicycle, cone=cone, planter=planter, stand_sign=stand_sign, phone_booth=phone_booth, dist_box=dist_box, bus_stop=bus_stop, road_sign=road_sign, crates=crates, pots=pots, nobori=nobori, postbox=postbox, recycle_bin=recycle_bin, bollard=bollard, scooter=scooter)
-    for n in sys.argv[1:] or F_: F_[n]().finish(3)
+    for n in sys.argv[1:] or F_: F_[n]().finish(3); n == 'trash' and split_trash()
