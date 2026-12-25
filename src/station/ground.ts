@@ -1,16 +1,18 @@
 // 车站动街区地面的三处：三张图打补丁、地铁口高度表往下挖、地面网格开洞。都是纯函数，只在 station=1 时由街区的 ground.ts 调
 // 数据：public/assets/station/{patch.json,mark,field,glow}.png 由 assets-src/station/patch.py 生成；洞口和坡面在 plan.json 的 clear.ground、clear.dig
 import * as THREE from 'three';
+import type { Pixels } from '../load/jobs';
 import plan from './plan.json';
 const BASE = import.meta.env.BASE_URL + 'assets/station/';
 export type GroundMap = 'mark' | 'field' | 'glow';
 let meta: Promise<Record<GroundMap, [number, number, number, number]>> | null = null;
-/** 把补丁贴到原图上，返回新图（原图随即释放）。像素原样搬，不做色彩转换 */
-export async function patchMap(name: GroundMap, img: ImageBitmap): Promise<ImageBitmap> {
+/** 把补丁贴到原图上，返回像素数组（原图随即释放）。像素原样搬，不做色彩转换，避开 Windows 离屏画布跨上下文转 ImageBitmap 的兼容问题 */
+export async function patchMap(name: GroundMap, img: ImageBitmap): Promise<Pixels> {
   meta ??= fetch(BASE + 'patch.json').then(r => { if (!r.ok) throw new Error('patch.json ' + r.status); return r.json(); });
   const [m, r] = await Promise.all([meta, fetch(BASE + name + '.png')]); if (!r.ok) throw new Error(`${name}.png ${r.status}`);
-  const p = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d', { alpha: false })!;
-  g.globalCompositeOperation = 'copy'; g.drawImage(img, 0, 0); g.globalCompositeOperation = 'source-over'; g.drawImage(p, m[name][0], m[name][1]); img.close(); p.close(); return c.transferToImageBitmap();
+  const w = img.width, h = img.height, p = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), g = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
+  g.globalCompositeOperation = 'copy'; g.drawImage(img, 0, 0); g.globalCompositeOperation = 'source-over'; g.drawImage(p, m[name][0], m[name][1]);
+  const data = new Uint8Array(g.getImageData(0, 0, w, h).data.buffer); img.close(); p.close(); return { w, h, data };
 }
 const [X0, Z0, X1, Z1] = plan.clear.ground, DIG = plan.clear.dig;
 /** 洞里某处的地面高度（米），比踏面低一掌，人踩的是楼梯构件 */

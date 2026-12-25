@@ -57,7 +57,7 @@ vec3 transformed = vec3(xz.x, d2.z + .006 + max(up, 0.) - (1. - position.y) * d3
 // 路面上的焦痕、霜、积灰、水渍也要接到翘起的板上：按板块落平时的位置取，数据和渲染模块的贴花是同一份（地裂贴花除外）
 const SLAB_DECAL = /* glsl */`
 uniform sampler2D tDecals; uniform sampler2DArray tDecalA; uniform int uDecN;
-void slabDecals(vec3 P, inout vec3 al, inout float ro) { ivec2 c; if (uDecN < 1 || !gridCell(P, c)) return; for (int t = 2; t < 4; t++) { uvec4 q = texelFetch(tGrid, ivec2(c.x * 4 + t, c.y), 0); for (int k = 0; k < 4; k++) { if (q[k] == 255u) return; int id = int(q[k]);
+void slabDecals(vec3 P, inout vec3 al, inout float ro) { ivec2 c; if (uDecN < 1 || !gridCell(P, c)) return; for (int t = 2; t < 4; t++) { uvec4 q = gridSlot(c, t); for (int k = 0; k < 4; k++) { if (q[k] == 255u) return; int id = int(q[k]);
   vec4 a = texelFetch(tDecals, ivec2(id, 0), 0), b = texelFetch(tDecals, ivec2(id, 1), 0), e = texelFetch(tDecals, ivec2(id, 2), 0); vec2 d = P.xz - a.xz; float kd = floor(b.w), r = length(d) / a.w; if (r >= 1. || b.y < .5 || abs(P.y - a.y) > 1. + a.w * .3 || (kd > 1.5 && kd < 2.5)) continue;
   float age = e.y > 0. ? clamp((uNow - e.x) / e.y, 0., 1.) : 1., cs = cos(e.z * 6.2831853), sn = sin(e.z * 6.2831853); age = 1. - (1. - age) * (1. - age); vec3 m = texture(tDecalA, vec3(mat2(cs, sn, -sn, cs) * (vec2(d.x, -d.y) / a.w) * .5 + .5, kd)).rgb;
   if (kd < .5) { float s = smoothstep(1. - age, 1.12 - age, m.r); al = mix(al, vec3(.012, .011, .010) * (1. + m.g * 2.), s * .93); ro = mix(ro, .92, s * .8); }

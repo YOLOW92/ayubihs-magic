@@ -19,7 +19,7 @@ void aggregate(vec2 p, float px, float k, vec3 T, vec3 B, inout vec3 al, inout v
   vec3 st=mix(mix(vec3(.23,.225,.215),vec3(.37,.355,.33),fract(h*29.)),vec3(.30,.23,.17),step(.82,fract(h*7.))); al=mix(al,mix(st,al*.50,hole),m*on*(.35+.45*fract(h*11.))); vec2 g=c.xy/max(r,.05)*mix(.75,-.9,hole); nw=normalize(nw+(T*g.x+B*g.y)*m*on*.5); }
  ro=mix(ro,.95,k); }
 /** 离这一件挨过的几下爆炸有多近，0..1 */
-float hitNear(){ if(vHit.x<0.) return 0.; float r=0.; for(int k=0;k<4;k++){ int id=int(vHit[k]); if(id<0) break; vec4 a=texelFetch(tHits,ivec2(id,0),0), b=texelFetch(tHits,ivec2(id,1),0), c=texelFetch(tHits,ivec2(id,2),0); if(uNow<c.x||c.y>.5) continue; vec3 u=b.xyz-a.xyz; float t=clamp(dot(vRest-a.xyz,u)/max(dot(u,u),1e-6),0.,1.); r=max(r,1.-length(vRest-a.xyz-u*t)/a.w); } return clamp(r,0.,1.); }
+float hitNear(){ if(vHit.x<0.) return 0.; float r=0.; for(int k=0;k<4;k++){ int id=int(vHit[k]); if(id<0) break; vec4 a=texelFetch(tDecals,ivec2(id,3),0), b=texelFetch(tDecals,ivec2(id,4),0), c=texelFetch(tDecals,ivec2(id,5),0); if(uNow<c.x||c.y>.5) continue; vec3 u=b.xyz-a.xyz; float t=clamp(dot(vRest-a.xyz,u)/max(dot(u,u),1e-6),0.,1.); r=max(r,1.-length(vRest-a.xyz-u*t)/a.w); } return clamp(r,0.,1.); }
 void wreck(int li, float fr, vec3 gW, vec3 P, inout vec3 al, inout vec3 nw, inout float ro, inout vec3 em, inout float met){
  vec2 gx=dFdx(vM), gy=dFdy(vM); float k=vBox.w, w=vWear; if(uDetail<.5||!(li<8||li==17||li==22||li==23||li==24)||(k<.01&&w<.1&&li!=2)) return;
  float hard=li==17||li==23||li==24?0.:1., px=max(length(gx),length(gy)); vec3 T=normalize(abs(gW.y)>.8?cross(gW,vec3(1.,0.,0.)):cross(vec3(0.,1.,0.),gW)), B=cross(gW,T);
