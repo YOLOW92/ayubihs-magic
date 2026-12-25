@@ -38,7 +38,7 @@ export function create(_: Ctx): System {
   /** 接线扯断后的亮度：路灯、灯箱离了原地就闪 0.3 到 0.6 秒再灭；车自带电瓶，翻过去灯还亮，扫着街面 */
   const alive = (ctx: Ctx, w: Watch) => flick(ctx.time.now - w.deadAt, ctx.time.now, w.seed);
   function flick(a: number, now: number, seed: number): number { if (a < 0) return 1; const len = 0.3 + 0.3 * seed; return a > len ? 0 : hash(Math.floor(now * 22) + seed * 91) > 0.4 + a / len * 0.35 ? 0.9 : 0.06; }
-  /** 楼塌了，挂在上面的招牌灯、射灯跟着灭。一帧看八分之一 */
+  /** 楼塌了，挂在上面的招牌灯、射灯跟着灭。一帧看十二分之一 */
   function hung(ctx: Ctx, l: Lamp) { const o = l.on!; if (ctx.time.rewinding) { if (o.dead > ctx.time.now) o.dead = Infinity; return; } if (ctx.destruction.standing!(o.id, o.at)) o.dead = Infinity; else if (o.dead === Infinity) o.dead = ctx.time.now; }
   function lights(ctx: Ctx) { const now = ctx.time.now, dark = outages() > 0; for (const l of lamps) { let v = l.k * (l.car || !dark ? 1 : powerAt(l.x, l.z, now)); if (l.w && l.w.deadAt !== Infinity) v *= flick(now - l.w.deadAt, now, l.w.seed); if (l.on && l.on.dead !== Infinity) v *= flick(now - l.on.dead, now, hash(l.x)); if (v !== l.last) { l.last = v; l.h.intensity = v; } } }
   function lamp(ctx: Ctx, pos: V3, color: V3, k: number, range: number, w: Watch | null, o: { dir?: V3; angle?: number; car?: boolean; on?: Lamp['on'] } = {}) {
@@ -84,7 +84,7 @@ export function create(_: Ctx): System {
       queueMicrotask(() => { const game = (window as unknown as { __game?: { views?: Record<string, View> } }).__game; if (game) game.views = layout.views; });
     },
     update(ctx) {
-      updatePower(ctx); tick++; for (let i = 0; i < watch.length; i++) { const w = watch[i]; if (w.moved || (tick + i) % 4 === 0) check(ctx, w); } for (let i = tick % 8; i < lamps.length; i += 8) if (lamps[i].on) hung(ctx, lamps[i]); lights(ctx);
+      updatePower(ctx); tick++; for (let i = 0; i < watch.length; i++) { const w = watch[i]; if (w.moved || (tick + i) % 4 === 0) check(ctx, w); } for (let i = tick % 12; i < lamps.length; i += 12) if (lamps[i].on) hung(ctx, lamps[i]); lights(ctx);
       signals?.update();
     },
     late() { life?.update();

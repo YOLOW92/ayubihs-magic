@@ -81,8 +81,8 @@ void main() {`)
 export interface Far { group: THREE.Group; tris: number; material: THREE.MeshStandardMaterial }
 export async function buildFar(ctx: Ctx): Promise<Far> {
   const [buf, meta] = await Promise.all([bin('far.bin.gz'), json<Meta>(BASE + 'far.json')]); const group = new THREE.Group(), material = farMaterial(); let tris = 0; group.name = 'far';
-  // 顶点合成一份，三角形按绕路口的方位分成十四瓣：人总在中间，镜头只看得见其中四五瓣，剩下的整瓣剔掉
-  const N = meta.chunks.reduce((s, c) => s + c.n, 0), SEC = 14, sec: number[][] = Array.from({ length: SEC }, () => []), pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), at = new Uint8Array(N * 4), nor = new Int8Array(N * 4); let o = 0;
+  // 顶点合成一份，三角形按绕路口的方位分成九瓣：人总在中间，镜头只看得见其中三四瓣，剩下的整瓣剔掉
+  const N = meta.chunks.reduce((s, c) => s + c.n, 0), SEC = 9, sec: number[][] = Array.from({ length: SEC }, () => []), pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), at = new Uint8Array(N * 4), nor = new Int8Array(N * 4); let o = 0;
   for (const c of meta.chunks) {
     const n = c.n, p = new Int16Array(buf, c.off, n * 3), u = new Int16Array(buf, c.off + n * 6, n * 2), a = new Uint8Array(buf, c.off + n * 10, n * 4), r = new Int8Array(buf, c.off + n * 14, n * 3), d = new Int32Array(buf, c.ioff, c.i), idx = new Uint32Array(c.i);
     for (let i = 0, k = o; i < n; i++, k++) { for (let q = 0; q < 3; q++) { pos[k * 3 + q] = p[q * n + i] * meta.scale; nor[k * 4 + q] = r[q * n + i]; } uv[k * 2] = u[i] * meta.uvScale; uv[k * 2 + 1] = u[n + i] * meta.uvScale; for (let q = 0; q < 4; q++) at[k * 4 + q] = a[q * n + i]; }

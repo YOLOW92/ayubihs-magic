@@ -66,7 +66,7 @@ export function createLife(ctx: Ctx, trees: Tree[], sets: TreeSet[], stump: THRE
       let any = false; const touched = [false, false, false];
       for (let i = 0; i < trees.length; i++) { const t = trees[i], L = live[i]; if (L.busy || (tick + i) % 6 === 0) { const was = L.busy; solve(t, i, L, n); if (was || L.busy) touched[t.proto] = true; } const d = Math.hypot(t.home.x - cx, t.home.y + 3 - cy, t.home.z - cz), near = d < (L.near ? NEAR + 2 : NEAR); if (near !== L.near) { L.near = near; dirtyOrder = true; } }
       if (dirtyOrder) { touched.fill(true); dirtyOrder = false; }
-      sets.forEach((s, k) => { if (!touched[k]) return; any = true; let a = 0, b = 0; for (const t of s.mine) { const L = live[at.get(t)!]; if (L.near) write(s.near, a++, L); else write(s.far, b++, L); } s.near.n = a; s.far.n = b; for (const t of s.mine) { const L = live[at.get(t)!]; if (L.near) write(s.far, b++, L); } flush(s.near); flush(s.far); }); void any; void stump;
+      sets.forEach((s, k) => { if (!touched[k]) return; any = true; let a = 0, b = 0; for (const t of s.mine) { const L = live[at.get(t)!]; if (L.near) write(s.near, a++, L); else write(s.far, b++, L); } s.near.n = a; s.far.n = b; for (const t of s.mine) { const L = live[at.get(t)!]; if (L.near) write(s.far, b++, L); } s.near.im[0].visible = s.near.im[1].visible = a > 0; if (a) flush(s.near); flush(s.far); }); void any; void stump;
     },
     stats: () => ({ 倒: live.filter(L => L.deadAt !== Infinity).length, 烧: live.filter(L => L.burn).length }), live, fly,
   };
