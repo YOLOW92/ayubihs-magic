@@ -71,29 +71,29 @@ void main() {
   if (f0 < 0.) discard; { float u0 = max(f0 - 1., 0.) / float(C), u1 = min(f1 + 2., float(C)) / float(C); u0 *= .3 + .7 * u0; u1 *= .3 + .7 * u1; float w = s1 - s0; s1 = s0 + w * u1; s0 += w * u0; }
   float len = length(D), n0 = float(uSteps), Tr = 1., W = 0., Z = 0., ph0 = fract(uNow / 1.7), ph1 = fract(ph0 + .5), wt = abs(ph0 * 2. - 1.); vec3 Lo = vec3(0.), sky = vZen * .58 + vMid * .52; float drift = uNow * .011;
   // 空处迈大步；一步里就要挡掉大半的地方退回去缩成小步，云的表面才是细的，不是一层层切片
-  float span = s1 - s0, bs = span / n0 * 1.35, s = s0 + bs * .5 * dith, st = bs * .5; bool thick = false; 
+  float span = s1 - s0, bs = span / n0 * 1.35, st = min(bs * .5, (1.2 + .2 * s0 * len) / len), s = s0 + st * dith; bool thick = false; 
   for (int i = 0; i < uSteps; i++) {
-    if (s > s1) break; float big = bs * (.5 + (s - s0) / span), dt = st * len; vec3 P = O + D * s; vec2 q = P.xz / ${SPAN}. + .5; vec4 A = textureLod(tM0, q, 0.); float rho = A.x, h = A.y / max(rho, 1e-4); if (rho < .004 || P.y > h * 2.1 + 1.2) { s += st; st = min(st * 1.8, big); thick = false; continue; }
+    if (s > s1) break; float big = bs * (.5 + (s - s0) / span), dt = st * len; if (i < 8) big = min(big, (1.2 + .2 * s * len) / len); /* 近处的边不许一步跨过去 */ vec3 P = O + D * s; vec2 q = P.xz / ${SPAN}. + .5; vec4 A = textureLod(tM0, q, 0.); float rho = A.x, h = A.y / max(rho, 1e-4); if (rho < .004 || P.y > h * 2.1 + 1.2) { s += st; st = min(st * 1.8, big); thick = false; continue; }
     vec4 B = textureLod(tM1, q, 0.) / rho; float e = B.a; vec2 v = A.zw / rho; float yh = P.y / h;
     // 大包顺着尘走的方向挪，两个相位轮流淡入淡出；慢下来以后自然停住
     vec3 k = P * vec3(.056, .074, .056) + vec3(0., -uNow * .020, drift), kv = vec3(v.x, -1.2 * length(v) * .35, v.y) * .056 * 1.7; vec4 n1 = mix(textureLod(tN3, k - kv * (ph0 - .5), 0.), textureLod(tN3, k + vec3(.37, .11, .53) - kv * (ph1 - .5), 0.), wt);
     float fine = clamp(1.35 - dt * .55, 0., 1.); vec4 n2 = textureLod(tN3, P * vec3(.19, .22, .19) - vec3(v.x, .5, v.y) * .012 * uNow * 0. + vec3(drift * 2.3, -uNow * .05, .2), 0.); float n = n1.r * .74 + (n2.r * .6 + n2.g * .4) * .26 * mix(.6, 1., fine) + .13 * (1. - mix(.6, 1., fine));
     n = mix(n, n2.r * .55 + n2.g * .45, smoothstep(2.6, .7, h) * mix(.35, 1., fine)); n = clamp((n - .5) * 1.75 + .5, 0., 1.); // 矮的、小的一团，包也要小
     // 轮廓：前沿半腰往前拱、顶上往后倒，顶面和前沿都被大包啃成菜花边
-    float nose = .055 * (1. - pow(abs(yh - .32) * 1.5, 2.)), ed = smoothstep(.27, .345, e + nose + (n - .5) * .50), tp = smoothstep(1.06, .84, yh + (.5 - n) * 1.5);
+    float nose = .055 * (1. - pow(abs(yh - .32) * 1.5, 2.)), ed = smoothstep(.27, .345, e + nose + (n - .5) * mix(.26, .50, smoothstep(.0, .3, yh))), tp = smoothstep(1.06, .84, yh + (.5 - n) * 1.5);
     float in_ = smoothstep(.45, .95, e), gap = mix(1., .06 + 2.3 * smoothstep(.42, .80, n1.a * .62 + n * .42), in_); float dens = rho * ed * tp * gap;
     dens += .028 * min(1., rho * 9.) * smoothstep(.40, .8, e) * exp(-P.y / (h * 2.4 + 1.2)) * (.45 + 1.1 * n1.a); // 沉下去以后还飘着的那层薄的
     float dl = s * len; { float cap = mix(uEye.z, uEye.y, smoothstep(3.5, 10., dl)); dens *= mix(1., min(1., cap * 1.7 / max(rho, .05)), uEye.x); } /* 按比例压，不是削平：压完仍然一团一团有浓淡 */ { vec3 w = P - uPl.xyz; w.y *= .5; dens *= 1. - uPl.w * exp(-dot(w, w) * .16); } if (dens < .0015) { s += st; st = min(st * 1.6, big); continue; }
     if (!thick && dens * dt > .8 && dt > .5) { thick = true; s = max(s0, s - st * .7); st = max(st * .28, .45 / len); continue; } thick = true;
     float al = 1. - exp(-dens * dt), open = exp(-max(h * (1.02 + (n - .5) * 1.1) - P.y, 0.) * min(rho, 1.) * .33), sh = mix(.30, 1.55, mix(n1.b, n2.b, .3 * fine)); sh = mix(sh, 1., in_ * .35);
     vec4 li = litAt(q, P.y); li.a = pow(li.a, .55); /* 水泥灰反照率高，光在里面来回散射好多次，比只算一次亮得多，背阴处也不黑 */ vec3 L = sky * li.a * 1.18 * (.20 + .88 * open) * sh + vMid * (.15 + .11 * uEye.x) * li.a; if (uFlash.w > .01) L += vec3(.72, .82, 1.) * uFlash.w * .8 * li.a * (.25 + .75 * open) * sh;
-    vec3 g = li.rgb * uEye.w; g /= 1. + max(g.r, max(g.g, g.b)) * .17; float gl = dl < 16. ? smoothstep(.70, .92, n2.g) * 2.2 * (1. - dl / 16.) : 0.; L += g * (mix(.45, 1.35, mix(n1.b, n2.b, .35)) + gl);
+    vec3 g = li.rgb * uEye.w; g /= 1. + max(g.r, max(g.g, g.b)) * .21; float gl = dl < 16. ? smoothstep(.70, .92, n2.g) * 2.2 * (1. - dl / 16.) : 0.; L += g * (mix(.45, 1.35, mix(n1.b, n2.b, .35)) + gl);
     Lo += Tr * al * B.rgb * L; W += Tr * al; Z += Tr * al * s; Tr *= 1. - al; if (Tr < .012) break; s += st; st = min(max(st * 1.25, min(.75 / dens, 6.) / len), big); }
   if (W < .003) discard; o = fogged(Lo, 1. - Tr, O + D * (Z / W)); }`;
 
-/** 三分之一分辨率画好的尘放大进特效层：四个邻居按深度像不像加权，人和车的边不糊 */
+/** 三分之一分辨率画好的尘放大进特效层：九个邻居按深度像不像加权：起步抖动的花纹正好三乘三一循环，这样抹得最干净，人和车的边也不糊 */
 const upF = /* glsl */`${HEAD} uniform sampler2D tDepth, tLow; uniform vec2 uRes; uniform float uHasDepth; out vec4 o; float Z(vec2 uv) { return uHasDepth > .5 ? texelFetch(tDepth, ivec2(uv * vec2(textureSize(tDepth, 0))), 0).r : 400.; }
-void main() { vec2 L = vec2(textureSize(tLow, 0)), uv = gl_FragCoord.xy / uRes, q = uv * L - .5, b = floor(q), f = q - b; float z = Z(uv), ws = 1e-5; vec4 s = vec4(0.); for (int i = 0; i < 4; i++) { vec2 k = vec2(i & 1, i >> 1), p = clamp(b + k, vec2(0.), L - 1.); vec4 c = texelFetch(tLow, ivec2(p), 0); float w = (k.x > .5 ? f.x : 1. - f.x) * (k.y > .5 ? f.y : 1. - f.y) / (.04 + abs(Z((p + .5) / L) - z) / z) + 1e-4; s += c * w; ws += w; } o = s / ws; if (o.a < .003) discard; }`;
+void main() { vec2 L = vec2(textureSize(tLow, 0)), uv = gl_FragCoord.xy / uRes, q = uv * L - .5, b = floor(q + .5), f = q - b; float z = Z(uv), ws = 1e-5; vec4 s = vec4(0.); vec3 wx = vec3(.5 * (.5 - f.x) * (.5 - f.x), .75 - f.x * f.x, .5 * (.5 + f.x) * (.5 + f.x)), wy = vec3(.5 * (.5 - f.y) * (.5 - f.y), .75 - f.y * f.y, .5 * (.5 + f.y) * (.5 + f.y)); for (int i = 0; i < 9; i++) { ivec2 k = ivec2(i % 3, i / 3); vec2 p = clamp(b + vec2(k) - 1., vec2(0.), L - 1.); vec4 c = texelFetch(tLow, ivec2(p), 0); float w = wx[k.x] * wy[k.y] / (.05 + abs(Z((p + .5) / L) - z) / z) + 1e-4; s += c * w; ws += w; } o = s / ws; if (o.a < .003) discard; }`;
 interface Surge { box: Box; field: Field | null; slot: number; born: number; created: number; dead: number; u0: number; h0: number; h1: number; rho: number; tint: V3; reach: number }
 /** 几张小图的后台场景，不进主画面 */
 function pass(vs: string, fs: string, u: Record<string, THREE.IUniform>, add: boolean) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...(add ? { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor } : { blending: THREE.NoBlending }) }); }
@@ -121,13 +121,13 @@ export class Dust implements DustField {
       q.onBeforeRender = (r, _s, _c, _g, mat) => { const t = r.getRenderTarget(); (this.u.uRes.value as THREE.Vector2).set(t ? t.width : r.domElement.width, t ? t.height : r.domElement.height); const z = part === 2 ? 0 : this.split; (mu.uCut.value as THREE.Vector2).set(part === 1 ? 0 : z, part === 1 ? z : 1e4); mu.uSteps.value = part === 2 ? 7 : z > 0 ? Math.max(9, Math.round(this.steps * (part ? .55 : .65))) : this.steps; (mat as THREE.RawShaderMaterial).uniformsNeedUpdate = true; }; return q; };
     const lo = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false }); this.low = [lo(), lo()]; for (let i = 0; i < 2; i++) this.scL[i].add(mk(i));
     const up = (part: number, order: number, name: string) => { const q = new THREE.Mesh(unit(), new THREE.RawShaderMaterial({ ...OVER, vertexShader: quadV, fragmentShader: upF, uniforms: { tDepth: this.u.tDepth, uHasDepth: this.u.uHasDepth, uRes: this.u.uRes, tLow: { value: this.low[part].texture } } })); q.frustumCulled = false; q.renderOrder = order; q.name = name; q.visible = false; q.layers.set(2); q.onBeforeRender = this.far?.onBeforeRender ?? ((r, _s, _c, _g, mat) => { const t = r.getRenderTarget(); (this.u.uRes.value as THREE.Vector2).set(t ? t.width : r.domElement.width, t ? t.height : r.domElement.height); (mat as THREE.RawShaderMaterial).uniformsNeedUpdate = true; }); return q; };
-    this.far = up(0, 7, 'fx2.dust.far'); this.near = up(1, 21, 'fx2.dust.near'); /* 火花、余烬画在 20：排在它们后面，灰里的火星才会被挡住；雷柱在 29，灰再厚也看得见 */
+    this.far = up(0, 7, 'fx2.dust.far'); this.far.userData.dust = this; /* 测速时单独关掉哪一样用 */ this.near = up(1, 21, 'fx2.dust.near'); /* 火花、余烬画在 20：排在它们后面，灰里的火星才会被挡住；雷柱在 29，灰再厚也看得见 */
     this.mirror = mk(2); this.mirror.layers.set(1); this.mirror.renderOrder = 7; this.mirror.visible = false; this.mirror.name = 'fx2.dust.mirror'; // 倒影那趟的相机才看得见第 1 层：那边图小，直接走七步
   }
-  readonly mirror: THREE.Mesh; private low: THREE.WebGLRenderTarget[]; private scL = [new THREE.Scene(), new THREE.Scene()];
+  skip = false; readonly mirror: THREE.Mesh; private low: THREE.WebGLRenderTarget[]; private scL = [new THREE.Scene(), new THREE.Scene()];
   /** 特效层开画之前（这一帧的深度已经有了）先把尘画进三分之一分辨率的两张 */
   before(r: THREE.WebGLRenderer, cam: THREE.Camera) {
-    if (cam !== this.S.ctx.render.camera || !this.live) return; const t = r.getRenderTarget(), w = Math.max(8, Math.round((t ? t.width : r.domElement.width) * .6667)), h = Math.max(8, Math.round((t ? t.height : r.domElement.height) * .6667)), a = r.getClearAlpha(), au = r.autoClear; r.getClearColor(COL); r.setClearColor(0, 0); r.autoClear = true;
+    if (cam !== this.S.ctx.render.camera || !this.live || this.skip) return; const t = r.getRenderTarget(), w = Math.max(8, Math.round((t ? t.width : r.domElement.width) * .6667)), h = Math.max(8, Math.round((t ? t.height : r.domElement.height) * .6667)), a = r.getClearAlpha(), au = r.autoClear; r.getClearColor(COL); r.setClearColor(0, 0); r.autoClear = true;
     for (let i = 0; i < 2; i++) { if (i && !(this.split > 0)) break; const l = this.low[i]; if (l.width !== w || l.height !== h) l.setSize(w, h); r.setRenderTarget(l); r.render(this.scL[i], cam); } r.setRenderTarget(t); r.setClearColor(COL, a); r.autoClear = au;
   }
   /** 载入时把几张小图和低分辨率那两趟真画一遍，不留到第一次塌楼才编译 */
