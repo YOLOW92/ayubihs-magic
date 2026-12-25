@@ -359,7 +359,7 @@ def stairs(name, w, wall):
     A.size = [w, 9.2, 19.8]; return A
 def st_stair(): A = stairs('st_stair', 2.26, True); shaft(A); return A
 def st_stair_e():
-    A = stairs('st_stair_e', 1.64, False); o = A.o; A.occ = quad(70.9 - o[0], 74.8 - o[0], 7.9 - o[1], 30.1 - o[2], 50.0 - o[2]) + quad(70.9 - o[0], 74.8 - o[0], 11.4 - o[1], 40. - o[2], 58. - o[2]); A.lampline(73.2, 3., 34.5, 37.3, 1.); A.lampline(71.6, 11.2, 47., 57., .8); return A
+    A = stairs('st_stair_e', 1.64, False); o = A.o; A.occ = quad(70.9 - o[0], 74.8 - o[0], 7.9 - o[1], 30.1 - o[2], 50.0 - o[2]) + quad(70.9 - o[0], 74.8 - o[0], 11.4 - o[1], 40. - o[2], 58. - o[2]); roofs(A, (59.9, 75., 3.2, 30.6, 37.6)); A.lampline(73.2, 2.95, 33.3, 37.3, .75); A.lampline(70.2, 2.95, 32.5, 35.7, .75); A.lampline(71.6, 11.2, 47., 57., .8); return A
 def st_escal():
     """扶梯：停着的。桁架、踏步、不锈钢侧板、黑扶手带、上下机房盖和梳齿板"""
     A = H('st_escal'); x = A.o[0]; Z0, Z1 = 36.4, 56.0; Y0, Y1 = GF, 8.21; run = (Y1 - Y0) / math.tan(math.radians(30)); za = 39.0; zb = za + run; W = .80; G = lambda *a, **k: box(*a, **k)

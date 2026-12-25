@@ -99,13 +99,17 @@ def save_group(L_, seed=6):
 def keep_text(A, hmin=.22):
     """远处版里保住字：减面会把字形揉成乱码，25 米外站名就认不出了。存盘前调一次。字号高于 hmin 米的整字保留，更小的远处直接不画"""
     from types import SimpleNamespace as NS
+    def out(f, d): f.A[:, :3] += f.A[0, 3:6] * d; return f  # 字浮出底板：近处多 7 毫米，远处 35 毫米，不然七十米外和底板抢深度，字是花的
+    for p in A.protos.values():
+        for c in p.comps:
+            if c.thin and len(c.f) > 5 and all(len(f.A) == 3 for f in c.f): [out(f, .007) for f in c.f]
     def low(p):
         g = [c for c in p.comps if not c.convex and len(c.f) > 5 and all(len(f.A) == 3 or f.lay == PAINT for f in c.f) and any(len(f.A) == 3 for f in c.f)]; ids = {id(c) for c in g}
         if not g: return lod(p)
         rest = [c for c in p.comps if id(c) not in ids]; q = NS(name=p.name, half=p.half, comps=rest, faces=lambda: [f for c in rest for f in c.f if not f.hide]); o = (lod(q) if rest else None) or [f.copy() for f in q.faces()]
         for c in g:
             P = c.pts()
-            if np.sort(P.max(0) - P.min(0))[1] > hmin: o += [f.copy() for f in c.f if len(f.A) == 3]
+            if np.sort(P.max(0) - P.min(0))[1] > hmin: o += [out(f.copy(), .035) for f in c.f if len(f.A) == 3]
         return o
     for p in A.protos.values():
         if p.kind != 'glass': p.lowf = low
