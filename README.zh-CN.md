@@ -78,7 +78,7 @@ npx vite preview
 
 `python3 tools/pages.py dist` 会照 GitHub Pages 的样子开一个测试服务器。
 
-网址后面可以加：`?q=high`、`medium`、`low` 固定画质，`?scale=1` 用原生分辨率，`?phys=old` 用 Rapier 算物理，`?phys=new` 用自写的解算器。
+网址后面可以加：`?q=high`、`medium`、`low` 固定画质，`?scale=1` 用原生分辨率，`?phys=old` 把物理从默认的自写解算器换成 Rapier。
 
 ## 性能
 
@@ -105,7 +105,7 @@ npx vite preview
 - **特效。** 爆炸、火、烟、尘、霜、玻璃都是在 three.js 上自己写的着色器。火和烟先用为这个游戏写的解算器模拟出来（`assets-src/fx`），压成小体积和序列图，再在场景里受光。
 - **可拆的楼。** 能拆的楼由一根根柱子、一块块楼板、墙和窗拼成，记着谁连着谁。断得够多，重量就压到别处，直到撑不住。断口里看得见混凝土、钢筋和房间。
 - **倒流。** 物理在单独的线程里算，存关键帧和每一次改动的记录。特效是时间的函数，倒着放就行。声音和配乐也倒着放。
-- **物理。** 两个解算器共用一套接口：[Rapier](https://rapier.rs/)，和自己用 C++ 写、编成 WebAssembly 的刚体解算器（带 SIMD 和多线程，源码在 `lab/physics/custom/src`）。
+- **物理。** 默认用自己写的刚体解算器：C++ 写成，编成 WebAssembly，带 SIMD 和多线程，源码在 `lab/physics/custom/src`；[Rapier](https://rapier.rs/) 接在同一套接口后面当退路。
 - **并行载入。** 模型和贴图在几条线程里解开，同时布置场景。
 - **GitHub Pages 上的多线程。** 共享内存要两个响应头，Pages 不发，由一个小的 service worker（`public/sw.js`）补上。补不上就单线程跑。
 - **地方。** 天际线用的是涩谷的公开三维城市数据。路口的楼、招牌和车站是虚构的，由 `assets-src` 里的脚本生成。
