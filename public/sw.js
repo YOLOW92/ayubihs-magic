@@ -3,8 +3,8 @@
 // 只碰两种请求：打开页面、开线程的脚本，这两种不带头浏览器就不放行。素材、wasm、声音一概不接手，照浏览器原来的路走：断点续传、边下边编译、缓存都和没有它时一样，也不会在本机多存一份。
 const HEADERS = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' };
 
-// 新版一到就换上，不等旧页面关掉。这里什么都不存，换早换晚都不会混用新旧文件
-self.addEventListener('install', () => self.skipWaiting());
+// 这里故意不写 skipWaiting：新版一到就顶替旧的，旧的手里正在取的线程脚本会一直没有下文，页面就卡死在载入中（实测过）。
+// 照浏览器的规矩等旧页面都关掉再换。第一次装没有旧的，不用等。以后想撤掉它，发一份自己带 skipWaiting、装上就注销的 sw.js
 
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url), page = r.mode === 'navigate';

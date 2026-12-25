@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """核对网页版的多核开关（public/sw.js 和 index.html 开头那段），在云机器上跑，不要在作者电脑上跑。
 用法：pages_test.py <打包目录> <输出目录> [只跑哪几段，逗号隔开] [--gpu]   要和 pages.py、serve.py 放在一起
-段：first 第一次来和再来  update 发新版  nav 各种刷新  fall 各种开不成的情况  frame 嵌在别的网页里  local 本机小服务器  flash 加载画面闪不闪  net 断点续传和 wasm  play 整局载入（多核和单线程各一遍）
+段：first 第一次来和再来  update 发新版  swap 正换 sw.js 时打开  nav 各种刷新  fall 各种开不成的情况  frame 嵌在别的网页里  local 本机小服务器  flash 加载画面闪不闪  net 断点续传和 wasm  play 整局载入（多核和单线程各一遍）
     other 换 Firefox、WebKit 走一遍（要先 playwright install）"""
 import json, os, subprocess, sys, threading, time, http.server, shutil, tempfile
 from playwright.sync_api import sync_playwright
-app, out = map(os.path.abspath, sys.argv[1:3]); GPU = '--gpu' in sys.argv; only = set((sys.argv[3] if len(sys.argv) > 3 and sys.argv[3][0] != '-' else 'first,update,nav,fall,frame,local,flash,net').split(',')); os.makedirs(out, exist_ok=True); here = os.path.dirname(os.path.abspath(__file__)); res = []; bad = 0
+app, out = map(os.path.abspath, sys.argv[1:3]); GPU = '--gpu' in sys.argv; only = set((sys.argv[3] if len(sys.argv) > 3 and sys.argv[3][0] != '-' else 'first,update,swap,nav,fall,frame,local,flash,net').split(',')); os.makedirs(out, exist_ok=True); here = os.path.dirname(os.path.abspath(__file__)); res = []; bad = 0
 ARGS = ['--no-sandbox', '--ignore-gpu-blocklist', '--mute-audio', '--use-gl=angle'] + (['--enable-gpu', '--use-angle=gl-egl'] if GPU else ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']); Q = '?test=1&iso=1&intro=1&phys=new'
 def ok(name, good, info=''):
     global bad; bad += not good; res.append([bool(good), name, str(info)]); print('通过' if good else '不过', name, info, flush=True)
@@ -52,8 +52,20 @@ def first(p):
 def update(p):
     s = Site(); b = chrome(p); c = b.new_context(); t = Tab(c, s.url + Q); sw = open(f'{s.dir}/sw.js').read(); ht = open(f'{s.dir}/index.html').read()
     open(f'{s.dir}/index.html', 'w').write(ht.replace('<title>', '<title>新版 ')); open(f'{s.dir}/sw.js', 'w').write(sw.replace("'same-origin' };", "'same-origin', 'X-Ver': '2' };")); t.g.close(); t = Tab(c, s.url + Q); a = t.st(); ok('发新版：十分钟缓存没过也马上是新页面', '新版' in t.g.title() and a['iso'] and len(t.docs) == 1, [t.g.title(), a, t.docs]); t.g.wait_for_timeout(2500)
-    v = t.g.evaluate("fetch(location.href,{method:'GET'}).then(()=>navigator.serviceWorker.getRegistration()).then(r=>({n:!!r.active,w:!!r.waiting}))"); t.g.close(); g = c.new_page(); r = g.goto(s.url + Q, wait_until='commit'); ok('发新版：新的 sw.js 已换上，没有排队等着的', r.headers.get('x-ver') == '2' and not v['w'], [r.headers.get('x-ver'), v]); g.close()
+    v = t.g.evaluate("fetch(location.href,{method:'GET'}).then(()=>navigator.serviceWorker.getRegistration()).then(r=>({n:!!r.active,w:!!r.waiting}))"); t.g.close(); time.sleep(1); g = c.new_page(); r = g.goto(s.url + Q, wait_until='commit'); ok('发新版：旧页面开着时新的 sw.js 排队，关掉再开就换上', r.headers.get('x-ver') == '2' and v['w'], [r.headers.get('x-ver'), v]); g.close()
     open(f'{s.dir}/sw.js', 'w').write("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.registration.unregister()))"); g = c.new_page(); g.goto(s.url + 'version.txt' if os.path.exists(f'{s.dir}/version.txt') else s.url + '?iso=0', wait_until='commit'); g.wait_for_timeout(2500); ok('以后想撤掉：换一份自我注销的就没了', g.evaluate("navigator.serviceWorker.getRegistration().then(r=>!r)")); b.close(); s.close()
+def swap(p):
+    """一次次换 sw.js，正换着的时候打开页面、开线程。写过 skipWaiting 的那版四十次里二十五次有线程永远不回话，整局就卡死在载入中"""
+    s = Site(); src = open(f'{s.dir}/sw.js').read(); os.unlink(f'{s.dir}/sw.js'); open(f'{s.dir}/w.js', 'w').write('postMessage(1)'); hung = []
+    open(f'{s.dir}/m.html', 'w').write("<!doctype html><script>got=0;for(const t of [0,30,80,150,300])setTimeout(()=>{for(let i=0;i<4;i++)new Worker('w.js?'+Math.random(),{type:'module'}).onmessage=()=>got++},t);setTimeout(()=>navigator.serviceWorker.getRegistration().then(r=>r&&r.update()),+location.hash.slice(1))</script>")
+    b = chrome(p); c = b.new_context()
+    for i in range(41):
+        open(f'{s.dir}/sw.new', 'w').write(f'{src}\n//{i}'); os.replace(f'{s.dir}/sw.new', f'{s.dir}/sw.js'); g = c.new_page(); g.goto(f'{s.url}m.html#{i * 37 % 120}', wait_until='commit')
+        if not i: g.evaluate("navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready)"); g.wait_for_timeout(500)
+        try: g.wait_for_function('got>=20', timeout=5000)
+        except Exception: hung.append(i)
+        iso = g.evaluate('crossOriginIsolated'); g.close()
+    ok('正换 sw.js 时打开：四十次线程都有回话', not hung and iso, hung); b.close(); s.close()
 def nav(p):
     s = Site("self.addEventListener('install',()=>skipWaiting())"); b = chrome(p); c = b.new_context(); t = Tab(c, s.url + Q); t.g.wait_for_timeout(6000); ok('sw.js 在但一直补不上头：等再久也只刷一次', len(t.docs) == 2 and not t.st()['iso'], t.docs); b.close(); s.close()
     s = Site(); b = chrome(p); c = b.new_context(); t = Tab(c, s.url + Q); n = len(t.docs); t.g.reload(wait_until='commit'); t.g.wait_for_timeout(2500); ok('普通刷新：还隔离，不多刷', t.st()['iso'] and len(t.docs) == n + 1, [t.st(), len(t.docs) - n])
@@ -116,7 +128,7 @@ def other(p):
         s = Site(); c = b.new_context(); t = Tab(c, s.url + Q, sec=40); a = t.st(); w = t.g.evaluate("""(async u=>{const src=URL.createObjectURL(new Blob([''])),r=await fetch(u);return r.status})('sw.js')"""); ok(f'{name} {b.version}：第一次来刷新一次就隔离', a['iso'] and len(t.docs) == 2, [a, t.docs, '开始下素材', bool(t.big), t.err[:3]]); ok(f'{name}：刷新前没下素材', not t.early(), t.early()[:4]); t.g.close(); t = Tab(c, s.url + Q, sec=40); a = t.st(); ok(f'{name}：再来不刷', a['iso'] and len(t.docs) == 1, [a, t.docs])
         k = t.g.evaluate("""async()=>{const f=performance.getEntriesByType('resource').map(e=>e.name).find(n=>/worker-/.test(n));if(!f)return'没找到线程脚本';return new Promise(r=>{const w=new Worker(f,{type:'module'});w.onerror=e=>r('线程起不来 '+e.message);w.onmessage=()=>r('有回话');setTimeout(()=>r('没报错'),3000)})}"""); ok(f'{name}：隔离页里线程脚本放行', '起不来' not in k, k); b.close(); s.close()
 with sync_playwright() as p:
-    for f in (first, update, nav, fall, frame, local, flash, net, play, other):
+    for f in (first, update, swap, nav, fall, frame, local, flash, net, play, other):
         if f.__name__ in only:
             try: f(p)
             except Exception as e: ok(f.__name__ + ' 这段自己出错', False, f'{type(e).__name__}: {str(e)[:600]}')
