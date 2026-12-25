@@ -32,7 +32,7 @@ export function stepFields(s: State, step: number) {
     }
     if (f.type === 'attract') { const want = Math.max(f.hold ?? 0, 1.1 * Math.cbrt(3 * vol / (4 * Math.PI * 0.42))), c = clump.get(id) ?? 0; clump.set(id, c + (want - c) * 0.06); }
     // 睡着的从上往下醒，一步醒几个，不一下子全炸起来
-    wake.sort((a, b) => s.pose[b * 7 + 1] - s.pose[a * 7 + 1]); for (const b of wake) { if (woke++ >= 8) break; s.setBst(b, ACTIVE); s.disturb(b); }
+    wake.sort((a, b) => s.pose[b * 7 + 1] - s.pose[a * 7 + 1]); for (const b of wake) { if (woke++ >= 8 || s.act.length > s.budget * 1.6) break; s.setBst(b, ACTIVE); s.disturb(b); }
     if (step % 6 === 0) tear(s, f);
   }
   for (const id of clump.keys()) if (!s.fields.has(id)) clump.delete(id);
