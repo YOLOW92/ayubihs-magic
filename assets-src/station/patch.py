@@ -50,7 +50,9 @@ for p in J['place']:
     s = size(p['a']); g = quad(p['p'][0], p['p'][2], s[0] / 2, s[2] / 2, p['yaw']); thin = p['a'] in ('st_lamp', 'st_cctv', 'bollard'); g = Point(p['p'][0], p['p'][2]).buffer(.14) if thin else g; d = shapely.distance(shapely.points(X[W], Z[W]), g); near[W] = np.maximum(near[W], np.exp(-d / (.12 if thin else .2)) * (.5 if p['a'] in ('st_map', 'st_taxi', 'st_shelter', 'bicycle', 'st_smoke') else 1))
 wall = shapely.distance(shapely.points(X[W], Z[W]), box(47.6, 18.1, 60, 58.1)); near[W] = np.maximum(near[W], np.exp(-wall / .3))
 new[..., 1] -= near * (52 + noise(.4, 48) * 16)
-kerb = np.asarray(np.fromfile(SK + 'height.bin', '<i2').reshape(960, 960)); walk = np.kron(kerb > 100, np.ones((2, 2), bool)); walk = np.asarray(Image.fromarray((kerb > 100).astype(np.uint8) * 255).resize((n, n))) > 200; new = np.where(walk[..., None], new, f0)
+kerb = np.asarray(np.fromfile(SK + 'height.bin', '<i2').reshape(960, 960)); walk = np.kron(kerb > 100, np.ones((2, 2), bool)); walk = np.asarray(Image.fromarray((kerb > 100).astype(np.uint8) * 255).resize((n, n))) > 200; road = f0.astype(np.float32).copy()
+for x, z, q_ in J.get('wetRoad', []): c_, s_ = math.cos(.5), math.sin(.5); u, v = (X - x) * c_ + (Z - z) * s_, (Z - z) * c_ - (X - x) * s_; d = np.hypot(u / 1.5, v) / q_ + wob * 1.5; road[..., 0] = np.maximum(road[..., 0], np.where(d < 1.3, 128 + 24 * (1 - d ** 2), 0))  # 车道上的：站房灯光映向路口的必经处
+new = np.where(walk[..., None], new, road)
 save('field', np.clip(new, 0, 255).round().astype(np.uint8), f0)
 
 # —— 地上的光
