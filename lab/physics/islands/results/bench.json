@@ -1,11 +1,139 @@
 {
+"islands-full-collapse-c16": {
+"cores": "0-15",
+"load": [
+3.95,
+3.93
+],
+"date": "2026-12-25T06:26:44.061Z",
+"args": {
+"engine": "islands",
+"scene": "collapse",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-full-collapse-c16.json"
+},
+"act": [
+289,
+695
+],
+"reps": 5,
+"hash": [
+"3dc5f565"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.06,
+"引擎解算": 2.6,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.13,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 3.1,
+"worst": 3.38,
+"best": 2.97
+},
+"p95": {
+"median": 6.75,
+"worst": 7.08,
+"best": 5.89
+},
+"p99": {
+"median": 8.63,
+"worst": 9.02,
+"best": 7.44
+},
+"max": {
+"median": 21.94,
+"worst": 22.95,
+"best": 17.87
+},
+"cpuPerStep": {
+"median": 14.07,
+"worst": 16.1,
+"best": 13.35
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"islands-full-collapse-c2": {
+"cores": "14-15",
+"load": [
+1.98,
+1.91
+],
+"date": "2026-12-25T06:13:26.287Z",
+"args": {
+"engine": "islands",
+"scene": "collapse",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-full-collapse-c2.json"
+},
+"act": [
+328,
+680
+],
+"reps": 5,
+"hash": [
+"70d40ab2"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.06,
+"引擎解算": 4.1,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.15,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 4.55,
+"worst": 4.8,
+"best": 4.47
+},
+"p95": {
+"median": 7.65,
+"worst": 8.69,
+"best": 7.33
+},
+"p99": {
+"median": 10.64,
+"worst": 12.81,
+"best": 9.77
+},
+"max": {
+"median": 24.36,
+"worst": 26.04,
+"best": 18.81
+},
+"cpuPerStep": {
+"median": 7.71,
+"worst": 8.11,
+"best": 7.53
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
 "islands-full-collapse-c8": {
 "cores": "8-15",
 "load": [
-3.79,
-3.3
+2.58,
+2.63
 ],
-"date": "2026-12-25T04:51:57.357Z",
+"date": "2026-12-25T06:08:47.909Z",
 "args": {
 "engine": "islands",
 "scene": "collapse",
@@ -14,48 +142,48 @@
 "json": "out/final/islands-full-collapse-c8.json"
 },
 "act": [
-303,
-695
+291,
+752
 ],
 "reps": 5,
 "hash": [
-"327cbdd8"
+"e5abaaa4"
 ],
 "seg": {
 "命令": 0.01,
 "结构和力场": 0.02,
-"分体和唤醒": 0.11,
+"分体和唤醒": 0.1,
 "同步给引擎": 0.06,
-"引擎解算": 3.44,
+"引擎解算": 2.8,
 "读回和限速": 0.03,
-"撞击断裂停稳录制": 0.12,
+"撞击断裂停稳录制": 0.13,
 "事件": 0,
 "打包快照": 0.03
 },
 "mean": {
-"median": 3.87,
-"worst": 4.02,
-"best": 3.83
+"median": 3.18,
+"worst": 4.06,
+"best": 3.07
 },
 "p95": {
-"median": 7.07,
-"worst": 7.22,
-"best": 6.96
+"median": 6.6,
+"worst": 8.55,
+"best": 6.13
 },
 "p99": {
-"median": 9.97,
-"worst": 10.12,
-"best": 9.18
+"median": 8.89,
+"worst": 10.57,
+"best": 8.1
 },
 "max": {
-"median": 21.04,
-"worst": 23.22,
-"best": 20.79
+"median": 20.2,
+"worst": 21.99,
+"best": 16.66
 },
 "cpuPerStep": {
-"median": 6.48,
-"worst": 7.03,
-"best": 6.28
+"median": 9.27,
+"worst": 12.14,
+"best": 9.08
 },
 "others": {
 "median": 0,
@@ -63,13 +191,141 @@
 "best": 0
 }
 },
+"islands-full-gravity-c16": {
+"cores": "0-15",
+"load": [
+4.58,
+4.47
+],
+"date": "2026-12-25T06:27:20.987Z",
+"args": {
+"engine": "islands",
+"scene": "gravity",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-full-gravity-c16.json"
+},
+"act": [
+210,
+477
+],
+"reps": 5,
+"hash": [
+"bcd0c546"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.08,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.06,
+"引擎解算": 1.82,
+"读回和限速": 0.02,
+"撞击断裂停稳录制": 0.07,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 2.31,
+"worst": 2.37,
+"best": 2.18
+},
+"p95": {
+"median": 4.08,
+"worst": 4.53,
+"best": 3.88
+},
+"p99": {
+"median": 8.93,
+"worst": 10.8,
+"best": 8.45
+},
+"max": {
+"median": 27.81,
+"worst": 32.93,
+"best": 26.73
+},
+"cpuPerStep": {
+"median": 6.67,
+"worst": 7.12,
+"best": 6.32
+},
+"others": {
+"median": 0,
+"worst": 0.02,
+"best": 0
+}
+},
+"islands-full-gravity-c2": {
+"cores": "14-15",
+"load": [
+2.35,
+2.17
+],
+"date": "2026-12-25T06:14:16.815Z",
+"args": {
+"engine": "islands",
+"scene": "gravity",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-full-gravity-c2.json"
+},
+"act": [
+200,
+426
+],
+"reps": 5,
+"hash": [
+"1e6afefc"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.08,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.05,
+"引擎解算": 2.38,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.08,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 2.73,
+"worst": 2.89,
+"best": 2.64
+},
+"p95": {
+"median": 4.97,
+"worst": 5.67,
+"best": 4.69
+},
+"p99": {
+"median": 9.81,
+"worst": 11.78,
+"best": 8.61
+},
+"max": {
+"median": 32.93,
+"worst": 45.58,
+"best": 28.29
+},
+"cpuPerStep": {
+"median": 4.15,
+"worst": 4.4,
+"best": 3.99
+},
+"others": {
+"median": 0,
+"worst": 0.02,
+"best": 0
+}
+},
 "islands-full-gravity-c8": {
 "cores": "8-15",
 "load": [
-3.12,
-2.6
+2.53,
+2.5
 ],
-"date": "2026-12-25T04:59:48.432Z",
+"date": "2026-12-25T06:09:28.559Z",
 "args": {
 "engine": "islands",
 "scene": "gravity",
@@ -78,48 +334,112 @@
 "json": "out/final/islands-full-gravity-c8.json"
 },
 "act": [
-245,
-576
+227,
+447
 ],
 "reps": 5,
 "hash": [
-"603df7b4"
+"5bca2b4d"
 ],
 "seg": {
-"命令": 0.01,
-"结构和力场": 0.08,
+"命令": 0,
+"结构和力场": 0.07,
 "分体和唤醒": 0.1,
 "同步给引擎": 0.04,
-"引擎解算": 2.73,
-"读回和限速": 0.02,
-"撞击断裂停稳录制": 0.09,
+"引擎解算": 2.57,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.08,
 "事件": 0,
 "打包快照": 0.03
 },
 "mean": {
-"median": 3.1,
-"worst": 3.15,
-"best": 3.06
+"median": 2.73,
+"worst": 2.92,
+"best": 2.63
 },
 "p95": {
-"median": 4.97,
-"worst": 5.18,
-"best": 4.84
+"median": 4.86,
+"worst": 5.23,
+"best": 4.5
 },
 "p99": {
-"median": 7.75,
-"worst": 8.02,
-"best": 7.27
+"median": 9.53,
+"worst": 9.79,
+"best": 8.98
 },
 "max": {
-"median": 22.98,
-"worst": 23.92,
-"best": 22.93
+"median": 35.14,
+"worst": 45.06,
+"best": 30.76
 },
 "cpuPerStep": {
-"median": 3.95,
-"worst": 4.19,
-"best": 3.93
+"median": 6.78,
+"worst": 7.2,
+"best": 6.34
+},
+"others": {
+"median": 0,
+"worst": 0.23,
+"best": 0
+}
+},
+"islands-full-meteor-c16": {
+"cores": "0-15",
+"load": [
+3.93,
+4.63
+],
+"date": "2026-12-25T06:26:55.856Z",
+"args": {
+"engine": "islands",
+"scene": "meteor",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-full-meteor-c16.json"
+},
+"act": [
+288,
+1514
+],
+"reps": 5,
+"hash": [
+"1bf9a3fa"
+],
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.05,
+"分体和唤醒": 0.06,
+"同步给引擎": 0.05,
+"引擎解算": 1.48,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.09,
+"事件": 0,
+"打包快照": 0.02
+},
+"mean": {
+"median": 2.03,
+"worst": 2.21,
+"best": 1.84
+},
+"p95": {
+"median": 7.07,
+"worst": 7.63,
+"best": 6.79
+},
+"p99": {
+"median": 9.23,
+"worst": 11.19,
+"best": 8.88
+},
+"max": {
+"median": 23.66,
+"worst": 27.21,
+"best": 21.06
+},
+"cpuPerStep": {
+"median": 8.59,
+"worst": 9.36,
+"best": 7.94
 },
 "others": {
 "median": 0,
@@ -127,13 +447,77 @@
 "best": 0
 }
 },
+"islands-full-meteor-c2": {
+"cores": "14-15",
+"load": [
+2,
+2.07
+],
+"date": "2026-12-25T06:13:46.015Z",
+"args": {
+"engine": "islands",
+"scene": "meteor",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-full-meteor-c2.json"
+},
+"act": [
+293,
+1516
+],
+"reps": 5,
+"hash": [
+"e9eb75da"
+],
+"seg": {
+"命令": 0.07,
+"结构和力场": 0.05,
+"分体和唤醒": 0.06,
+"同步给引擎": 0.04,
+"引擎解算": 2.94,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.02
+},
+"mean": {
+"median": 3.44,
+"worst": 3.76,
+"best": 3.26
+},
+"p95": {
+"median": 11.65,
+"worst": 14.07,
+"best": 10.64
+},
+"p99": {
+"median": 17.61,
+"worst": 21.94,
+"best": 15.25
+},
+"max": {
+"median": 36.45,
+"worst": 40.46,
+"best": 35.35
+},
+"cpuPerStep": {
+"median": 5.74,
+"worst": 6.25,
+"best": 5.45
+},
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+}
+},
 "islands-full-meteor-c8": {
 "cores": "8-15",
 "load": [
-3.24,
-3.21
+2.63,
+2.38
 ],
-"date": "2026-12-25T04:59:18.105Z",
+"date": "2026-12-25T06:09:01.623Z",
 "args": {
 "engine": "islands",
 "scene": "meteor",
@@ -142,48 +526,176 @@
 "json": "out/final/islands-full-meteor-c8.json"
 },
 "act": [
-306,
-1519
+300,
+1528
 ],
 "reps": 5,
 "hash": [
-"614cb70a"
+"5ab310e1"
 ],
 "seg": {
 "命令": 0.06,
 "结构和力场": 0.05,
 "分体和唤醒": 0.06,
-"同步给引擎": 0.04,
-"引擎解算": 2.43,
-"读回和限速": 0.02,
-"撞击断裂停稳录制": 0.09,
+"同步给引擎": 0.05,
+"引擎解算": 2.02,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.1,
 "事件": 0,
 "打包快照": 0.02
 },
 "mean": {
-"median": 2.79,
-"worst": 2.94,
-"best": 2.61
+"median": 2.47,
+"worst": 2.54,
+"best": 2.39
 },
 "p95": {
-"median": 8.97,
-"worst": 9.33,
-"best": 8
+"median": 8.54,
+"worst": 8.88,
+"best": 7.97
 },
 "p99": {
-"median": 10.75,
-"worst": 11.91,
-"best": 10.04
+"median": 10.41,
+"worst": 12.59,
+"best": 9.92
 },
 "max": {
-"median": 35.75,
-"worst": 41.66,
-"best": 33.2
+"median": 28.32,
+"worst": 31.32,
+"best": 26.27
 },
 "cpuPerStep": {
-"median": 7.06,
-"worst": 8.02,
-"best": 6.61
+"median": 6.85,
+"worst": 7.4,
+"best": 6.67
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"islands-full-rubble-c16": {
+"cores": "0-15",
+"load": [
+4.35,
+4.9
+],
+"date": "2026-12-25T06:27:47.122Z",
+"args": {
+"engine": "islands",
+"scene": "rubble",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-full-rubble-c16.json"
+},
+"act": [
+267,
+1008
+],
+"reps": 5,
+"hash": [
+"51424b85"
+],
+"seg": {
+"命令": 0.35,
+"结构和力场": 0.06,
+"分体和唤醒": 0.08,
+"同步给引擎": 0.05,
+"引擎解算": 1.9,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 2.62,
+"worst": 2.67,
+"best": 2.49
+},
+"p95": {
+"median": 6.53,
+"worst": 7.27,
+"best": 6.25
+},
+"p99": {
+"median": 10.24,
+"worst": 11.31,
+"best": 9.73
+},
+"max": {
+"median": 21.53,
+"worst": 23.74,
+"best": 19.6
+},
+"cpuPerStep": {
+"median": 8.53,
+"worst": 8.94,
+"best": 7.99
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"islands-full-rubble-c2": {
+"cores": "14-15",
+"load": [
+2.07,
+2.01
+],
+"date": "2026-12-25T06:14:54.173Z",
+"args": {
+"engine": "islands",
+"scene": "rubble",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-full-rubble-c2.json"
+},
+"act": [
+249,
+962
+],
+"reps": 5,
+"hash": [
+"8d4d2c09"
+],
+"seg": {
+"命令": 0.35,
+"结构和力场": 0.06,
+"分体和唤醒": 0.08,
+"同步给引擎": 0.05,
+"引擎解算": 2.91,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.09,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 3.62,
+"worst": 3.84,
+"best": 3.54
+},
+"p95": {
+"median": 9.61,
+"worst": 10.87,
+"best": 9.32
+},
+"p99": {
+"median": 11.68,
+"worst": 13.67,
+"best": 11.23
+},
+"max": {
+"median": 19.63,
+"worst": 20.65,
+"best": 18.44
+},
+"cpuPerStep": {
+"median": 5.37,
+"worst": 5.7,
+"best": 5.32
 },
 "others": {
 "median": 0,
@@ -194,10 +706,10 @@
 "islands-full-rubble-c8": {
 "cores": "8-15",
 "load": [
-2.55,
-2.29
+2.62,
+2.65
 ],
-"date": "2026-12-25T05:00:20.809Z",
+"date": "2026-12-25T06:09:57.683Z",
 "args": {
 "engine": "islands",
 "scene": "rubble",
@@ -206,62 +718,194 @@
 "json": "out/final/islands-full-rubble-c8.json"
 },
 "act": [
-320,
-1145
+305,
+1107
 ],
 "reps": 5,
 "hash": [
-"b575e48b"
+"69acd98d"
 ],
 "seg": {
 "命令": 0.36,
 "结构和力场": 0.06,
 "分体和唤醒": 0.09,
 "同步给引擎": 0.06,
-"引擎解算": 2.6,
+"引擎解算": 2.24,
 "读回和限速": 0.04,
 "撞击断裂停稳录制": 0.1,
 "事件": 0,
 "打包快照": 0.03
 },
 "mean": {
-"median": 3.31,
-"worst": 3.39,
-"best": 3.28
+"median": 2.98,
+"worst": 3.1,
+"best": 2.81
 },
 "p95": {
-"median": 8.4,
-"worst": 8.48,
-"best": 8.31
+"median": 7.68,
+"worst": 8.15,
+"best": 7.48
 },
 "p99": {
-"median": 12.62,
-"worst": 13.17,
-"best": 12.52
+"median": 10.72,
+"worst": 11.99,
+"best": 10.39
 },
 "max": {
-"median": 26.24,
-"worst": 35.98,
-"best": 25.74
+"median": 17.71,
+"worst": 18.84,
+"best": 16.86
 },
 "cpuPerStep": {
-"median": 6.66,
-"worst": 7.03,
-"best": 6.61
+"median": 6.73,
+"worst": 7.2,
+"best": 6.42
 },
 "others": {
 "median": 0,
-"worst": 0.02,
+"worst": 0,
+"best": 0
+}
+},
+"islands-nocut-collapse-c16": {
+"cores": "0-15",
+"load": [
+3.97,
+4.12
+],
+"date": "2026-12-25T06:26:26.676Z",
+"args": {
+"engine": "islands",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-nocut-collapse-c16.json"
+},
+"act": [
+506,
+1825
+],
+"reps": 5,
+"hash": [
+"1951f1ed"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.09,
+"引擎解算": 4.17,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.25,
+"事件": 0,
+"打包快照": 0.04
+},
+"mean": {
+"median": 4.88,
+"worst": 5.02,
+"best": 4.57
+},
+"p95": {
+"median": 14.03,
+"worst": 14.48,
+"best": 12.23
+},
+"p99": {
+"median": 18.02,
+"worst": 19.06,
+"best": 15.27
+},
+"max": {
+"median": 24.91,
+"worst": 28.81,
+"best": 22.36
+},
+"cpuPerStep": {
+"median": 22.62,
+"worst": 24.34,
+"best": 21.73
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"islands-nocut-collapse-c2": {
+"cores": "14-15",
+"load": [
+1.84,
+2.07
+],
+"date": "2026-12-25T06:13:01.523Z",
+"args": {
+"engine": "islands",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-nocut-collapse-c2.json"
+},
+"act": [
+442,
+1888
+],
+"reps": 5,
+"hash": [
+"22e3707b"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.06,
+"引擎解算": 5.49,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.22,
+"事件": 0,
+"打包快照": 0.04
+},
+"mean": {
+"median": 6.04,
+"worst": 6.35,
+"best": 5.95
+},
+"p95": {
+"median": 19.65,
+"worst": 20.27,
+"best": 18.77
+},
+"p99": {
+"median": 26.02,
+"worst": 27.07,
+"best": 24.6
+},
+"max": {
+"median": 34.27,
+"worst": 47,
+"best": 31.65
+},
+"cpuPerStep": {
+"median": 10.33,
+"worst": 10.83,
+"best": 10.14
+},
+"others": {
+"median": 0,
+"worst": 0,
 "best": 0
 }
 },
 "islands-nocut-collapse-c8": {
 "cores": "8-15",
 "load": [
-2.46,
-2.23
+2.92,
+3.09
 ],
-"date": "2026-12-25T04:49:36.615Z",
+"date": "2026-12-25T05:49:52.617Z",
 "args": {
 "engine": "islands",
 "scene": "collapse",
@@ -272,62 +916,194 @@
 "json": "out/final/islands-nocut-collapse-c8.json"
 },
 "act": [
-490,
-1848
+397,
+1806
 ],
 "reps": 5,
 "hash": [
-"91ca1d7d"
+"77b92d3b"
 ],
 "seg": {
 "命令": 0.01,
 "结构和力场": 0.03,
-"分体和唤醒": 0.14,
+"分体和唤醒": 0.13,
 "同步给引擎": 0.06,
-"引擎解算": 4.86,
-"读回和限速": 0.06,
-"撞击断裂停稳录制": 0.24,
+"引擎解算": 3.95,
+"读回和限速": 0.05,
+"撞击断裂停稳录制": 0.19,
 "事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 4.57,
+"worst": 4.81,
+"best": 4.36
+},
+"p95": {
+"median": 14.65,
+"worst": 15.29,
+"best": 13.07
+},
+"p99": {
+"median": 17.73,
+"worst": 18.99,
+"best": 16.45
+},
+"max": {
+"median": 21.49,
+"worst": 23.73,
+"best": 20.51
+},
+"cpuPerStep": {
+"median": 12.1,
+"worst": 13.07,
+"best": 11.58
+},
+"others": {
+"median": 0.03,
+"worst": 0.04,
+"best": 0.01
+}
+},
+"islands-nocut-meteor-c16": {
+"cores": "0-15",
+"load": [
+3.62,
+3.88
+],
+"date": "2026-12-25T06:26:01.019Z",
+"args": {
+"engine": "islands",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-nocut-meteor-c16.json"
+},
+"act": [
+712,
+3930
+],
+"reps": 5,
+"hash": [
+"bbfc3d4e"
+],
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.06,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.1,
+"引擎解算": 4.24,
+"读回和限速": 0.07,
+"撞击断裂停稳录制": 0.29,
+"事件": 0.01,
 "打包快照": 0.04
 },
 "mean": {
-"median": 5.48,
-"worst": 5.61,
-"best": 5.32
+"median": 5.02,
+"worst": 5.16,
+"best": 4.74
 },
 "p95": {
-"median": 16.01,
-"worst": 16.39,
-"best": 14.8
+"median": 16.88,
+"worst": 17.81,
+"best": 15.88
 },
 "p99": {
-"median": 19.92,
-"worst": 20.41,
-"best": 19.08
+"median": 21.25,
+"worst": 22.27,
+"best": 20.44
 },
 "max": {
-"median": 27.7,
-"worst": 31.98,
-"best": 23.64
+"median": 33.52,
+"worst": 39.51,
+"best": 32.56
 },
 "cpuPerStep": {
-"median": 13.38,
-"worst": 13.83,
-"best": 12.65
+"median": 22.29,
+"worst": 23.06,
+"best": 21.69
 },
 "others": {
 "median": 0,
-"worst": 0.01,
+"worst": 0.14,
+"best": 0
+}
+},
+"islands-nocut-meteor-c2": {
+"cores": "14-15",
+"load": [
+1.91,
+1.82
+],
+"date": "2026-12-25T06:12:29.252Z",
+"args": {
+"engine": "islands",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-nocut-meteor-c2.json"
+},
+"act": [
+706,
+3963
+],
+"reps": 5,
+"hash": [
+"81d29bf4"
+],
+"seg": {
+"命令": 0.09,
+"结构和力场": 0.07,
+"分体和唤醒": 0.16,
+"同步给引擎": 0.12,
+"引擎解算": 7.4,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.31,
+"事件": 0.01,
+"打包快照": 0.05
+},
+"mean": {
+"median": 8.26,
+"worst": 8.41,
+"best": 7.96
+},
+"p95": {
+"median": 26.23,
+"worst": 27.67,
+"best": 25.77
+},
+"p99": {
+"median": 34.12,
+"worst": 38.08,
+"best": 29.65
+},
+"max": {
+"median": 50.39,
+"worst": 57.06,
+"best": 39.51
+},
+"cpuPerStep": {
+"median": 14.1,
+"worst": 14.29,
+"best": 13.44
+},
+"others": {
+"median": 0,
+"worst": 0,
 "best": 0
 }
 },
 "islands-nocut-meteor-c8": {
 "cores": "8-15",
 "load": [
-2.29,
-2.08
+2.6,
+2.82
 ],
-"date": "2026-12-25T04:47:49.605Z",
+"date": "2026-12-25T05:49:28.492Z",
 "args": {
 "engine": "islands",
 "scene": "meteor",
@@ -338,62 +1114,194 @@
 "json": "out/final/islands-nocut-meteor-c8.json"
 },
 "act": [
-696,
-3952
+720,
+3957
 ],
 "reps": 5,
 "hash": [
-"49649722"
+"7d4ce35"
 ],
 "seg": {
 "命令": 0.06,
 "结构和力场": 0.06,
-"分体和唤醒": 0.14,
-"同步给引擎": 0.12,
-"引擎解算": 5.11,
-"读回和限速": 0.08,
-"撞击断裂停稳录制": 0.27,
+"分体和唤醒": 0.15,
+"同步给引擎": 0.1,
+"引擎解算": 5.34,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.33,
 "事件": 0,
 "打包快照": 0.04
 },
 "mean": {
-"median": 6.08,
-"worst": 6.85,
-"best": 5.86
+"median": 6.44,
+"worst": 6.84,
+"best": 6.17
 },
 "p95": {
-"median": 20.08,
-"worst": 22.35,
-"best": 19.29
+"median": 22.66,
+"worst": 26.24,
+"best": 20.88
 },
 "p99": {
-"median": 23.93,
-"worst": 26.59,
-"best": 23.38
+"median": 27.99,
+"worst": 30,
+"best": 25.65
 },
 "max": {
-"median": 34.41,
-"worst": 38.01,
-"best": 32.52
+"median": 35.02,
+"worst": 42.42,
+"best": 32.3
 },
 "cpuPerStep": {
-"median": 15.77,
-"worst": 17.63,
-"best": 14.95
+"median": 17.65,
+"worst": 18.52,
+"best": 16.88
 },
 "others": {
-"median": 0.01,
-"worst": 0.03,
+"median": 0.02,
+"worst": 0.04,
+"best": 0.01
+}
+},
+"islands-nocut-rubble-c16": {
+"cores": "0-15",
+"load": [
+3.67,
+3.76
+],
+"date": "2026-12-25T06:25:34.401Z",
+"args": {
+"engine": "islands",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-nocut-rubble-c16.json"
+},
+"act": [
+832,
+2692
+],
+"reps": 5,
+"hash": [
+"7f169525"
+],
+"seg": {
+"命令": 0.74,
+"结构和力场": 0.07,
+"分体和唤醒": 0.42,
+"同步给引擎": 0.16,
+"引擎解算": 7.29,
+"读回和限速": 0.2,
+"撞击断裂停稳录制": 0.44,
+"事件": 0,
+"打包快照": 0.07
+},
+"mean": {
+"median": 9.74,
+"worst": 10.02,
+"best": 9.07
+},
+"p95": {
+"median": 27.43,
+"worst": 29.33,
+"best": 27.05
+},
+"p99": {
+"median": 36.8,
+"worst": 38.23,
+"best": 33.94
+},
+"max": {
+"median": 48.84,
+"worst": 51.27,
+"best": 45.74
+},
+"cpuPerStep": {
+"median": 41.58,
+"worst": 42.57,
+"best": 38.12
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"islands-nocut-rubble-c2": {
+"cores": "14-15",
+"load": [
+2.38,
+1.72
+],
+"date": "2026-12-25T06:11:46.059Z",
+"args": {
+"engine": "islands",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-nocut-rubble-c2.json"
+},
+"act": [
+993,
+3223
+],
+"reps": 5,
+"hash": [
+"ab86ff0b"
+],
+"seg": {
+"命令": 0.72,
+"结构和力场": 0.07,
+"分体和唤醒": 0.46,
+"同步给引擎": 0.18,
+"引擎解算": 12.21,
+"读回和限速": 0.16,
+"撞击断裂停稳录制": 0.41,
+"事件": 0,
+"打包快照": 0.07
+},
+"mean": {
+"median": 14.2,
+"worst": 14.27,
+"best": 14.08
+},
+"p95": {
+"median": 38.67,
+"worst": 40.43,
+"best": 38.08
+},
+"p99": {
+"median": 49.69,
+"worst": 50.35,
+"best": 48.34
+},
+"max": {
+"median": 58.14,
+"worst": 58.78,
+"best": 53.21
+},
+"cpuPerStep": {
+"median": 22.99,
+"worst": 23.08,
+"best": 22.49
+},
+"others": {
+"median": 0,
+"worst": 0,
 "best": 0
 }
 },
 "islands-nocut-rubble-c8": {
 "cores": "8-15",
 "load": [
-1.1,
-2.46
+2.43,
+2.48
 ],
-"date": "2026-12-25T04:46:49.392Z",
+"date": "2026-12-25T05:48:55.079Z",
 "args": {
 "engine": "islands",
 "scene": "rubble",
@@ -404,52 +1312,156 @@
 "json": "out/final/islands-nocut-rubble-c8.json"
 },
 "act": [
-992,
-3136
+933,
+3019
 ],
 "reps": 5,
 "hash": [
-"5567c875"
+"cf5c7c3"
 ],
 "seg": {
 "命令": 0.69,
 "结构和力场": 0.07,
-"分体和唤醒": 0.44,
+"分体和唤醒": 0.45,
 "同步给引擎": 0.16,
-"引擎解算": 9.73,
-"读回和限速": 0.19,
-"撞击断裂停稳录制": 0.46,
+"引擎解算": 8.69,
+"读回和限速": 0.16,
+"撞击断裂停稳录制": 0.44,
 "事件": 0,
 "打包快照": 0.06
 },
 "mean": {
-"median": 11.89,
-"worst": 12.03,
-"best": 11.8
+"median": 10.84,
+"worst": 11.25,
+"best": 10.46
 },
 "p95": {
-"median": 30.64,
-"worst": 30.71,
-"best": 30.2
+"median": 30.95,
+"worst": 32.6,
+"best": 29.64
 },
 "p99": {
-"median": 39.34,
-"worst": 40.25,
-"best": 38.73
+"median": 39.16,
+"worst": 40.58,
+"best": 37.23
 },
 "max": {
-"median": 50.85,
-"worst": 52.84,
-"best": 49.94
+"median": 44.02,
+"worst": 48.75,
+"best": 42.94
 },
 "cpuPerStep": {
-"median": 29.88,
-"worst": 30.19,
-"best": 29.59
+"median": 27.92,
+"worst": 29.15,
+"best": 26.8
+},
+"others": {
+"median": 0.03,
+"worst": 0.04,
+"best": 0
+}
+},
+"islands-snap-clump-c16": {
+"cores": "0-15",
+"load": [
+4.59,
+4.6
+],
+"date": "2026-12-25T06:28:00.011Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/clump.scene",
+"secs": "5",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-snap-clump-c16.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"29505f6"
+],
+"seg": null,
+"mean": {
+"median": 7.33,
+"worst": 7.73,
+"best": 7.01
+},
+"p95": {
+"median": 9.85,
+"worst": 11,
+"best": 9.4
+},
+"p99": {
+"median": 11.81,
+"worst": 13.82,
+"best": 11.18
+},
+"max": {
+"median": 49.36,
+"worst": 60.04,
+"best": 45.5
+},
+"cpuPerStep": {
+"median": 38.46,
+"worst": 39.74,
+"best": 35.96
 },
 "others": {
 "median": 0,
-"worst": 0.01,
+"worst": 0.03,
+"best": 0
+}
+},
+"islands-snap-clump-c2": {
+"cores": "14-15",
+"load": [
+4.45,
+3.68
+],
+"date": "2026-12-25T06:28:52.319Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/clump.scene",
+"secs": "5",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-snap-clump-c2.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"2e71fca4"
+],
+"seg": null,
+"mean": {
+"median": 10.53,
+"worst": 10.69,
+"best": 10.39
+},
+"p95": {
+"median": 13.83,
+"worst": 14.2,
+"best": 13.5
+},
+"p99": {
+"median": 17.24,
+"worst": 18.64,
+"best": 15.86
+},
+"max": {
+"median": 78.97,
+"worst": 100.38,
+"best": 75.74
+},
+"cpuPerStep": {
+"median": 17.59,
+"worst": 17.86,
+"best": 17.34
+},
+"others": {
+"median": 0,
+"worst": 0,
 "best": 0
 }
 },
@@ -505,6 +1517,110 @@
 "best": 0
 }
 },
+"islands-snap-collapse-c16": {
+"cores": "0-15",
+"load": [
+4.14,
+4.45
+],
+"date": "2026-12-25T06:28:33.558Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/collapse.scene",
+"secs": "5",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-snap-collapse-c16.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"72803a28"
+],
+"seg": null,
+"mean": {
+"median": 2.86,
+"worst": 4.29,
+"best": 2.69
+},
+"p95": {
+"median": 3.97,
+"worst": 5.69,
+"best": 3.68
+},
+"p99": {
+"median": 4.48,
+"worst": 7.16,
+"best": 4.21
+},
+"max": {
+"median": 23.12,
+"worst": 112.65,
+"best": 21.43
+},
+"cpuPerStep": {
+"median": 16.01,
+"worst": 38.88,
+"best": 15.2
+},
+"others": {
+"median": 0.02,
+"worst": 0.06,
+"best": 0
+}
+},
+"islands-snap-collapse-c2": {
+"cores": "14-15",
+"load": [
+2.9,
+2.82
+],
+"date": "2026-12-25T06:29:44.376Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/collapse.scene",
+"secs": "5",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-snap-collapse-c2.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"e3731eec"
+],
+"seg": null,
+"mean": {
+"median": 3.15,
+"worst": 3.37,
+"best": 3.09
+},
+"p95": {
+"median": 4.93,
+"worst": 5.51,
+"best": 4.91
+},
+"p99": {
+"median": 6.59,
+"worst": 7.75,
+"best": 5.42
+},
+"max": {
+"median": 26.13,
+"worst": 46.26,
+"best": 23.57
+},
+"cpuPerStep": {
+"median": 5.78,
+"worst": 6.13,
+"best": 5.65
+},
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+}
+},
 "islands-snap-collapse-c8": {
 "cores": "8-15",
 "load": [
@@ -554,6 +1670,110 @@
 "others": {
 "median": 0,
 "worst": 0.02,
+"best": 0
+}
+},
+"islands-snap-meteor-c16": {
+"cores": "0-15",
+"load": [
+4.62,
+4.14
+],
+"date": "2026-12-25T06:28:27.490Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/meteor.scene",
+"secs": "5",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-snap-meteor-c16.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"677902a3"
+],
+"seg": null,
+"mean": {
+"median": 4.26,
+"worst": 4.4,
+"best": 4.06
+},
+"p95": {
+"median": 5.61,
+"worst": 5.7,
+"best": 5.41
+},
+"p99": {
+"median": 6.83,
+"worst": 7.58,
+"best": 6.58
+},
+"max": {
+"median": 49.9,
+"worst": 55.78,
+"best": 45.08
+},
+"cpuPerStep": {
+"median": 23.24,
+"worst": 26.22,
+"best": 22.85
+},
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+}
+},
+"islands-snap-meteor-c2": {
+"cores": "14-15",
+"load": [
+3.15,
+2.9
+],
+"date": "2026-12-25T06:29:37.937Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/meteor.scene",
+"secs": "5",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-snap-meteor-c2.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"93ffa5a6"
+],
+"seg": null,
+"mean": {
+"median": 6.05,
+"worst": 6.33,
+"best": 6.04
+},
+"p95": {
+"median": 7.82,
+"worst": 8.72,
+"best": 7.56
+},
+"p99": {
+"median": 9.3,
+"worst": 12.06,
+"best": 8.72
+},
+"max": {
+"median": 36.16,
+"worst": 48.73,
+"best": 31.91
+},
+"cpuPerStep": {
+"median": 11.49,
+"worst": 11.87,
+"best": 11.43
+},
+"others": {
+"median": 0,
+"worst": 0.01,
 "best": 0
 }
 },
@@ -609,6 +1829,110 @@
 "best": 0
 }
 },
+"islands-snap-meteor-nocut-c16": {
+"cores": "0-15",
+"load": [
+4.6,
+4.24
+],
+"date": "2026-12-25T06:28:12.770Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/meteor-nocut.scene",
+"secs": "5",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-snap-meteor-nocut-c16.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"d82294a"
+],
+"seg": null,
+"mean": {
+"median": 7.15,
+"worst": 7.51,
+"best": 6.61
+},
+"p95": {
+"median": 10.37,
+"worst": 11.16,
+"best": 10
+},
+"p99": {
+"median": 34.04,
+"worst": 37.17,
+"best": 33.47
+},
+"max": {
+"median": 51.72,
+"worst": 75.72,
+"best": 49.56
+},
+"cpuPerStep": {
+"median": 38.22,
+"worst": 38.93,
+"best": 35.8
+},
+"others": {
+"median": 0,
+"worst": 0.34,
+"best": 0
+}
+},
+"islands-snap-meteor-nocut-c2": {
+"cores": "14-15",
+"load": [
+3.68,
+3.26
+],
+"date": "2026-12-25T06:29:16.824Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/meteor-nocut.scene",
+"secs": "5",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-snap-meteor-nocut-c2.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"a360f44c"
+],
+"seg": null,
+"mean": {
+"median": 13.91,
+"worst": 14.37,
+"best": 13.28
+},
+"p95": {
+"median": 19.72,
+"worst": 20.67,
+"best": 18.91
+},
+"p99": {
+"median": 28.11,
+"worst": 30.3,
+"best": 24.11
+},
+"max": {
+"median": 88.88,
+"worst": 120.1,
+"best": 78.39
+},
+"cpuPerStep": {
+"median": 26.63,
+"worst": 27.22,
+"best": 25.46
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
 "islands-snap-meteor-nocut-c8": {
 "cores": "8-15",
 "load": [
@@ -661,6 +1985,110 @@
 "best": 0
 }
 },
+"islands-snap-rubble-c16": {
+"cores": "0-15",
+"load": [
+4.24,
+4.62
+],
+"date": "2026-12-25T06:28:19.573Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/rubble.scene",
+"secs": "5",
+"reps": "5",
+"threads": "16",
+"json": "out/final/islands-snap-rubble-c16.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"50bce0c8"
+],
+"seg": null,
+"mean": {
+"median": 3.44,
+"worst": 3.8,
+"best": 3.41
+},
+"p95": {
+"median": 5.04,
+"worst": 5.38,
+"best": 4.7
+},
+"p99": {
+"median": 5.82,
+"worst": 7.98,
+"best": 5.5
+},
+"max": {
+"median": 30.86,
+"worst": 36.22,
+"best": 26.28
+},
+"cpuPerStep": {
+"median": 19.71,
+"worst": 22.34,
+"best": 18.55
+},
+"others": {
+"median": 0.04,
+"worst": 0.04,
+"best": 0
+}
+},
+"islands-snap-rubble-c2": {
+"cores": "14-15",
+"load": [
+3.08,
+2.99
+],
+"date": "2026-12-25T06:29:26.589Z",
+"args": {
+"engine": "islands",
+"scene": "data/snap/rubble.scene",
+"secs": "5",
+"reps": "5",
+"threads": "2",
+"json": "out/final/islands-snap-rubble-c2.json"
+},
+"act": null,
+"reps": 5,
+"hash": [
+"61f902bb"
+],
+"seg": null,
+"mean": {
+"median": 5.12,
+"worst": 5.26,
+"best": 5.01
+},
+"p95": {
+"median": 7.35,
+"worst": 7.9,
+"best": 7.16
+},
+"p99": {
+"median": 8.91,
+"worst": 11.36,
+"best": 7.91
+},
+"max": {
+"median": 52.39,
+"worst": 59.91,
+"best": 50.8
+},
+"cpuPerStep": {
+"median": 9.26,
+"worst": 9.51,
+"best": 9.04
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
 "islands-snap-rubble-c8": {
 "cores": "8-15",
 "load": [
@@ -710,6 +2138,460 @@
 "others": {
 "median": 0.01,
 "worst": 0.04,
+"best": 0
+}
+},
+"unmap-full-collapse-c8": {
+"cores": "8-15",
+"load": [
+2.68,
+2.2
+],
+"date": "2026-12-25T06:30:07.801Z",
+"args": {
+"engine": "rapier-unmap",
+"scene": "collapse",
+"reps": "5",
+"threads": "8",
+"json": "out/final/unmap-full-collapse-c8.json"
+},
+"act": [
+274,
+734
+],
+"reps": 5,
+"hash": [
+"4f64bca1"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.15,
+"引擎解算": 3.9,
+"读回和限速": 0.11,
+"撞击断裂停稳录制": 0.19,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 4.53,
+"worst": 4.6,
+"best": 4.51
+},
+"p95": {
+"median": 9.08,
+"worst": 9.22,
+"best": 8.98
+},
+"p99": {
+"median": 9.87,
+"worst": 9.91,
+"best": 9.7
+},
+"max": {
+"median": 18.61,
+"worst": 21.61,
+"best": 17.88
+},
+"cpuPerStep": {
+"median": 4.66,
+"worst": 5.02,
+"best": 4.59
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"unmap-full-gravity-c8": {
+"cores": "8-15",
+"load": [
+1.85,
+1.62
+],
+"date": "2026-12-25T06:30:59.465Z",
+"args": {
+"engine": "rapier-unmap",
+"scene": "gravity",
+"reps": "5",
+"threads": "8",
+"json": "out/final/unmap-full-gravity-c8.json"
+},
+"act": [
+202,
+461
+],
+"reps": 5,
+"hash": [
+"cdb8eedf"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.06,
+"分体和唤醒": 0.08,
+"同步给引擎": 0.13,
+"引擎解算": 2.31,
+"读回和限速": 0.08,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 2.82,
+"worst": 2.88,
+"best": 2.8
+},
+"p95": {
+"median": 5,
+"worst": 5.13,
+"best": 4.95
+},
+"p99": {
+"median": 6.62,
+"worst": 7.35,
+"best": 6.47
+},
+"max": {
+"median": 10.23,
+"worst": 10.94,
+"best": 9.34
+},
+"cpuPerStep": {
+"median": 2.89,
+"worst": 3.08,
+"best": 2.83
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"unmap-full-meteor-c8": {
+"cores": "8-15",
+"load": [
+2.2,
+1.92
+],
+"date": "2026-12-25T06:30:27.614Z",
+"args": {
+"engine": "rapier-unmap",
+"scene": "meteor",
+"reps": "5",
+"threads": "8",
+"json": "out/final/unmap-full-meteor-c8.json"
+},
+"act": [
+297,
+1517
+],
+"reps": 5,
+"hash": [
+"49d541ec"
+],
+"seg": {
+"命令": 0.05,
+"结构和力场": 0.05,
+"分体和唤醒": 0.06,
+"同步给引擎": 0.13,
+"引擎解算": 3.2,
+"读回和限速": 0.11,
+"撞击断裂停稳录制": 0.14,
+"事件": 0,
+"打包快照": 0.02
+},
+"mean": {
+"median": 3.81,
+"worst": 3.85,
+"best": 3.76
+},
+"p95": {
+"median": 12.16,
+"worst": 12.56,
+"best": 11.92
+},
+"p99": {
+"median": 14.14,
+"worst": 14.28,
+"best": 13.83
+},
+"max": {
+"median": 21.6,
+"worst": 23.06,
+"best": 17.29
+},
+"cpuPerStep": {
+"median": 3.97,
+"worst": 4.35,
+"best": 3.84
+},
+"others": {
+"median": 0,
+"worst": 0.15,
+"best": 0
+}
+},
+"unmap-full-rubble-c8": {
+"cores": "8-15",
+"load": [
+1.57,
+1.38
+],
+"date": "2026-12-25T06:31:39.517Z",
+"args": {
+"engine": "rapier-unmap",
+"scene": "rubble",
+"reps": "5",
+"threads": "8",
+"json": "out/final/unmap-full-rubble-c8.json"
+},
+"act": [
+275,
+1081
+],
+"reps": 5,
+"hash": [
+"27ecdacf"
+],
+"seg": {
+"命令": 0.34,
+"结构和力场": 0.05,
+"分体和唤醒": 0.08,
+"同步给引擎": 0.18,
+"引擎解算": 3.05,
+"读回和限速": 0.13,
+"撞击断裂停稳录制": 0.15,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 3.99,
+"worst": 4.14,
+"best": 3.97
+},
+"p95": {
+"median": 10.78,
+"worst": 11.21,
+"best": 10.7
+},
+"p99": {
+"median": 12.7,
+"worst": 12.87,
+"best": 12.6
+},
+"max": {
+"median": 13.64,
+"worst": 14,
+"best": 13.57
+},
+"cpuPerStep": {
+"median": 4.03,
+"worst": 4.2,
+"best": 3.99
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"unmap-nocut-collapse-c8": {
+"cores": "8-15",
+"load": [
+1.07,
+1.04
+],
+"date": "2026-12-25T06:35:23.110Z",
+"args": {
+"engine": "rapier-unmap",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "8",
+"json": "out/final/unmap-nocut-collapse-c8.json"
+},
+"act": [
+395,
+1721
+],
+"reps": 5,
+"hash": [
+"1c5c3da1"
+],
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.2,
+"引擎解算": 5.81,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.3,
+"事件": 0,
+"打包快照": 0.03
+},
+"mean": {
+"median": 6.67,
+"worst": 6.76,
+"best": 6.64
+},
+"p95": {
+"median": 21.96,
+"worst": 22.04,
+"best": 21.67
+},
+"p99": {
+"median": 24.8,
+"worst": 25.11,
+"best": 24.68
+},
+"max": {
+"median": 28.9,
+"worst": 29.3,
+"best": 28.42
+},
+"cpuPerStep": {
+"median": 6.82,
+"worst": 7.18,
+"best": 6.73
+},
+"others": {
+"median": 0,
+"worst": 0.09,
+"best": 0
+}
+},
+"unmap-nocut-meteor-c8": {
+"cores": "8-15",
+"load": [
+1.17,
+1.08
+],
+"date": "2026-12-25T06:34:49.312Z",
+"args": {
+"engine": "rapier-unmap",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "8",
+"json": "out/final/unmap-nocut-meteor-c8.json"
+},
+"act": [
+710,
+3938
+],
+"reps": 5,
+"hash": [
+"475139a2"
+],
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.06,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.36,
+"引擎解算": 8.95,
+"读回和限速": 0.28,
+"撞击断裂停稳录制": 0.47,
+"事件": 0.01,
+"打包快照": 0.04
+},
+"mean": {
+"median": 10.51,
+"worst": 10.88,
+"best": 10.38
+},
+"p95": {
+"median": 35.76,
+"worst": 35.97,
+"best": 35.3
+},
+"p99": {
+"median": 39.56,
+"worst": 40.62,
+"best": 38.63
+},
+"max": {
+"median": 46.87,
+"worst": 56.42,
+"best": 43.25
+},
+"cpuPerStep": {
+"median": 10.84,
+"worst": 11.6,
+"best": 10.51
+},
+"others": {
+"median": 0,
+"worst": 0.02,
+"best": 0
+}
+},
+"unmap-nocut-rubble-c8": {
+"cores": "8-15",
+"load": [
+1.31,
+1.11
+],
+"date": "2026-12-25T06:33:56.403Z",
+"args": {
+"engine": "rapier-unmap",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"threads": "8",
+"json": "out/final/unmap-nocut-rubble-c8.json"
+},
+"act": [
+924,
+3062
+],
+"reps": 5,
+"hash": [
+"a2c88790"
+],
+"seg": {
+"命令": 0.67,
+"结构和力场": 0.06,
+"分体和唤醒": 0.42,
+"同步给引擎": 0.56,
+"引擎解算": 13.7,
+"读回和限速": 0.48,
+"撞击断裂停稳录制": 0.8,
+"事件": 0,
+"打包快照": 0.06
+},
+"mean": {
+"median": 17.04,
+"worst": 17.19,
+"best": 16.68
+},
+"p95": {
+"median": 44.92,
+"worst": 45.34,
+"best": 43.45
+},
+"p99": {
+"median": 50.61,
+"worst": 55,
+"best": 50.19
+},
+"max": {
+"median": 56.01,
+"worst": 60.28,
+"best": 55.79
+},
+"cpuPerStep": {
+"median": 17.08,
+"worst": 17.44,
+"best": 16.87
+},
+"others": {
+"median": 0.02,
+"worst": 0.06,
 "best": 0
 }
 }

@@ -1,0 +1,15 @@
+只有两个核，同样两个核上还有两个空转的进程在抢
+clump engine=rapier-flat
+定格 吸成一团再砸 rapier-flat 线程 2 核 14-15 负载 1.2,2.08 别人占 1.49 核 | 动体 2113 形状 5430
+  每步毫秒（中位/最差）：平均 26.81/27.53  95 分位 36.96/39.9  最慢 94.49/98.84 | 去噪 平均 26.83 最慢 94.49 | 占核 13.84 毫秒/步 | 指纹 447ead4f
+clump engine=islands x=k:2
+定格 吸成一团再砸 islands 线程 2 核 14-15 负载 2.31,2.84 别人占 1.22 核 | 动体 2113 形状 5430
+  每步毫秒（中位/最差）：平均 21.35/21.38  95 分位 28.44/29.98  最慢 151.3/189.11 | 去噪 平均 21.1 最慢 151.3 | 占核 16.7 毫秒/步 | 指纹 2e71fca4
+  引擎内部：worlds 2  part 0.04  wait 9.11  moved 0  miss 0  log_max 0.21  log_avg 0.12  member_max 0.71  member_avg 0.61  statics_max 0.17  statics_avg 0.13  sync_max 0.05  sync_avg 0.04  solve_max 15.36  solve_avg 12.38  write_max 2.06  write_avg 1.61  own 2113  ring1 30.44  ring2 50.72  fixed 0  made 11.98  total_max 17.94  total_avg 14.89  rUser_max 0  rUser_avg 0  rBroad_max 0  rBroad_avg 0  rNarrow_max 0  rNarrow_avg 0  rSolver_max 0  rSolver_avg 0  rStep_max 0  rStep_avg 0  cleaned 0  rest 0  passes 0.09
+rubble engine=rapier-flat
+定格 废墟全醒加四炮 rapier-flat 线程 2 核 14-15 负载 3.17,3.15 别人占 1 核 | 动体 1457 形状 4211
+  每步毫秒（中位/最差）：平均 7.44/7.86  95 分位 10.18/10.82  最慢 31.04/46.54 | 去噪 平均 7.37 最慢 31.04 | 占核 7.65 毫秒/步 | 指纹 81498790
+rubble engine=islands x=k:2
+定格 废墟全醒加四炮 islands 线程 2 核 14-15 负载 3.21,3.32 别人占 1 核 | 动体 1457 形状 4211
+  每步毫秒（中位/最差）：平均 9.19/9.63  95 分位 13.01/13.57  最慢 84.99/132.08 | 去噪 平均 9.06 最慢 84.99 | 占核 9.26 毫秒/步 | 指纹 61f902bb
+  引擎内部：worlds 2  part 0.03  wait 0.51  moved 0.04  miss 0  log_max 0.04  log_avg 0.04  member_max 0.48  member_avg 0.41  statics_max 0.11  statics_avg 0.09  sync_max 0.03  sync_avg 0.03  solve_max 5.87  solve_avg 5.06  write_max 1.3  write_avg 0.91  own 1457  ring1 16.75  ring2 21.15  fixed 0  made 8.69  total_max 7.49  total_avg 6.53  rUser_max 0  rUser_avg 0  rBroad_max 0  rBroad_avg 0  rNarrow_max 0  rNarrow_avg 0  rSolver_max 0  rSolver_avg 0  rStep_max 0  rStep_avg 0  cleaned 0  rest 0  passes 0.09
