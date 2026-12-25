@@ -1,0 +1,1 @@
+cd /content/judge; export PYTHONPATH=py OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1; ls out/full/*.rec | nice xargs -P ${P:-9} -L 1 python3 full.py > out/full.json 2> out/full.err; echo done >> out/full.err
