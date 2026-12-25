@@ -25,7 +25,7 @@ def pose(p):
         if p == 'S7': A('R', 80, 12, abd=12); H['R'] = 'point'
     if p == 'S4': torso(0, 0, 0, 4, 8, -8); G('L', 0, 1, 0, abd=1, turn=6); G('R', 3, 6, 0, abd=4, turn=12); T['solve'] = 'R'; A('L', 12, 58, abd=5, twist=40); A('R', 44, 138, abd=26, twist=4, hand=-30); H['R'] = 'phone'
     if p == 'S6': torso(-1, 0, 0, 1); G('L', 0, 1, 0, abd=3, turn=9); G('R', 0, 1, 0, abd=3, turn=9); A('L', 27, 96, abd=10, twist=62, hand=-20); A('R', 21, 99, abd=10, twist=64, hand=-20); H = dict(L='flat', R='flat')
-    if p == 'C1': torso(-4, 0, 0, 30, 0, 0, 0, 0, 12); G('L', 87, 86, 0, abd=4, turn=3); G('R', 84, 92, 0, abd=5, turn=6); T['seat'] = .41; A('L', 28, 78, abd=5, twist=36, hand=-50); A('R', 34, 94, abd=4, twist=26, hand=-62); H = dict(L='phone', R='phone')
+    if p == 'C1': torso(-4, 0, 0, 30, 0, 0, 0, 0, 12); G('L', 94, 80, 0, abd=4, turn=3); G('R', 91, 84, 0, abd=6, turn=7); T['seat'] = .41; A('L', 28, 78, abd=5, twist=36, hand=-50); A('R', 34, 94, abd=4, twist=26, hand=-62); H = dict(L='phone', R='phone')
     if p == 'D1': torso(-1, -6, 0, -2, 14, 0, 6, 4); G('L', 0, 1, 0, abd=-2, turn=8); G('R', 13, 9, 0, abd=4, turn=20); T['solve'] = 'R'; A('L', -8, 88, abd=44, twist=84, hand=-10); A('R', -6, 10, abd=8); H['L'] = 'flat'
     if p == 'D2': torso(-1, 4, 2, -4, 12, 0, -4, 3); G('L', -2, 1, 0, abd=-5, turn=4); G('R', 9, 15, 12, abd=-8, turn=8); T['solve'] = 'R'; A('L', -8, 15, abd=11); A('R', 104, 42, abd=24, hand=20); H['R'] = 'flat'
     for s in 'LR': c, sp, th = CURL[H[s]]; L.update(fingers(s, c, sp, th))

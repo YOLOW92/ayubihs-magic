@@ -1,7 +1,7 @@
 """十套衣服：版型 + 解算 + 细部。wear(K, 套名) 返回 [(件类, 面片组)]，件类 top = 躯干加两袖，bot = 两腿，torso = 只归躯干"""
 import numpy as np, pickle, os
 from parts import *; from clothes import *; from garment import *
-CACHE = '/content/mqb/work/pat/'; VER = 8
+CACHE = '/content/mqb/work/pat/'; VER = 9
 def pat(K, name, fn):
     """版型只跟性别有关，存盘"""
     os.makedirs(CACHE, exist_ok=True); f = f'{CACHE}{name}_{K.sex}_{VER}.pkl'
@@ -18,7 +18,7 @@ def near_neck(K, X, y0): return np.where(X[:, 1] > y0)[0]
 def legs_out(K, k): F = K.F; F.extra = np.maximum(F.extra, k * np.clip(F.w[:, [IDX[q] for q in ('hips', 'thighL', 'thighR', 'calfL', 'calfR', 'spine1')]].sum(1), 0, 1))
 def torso_out(K, k, arms=0): F = K.F; w = np.clip(F.w[:, [IDX[q] for q in ('hips', 'spine1', 'spine2', 'chest', 'clavL', 'clavR')]].sum(1), 0, 1); F.extra = np.maximum(F.extra, k * w + arms * np.clip(F.isarm - F.ishand, 0, 1))
 def pants(K, name='slacks', zone='bottom', fly=True, belt=True, **k):
-    F = K.F; ft = F.w[:, [IDX[q] for q in ('footL', 'footR', 'toeL', 'toeR')]].sum(1); y0 = F.rest[:, 1]; F.extra = np.maximum(F.extra, .014 * ss(.17, .07, y0) * (np.abs(F.rest[:, 0]) < .3) ); g = pat(K, name, lambda F, G: trousers(F, G, **k)); g['scale'] = lambda m, d: 1 + .022 * d[:, 1] ** 2; x = dress(K.F, g, K.F.col(), log=name, floor=sit(K)); r = Gar(g, x, zone); r.rim = dict(th=.0025, depth=.03); r.uv = leg_uv(K, r.X); r.lin = [(lambda X: g['hemy'] + .10 - X[:, 1], .003)]; yw = g['yw']; hp = K.hp
+    F = K.F; ft = F.w[:, [IDX[q] for q in ('footL', 'footR', 'toeL', 'toeR')]].sum(1); y0 = F.rest[:, 1]; F.extra = np.maximum(F.extra, .014 * ss(.17, .07, y0) * (np.abs(F.rest[:, 0]) < .3) ); g = pat(K, name, lambda F, G: trousers(F, G, **k)); g['scale'] = lambda m, d: 1 + .010 * d[:, 1] ** 2; x = dress(K.F, g, K.F.col(), log=name, floor=sit(K)); r = Gar(g, x, zone); r.rim = dict(th=.0025, depth=.03); r.uv = leg_uv(K, r.X); r.lin = [(lambda X: g['hemy'] + .10 - X[:, 1], .003)]; yw = g['yw']; hp = K.hp
     if fly:
         r.patch([[-.012, yw - .16], [.014, yw - .17], [.017, yw - .005], [-.012, yw - .005]], off=0, th=.0012, step=.05, grid=.05)
     for sx in (1, -1):
@@ -57,7 +57,7 @@ def pin_top(K, g, ny=.03, extra=None):
     if extra is not None: k |= extra(X)
     g['pin'] = np.where(k)[0]; g['scale'] = slack(K, .03 if g.get('B', 0) > 2e-4 else .045); return g
 def suit(K):
-    m = K.sex == 'm'; L = pants(K); hp, nk, yb = K.hp, K.J('neck'), None; g = pat(K, 'jacket', jacket); yb = g['yb']; hem = g['hem']; torso_out(K, .004, 0); pin_top(K, g, .035, lambda X: (X[:, 2] > 0) & ((np.hypot(X[:, 0], X[:, 1] - yb + .008) < .022) | ((X[:, 1] > yb) & (np.abs(X[:, 0]) < np.interp(X[:, 1], [yb, yb + .10, yb + .22, K.J('neck')[1] - .03], [.02, .075, .115, .12]))))); x = dress(K.F, g, K.F.col(), log='西装', settle=60, floor=sit(K)); r = Gar(g, x, 'top'); r.rim = dict(th=.0035, depth=.025); r.uv = cyl_uv(K, r.X); r.lin = [(lambda X: hp + .03 - X[:, 1], .0036)] + [(cuffline(K, c, .13), .003) for c in 'LR']
+    m = K.sex == 'm'; L = pants(K, length=.012); hp, nk, yb = K.hp, K.J('neck'), None; g = pat(K, 'jacket', jacket); yb = g['yb']; hem = g['hem']; torso_out(K, .004, 0); pin_top(K, g, .035, lambda X: (X[:, 2] > 0) & ((np.hypot(X[:, 0], X[:, 1] - yb + .008) < .022) | ((X[:, 1] > yb) & (np.abs(X[:, 0]) < np.interp(X[:, 1], [yb, yb + .10, yb + .22, K.J('neck')[1] - .03], [.02, .075, .115, .12]))))); x = dress(K.F, g, K.F.col(), log='西装', settle=60, floor=sit(K)); r = Gar(g, x, 'top'); r.rim = dict(th=.0035, depth=.025); r.uv = cyl_uv(K, r.X); r.lin = [(lambda X: hp + .03 - X[:, 1], .0036)] + [(cuffline(K, c, .13), .003) for c in 'LR']
     r.rim['skip'] = VSKIP(yb); top = nk[1]; k = 1. if m else .86; V = lambda t: np.interp(t, [0, .1, .22, top - .03 - yb], [.004, .034, .066, .084])      # 前襟边离中线多远
     H = top - yb
     for sx in (1, -1):
@@ -156,7 +156,7 @@ def puffer(K):
     for sx in (1, -1): welt(r, sx * (.125 if m else .11), hp + .055, .14, h=.010, rot=sx * 1.2, zone='trim')
     return L + [('top', r, 1.1), inner_front(K, nk - .16, (.04, .06, .06, .05), crew=True, neck_h=.030)]
 def hoodie(K):
-    m = K.sex == 'm'; L = pants(K, 'cargo', thigh=.097 if m else .090, knee=.078, hem=.070, ease=.014); hp = K.hp; nk = K.J('neck')[1]; torso_out(K, .004); b = L[0][1]
+    m = K.sex == 'm'; L = pants(K, 'cargo', length=.012, thigh=.097 if m else .090, knee=.078, hem=.070, ease=.014); hp = K.hp; nk = K.J('neck')[1]; torso_out(K, .004); b = L[0][1]
     for sx in (1, -1): kx = K.J('thighL')[0]; b.patch([[sx * (kx + .015), hp - .40], [sx * (kx + .085), hp - .40], [sx * (kx + .085), hp - .24], [sx * (kx + .015), hp - .24]], off=.002, th=.006, step=.05, grid=.06); b.patch([[sx * (kx + .012), hp - .275], [sx * (kx + .088), hp - .275], [sx * (kx + .088), hp - .225], [sx * (kx + .012), hp - .225]], off=.009, th=.003, step=.05, grid=.06)
     fn = lambda F, G: top(F, G, -.075, lambda p: .030 + .010 * np.exp(-((p[:, 1] - hp - .04) / .06) ** 2) - .020 * ss(.0, -.055, p[:, 1] - hp), dy_neck=.006, sleeve=(.070, .063, .046) if m else (.062, .056, .040), wrist=.012, rho=.36, B=1.8e-4, thick=.0065, mu=.4, off=.007)
     r = tops(K, 'hoodie', fn, lambda X: X[:, 1] < hp - .055, rim=.004); r.zones = [(lambda X: hp - .075 + .055 - X[:, 1], 'trim')] + [(cuffline(K, c, .050), 'trim') for c in 'LR']
@@ -168,7 +168,7 @@ def knit(K):
     fn = lambda F, G: top(F, G, .015, lambda p: .026 + .012 * np.exp(-((p[:, 1] - hp - .10) / .05) ** 2) - .012 * ss(.05, .015, p[:, 1] - hp), dy_neck=.016, sleeve=(.062, .058, .040), wrist=.012, rho=.32, B=1.2e-4, thick=.006, mu=.45, off=.006)
     r = tops(K, 'knit', fn, lambda X: X[:, 1] < hp + .035, rim=.004); r.zones = [(lambda X: hp + .015 + .045 - X[:, 1], 'trim')] + [(cuffline(K, c, .055), 'trim') for c in 'LR']; r.det.append(stand(K, 'trim', nk + .012, nk - .050, .060, gap=.006, close=True, fold=.045, seg=28)); return [('skirt', q, 1.), ('top', r, 1.)]
 def office(K):
-    m = K.sex == 'm'; L = pants(K); hp = K.hp; nk = K.J('neck')[1]; b = L[0][1]; yw = b.g['yw']; torso_out(K, .002)
+    m = K.sex == 'm'; L = pants(K, length=.012); hp = K.hp; nk = K.J('neck')[1]; b = L[0][1]; yw = b.g['yw']; torso_out(K, .002)
     fn = lambda F, G: top(F, G, yw - hp - .035, lambda p: .018 + .013 * np.exp(-((p[:, 1] - yw - .05) / .04) ** 2) - .014 * ss(.025, -.01, p[:, 1] - yw), dy_neck=.006, sleeve=(.064, .056, .044) if m else (.056, .050, .040), wrist=.006, rho=.13, B=2.2e-5, thick=.005, mu=.35, off=.004)
     r = tops(K, 'shirt', fn, lambda X: X[:, 1] < yw - .008, rim=.0015); placket(r, yw + .02, nk - .055, .016)
     for j in range(6): r.button(0, yw + .06 + j * (nk - .09 - yw - .06) / 5.2, r=.0055, zone='inner', off=.003, seg=7)

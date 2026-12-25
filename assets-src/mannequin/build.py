@@ -44,7 +44,7 @@ def tuck(a, b):
     a.x = lap(x, a.t, 2, .4, np.clip(np.linalg.norm(x - a.x, axis=1) / .003, 0, 1)); a.n = vnormals(a.x, a.t); print('按回', int(n0), '点')
 def mv(m, d): return dict(m, v=m['v'] + d)
 def make(R, log=True):
-    t0 = time.time(); F = Fig(R['body'], R['pose']); K = Kit(F, form(R['body'], F)); K.outfit = R['outfit']; K.over = False; K.pose = R['pose']; fg = F.fg; up, o = K.up, K.o; UP, O = PART['hips'], PART['leg']; hd = pickle.load(open(W + f"head_{R['body']}.pkl", 'rb')); lib = pickle.load(open(W + 'shoes.pkl', 'rb')); P = {k: [] for k in range(1, 9)}     # 件号 -> [(网格, 重要度)]
+    t0 = time.time(); K_kind = SHOE[R['outfit']][R['body']]; F = Fig(R['body'], R['pose'], kind=SHOE[R['outfit']][R['body']]); K = Kit(F, form(R['body'], F)); K.outfit = R['outfit']; K.over = False; K.pose = R['pose']; fg = F.fg; up, o = K.up, K.o; UP, O = PART['hips'], PART['leg']; hd = pickle.load(open(W + f"head_{R['body']}.pkl", 'rb')); lib = pickle.load(open(W + 'shoes.pkl', 'rb')); P = {k: [] for k in range(1, 9)}     # 件号 -> [(网格, 重要度)]
     cloth = WEAR[R['outfit']](K); legbare = R['outfit'] in ('O5', 'O10'); G = []      # G: 每样东西 (给定面数和级别 -> [(件号, 面片组)], 面积权重)
     def route(kind, m):
         if kind == 'torso': return [(3, m)]
@@ -64,8 +64,11 @@ def make(R, log=True):
     for kind, g, imp in cloth:
         G.append((lambda n, lv, g=g, kind=kind: [q for m in [g.level(n, lv == 0)] + (conform(g, n) if lv == 0 else [simpS(d, max(6, len(d['t']) // 5)) for d in g.det if np.ptp(d['v'], axis=0).max() > .11]) for q in route(kind, m)], area(g.x, g.t) * imp, sum(len(d['t']) for d in g.det), g))
     outer = [g for kd, g, _ in cloth if kd == 'top'][0]
+    from parts import shoe_lbs; b_ = F.b; gy = min(shoe_lbs(lib[K_kind, R['body']]['v'][::9], c, R['body'], b_.J, b_.G0, F.P1, F.R1)[:, 1].min() for c in 'LR')
     for kd, g, _ in cloth:
-        if kd in ('bot', 'skirt'): tuck(g, outer)
+        if kd in ('bot', 'skirt'):
+            tuck(g, outer); lo = gy + .006 - g.x[:, 1]; k = lo > 0
+            if k.any(): g.x[k, 1] = gy + .006 + .004 * np.exp(-lo[k] / .01); print('裤脚拖地按平', int(k.sum()), '点，最深 %.3f' % lo.max()); g.n = vnormals(g.x, g.t)
     K.top = next(g for kd, g, _ in cloth if kd == 'top'); K.pose = R['pose']
     # 头、脖子
     h = hd[R['face']]; X = h['v']; b = F.bind(X); v = b.end(); hm = S(X, v, h['t'], 'paint', h['uv'], vnormals(v, h['t'])); f = K.f_neck(X)

@@ -24,11 +24,11 @@ def drape_pose():
     for s in 'LR': L.update(arm(s, 4, 10, abd=30)); L.update(leg(s, 0, 1, abd=4, turn=4)); L.update(fingers(s))
     return L
 class Fig:
-    def __init__(s, sex, p, nf=40):
+    def __init__(s, sex, p, nf=40, kind=None):
         b = Body(sex); s.b = b; nb = b.nb; W_ = b.w[:nb]; g = lambda *n: sum(W_[:, IDX[x]] for x in n)
         # 躯干抹平：不要乳头、肚脐、臀沟这些细节
         k = np.clip(g('chest', 'spine1', 'spine2', 'hips', 'clavL', 'clavR') * 1.4 + .5 * g('thighL', 'thighR'), 0, 1); v = lap(b.v[:nb].copy(), b.tri, 14, .5, k); used = np.unique(b.tri); rm = np.full(nb, -1); rm[used] = np.arange(len(used)); t = rm[b.tri]
-        s.v, s.t, (s.w,) = loop(v[used], t, [W_[used]]); s.w /= s.w.sum(1, keepdims=True); s.fg = posed(b, p); s.nf = nf; L0, L1 = drape_pose(), s.fg['L']; keys = [k for k in set(L0) | set(L1) if k != '_t']; I = np.eye(3)
+        s.v, s.t, (s.w,) = loop(v[used], t, [W_[used]]); s.w /= s.w.sum(1, keepdims=True); s.fg = posed(b, p, kind); s.nf = nf; L0, L1 = drape_pose(), s.fg['L']; keys = [k for k in set(L0) | set(L1) if k != '_t']; I = np.eye(3)
         P0, R0 = fk(b.J, b.G0, L0); y0 = skin(b.J, b.G0, s.v, s.w, P0, R0); s.root0 = -np.array([0, y0[:, 1].min(), P0[0, 2]]); P1 = s.fg['P']; Pr, _ = fk(b.J, b.G0, L1); root1 = P1[0] - Pr[0]; s.F = []; sl = {k: Slerp([0, 1], Ro.from_matrix([L0.get(k, I), L1.get(k, I)])) for k in keys}
         for f in range(nf + 1):
             u = f / nf; u = u * u * (3 - 2 * u); L = {k: q(u).as_matrix() for k, q in sl.items()}; P, R = fk(b.J, b.G0, L); r = s.root0 * (1 - u) + root1 * u; s.F.append((P + r, R))
