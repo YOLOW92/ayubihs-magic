@@ -100,7 +100,10 @@ class Gar:
             a, c = split(b, f(b['X'])); a['z'][:, 0] = ZONE[zn]; b = scat([a, c])
         o = [b]; s.last = b
         if rim and s.rim: o += rimS(b, **s.rim)
-        for f, off in (s.lin if rim else s.lin1): q = ssub(b, (f(b['X'])[b['t']] > 0).all(1)); q = dict(q, v=q['v'] - q['n'] * off, n=-q['n'], t=q['t'][:, ::-1], z=q['z'] * [1, .45, 1]); o.append(q)
+        for f, off in (s.lin if rim else s.lin1):
+            kq = (f(b['X'])[b['t']] > 0).any(1)
+            if not kq.any(): continue
+            q = ssub(b, kq); o.append(dict(q, v=q['v'] - q['n'] * off, n=-q['n'], t=q['t'][:, ::-1], z=q['z'] * [1, .45, 1]))
         return scat(o)
 def simpS(m, n):
     """减面。减得太狠整只袖子会塌掉，所以量一遍面积，丢多了就放宽"""
@@ -168,7 +171,7 @@ def neck_ring(K, y_back, y_front, gap, mesh=None):
     return lambda ph: np.array([np.interp((ph + 180) % 360 - 180, ks, A[:, i]) for i in range(3)])
 def hand(K, s, nsub=0):
     """手：从手腕往里 5 厘米起；指甲、皱褶抹平；手腕接缝"""
-    F = K.F; w = K.J('hand' + s); d = norm(w - K.J('loarm' + s)); m = K.body(lambda X: np.minimum((X - w) @ d + .055, X[:, 0] * (1 if s == 'L' else -1) - .30), 'paint'); m['v'] = lap(m['v'], m['t'], 3, .4); m['n'] = vnormals(m['v'], m['t']); q = (m['X'] - w) @ d; m['z'][:, 2] = np.clip(1 - np.abs(q + .012) / .03, 0, 1); m['z'][:, 2] *= m['z'][:, 2] > .5; return m
+    F = K.F; w = K.J('hand' + s); d = norm(w - K.J('loarm' + s)); m = K.body(lambda X: np.minimum((X - w) @ d + .125, X[:, 0] * (1 if s == 'L' else -1) - .30), 'paint'); m['v'] = lap(m['v'], m['t'], 3, .4); m['n'] = vnormals(m['v'], m['t']); q = (m['X'] - w) @ d; m['z'][:, 2] = np.clip(1 - np.abs(q + .012) / .03, 0, 1); m['z'][:, 2] *= m['z'][:, 2] > .5; return m
 def shoe(K, kind, s, lib):
     m = lib[kind, K.sex]; sg = 1 if s == 'L' else -1; a = K.J('foot' + s); dr = K.J('toe' + s) - a; yaw = np.arctan2(dr[0], dr[2]) * .75; R = np.array([[np.cos(yaw), 0, np.sin(yaw)], [0, 1, 0], [-np.sin(yaw), 0, np.cos(yaw)]]); loc = m['v'] * [sg, 1, 1]; X = loc @ R.T + [a[0], 0, a[2] - .006]; n = (m['n'] * [sg, 1, 1]) @ R.T; F = K.F; zt = .150 if K.sex == 'm' else .132; w = np.clip((loc[:, 2] - zt + .035) / .07, 0, 1); w = w * w * (3 - 2 * w); A, B = [F.R1[IDX[b + s]] @ F.R0[IDX[b + s]].T for b in ('foot', 'toe')]; pa = (X - F.P0[IDX['foot' + s]]) @ A.T + F.P1[IDX['foot' + s]]; J0 = F.P0[IDX['toe' + s]]; pb = (X - J0) @ B.T + F.P1[IDX['toe' + s]]; v = pa * (1 - w[:, None]) + pb * w[:, None]; n = norm((n @ A.T) * (1 - w[:, None]) + (n @ B.T) * w[:, None]); return dict(X=X, v=v, n=n, uv=m['uv'], z=m['z'].copy(), t=m['t'] if sg > 0 else m['t'][:, ::-1])
 def base_plate(K, seg=40, rods=6, style='disc', lod=0):

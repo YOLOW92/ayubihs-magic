@@ -29,6 +29,14 @@ def posed(b, p):
         for _ in range(18):
             m = (a + c) / 2; (a, c) = (m, c) if tryk(m) < 0 else (a, m)
         T['knee'] = (a + c) / 2
+    if p == 'S4':                                          # 打电话：让手心正好贴到右耳边
+        from scipy.optimize import minimize; from recipes import CURL
+        ear0 = b.J[IDX['head']] + (np.array([-.078, .030, .012]) if b.sex == 'm' else np.array([-.076, .026, .010]))
+        def tryarm(a): q = dict(L); q.update(arm('R', a[0], a[1], abd=a[2], twist=a[3], hand=a[4])); return q, fk(b.J, b.G0, q)
+        def cost(a):
+            q, (P, R) = tryarm(a); i = IDX['head']; ear = P[i] + R[i] @ (ear0 - b.J[i]); inn = R[i] @ np.array([1., 0, 0]); m1, k2, k3, h = (P[IDX[n + 'R']] for n in ('middle1', 'middle2', 'middle3', 'hand')); f = (m1 - h) / np.linalg.norm(m1 - h); w = k3 - m1; pm = w - (w @ f) * f; pm /= np.linalg.norm(pm); g_ = (m1 + k2) / 2 + pm * .019; el = P[IDX['loarmR']]
+            return 60 * np.linalg.norm(g_ - (ear - inn * .014)) ** 2 * 10 + .5 * (1 - pm @ inn) + .4 * (1 - f @ (R[i] @ np.array([0, .93, -.36]))) + 2 * max(0, el[0] + .24 if False else 0) + .00003 * ((np.array(a) - [50, 138, 20, 0, 0]) ** 2).sum()
+        best = min((minimize(cost, x0, method='Nelder-Mead', options=dict(maxiter=900, xatol=.05, fatol=1e-6)) for x0 in ([44, 138, 26, 4, -30], [60, 130, 10, 30, 20], [35, 140, 35, -20, 0])), key=lambda r: r.fun); L = tryarm(best.x)[0]; L.update({k: v for k, v in L.items()}); print('打电话的胳膊', best.x.round(1), '%.3f' % best.fun)
     P, R, y = b.pose(L); g = min(miny('L'), miny('R')) if T['seat'] is None else None
     vol = y[:b.nb]; foots = {s: y[:b.nb][foot[s]] for s in 'LR'}; com = vol.mean(0)      # 顶点均匀度够用，粗略质心
     tm = vol[b.tri]; ar = np.linalg.norm(np.cross(tm[:, 1] - tm[:, 0], tm[:, 2] - tm[:, 0]), axis=1); com = (tm.mean(1) * ar[:, None]).sum(0) / ar.sum()

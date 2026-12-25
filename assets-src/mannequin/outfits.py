@@ -57,7 +57,7 @@ def pin_top(K, g, ny=.03, extra=None):
     if extra is not None: k |= extra(X)
     g['pin'] = np.where(k)[0]; g['scale'] = slack(K, .03 if g.get('B', 0) > 2e-4 else .045); return g
 def suit(K):
-    m = K.sex == 'm'; L = pants(K); hp, nk, yb = K.hp, K.J('neck'), None; g = pat(K, 'jacket', jacket); yb = g['yb']; hem = g['hem']; torso_out(K, .004, 0); pin_top(K, g, .035, lambda X: (X[:, 2] > 0) & ((np.hypot(X[:, 0], X[:, 1] - yb + .008) < .022) | ((X[:, 1] > yb) & (np.abs(X[:, 0]) < np.interp(X[:, 1], [yb, yb + .10, yb + .22, K.J('neck')[1] - .03], [.02, .075, .115, .12]))))); x = dress(K.F, g, K.F.col(), log='西装', settle=60, floor=sit(K)); r = Gar(g, x, 'top'); r.rim = dict(th=.0035, depth=.025); r.uv = cyl_uv(K, r.X); r.lin = [(lambda X: hp + .03 - X[:, 1], .0036)] + [(cuffline(K, c, .07), .003) for c in 'LR']
+    m = K.sex == 'm'; L = pants(K); hp, nk, yb = K.hp, K.J('neck'), None; g = pat(K, 'jacket', jacket); yb = g['yb']; hem = g['hem']; torso_out(K, .004, 0); pin_top(K, g, .035, lambda X: (X[:, 2] > 0) & ((np.hypot(X[:, 0], X[:, 1] - yb + .008) < .022) | ((X[:, 1] > yb) & (np.abs(X[:, 0]) < np.interp(X[:, 1], [yb, yb + .10, yb + .22, K.J('neck')[1] - .03], [.02, .075, .115, .12]))))); x = dress(K.F, g, K.F.col(), log='西装', settle=60, floor=sit(K)); r = Gar(g, x, 'top'); r.rim = dict(th=.0035, depth=.025); r.uv = cyl_uv(K, r.X); r.lin = [(lambda X: hp + .03 - X[:, 1], .0036)] + [(cuffline(K, c, .13), .003) for c in 'LR']
     r.rim['skip'] = VSKIP(yb); top = nk[1]; k = 1. if m else .86; V = lambda t: np.interp(t, [0, .1, .22, top - .03 - yb], [.004, .034, .066, .084])      # 前襟边离中线多远
     H = top - yb
     for sx in (1, -1):
@@ -83,7 +83,7 @@ def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t
 def sit(K): return (K.F.fg['P'][IDX['thigh' + K.up]][1] - (.085 if K.sex == 'f' else .092), K.F.fg['P'][IDX['calf' + K.up]][2] - .09) if K.F.fg['T']['seat'] else None
 def tops(K, name, fn, pins=None, ny=.03, settle=60, legs=.009, zone='top', rim=.003, lin=None, **k):
     """解算一件上衣，返回 Gar"""
-    g = pat(K, name, fn); pin_top(K, g, ny, pins); x = dress(K.F, g, K.F.col(), log=name, settle=settle, floor=sit(K), **k); r = Gar(g, x, zone); r.rim = dict(th=rim, depth=.02); r.uv = cyl_uv(K, r.X); y0 = K.hp + (.03 if lin is None else lin); r.lin1 = [(lambda X: hem1 - X[:, 1], rim)] if g['hem'] < K.hp - .2 else []; hem1 = K.hp - .12; r.lin = [(lambda X: y0 - X[:, 1], rim)] + [(cuffline(K, c, .075), rim) for c in 'LR']; return r
+    g = pat(K, name, fn); pin_top(K, g, ny, pins); x = dress(K.F, g, K.F.col(), log=name, settle=settle, floor=sit(K), **k); r = Gar(g, x, zone); r.rim = dict(th=rim, depth=.02); r.uv = cyl_uv(K, r.X); y0 = K.hp + (.03 if lin is None else lin); r.lin1 = [(lambda X: hem1 - X[:, 1], rim)] if g['hem'] < K.hp - .2 else []; hem1 = K.hp - .12; r.lin = [(lambda X: y0 - X[:, 1], rim)] + [(cuffline(K, c, .13), rim) for c in 'LR']; return r
 def cuffline(K, c, d):
     """离袖口 d 米处"""
     a, b = K.J('loarm' + c), K.J('hand' + c); u = norm(b - a); return lambda X: np.where(X[:, 0] * (1 if c == 'L' else -1) > .24, (X - b) @ u + d, -1.)

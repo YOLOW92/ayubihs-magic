@@ -3,7 +3,7 @@ import numpy as np
 from parts import *; from recipes import PART
 def grip(K, s):
     """手心里握东西的点和三个轴：往指尖、手背朝外、沿虎口（拇指侧）"""
-    F = K.F; R = F.R1; P = F.P1; h, m, i, p = (P[IDX[n + s]] for n in ('hand', 'middle1', 'index1', 'pinky1')); f = norm(m - h); th = norm(i - p); back = norm(np.cross(f, th) * (1 if s == 'L' else -1)); th = norm(np.cross(back, f)) * (1 if s == 'L' else -1); th = th if th @ (i - p) > 0 else -th; k2 = P[IDX['middle2' + s]]; c = (m + k2) / 2 - back * .021; return c, f, back, th
+    F = K.F; R = F.R1; P = F.P1; h, m, i, p = (P[IDX[n + s]] for n in ('hand', 'middle1', 'index1', 'pinky1')); f = norm(m - h); th = norm(i - p); k2 = P[IDX['middle2' + s]]; k3 = P[IDX['middle3' + s]]; w = k3 - m; palm = norm(w - (w @ f) * f); palm = norm(palm - (palm @ th) * th); th = norm(th - (th @ f) * f); c = (m + k2) / 2 + palm * .019; return c, f, -palm, th     # 手心朝哪边由手指弯的方向定
 def frame(y, z): y = norm(np.asarray(y, float)); z = np.asarray(z, float); z = norm(z - (z @ y) * y); return np.stack([np.cross(y, z), y, z], 1)
 def lods(m, a, b): return [dict(m=m), dict(m=simp(m, a)), dict(m=simp(weld(m, 1e-4), b))]
 def grid(P, zone, closeu=False, uv=None, flipn=None):
