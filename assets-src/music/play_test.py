@@ -50,6 +50,6 @@ with sync_playwright() as p:
         g.evaluate("(async()=>{for(let i=0;i<3;i++){__game.ctx.bus.emit('explosion',{pos:[0,1,-10],radius:6,strength:1.2});await new Promise(r=>setTimeout(r,250))}})()"); ok(n+' 战斗',until(g,M+'.info.w>.95',12),I(g)); g.evaluate("__game.ctx.time.rewinding"); 
     g.evaluate("[...document.querySelectorAll('.panel .knob .seg button')].find(x=>x.textContent==='关').click()"); time.sleep(1.5); ok('关掉',I(g)['song']=='off' and I(g)['mb']==0 and g.evaluate('__rms()')<-90,I(g)); print(g.evaluate('__game.stats().audio')); g.close()
     for q,k in(('&music=storm','storm'),('&music=off',None),('&music=0',None)):
-        g=page(q); g.mouse.click(128,72); time.sleep(6); i=I(g); ok('网址 '+q,(i['song']==k) if k else (i['song']=='off' and not reqs),(i['song'],len(reqs))); g.close()
+        g=page(q); g.mouse.click(128,72); until(g,M+'.info.playing',40) if k else time.sleep(8); i=I(g); ok('网址 '+q,(i['song']==k) if k else (i['song']=='off' and not reqs),(i['song'],len(reqs))); g.close()
     b.close()
 print('控制台',json.dumps(sorted(set(log)),ensure_ascii=False)[:3000]); print('不过的',bad)
