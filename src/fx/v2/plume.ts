@@ -20,6 +20,7 @@ void main() { vec3 O = cameraPosition, D = vD, m = 1. / D, a = (uLo - O) * m, b 
   float al = 1. - Tr; if (al < .003) discard; o = fogged(L * uTint.rgb, al, O + D * (W / al)); }`;
 
 export interface PlumeP { x: number; y: number; z: number; /** 根半径 */ r: number; /** 现在顶在多高 */ top: number; /** 断气以后下端升到多高，没断是 -99 */ foot: number; /** 总高 */ H: number; v: number; dens: number; seed: number; wx: number; wz: number; tint: readonly number[] }
+const BY = (a: { d: number }, b: { d: number }) => a.d - b.d;
 export class Plumes {
   readonly meshes: THREE.Mesh[] = []; n = 0; cover = 0; private list: (PlumeP & { d: number })[] = [];
   constructor(private S: Shared, u: Record<string, THREE.IUniform>) {
@@ -29,7 +30,7 @@ export class Plumes {
   put(p: PlumeP) { let q = this.list[this.n]; if (!q) this.list.push(q = { ...p, d: 0 }); else Object.assign(q, p); const c = this.S.ctx.render.camera.position; q.d = Math.hypot(p.x - c.x, p.z - c.z); this.n++; }
   /** 近的先占名额；画的时候远的在前 */
   end(quota: number) {
-    const L = this.list, cam = this.S.ctx.render.camera; for (let i = this.n; i < L.length; i++) L[i].d = 1e9; L.sort((a, b) => a.d - b.d); this.cover = 0; for (let i = 0; i < PLUMES; i++) { const m = this.meshes[PLUMES - 1 - i], p = L[i]; if (i >= this.n || p.dens < .01) { m.visible = false; continue; } m.visible = true; const u = (m.material as THREE.RawShaderMaterial).uniforms, h = Math.min(p.top + 2, p.H), R = (p.r + .155 * h) * 1.4, ex = p.wx * h, ez = p.wz * h, b = p.y + Math.max(p.foot - p.r, 0);
+    const L = this.list, cam = this.S.ctx.render.camera; for (let i = this.n; i < L.length; i++) L[i].d = 1e9; L.sort(BY); this.cover = 0; for (let i = 0; i < PLUMES; i++) { const m = this.meshes[PLUMES - 1 - i], p = L[i]; if (i >= this.n || p.dens < .01) { m.visible = false; continue; } m.visible = true; const u = (m.material as THREE.RawShaderMaterial).uniforms, h = Math.min(p.top + 2, p.H), R = (p.r + .155 * h) * 1.4, ex = p.wx * h, ez = p.wz * h, b = p.y + Math.max(p.foot - p.r, 0);
       (u.uLo.value as THREE.Vector3).set(p.x + Math.min(ex, 0) - R, b, p.z + Math.min(ez, 0) - R); (u.uHi.value as THREE.Vector3).set(p.x + Math.max(ex, 0) + R, p.y + h, p.z + Math.max(ez, 0) + R); (u.uB.value as THREE.Vector4).set(p.x, p.y, p.z, p.r); (u.uR.value as THREE.Vector4).set(p.top, p.foot, p.v, p.dens); (u.uQ.value as THREE.Vector4).set(p.seed, p.H, .16, 0); (u.uTint.value as THREE.Vector4).set(p.tint[0], p.tint[1], p.tint[2], 1); (u.uW.value as THREE.Vector2).set(p.wx, p.wz);
       const f = 1 / Math.tan(cam.fov * Math.PI / 360), a = Math.min(1, R * f / cam.aspect / Math.max(p.d, 1)) * Math.min(1, h * f / 2 / Math.max(p.d, 1)); m.userData.steps = Math.max(9, Math.round((a > .02 ? 24 : 14) * quota)); this.cover += a * m.userData.steps * .55; } }
   hide() { for (const m of this.meshes) m.visible = false; }

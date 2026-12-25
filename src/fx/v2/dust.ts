@@ -49,7 +49,7 @@ void main() { vec2 t = floor(vU * 2.), q = fract(vU * 2.); float k = t.x + t.y *
   vec3 s = uSun * skyVis(P, uSunDir) * .8; ivec2 c;
   if (gridCell(P, c)) for (int i = 0; i < 2; i++) { uvec4 g = texelFetch(tGrid, ivec2(c.x * 4 + i, c.y), 0); bool fin = false; for (int j = 0; j < 4; j++) { if (g[j] == 255u) { fin = true; break; } int id = int(g[j]); vec4 a = texelFetch(tLights, ivec2(id, 0), 0); vec3 L = a.xyz - P; float d2 = dot(L, L); if (d2 >= a.w * a.w) continue; float len = sqrt(d2) + 1e-3; vec4 e = texelFetch(tLights, ivec2(id, 1), 0); float w = d2 / (a.w * a.w); w = 1. - w * w; float f = w * w / (d2 + .9); if (e.w > -1.5) f *= coneFall(L / len, texelFetch(tLights, ivec2(id, 2), 0).xyz, e.w); s += e.rgb * f * exp(-len * dens * .20); } if (fin) break; }
   // 雷柱是一条线：照度按到线的距离反比，尘里越近越亮
-  for (int i = 0; i < 2; i++) { vec4 a = uBo0[i]; if (a.w <= 0.) continue; vec3 ab = uBo1[i].xyz - a.xyz; float u = clamp(dot(P - a.xyz, ab) / max(dot(ab, ab), 1e-3), 0., 1.), d = length(P - a.xyz - ab * u); s += vec3(.70, .80, 1.) * a.w * 60. / (d + 1.2) * exp(-d * (.012 + dens * .12)); }
+  for (int i = 0; i < 2; i++) { vec4 a = uBo0[i]; if (a.w <= 0.) continue; vec3 ab = uBo1[i].xyz - a.xyz; float u = clamp(dot(P - a.xyz, ab) / max(dot(ab, ab), 1e-3), 0., 1.), d = length(P - a.xyz - ab * u); s += vec3(.70, .80, 1.) * a.w * 170. / pow(d + 1.2, 1.5) * exp(-d * (.012 + dens * .12)); }
   o = vec4(min(s, vec3(400.)), skyVis(P, vec3(0., 1., 0.))); }`;
 
 /** 屏幕上只画尘的外接盒那一块；vD 沿视线深度归一，乘多少就是多少米的线性深度 */
@@ -69,7 +69,7 @@ void main() {
   // 先拿尘图粗探一遍，把空的头尾掐掉，步数都花在有尘的地方
   float f0 = -1., f1 = -1.; const int C = 12; for (int i = 0; i < C; i++) { float u = (float(i) + .5) / float(C); u *= .3 + .7 * u; vec3 P = O + D * mix(s0, s1, u); vec4 q = textureLod(tM0, P.xz / ${SPAN}. + .5, 0.); if (q.x > .006 && P.y < q.y / q.x * 2.1 + 1.2) { if (f0 < 0.) f0 = float(i); f1 = float(i); } }
   if (f0 < 0.) discard; { float u0 = max(f0 - .6, 0.) / float(C), u1 = min(f1 + 1.6, float(C)) / float(C); u0 *= .3 + .7 * u0; u1 *= .3 + .7 * u1; float w = s1 - s0; s1 = s0 + w * u1; s0 += w * u0; }
-  float len = length(D), n0 = float(uSteps), Tr = 1., W = 0., Z = 0., ph0 = fract(uNow / 1.7), ph1 = fract(ph0 + .5), wt = abs(ph0 * 2. - 1.); vec3 Lo = vec3(0.), sky = vZen * .7 + vMid * .3; float drift = uNow * .011;
+  float len = length(D), n0 = float(uSteps), Tr = 1., W = 0., Z = 0., ph0 = fract(uNow / 1.7), ph1 = fract(ph0 + .5), wt = abs(ph0 * 2. - 1.); vec3 Lo = vec3(0.), sky = vZen * .58 + vMid * .52; float drift = uNow * .011;
   for (int i = 0; i < uSteps; i++) {
     float u = (float(i) + dith) / n0, s = mix(s0, s1, u * (.45 + .55 * u)), dt = (s1 - s0) * (.45 + 1.1 * u) / n0 * len; vec3 P = O + D * s; vec2 q = P.xz / ${SPAN}. + .5; vec4 A = textureLod(tM0, q, 0.); if (A.x < .004) continue; float rho = A.x, h = A.y / rho; if (P.y > h * 2.1 + 1.2) continue;
     vec4 B = textureLod(tM1, q, 0.) / rho; float e = B.a; vec2 v = A.zw / rho; float yh = P.y / h;
@@ -78,12 +78,12 @@ void main() {
     float fine = clamp(1.35 - dt * .55, 0., 1.); vec4 n2 = textureLod(tN3, P * vec3(.19, .22, .19) - vec3(v.x, .5, v.y) * .012 * uNow * 0. + vec3(drift * 2.3, -uNow * .05, .2), 0.); float n = n1.r * .74 + (n2.r * .6 + n2.g * .4) * .26 * mix(.6, 1., fine) + .13 * (1. - mix(.6, 1., fine));
     n = mix(n, n2.r * .55 + n2.g * .45, smoothstep(2.6, .7, h) * mix(.35, 1., fine)); n = clamp((n - .5) * 1.75 + .5, 0., 1.); // 矮的、小的一团，包也要小
     // 轮廓：前沿半腰往前拱、顶上往后倒，顶面和前沿都被大包啃成菜花边
-    float nose = .055 * (1. - pow(abs(yh - .32) * 1.5, 2.)), ed = smoothstep(.27, .345, e + nose + (n - .5) * .62), tp = smoothstep(1.06, .84, yh + (.5 - n) * 1.5);
+    float nose = .055 * (1. - pow(abs(yh - .32) * 1.5, 2.)), ed = smoothstep(.27, .345, e + nose + (n - .5) * .50), tp = smoothstep(1.06, .84, yh + (.5 - n) * 1.5);
     float in_ = smoothstep(.45, .95, e), gap = mix(1., .06 + 2.3 * smoothstep(.42, .80, n1.a * .62 + n * .42), in_); float dens = rho * ed * tp * gap;
     dens += .028 * min(1., rho * 9.) * smoothstep(.40, .8, e) * exp(-P.y / (h * 2.4 + 1.2)) * (.45 + 1.1 * n1.a); // 沉下去以后还飘着的那层薄的
     float dl = s * len; { float cap = mix(uEye.z, uEye.y, smoothstep(3.5, 10., dl)); dens *= mix(1., min(1., cap * 1.7 / max(rho, .05)), uEye.x); } /* 按比例压，不是削平：压完仍然一团一团有浓淡 */ { vec3 w = P - uPl.xyz; w.y *= .5; dens *= 1. - uPl.w * exp(-dot(w, w) * .16); } if (dens < .0015) continue;
     float al = 1. - exp(-dens * dt), open = exp(-max(h * (1.02 + (n - .5) * 1.1) - P.y, 0.) * min(rho, 1.) * .33), sh = mix(.30, 1.55, mix(n1.b, n2.b, .3 * fine)); sh = mix(sh, 1., in_ * .35);
-    vec4 li = litAt(q, P.y); vec3 L = sky * li.a * (.13 + .52 * open) * sh + vMid * .07 * li.a; if (uFlash.w > .01) L += vec3(.72, .82, 1.) * uFlash.w * 1.7 * li.a * (.25 + .75 * open) * sh;
+    vec4 li = litAt(q, P.y); li.a = pow(li.a, .55); /* 水泥灰反照率高，光在里面来回散射好多次，比只算一次亮得多，背阴处也不黑 */ vec3 L = sky * li.a * (.20 + .88 * open) * sh + vMid * .15 * li.a; if (uFlash.w > .01) L += vec3(.72, .82, 1.) * uFlash.w * .8 * li.a * (.25 + .75 * open) * sh;
     vec3 g = li.rgb * uEye.w; g /= 1. + max(g.r, max(g.g, g.b)) * .17; float gl = dl < 16. ? smoothstep(.70, .92, n2.g) * 2.2 * (1. - dl / 16.) : 0.; L += g * (mix(.45, 1.35, mix(n1.b, n2.b, .35)) + gl);
     Lo += Tr * al * B.rgb * L; W += Tr * al; Z += Tr * al * s; Tr *= 1. - al; if (Tr < .012) break; }
   if (W < .003) discard; o = fogged(Lo, 1. - Tr, O + D * (Z / W)); }`;
@@ -158,7 +158,8 @@ export class Dust implements DustField {
   /** 把两张小图画出来。画面渲染之前调一次 */
   paint() {
     this.frame++; const lit = this.live || this.wantLit && this.frame % 4 === 1; if (!lit) return; const r = this.S.ctx.render.renderer, was = r.getRenderTarget(), au = r.autoClear, a = r.getClearAlpha(); r.getClearColor(COL); r.setClearColor(0, 0); r.autoClear = true;
-    r.setRenderTarget(this.map); r.render(this.scA, this.cam); r.setRenderTarget(this.lit); r.render(this.scB, this.cam); r.setRenderTarget(was); r.setClearColor(COL, a); r.autoClear = au;
+    const G = this.S.ctx.params.has('prof') ? (this.S.ctx.render as unknown as { gpu?: { begin(n: string): void; end(): void } }).gpu : undefined; G?.begin('dustmap');
+    r.setRenderTarget(this.map); r.render(this.scA, this.cam); r.setRenderTarget(this.lit); r.render(this.scB, this.cam); r.setRenderTarget(was); G?.end(); r.setClearColor(COL, a); r.autoClear = au;
   }
   cut(now: number) {
     for (let i = this.surges.length - 1; i >= 0; i--) { const s = this.surges[i]; if (s.created > now + 1e-6) this.surges.splice(i, 1); else if (s.dead > now) s.dead = Infinity; } for (let i = this.bolts.length - 1; i >= 0; i--) if (this.bolts[i].created > now + 1e-6) this.bolts.splice(i, 1);
