@@ -9,7 +9,7 @@ export class JoltFlat implements Flat {
   private w: number; private A: number; private P: number; private V: number; private L: number;
   constructor(public name: string, private m: Mod, o: Options) {
     const x = o.extra, a = this.A = m._j_arg() >> 2; this.P = m._j_pose() >> 3; this.V = m._j_vel() >> 2; this.L = m._j_list() >> 2;
-    m.HEAPF32.set([+(x.vel ?? 8), +(x.pos ?? 2), +(x.sub ?? 1), +(x.cr ?? 0.02), +o.sleep, +(x.slop ?? 0.005), +(x.spec ?? 0.02), +(x.baum ?? 0.1), +(x.noreduce ?? 0), +(x.cpos ?? 0), +(x.crot ?? 0.035), +(x.gyro ?? 1), +(x.rej ?? 1), +(x.batch ?? 8)], a); this.w = m._w_new();
+    m.HEAPF32.set([+(x.vel ?? 12), +(x.pos ?? 2), +(x.sub ?? 1), +(x.cr ?? 0.02), +o.sleep, +(x.slop ?? 0.005), +(x.spec ?? 0.02), +(x.baum ?? 0.3), +(x.noreduce ?? 0), +(x.cpos ?? 0), +(x.crot ?? 0.035), +(x.gyro ?? 1), +(x.rej ?? 1), +(x.batch ?? 8), +(x.sat ?? 1), +(x.gyr ?? 0.05), +(x.ib ?? 0), +(x.ic ?? 0), +(x.md ?? 0.05)], a); this.w = m._w_new();
   }
   body(d: BodyDef) { const H = this.m.HEAPF32, a = this.A, v = d.vel; H[a] = +d.dynamic; H[a + 1] = +d.ccd; H[a + 2] = d.linDamp; H[a + 3] = d.angDamp; for (let k = 0; k < 7; k++) H[a + 4 + k] = d.pose[k]; for (let k = 0; k < 6; k++) H[a + 11 + k] = v ? v[k] : 0; return this.m._w_body(this.w); }
   dropBody(i: number) { this.m._w_dropBody(this.w, i); } setType(i: number, d: boolean) { this.m._w_type(this.w, i, +d); }

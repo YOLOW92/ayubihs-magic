@@ -18,6 +18,7 @@
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/PhysicsStepListener.h>
+#include <Jolt/Physics/LargeIslandSplitter.h>
 #include <Jolt/RegisterTypes.h>
 #include <algorithm>
 #include <atomic>
@@ -32,7 +33,7 @@
 #define API extern "C"
 #endif
 using namespace JPH;
-namespace JPH { extern std::atomic<int> gSpinWhile; extern bool gBoxReject; extern int gPairBatch; }
+namespace JPH { extern std::atomic<int> gSpinWhile; extern bool gBoxReject, gBoxSat; extern int gPairBatch; }
 
 static constexpr int NB = 16384, NS = 65536; // 和 facade 一样，体最多 16384
 static constexpr uint32 STAT = 0x8000; // 组的第 16 位借来记“不动的”，宽相位分两棵树用。所以别人只能用前 15 个组（游戏用到第 7 个）
@@ -68,17 +69,17 @@ static void hook(const SubShapeIDPair &k, Vec3Arg n, float l, uint32 pts) {
 static float mean(const float *t, const Body &a, const SubShapeID &x, const Body &b, const SubShapeID &y) { return 0.5f * (t[leafOf(a, x)] + t[leafOf(b, y)]); } // 和 Rapier 一样取平均
 
 struct World {
-  BPL bpl; OVB ovb; ObjectLayerPairFilterMask opf; PhysicsSystem ps; std::vector<Bod> B; std::vector<Shp> S; std::vector<int> fb, fs, dirty, statNew; std::vector<BodyID> kill; float cr = 0.02f, dens = 1; bool sleep = false; int sub = 1; bool first = true; int nHit = 0; bool adj = false; std::vector<int> head, next; std::vector<Hit> rep; float tm[6] = {}; EPhysicsUpdateError err = EPhysicsUpdateError::None; std::vector<int> pairs;
+  BPL bpl; OVB ovb; ObjectLayerPairFilterMask opf; PhysicsSystem ps; std::vector<Bod> B; std::vector<Shp> S; std::vector<int> fb, fs, dirty, statNew; std::vector<BodyID> kill; float cr = 0.02f, gyr = 0.05f; bool sleep = false; int sub = 1; bool first = true; int nHit = 0; bool adj = false; std::vector<int> head, next; std::vector<Hit> rep; float tm[6] = {}; EPhysicsUpdateError err = EPhysicsUpdateError::None; std::vector<int> pairs;
   World(const float *o) { // 0 速度迭代 1 位置迭代 2 子步 3 圆角 4 允许睡 5 陷入余量 6 预判距离 7 baumgarte 8 不许合并接触面
     B.resize(NB); S.resize(NS); gLeaf.assign(NB + NS / 2, -1); head.assign(NS, -1); for (int i = NB; i-- > 0;) fb.push_back(i); for (int i = NS; i-- > 0;) fs.push_back(i);
-    ps.Init(NB + NS / 2, 0, 65536, 40960, bpl, ovb, opf); PhysicsSettings q = ps.GetPhysicsSettings(); q.mNumVelocitySteps = (uint)o[0]; q.mNumPositionSteps = (uint)o[1]; sub = (int)o[2]; cr = o[3]; sleep = o[4] != 0; q.mAllowSleeping = sleep; q.mPenetrationSlop = o[5]; q.mSpeculativeContactDistance = o[6]; q.mBaumgarte = o[7]; q.mUseManifoldReduction = o[8] == 0; gGyro = o[11] != 0; gBoxReject = o[12] != 0; gPairBatch = std::max(1, std::min(16, (int)o[13])); if (o[9] > 0) { q.mBodyPairCacheMaxDeltaPositionSq = o[9] * o[9]; q.mBodyPairCacheCosMaxDeltaRotationDiv2 = std::cos(o[10] * 0.5f); }
+    ps.Init(NB + NS / 2, 0, 65536, 40960, bpl, ovb, opf); PhysicsSettings q = ps.GetPhysicsSettings(); q.mNumVelocitySteps = (uint)o[0]; q.mNumPositionSteps = (uint)o[1]; sub = (int)o[2]; cr = o[3]; gyr = o[15]; if (o[16] > 0) LargeIslandSplitter::cBatchSize = (uint)o[16]; if (o[17] > 0) LargeIslandSplitter::cSplitCombineTreshold = (uint)o[17]; sleep = o[4] != 0; q.mAllowSleeping = sleep; q.mPenetrationSlop = o[5]; q.mSpeculativeContactDistance = o[6]; q.mBaumgarte = o[7]; if (o[18] > 0) q.mMaxPenetrationDistance = o[18]; q.mUseManifoldReduction = o[8] == 0; gGyro = o[11] != 0; gBoxReject = o[12] != 0; gBoxSat = o[14] != 0; gPairBatch = std::max(1, std::min(16, (int)o[13])); if (o[9] > 0) { q.mBodyPairCacheMaxDeltaPositionSq = o[9] * o[9]; q.mBodyPairCacheCosMaxDeltaRotationDiv2 = std::cos(o[10] * 0.5f); }
     ps.SetPhysicsSettings(q); ps.SetGravity(Vec3(0, -9.81f, 0)); ps.SetCombineFriction([](const Body &a, const SubShapeID &x, const Body &b, const SubShapeID &y) { return mean(gFr, a, x, b, y); }); ps.SetCombineRestitution([](const Body &a, const SubShapeID &x, const Body &b, const SubShapeID &y) { return mean(gRe, a, x, b, y); }); }
   BodyInterface &bi() { return ps.GetBodyInterfaceNoLock(); }
   void touch(int b) { Bod &q = B[b]; if (!q.listed) { q.listed = true; dirty.push_back(b); } }
   int body(const float *a) { int i = fb.back(); fb.pop_back(); Bod &b = B[i]; b = Bod(); b.used = true; b.dynamic = a[0] != 0; b.ccd = a[1] != 0; b.damp[0] = a[2]; b.damp[1] = a[3]; for (int k = 0; k < 7; k++) gPose[i * 7 + k] = a[4 + k]; for (int k = 0; k < 6; k++) gVel[i * 6 + k] = b.dynamic ? a[11 + k] : 0; b.dShape = true; touch(i); return i; }
   void dropBody(int i) { Bod &b = B[i]; if (b.made) kill.push_back(b.id); b.used = false; b.made = false; b.shapes.clear(); fb.push_back(i); }
   int shape(const float *a, const float *pts, int n) { // 0 体 1 种类 2-4 半边长 5-11 位姿 12 质量 13-15 惯量 16 摩擦 17 弹性 18 门槛，组另给
-    int i = fs.back(); fs.pop_back(); Shp &s = S[i]; s.used = true; s.body = (int)a[0]; int kind = (int)a[1]; Vec3 h(a[2], a[3], a[4]); for (int k = 0; k < 7; k++) s.local[k] = a[5 + k]; s.mass = a[12]; s.inertia = Vec3(a[13], a[14], a[15]); gFr[i] = a[16]; gRe[i] = a[17]; gTh[i] = a[18]; s.groups = 0;
+    int i = fs.back(); fs.pop_back(); Shp &s = S[i]; s.used = true; s.body = (int)a[0]; int kind = (int)a[1]; Vec3 h(a[2], a[3], a[4]); for (int k = 0; k < 7; k++) s.local[k] = a[5 + k]; s.mass = a[12]; s.inertia = Vec3::sMax(Vec3(a[13], a[14], a[15]), Vec3::sReplicate(a[12] * gyr * gyr)); /* 三厘米的小件夹在板子和地面中间会每步乱转，惯量半径垫到 gyr 米 */ gFr[i] = a[16]; gRe[i] = a[17]; gTh[i] = a[18]; s.groups = 0;
     auto box = [&](Vec3 e) { BoxShape *q = new BoxShape(e, min(cr, 0.5f * e.ReduceMin())); q->SetUserData(i); return q; };
     if (kind == 2) { SphereShape *q = new SphereShape(h.GetX()); q->SetUserData(i); s.leaf = q; }
     else if (kind == 1) { Array<Vec3> P; P.reserve(n / 3); for (int k = 0; k < n; k += 3) P.push_back(Vec3(pts[k], pts[k + 1], pts[k + 2])); ConvexHullShapeSettings cs(P, cr); auto r = cs.Create(); if (r.HasError()) s.leaf = box(Vec3::sMax(h, Vec3::sReplicate(0.01f))); else { s.leaf = r.Get(); s.leaf->SetUserData(i); } }
@@ -100,7 +101,7 @@ struct World {
   int grp(Bod &b) { return b.shapes.empty() ? 0 : S[b.shapes.back()].groups; }
   void flush() {
     BodyInterface &I = bi(); if (!kill.empty()) { I.RemoveBodies(kill.data(), (int)kill.size()); I.DestroyBodies(kill.data(), (int)kill.size()); kill.clear(); }
-    std::vector<BodyID> addS, addD; const BodyLockInterface &L = ps.GetBodyLockInterfaceNoLock();
+    std::vector<BodyID> addS, addD, chg; std::vector<ObjectLayer> chgL; const BodyLockInterface &L = ps.GetBodyLockInterfaceNoLock();
     for (int i : statNew) { Shp &s = S[i]; if (!s.used || s.body >= 0 || !s.stat.IsInvalid()) continue; BodyCreationSettings c(s.leaf, RVec3(s.local[0], s.local[1], s.local[2]), Quat(s.local[3], s.local[4], s.local[5], s.local[6]).Normalized(), EMotionType::Static, layerOf(s.groups, false)); Body *b = I.CreateBody(c); if (!b) { err = EPhysicsUpdateError(int(err) | 64); continue; } s.stat = b->GetID(); gLeaf[s.stat.GetIndex()] = i; addS.push_back(s.stat); } statNew.clear();
     for (int i : dirty) { Bod &b = B[i]; b.listed = false; if (!b.used) continue; const double *P = gPose + i * 7; const float *v = gVel + i * 6; RVec3 p((Real)P[0], (Real)P[1], (Real)P[2]); Quat q = Quat((float)P[3], (float)P[4], (float)P[5], (float)P[6]).Normalized(); EMotionType mt = b.dynamic ? EMotionType::Dynamic : EMotionType::Static; Vec3 lv(v[0], v[1], v[2]), av(v[3], v[4], v[5]);
       if (!b.made) { MassProperties mp; Ref<Shape> s = build(b, mp); BodyCreationSettings c(s, p, q, mt, layerOf(grp(b), b.dynamic)); c.mAllowDynamicOrKinematic = true; c.mOverrideMassProperties = EOverrideMassProperties::MassAndInertiaProvided; c.mMassPropertiesOverride = mp; c.mAllowSleeping = sleep; c.mLinearDamping = b.damp[0]; c.mAngularDamping = b.damp[1]; c.mMotionQuality = b.ccd ? EMotionQuality::LinearCast : EMotionQuality::Discrete; c.mGravityFactor = b.shapes.empty() ? 0.0f : 1.0f; c.mUseManifoldReduction = b.shapes.size() <= 1; c.mLinearVelocity = lv; c.mAngularVelocity = av; c.mUserData = i; c.mMaxAngularVelocity = 100; c.mApplyGyroscopicForce = gGyro; // Jolt 默认不算陀螺力矩，不对称的块在空中就翻得不对
@@ -109,9 +110,9 @@ struct World {
         if (b.dShape) { gLeaf[b.id.GetIndex()] = b.shapes.size() == 1 ? b.shapes[0] : -1; MassProperties mp; Ref<Shape> s = build(b, mp); I.SetShape(b.id, s, false, EActivation::DontActivate); MotionProperties *m = o->GetMotionPropertiesUnchecked(); m->SetMassProperties(EAllowedDOFs::All, mp); m->SetGravityFactor(b.shapes.empty() ? 0.0f : 1.0f); I.SetUseManifoldReduction(b.id, b.shapes.size() <= 1); }
         if (b.dPose) I.SetPositionAndRotation(b.id, p, q, EActivation::DontActivate);
         if (b.dType) I.SetMotionType(b.id, mt, b.dynamic ? EActivation::Activate : EActivation::DontActivate);
-        ObjectLayer l = layerOf(grp(b), b.dynamic); if (o->GetObjectLayer() != l) { I.SetObjectLayer(b.id, l); I.InvalidateContactCache(b.id); }
+        ObjectLayer l = layerOf(grp(b), b.dynamic); if (o->GetObjectLayer() != l) { chg.push_back(b.id); chgL.push_back(l); I.InvalidateContactCache(b.id); }
         if (b.dDamp) { MotionProperties *m = o->GetMotionPropertiesUnchecked(); m->SetLinearDamping(b.damp[0]); m->SetAngularDamping(b.damp[1]); } if ((b.dVel || b.dType) && b.dynamic) { o->SetLinearVelocityClamped(lv); o->SetAngularVelocityClamped(av); } }
-      b.dShape = b.dType = b.dPose = b.dVel = b.dDamp = b.dGroup = false; } dirty.clear();
+      b.dShape = b.dType = b.dPose = b.dVel = b.dDamp = b.dGroup = false; } dirty.clear(); if (!chg.empty()) I.SetObjectLayers(chg.data(), chgL.data(), (int)chg.size());
     if (!addS.empty()) { auto h = I.AddBodiesPrepare(addS.data(), (int)addS.size()); I.AddBodiesFinalize(addS.data(), (int)addS.size(), h, EActivation::DontActivate); } if (!addD.empty()) { auto h = I.AddBodiesPrepare(addD.data(), (int)addD.size()); I.AddBodiesFinalize(addD.data(), (int)addD.size(), h, EActivation::Activate); }
     if (first) { first = false; ps.OptimizeBroadPhase(); } }
   void step(float h) {

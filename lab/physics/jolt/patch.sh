@@ -60,7 +60,7 @@ sub('Jolt/Core/JobSystemSingleThreaded.h', 'JobSystemSingleThreaded final :', 'J
 sub('Jolt/Core/JobSystemThreadPool.h', 'JobSystemThreadPool final :', 'JobSystemThreadPool :')
 # 4 盒对盒先判离（boxbox.h）；5 从队列里一次取八对，少抢一点
 p = 'Jolt/Physics/PhysicsSystem.cpp'
-sub(p, 'JPH_NAMESPACE_BEGIN', '#include "boxbox.h"\n\nJPH_NAMESPACE_BEGIN\n\nbool gBoxReject = true; int gPairBatch = 8;')
+sub(p, 'JPH_NAMESPACE_BEGIN', '#include "boxbox.h"\n\nJPH_NAMESPACE_BEGIN\n\nbool gBoxReject = true, gBoxSat = true; int gPairBatch = 8;')
 sub(p, '''	// Check if the contact points from the previous frame are reusable and if so copy them
 	bool pair_handled = false;''', '''	if (gBoxReject && sBoxesApart(*body1, *body2, mPhysicsSettings.mSpeculativeContactDistance))
 		return;
@@ -186,4 +186,32 @@ for v in ('Velocity', 'Position'):
 			}
 			uint32 island_idx = next_island++;''' % (v, v))
 s = open(p).read(); a = '	bool check_islands = true, check_split_islands = mPhysicsSettings.mUseLargeIslandSplitter;\n'; assert s.count(a) == 2, s.count(a); open(p, 'w').write(s.replace(a, a + '	uint32 next_island = 0, end_island = 0;\n'))
+# 8 一批体一起换层（停稳、醒来都要换）：一个一个换，宽相位的树会长出一串只有一个体的枝
+b = 'Jolt/Physics/Body/BodyInterface'
+sub(b + '.h', '	ObjectLayer					GetObjectLayer(const BodyID &inBodyID) const; ///<', '	void						SetObjectLayers(BodyID *ioBodies, const ObjectLayer *inLayers, int inNumber); ///< physlab: no locking, shuffles ioBodies\n	ObjectLayer					GetObjectLayer(const BodyID &inBodyID) const; ///<')
+sub(b + '.cpp', 'void BodyInterface::SetObjectLayer(', '''void BodyInterface::SetObjectLayers(BodyID *ioBodies, const ObjectLayer *inLayers, int inNumber)
+{
+	int num = 0;
+	for (int i = 0; i < inNumber; ++i)
+	{
+		Body *body = mBodyLockInterface->TryGetBody(ioBodies[i]);
+		if (body == nullptr || body->GetObjectLayer() == inLayers[i])
+			continue;
+		body->SetObjectLayerInternal(inLayers[i], mBodyManager->GetBroadPhaseLayerInterface());
+		if (body->IsInBroadPhase())
+			ioBodies[num++] = body->GetID();
+	}
+	mBroadPhase->NotifyBodiesLayerChanged(ioBodies, num);
+}
+
+void BodyInterface::SetObjectLayer(''')
+# 9 盒对盒的专用求接触（boxbox.h），登记在 RegisterTypes 里最后
+r = 'Jolt/RegisterTypes.cpp'
+sub(r, 'JPH_NAMESPACE_BEGIN', '#include "Physics/boxbox.h"\n\nJPH_NAMESPACE_BEGIN')
+sub(r, '	EmptyShape::sRegister();', '	EmptyShape::sRegister();\n	CollisionDispatch::sRegisterCollideShape(EShapeSubType::Box, EShapeSubType::Box, sCollideBoxVsBox);')
+k = 'Jolt/Physics/Collision/Shape/ConvexShape.h'
+t = open(k).read(); i = t.index('	static void						sCollideConvexVsConvex('); e = t.index(';', i); d = t[i:e + 1]; t = t[:i] + t[e + 1:]; m = '	// Register shape functions with the registry'; assert t.count(m) == 1; t = t.replace(m, d + ' // physlab: made public\n\n' + m); open(k, 'w').write(t)
+# 10 大岛分批的两个数改成可调（试出更合适的）
+l = 'Jolt/Physics/LargeIslandSplitter'
+t = open(l + '.h').read(); t = t.replace('static constexpr uint	cSplitCombineTreshold = 32;', 'static inline uint	cSplitCombineTreshold = 32;').replace('static constexpr uint	cBatchSize = 16;', 'static inline uint	cBatchSize = 16;'); i = t.index('	static inline uint	cSplitCombineTreshold'); t = t[:i] + '\npublic:\n' + t[i:]; j = t.index('\n', t.index('static inline uint	cBatchSize')); t = t[:j] + '\nprivate:' + t[j:]; open(l + '.h', 'w').write(t)
 P
