@@ -63,7 +63,7 @@ export function createCast(k: Kit): Cast | null {
   /** 起手：认法术、定左右手、选段 */
   function begin(s: Sense, direct: boolean, b: Body) {
     const g = s.gest, n = g.name, now = s.now, i = whose(g, direct), d = SHOW[IDS[i]], same = i === id && mode === HOLD, low = id === 3 && i === 3 && mode === GO && T > .4 && T < .98 && legs > .5; id = i; let g1: Go | Hold | undefined = n === 'hold' ? d.hold : n === 'cast' ? d.go : n === 'slam' ? d.slam : d.raise; if (!g1) g1 = n === 'hold' ? SHOW.blast.hold! : BLAST;
-    if (!(same && n !== 'hold')) { combo = comboId === i && now - comboAt < 4.5 && now >= comboAt ? combo + 1 : 0; comboId = i; mir = d.swap && (i === 0 ? combo % 3 === 1 : combo % 2 === 1); alt = i === 0 ? (combo % 3 === 2 ? 1 : 0) : i === 3 && low ? (alt === 1 ? 2 : 1) : 0; casts++; amp = 1 + .08 * roll(1); rate = 1 + .12 * roll(2); tilt = .07 * roll(3); } comboAt = now; palm = mir ? 1 : 0;
+    if (!(same && n !== 'hold')) { combo = comboId === i && now - comboAt < 4.5 && now >= comboAt ? combo + 1 : 0; comboId = i; mir = d.swap && (i === 0 ? combo % 3 === 1 : combo % 2 === 1); alt = i === 0 ? (combo % 3 === 2 ? 1 : 0) : i === 3 && low ? (alt + 1) % 3 : 0; casts++; amp = 1 + .08 * roll(1); rate = 1 + .12 * roll(2); tilt = .07 * roll(3); } comboAt = now; palm = mir ? 1 : 0;
     const name = ALT[i]?.[alt] ?? g1.clip; if (n === 'hold') { play(g1, HOLD, 0, name); heldAt = now; a0 = g.age > .1 ? g.age : 0; } else { const early = same && i === 0 && T < .3; play(g1, GO, (g1 as Go).from, name); if (low) k.cut(.04); if (early) k.cut(.02); }
     face.land(); face.begin(wrap(s.yaw + Math.PI - b.heading)); room.look(0, s, b, true); whirl = i === 4 && mode === GO && b.grounded && room.wall > .9 && room.edge > 1 ? 1 : 0; // 狂风甩出去以后，地方够就顺势转一整圈
   }
