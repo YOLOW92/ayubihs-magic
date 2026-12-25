@@ -1,0 +1,5 @@
+#!/bin/bash
+# 浏览器里验一遍（sim 上的无头 Chrome，phys2 没装；sim 很挤，只验能不能跑、结果对不对）。用法：web.sh 'cmd=snap&engine=jolt&scene=clump&reps=1' [plain]   plain 是不带 COOP、COEP 两个头，看退路
+cd "$(dirname "$0")/../../.."; G=tools/gpu.sh; R=/content/physjolt/web; $G ssh sim "mkdir -p $R; cd $R; ln -sfn ../data data; ln -sfn ../jolt jolt; ln -sfn ../worker.mjs worker.mjs"; for f in index.html serve.py; do $G push sim lab/physics/web/$f $R/; done
+for f in worker.mjs jolt; do $G push sim .run/physjolt/out/$f /content/physjolt/; done; $G push sim lab/physics/data/snap /content/physjolt/data/; $G push sim lab/physics/data/city.pack /content/physjolt/data/
+sed 's#lab/physics/build.sh worker || exit 1; R=/content/physlab/web#R=/content/physjolt/web#; s#^\(cd .*\); G=tools.*#\1; G=tools/gpu.sh#; s#; G=tools/gpu.sh; $G ssh phys2 "mkdir.*##' lab/physics/web/run.sh | sed '/^cd "\$(dirname/c R=/content/physjolt/web; G=tools/gpu.sh' | sed "s/ssh phys2/ssh sim/; s/timeout \\\${T/nice &/" > .run/physjolt/webrun.sh; T=${T:-100} bash .run/physjolt/webrun.sh "$@"

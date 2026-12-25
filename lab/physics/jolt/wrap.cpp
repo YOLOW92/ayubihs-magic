@@ -7,7 +7,11 @@
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterMask.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/EmptyShape.h>
@@ -125,6 +129,14 @@ struct World {
   void read(int n) { double a = Clock::now(); const BodyLockInterface &L = ps.GetBodyLockInterfaceNoLock(); for (int k = 0; k < n; k++) { int i = gList[k]; Bod &b = B[i]; if (!b.made) continue; const Body *o = L.TryGetBody(b.id); RVec3 p = o->GetPosition(); Quat q = o->GetRotation(); Vec3 v = o->GetLinearVelocity(), w = o->GetAngularVelocity(); double *P = gPose + i * 7; float *V = gVel + i * 6; P[0] = p.GetX(); P[1] = p.GetY(); P[2] = p.GetZ(); P[3] = q.GetX(); P[4] = q.GetY(); P[5] = q.GetZ(); P[6] = q.GetW(); V[0] = v.GetX(); V[1] = v.GetY(); V[2] = v.GetZ(); V[3] = w.GetX(); V[4] = w.GetY(); V[5] = w.GetZ(); } tm[3] = float(Clock::now() - a); }
   int touching(int s, int32_t *out, int cap) { if (!adj) { adj = true; std::fill(head.begin(), head.end(), -1); next.resize(nHit * 2 + 2); for (int i = 0; i < nHit; i++) { if (gHit[i].pts < 0) continue; next[i * 2] = head[gHit[i].a]; head[gHit[i].a] = i * 2; next[i * 2 + 1] = head[gHit[i].b]; head[gHit[i].b] = i * 2 + 1; } } int n = 0; for (int e = head[s]; e >= 0 && n < cap; e = next[e]) { const Hit &h = gHit[e >> 1]; if (h.pts <= 0) continue; out[n++] = (e & 1) ? h.a : h.b; } return n; }
 };
+
+// ---- 射线和人形胶囊：游戏里现在不在物理线程上做，这里证明能做、要多久 ----
+struct MaskF final : ObjectLayerFilter { uint32 l; explicit MaskF(uint32 x) : l(x) {} bool ShouldCollide(ObjectLayer o) const override { ObjectLayerPairFilterMask f; return f.ShouldCollide(l, o); } };
+/** n 条射线，buf 里每条 6 个数（起点、终点减起点）；结果写回每条的前两个：走到几成（没中是 -1）、形状号 */
+API void w_rays(World *w, int n, int g) { w->flush(); MaskF f(layerOf(g, true)); const NarrowPhaseQuery &q = w->ps.GetNarrowPhaseQueryNoLock(); const BodyLockInterface &L = w->ps.GetBodyLockInterfaceNoLock(); for (int i = 0; i < n; i++) { float *p = &gBuf[i * 6]; RayCastResult r; bool hit = q.CastRay(RRayCast(RVec3(p[0], p[1], p[2]), Vec3(p[3], p[4], p[5])), r, {}, f); p[0] = hit ? r.mFraction : -1; p[1] = hit ? (float)leafOf(*L.TryGetBody(r.mBodyID), r.mSubShapeID2) : -1; } }
+/** 人形胶囊（1.8 米高）往 arg[0..2] 的速度走一步；会贴地、会上台阶、会推东西。返回 0 踩着地 1 坡太陡 2 没支撑 3 半空；位置写回 arg[0..2] */
+API int w_walk(World *w, float h, int reset) { static Ref<CharacterVirtual> c; if (reset) { Ref<CharacterVirtualSettings> s = new CharacterVirtualSettings(); s->mShape = new RotatedTranslatedShape(Vec3(0, 0.9f, 0), Quat::sIdentity(), new CapsuleShape(0.6f, 0.3f)); s->mMass = 75; s->mMaxSlopeAngle = 0.87f; c = new CharacterVirtual(s, RVec3(gArg[0], gArg[1], gArg[2]), Quat::sIdentity(), 0, &w->ps); return 3; }
+  Vec3 v(gArg[0], gArg[1], gArg[2]), g(0, -9.81f, 0); MaskF f(layerOf(0x0002ffff, true)); float y = c->GetGroundState() == CharacterBase::EGroundState::OnGround ? 0 : c->GetLinearVelocity().GetY() - 9.81f * h; c->SetLinearVelocity(Vec3(v.GetX(), y, v.GetZ())); CharacterVirtual::ExtendedUpdateSettings u; c->ExtendedUpdate(h, g, u, {}, f, {}, {}, *gTemp); RVec3 p = c->GetPosition(); gArg[0] = p.GetX(); gArg[1] = p.GetY(); gArg[2] = p.GetZ(); return (int)c->GetGroundState(); }
 
 API float *j_arg() { return gArg; } API double *j_pose() { return gPose; } API float *j_vel() { return gVel; } API int32_t *j_list() { return gList; } API float *j_buf(int n) { if ((int)gBuf.size() < n) gBuf.resize(n); return gBuf.data(); }
 API void j_init(int threads, int spin, int timers) {
