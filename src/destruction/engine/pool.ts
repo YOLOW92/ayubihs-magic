@@ -1,4 +1,4 @@
-// 自写解算器的线程池：一份 wasm 内存、一个主控（物理线程）、若干帮手线程。C++ 源码和编译脚本在 lab/physics/custom，改完跑它的 build.sh 会把 mt.wasm、st.wasm 拷到这里。
+// 自写解算器的线程池：一份 wasm 内存、一个主控（物理线程）、若干帮手线程。C++ 源码在 lab/physics/custom/src，同目录的 compile.sh 编出这里的 mt.wasm、st.wasm。
 // 带线程那份要 SharedArrayBuffer，也就是网页要有 COOP、COEP 响应头。没有头、核少、帮手起不来，都退回不带线程那份，算出来的结果逐位相同。
 export type Api = Record<string, (...a: number[]) => number> & { __stack_pointer: WebAssembly.Global };
 /** 发给帮手线程的东西 */ export interface Job { mod: WebAssembly.Module; mem: WebAssembly.Memory; id: number; sp: number }

@@ -1,6 +1,8 @@
 # Ayubihs Magic 素材来源
 
-游戏、代码、程序生成的模型贴图特效、音效合成和三首配乐：**YOLOW92**（https://github.com/YOLOW92）。下面是用到的别人的素材和各自的许可。
+游戏、代码、程序生成的模型贴图特效、音效合成和三首配乐：**YOLOW92**（https://github.com/YOLOW92）。下面是用到的别人的素材和各自的许可；要附全文的许可在 [licenses/](licenses/README.md)。
+
+Everything not listed here (game, code, procedural models, textures, effects, synthesized sound, music) is by YOLOW92. Below are the third-party assets, where they come from and their licenses. License texts are in [licenses/](licenses/README.md).
 
 - 3D都市モデル（Project PLATEAU）渋谷区 2025年度（建築物 LOD1/LOD2、道路 LOD3、橋梁 LOD2）。著作権：渋谷区／東京都ほか整備地方公共団体、公開：国土交通省。https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025 ，瓦片取自 PLATEAU VIEW 分发地址。许可：公共データ利用規約（第1.0版）（与 CC BY 4.0 兼容，https://www.mlit.go.jp/plateau/site-policy/ ）。出典：国土交通省 PLATEAUウェブサイト（https://www.mlit.go.jp/plateau/ ）；「3D都市モデル（Project PLATEAU）渋谷区」（国土交通省）を加工して作成。加工内容：截取路口周边、平移到局部坐标、简化、立面和标线为程序生成，与实际景观不同。用于 public/assets/skyline。
 
@@ -165,18 +167,18 @@
 - explosion09.wav — V-ktor — https://freesound.org/s/434431/ — CC0 1.0
 - 其余声音（引力、停电嗡声、警报、路口提示音、倒流、低频层、混响）为本项目自己合成。
 
-## 材质和天空（渲染模块；全部 CC0 1.0，缩放、调色、重打包后使用）
+## 材质和天空（全部 CC0 1.0，缩放、调色、重打包后使用）
 - 天空：industrial_sunset_puresky — Poly Haven — https://polyhaven.com/a/industrial_sunset_puresky — CC0
 - 墙面涂料：painted_plaster_wall — Poly Haven — https://polyhaven.com/a/painted_plaster_wall — CC0
 - ambientCG（Lennart Demes，https://ambientcg.com/ ，每件地址是 https://ambientcg.com/a/<编号> ）— CC0：Concrete003 Concrete016 Concrete018 Concrete037 Concrete044C Concrete046 Rock042S Plaster002 Plaster006 Plaster007 Bricks085 Metal053A Metal063 SheetMetal002 Rust004 Asphalt031 PavingStones109 Planks023A WoodFloor051 Plastic013A Rubber004 OfficeCeiling001 Fabric030 Ground103
 - 外墙砖的排布、金属板缝、卷帘、钢筋螺纹、斑马线磨损、车漆、贴花遮罩（焦黑、霜、裂缝、积灰、湿痕）为程序生成，自有。
 - 角色人体、皮肤贴图：MakeHuman 底模、变形目标、权重和系统素材，MakeHuman Community，https://github.com/makehumancommunity/makehuman ，素材 CC0 1.0
-- 角色走、快走、小跑、跑、跳的动作：CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu，可自由使用），BVH 转换 Bruce Hahne（cgspeed），https://github.com/una-dinosauria/cmu-mocap ，用了 07_01 07_12 35_18 16_45 16_07
+- 角色走、快走、小跑、跑、跳的动作：CMU Graphics Lab Motion Capture Database（http://mocap.cs.cmu.edu/ ，可自由使用、可放进作品，但不许单独转卖动捕数据），BVH 转换 Bruce Hahne（cgspeed），https://github.com/una-dinosauria/cmu-mocap ，用了 07_01 07_12 35_18 16_45 16_07
 - 主角的停步、转身、跳、落地、翻滚、跨越、下蹲、施法、掀翻和起身、踉跄、闲置小动作：同上 CMU 数据库，用了 13_11 22_12 49_18 56_02 69_16 76_03 79_01 80_41 82_02 82_03 82_04 90_01 90_16 90_17 120_03 120_04 124_07 124_09 127_05 127_07 127_21 127_25 128_11 136_09 139_02 139_16 139_18 140_08 141_09 144_28，已重定向到本作骨架，裁剪、拼接、改时间并叠加手工调整
 - 主角的起步、停步、急转、倒跑、下蹲、出拳改掌、挡脸、甩臂、四下看、整理衣服：ACCAD Open Motion Project，Advanced Computing Center for the Arts and Design, The Ohio State University，https://accad.osu.edu/research/motion-lab/mocap-system-and-data ，CC BY 3.0，用了 Female1_D1 Male1_A3 Male1_A4 Male1_A7 Male1_B1 Male1_B2 Male1_C01 Male1_C07 Male1_C11 Male1_C13 Male1_C17 Male2_C2 Male2_D9 Male2_E2 Male2_E4 Male2_E7 Male2_E8 Male2_E11，已重定向、裁剪并改编
 - 角色站立、侧移和后退动作：100STYLE Dataset（Neutral_ID、Neutral_SR、Neutral_BW），Ian Mason、Sebastian Starke、Taku Komura，https://zenodo.org/records/8127870 ，CC BY 4.0，已重定向、裁剪成循环
-- 招牌、大屏图集里的字：Noto Sans CJK JP、Noto Serif CJK JP，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用来画图，没有分发字体文件）
-- 加载图 public/assets/ui/cover.webp：本作出生点实拍（tools/release.sh --cover 生成）。界面图标和准星为手写 SVG。
+- 招牌、大屏图集里的字：Noto Sans CJK JP、Noto Serif CJK JP，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用来画图，没有分发字体文件，许可全文在 licenses/）
+- 加载图 public/assets/ui/cover.webp：本作出生点实拍。界面图标和准星为手写 SVG。
 
 ## 人偶的声音（来自 FSD50K，只取许可为 CC0 1.0 的片段；切片、变调后叠在自己合成的壳体声上。清单 assets-src/mannequin/audio/sources.json）
 - Tapping Plastic1.wav — 18hiltc — https://freesound.org/s/217390/ — CC0 1.0
@@ -200,8 +202,11 @@
 ## 人偶（public/assets/mannequin）
 - 身体底模、变形目标、骨骼权重：MakeHuman 1.x 的 base.obj、targets/macrodetails、rigs/default — https://github.com/makehumancommunity/makehuman ，数据文件 CC0 1.0。加工：改尺寸到女 1.72 米、男 1.82 米，抹掉五官、手指并拢、拆成插接件。
 - 衣服、头发、鞋、配件、底座、织纹贴图：全部由 assets-src/mannequin 里的程序生成（版型、布料解算、有向距离场塑形），没有用别人的模型或贴图。试看过 MakeHuman 的 CC0 衣物包（suits01、shirts01、pants01、skirts01、hats01），没有采用。
-- 车站的立体字、招牌字（`assets-src/station/glyphs.json`、`plaza_glyphs.json`）：取自 Noto Sans CJK JP Bold 的字形轮廓，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用字形，没有分发字体文件）
+- 车站的立体字、招牌字（`assets-src/station/glyphs.json`、`plaza_glyphs.json`）：取自 Noto Sans CJK JP Bold 的字形轮廓，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用字形轮廓，没有分发字体文件；这两个 json 仍按 OFL 1.1）
 - 车站广场的铜像「電車を聴く鹿」、地面补丁和全部家具：本项目自己写的程序生成，没有外来素材
 - 车站的声音（`public/assets/station/audio/`，含发车旋律）：本项目用 `assets-src/station/audio.py` 合成，没有外来录音，旋律自己写的
 
 配乐三首（`public/assets/audio/music`，黄昏、风暴、玻璃）：本工程自己写曲、自己用程序合成，源码在 `assets-src/music`，没有用外来采样。
+
+## 程序里用到的库
+- three.js，MIT；Rapier（@dimforge/rapier3d-simd-compat），Apache-2.0；随 three.js 一起的 KTX-Parse、zstddec（MIT）、Zstandard（BSD-3-Clause）、Basis Universal（Apache-2.0）。全文在 licenses/。

@@ -1,97 +1,131 @@
 # Ayubihs Magic
 
-**作者：[YOLOW92](https://github.com/YOLOW92)**
+**By [YOLOW92](https://github.com/YOLOW92)** · [中文说明](README.zh-CN.md)
 
-涩谷倒过来写就是 ayubihs：一座能整个拆掉、再按住 R 倒回来的涩谷路口。
+A Shibuya crossing you can tear down with magic, then hold R and watch it put itself back together. It runs in the browser.
 
-傍晚雨刚停的涩谷路口，一个穿雨衣的人，抬手把整条街拆了，再让时间倒流。没有关卡，没有敌人，没有分数，随便拆。
+**[Play it here](https://yolow92.github.io/ayubihs-magic/)** (desktop Chrome or Edge, a real graphics card, about 160 MB on the first visit)
 
-## 怎么开
+![The street at the start, with the YOLOW92 billboard](media/opening.jpg)
 
-双击 `play.sh`，或者在终端里：
+It is dusk, the rain has just stopped, and you are a figure in a raincoat. There are no levels, no enemies and no score. Knock down whatever you like.
 
-```
-./play.sh
-```
+**About the name.** *Ayubihs* is *shibuya* spelled backwards, which is what the R key does: it runs the street backwards in time.
 
-它会在本机起一个只有这台电脑能访问的小服务器，再打开默认浏览器。玩的时候别关那个窗口，关掉就停。
-
-需要：系统自带的 `python3`，新版 Chrome、Edge 或 Chromium，一块能用的显卡（目标是 测试显卡跑 1080p 60 帧）。
-
-第一次要先打包，约半分钟，之后不用再做：
-
-```
-npm install
-tools/release.sh --no-test
-```
-
-`./play.sh --no-open` 只起服务器不开浏览器；`--port 9000` 换端口（默认从 8317 起，占用了自动往后找）。
-
-## 怎么玩
-
-点一下画面开始。
-
-| 按键 | 做什么 |
+| | |
 |---|---|
-| 左键 | 放魔法，有些按住会变强或一直放 |
-| 1 到 9、滚轮 | 换魔法 |
-| W A S D | 走，按住 Shift 跑 |
-| 空格 | 跳 |
-| E（按住） | 腾空，大约三秒的体力，落地回复 |
-| R（按住） | 倒流时间：碎玻璃飞回窗框，楼从废墟里立起来。松开就从那一刻接着往下走 |
-| Backspace | 整条街恢复原样 |
-| Tab | 调节面板：慢动作、画质、各种魔法的力度、雾、路面湿度、镜头、音量，拖动立即生效，自动保存 |
-| H | 隐藏全部界面，拍照用；再按一次回来 |
-| F11 | 全屏，更好玩 |
-| Esc | 暂停 |
+| ![Fire Blast against a building](media/blast.jpg) | ![Frostbreak, a frozen street corner shattering](media/frostbreak.jpg) |
+| ![Meteor](media/meteor.jpg) | ![The station taking a hit](media/station.jpg) |
 
-## 九个魔法
+All pictures are straight from the game, 1080p, high quality.
 
-| 键 | 名字 | 是什么 |
+## The nine spells
+
+The in-game text is Chinese, so the names on screen are given too.
+
+| Key | Spell | What it does |
 |---|---|---|
-| 1 | 爆炎 | 掌心推出一团压缩的火，命中处炸开，玻璃由近到远一圈圈碎。按住能攒大约一倍的个头。打坏的汽车会跟着炸 |
-| 2 | 地裂 | 一掌拍地，裂缝朝准星撕过去。从楼底下经过，柱子一排排断，楼就往下坐 |
-| 3 | 引力 | 按住，准星处的光线弯过去，周围的东西浮起来聚成一团，松手砸出去 |
-| 4 | 落雷 | 整条街白一下，雷声晚一点到，附近停电 |
-| 5 | 狂风 | 按住起龙卷，跟着准星走，松手把卷着的东西甩出去 |
-| 6 | 寒潮 | 霜从准星处沿地面和墙爬开，冻过的东西一碰就碎 |
-| 7 | 火龙卷 | 火和风。按住放，一路点着、熏黑、卷起车 |
-| 8 | 冰封碎城 | 冰和地裂。冻住整个街角，静一拍，一掌震碎 |
-| 9 | 陨石 | 全场最大的一下。站远一点 |
+| 1 | Fire Blast 爆炎 | A ball of compressed fire that explodes where it lands. Glass breaks outward in rings. Hold to charge it to about twice the size. Wrecked cars go up as well |
+| 2 | Earthsplitter 地裂 | Slam the ground and a crack runs towards your crosshair. Send it under a building and the columns go row by row |
+| 3 | Gravity 引力 | Hold: light bends, loose things float up and gather in a ball. Release to throw it |
+| 4 | Lightning 落雷 | The whole street turns white, thunder follows a moment later, the lights nearby go out |
+| 5 | Gale 狂风 | Hold for a tornado that follows the crosshair. Release to fling what it carries |
+| 6 | Cold Snap 寒潮 | Frost creeps along the ground and walls. Whatever froze breaks at a touch |
+| 7 | Fire Tornado 火龙卷 | Fire plus wind. Hold it, and it burns, blackens and lifts cars along its way |
+| 8 | Frostbreak 冰封碎城 | Freeze a whole street corner, wait a beat, shatter it with one blow |
+| 9 | Meteor 陨石 | The biggest one. Stand back |
 
-建议第一局：先对着眼前那栋楼打几发爆炎，再切 2 从楼底撕过去，等它塌完按住 R。
+A good first round: a few Fire Blasts at the building in front of you, then press 2 and tear through its base. When it is down, hold R.
 
-## 出了问题
+## Controls
 
-- 画面写着“浏览器没有用上显卡”：Chrome 地址栏打开 `chrome://settings/system`，开启“使用图形加速功能”，重启浏览器。`chrome://gpu` 里 WebGL2 应该是 Hardware accelerated。
-- 卡：Tab 里把画质从“自动”改成“中”或“低”，刷新页面后阴影和碎块数量也会跟着降。
-- 按 Esc 后马上点“继续”，鼠标要过一秒左右才锁上，这是 Chrome 的规定。
-- 显卡重置、电脑睡醒后画面没了：点“重新载入”。
+Click once to start.
 
-## 已知问题
+| Key | Action |
+|---|---|
+| Left mouse button | Cast. Some spells charge or keep going while held |
+| 1 to 9, mouse wheel | Choose a spell |
+| W A S D, Shift | Walk, run |
+| Space | Jump |
+| E (hold) | Hover for about three seconds, recovers on the ground |
+| **R (hold)** | **Rewind time.** Glass flies back into its frames, buildings rise out of the rubble. You stay in the present and can walk around while it happens. Let go and time continues from there |
+| Backspace | Reset the street |
+| Tab | Settings: slow motion, quality, spell strength, fog, wet ground, camera, volume |
+| H | Hide the interface for screenshots |
+| F11 | Full screen |
+| Esc | Pause |
 
-- 流畅度还没到目标（最乱时平均 8 毫秒、99 分位 16 毫秒、没有超过 33 毫秒的帧）。测试用的云显卡（测试显卡，处理器只有两核，比目标机器弱很多）上，1080p 高画质，九个魔法加连塌两栋楼的 45 秒里平均每帧约 17 毫秒，99 分位约 45 毫秒，5% 左右的帧超过 33 毫秒；站着不动约 7 毫秒。塌楼、火龙卷、引力最重。真正的 测试显卡加 16 核还没测过。详见 `docs/PERF.md`。
-- 点“开始”进入的那一下会顿 0.15 到 0.25 秒（两核云机器，旁边还有别的任务在跑）。以前是 0.3 到 0.7 秒：界面第一次上色、混响现算、声部一次建完都挤在那一帧，现在挪到了加载画面后面。
-- 画质默认“自动”，机器吃力时会降分辨率，塌楼时画面会变软一点，之后自己升回来。
-- 落雷闪的那一帧过曝，雷柱几乎看不清。
-- 楼刚塌的几秒尘很浓，正对着废墟放引力、落雷会被挡住，等几秒或换个方向看得更清楚。
-- 载入时间：同一台两核机器上 47 到 52 秒，和别的活抢机器时到过 90 秒以上；第二次打开差不多（时间花在编译着色器、搬模型和排练塌楼上，不在读文件）。核多的机器会短，没实测。
-- 抬头看天放魔法时，镜头贴得太近，人会变成半透明的网点剪影；站在废墟上倒流，中途镜头会扎进飞回来的楼板，黑一两下。两处都在角色镜头里，已写给动作组（`docs/LOG.md`）。
-- 四核以下的机器声音开局就用省的一档：没有街谷早期反射，同时最多十一条声部，整体比满档轻两三分贝。
-- 三栋大楼只有外皮和临街一侧能拆，主体不倒，这是设计。能整栋塌的是三栋杂居楼。
-- 最多倒流最近一分半左右；一分钟以前的烟和火不一定还在。
-- 手机、平板和触摸屏玩不了。火狐和 Safari 没测过。
+## Run it on your computer
 
-开发约定在 `docs/CONTRACTS.md`，设计在 `docs/DESIGN.md`，各模块留的话在 `docs/LOG.md`，素材来源在 `CREDITS.md`。
+You need [Node.js](https://nodejs.org/) 22.12 or newer and a recent Chrome or Edge.
 
-## 给改代码的人
+```
+git clone https://github.com/YOLOW92/ayubihs-magic.git
+cd ayubihs-magic
+npm install
+npm run dev
+```
 
-- `npm run dev` 开发，`npx tsc --noEmit` 查类型。
-- `tools/release.sh` 打包到 `release/`（程序加 `public/` 的拷贝，约 200MB），再在云上的真显卡里按真人的方式玩一整局（九个魔法、塌楼、倒流、重置、面板），截图在 `.run/out/release/`；`--cover` 顺便把出生点实拍更新成加载图。
-- 网址参数：`?scene=<名字>` 调试场景，`?q=high|medium|low` 固定画质，`?scale=1` 原生分辨率，`?cold=1` 跳过加载时的排练。
+Then open the address it prints.
 
-## 作者和许可
-Ayubihs Magic 由 [YOLOW92](https://github.com/YOLOW92) 制作。© 2026 YOLOW92。
-- 代码：Apache License 2.0，见 LICENSE 和 NOTICE。
-- 自己做的模型、贴图、特效、音效和配乐：CC BY 4.0，见 LICENSE-ASSETS.md。用的时候请写明“Ayubihs Magic，YOLOW92”。
-- 别人的素材按各自的许可，见 CREDITS.md。
+For a build that loads faster (needs bash, so Linux, macOS or WSL):
+
+```
+npm run build
+SLIM=1 tools/pack.sh . dist
+npm run preview
+```
+
+`tools/pack.sh` prepares the geometry ahead of time. If the `ktx` command from [KTX-Software](https://github.com/KhronosGroup/KTX-Software) is installed, it also converts two large effect textures. The game works without this step, it just loads more slowly.
+
+`python3 tools/pages.py dist` serves the build the way GitHub Pages does.
+
+Things you can add to the address: `?q=high`, `medium` or `low` sets the quality, `?scale=1` keeps native resolution, `?phys=old` uses Rapier for physics and `?phys=new` the custom solver.
+
+## Performance
+
+- Measured on an NVIDIA 测试显卡 with 12 CPU cores, 1080p, high quality, no frame cap: about 6 ms per frame on average with all nine spells and two collapsing buildings, 99th percentile 11 to 13 ms. Loading took about 14 seconds from a local server.
+- An older build on an NVIDIA 测试显卡 with only two CPU cores: about 17 ms on average and 45 ms at the 99th percentile in a similar scene. CPU cores matter a lot here.
+- The target was a 测试显卡 at 1080p and 60 fps. **That card has not been tested.**
+- If it stutters, press Tab, set the quality to medium or low, and reload the page. Low also turns off the station, the street mannequins and the newer effects.
+- If the game says the browser is not using your graphics card, turn on graphics acceleration in the browser settings (`chrome://settings/system`) and restart it.
+
+## Known issues
+
+- Desktop only. Phones, tablets and touch screens do not work. Firefox and Safari have not been tested.
+- The interface is in Chinese only.
+- After Esc, Chrome refuses to capture the mouse again for about a second, so clicking "continue" right away can take a moment.
+- Dust is thick for a few seconds after a collapse and can hide what you cast into it.
+- The frame of a lightning strike is overexposed and the bolt itself is hard to see.
+- With the automatic quality setting, the picture can get softer during a collapse and sharpens again afterwards.
+- The three large towers only lose their skin and street side. The three smaller buildings around the crossing collapse completely.
+- You can rewind about one minute.
+- When you aim high up, the camera gets close and the character fades to a dotted silhouette.
+
+## How it works
+
+- **Effects.** Explosions, fire, smoke, dust, frost and glass use my own shaders on three.js. Fire and smoke were simulated with a solver written for this game (`assets-src/fx`), packed as small volumes and image sequences, and lit in the scene.
+- **Buildings that break.** Each destructible building is made of separate columns, slabs, walls and windows with known connections. Cut enough of them and the load goes elsewhere until something gives. Broken pieces show their inside: concrete, rebar, rooms.
+- **Rewind.** Physics runs in a worker and keeps keyframes plus a log of every change. Effects are functions of time, so they simply play backwards. Sound does too, including the music.
+- **Physics.** Two solvers behind the same interface: [Rapier](https://rapier.rs/), and a custom rigid body solver in C++ compiled to WebAssembly with SIMD and threads (`lab/physics/custom/src`).
+- **Parallel loading.** Models and textures are unpacked in worker threads while the rest of the scene is being set up.
+- **Threads on GitHub Pages.** Shared memory needs two response headers that Pages does not send. A small service worker (`public/sw.js`) adds them. If that fails, the game runs on one thread.
+- **The place.** The skyline is based on open 3D city data of Shibuya. The buildings at the crossing, the signs and the station are made up, and generated by the scripts in `assets-src`.
+
+| Folder | Contents |
+|---|---|
+| `src` | The game |
+| `public` | Everything the game loads |
+| `assets-src` | Python scripts that generated the models, textures, effects, sounds and music. They are here to read and reuse. They need tools such as NumPy, Blender and ffmpeg, plus the original recordings and motion data, which are not included. Run them from the repository root, output paths differ per script |
+| `lab/physics/custom/src` | C++ source of the custom solver |
+| `tools` | Packing and a local test server |
+
+Comments in the code are in Chinese.
+
+## License
+
+- **Code:** [Apache License 2.0](LICENSE), see also [NOTICE](NOTICE).
+- **My own models, textures, effects, sounds and music:** [CC BY 4.0](LICENSE-ASSETS.md). Please credit "Ayubihs Magic by YOLOW92".
+- **Assets by others:** each under its own license, listed in [CREDITS.md](CREDITS.md). License texts are in [licenses](licenses/README.md).
+
+© 2026 YOLOW92
