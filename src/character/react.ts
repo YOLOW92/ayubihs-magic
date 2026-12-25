@@ -19,11 +19,13 @@ export class React {
   /** 预热用：当面放一股假气浪，让布和上身先走一遍这条路；不出事件，用完拿掉 */
   sham(on: boolean) { this.blasts.length = 0; if (on) this.blasts.push({ x: this.at.x + 1.2, y: this.at.y + .8, z: this.at.z + .5, birth: this.ctx.time.now - .04, s: 1, done: true }); }
   /** 某点的瞬时气流 */
-  gust = (x: number, y: number, z: number, o: F32) => {
-    const now = this.ctx.time.now; o[0] = o[1] = o[2] = 0;
+  gust = Object.assign((x: number, y: number, z: number, o: F32) => { const g = this.g; g[0] = x; g[1] = y; g[2] = z; this.flow(g, 0, o); }, { /** 坐标在数组 p 的第 i 个数起，不装箱 */ at: (p: F32, i: number, o: F32) => this.flow(p, i, o) });
+  private g = new Float64Array(3);
+  private flow(p: ArrayLike<number>, i: number, o: F32) {
+    const x = p[i], y = p[i + 1], z = p[i + 2]; const now = this.ctx.time.now; o[0] = o[1] = o[2] = 0;
     for (const b of this.blasts) { const a = now - b.birth; if (a < 0 || a > 1.4) continue; const dx = x - b.x, dy = y - b.y, dz = z - b.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + .5, m = b.s * 46 / (1 + (d / 9) ** 2) * (Math.exp(-a * 5.5) - .30 * Math.exp(-((a - .52) ** 2) * 22)) / d; o[0] += dx * m; o[1] += (dy * .6 + d * .25) * m; o[2] += dz * m; } // 先推，再往回吸一口
-    for (const w of this.winds) { if (now < w.birth || now > w.end + .8) continue; const s = (now >= w.strong ? 1 : .4) * smooth(-.05, .5, now - w.birth) * (now > w.end ? 1 - (now - w.end) / .8 : 1), dx = x - w.pos[0], dz = z - w.pos[2], d = Math.hypot(dx, dz) + .5, m = s * 11 * smooth(35, 6.6, d) / d; o[0] += (-dz - dx * .35) * m; o[1] += 2.2 * m * d / 11; o[2] += (dx - dz * .35) * m; }
-  };
+    for (const w of this.winds) { if (now < w.birth || now > w.end + .8) continue; const s = (now >= w.strong ? 1 : .4) * smooth(-.05, .5, now - w.birth) * (now > w.end ? 1 - (now - w.end) / .8 : 1), dx = x - w.pos[0], dz = z - w.pos[2], d = Math.sqrt(dx * dx + dz * dz) + .5, m = s * 11 * smooth(35, 6.6, d) / d; o[0] += (-dz - dx * .35) * m; o[1] += 2.2 * m * d / 11; o[2] += (dx - dz * .35) * m; }
+  }
   /** 每步调一次。返回这一步新到达的气浪反应（没有就 null），对象复用 */
   take(): Reaction | null {
     const now = this.ctx.time.now, { at, queue: q } = this; let hit = false;

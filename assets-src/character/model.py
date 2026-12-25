@@ -1,6 +1,6 @@
 """拼装导出：低模、权重、下摆控制点、烘焙贴图。产物 $OUT/model.{json,bin} 和 webp，预览网格写回 work/。"""
 from parts import *
-import creases
+import creases, armpit
 from numba import njit, prange
 from scipy.ndimage import gaussian_filter, distance_transform_edt, map_coordinates
 from PIL import Image
@@ -83,7 +83,7 @@ for k in ('backL', 'backR', 'frontL', 'frontR'):
     m = ws > 0; j = i[m]; w[j] *= (1 - ws[m])[:, None]; g_ = np.zeros((m.sum(), len(ALL))); q = np.arange(m.sum())
     for dc, dr, ww in ((0, 0, (1 - fa) * (1 - fr_)), (1, 0, fa * (1 - fr_)), (0, 1, (1 - fa) * fr_), (1, 1, fa * fr_)): np.add.at(g_, (q, [AI[f'sk{k[-1]}{c}_{rr}'] for c, rr in zip(c0[m] + dc, r0[m] + dr)]), ww[m])
     w[j] += g_ * ws[m][:, None]
-w /= w.sum(1, keepdims=True)
+w /= w.sum(1, keepdims=True); w = armpit.soften(xl, w, ALL, p=1.45, clav=.7, lim=w[:, AI['hood']] < .05)      # 胸前靠腋下的布留在胸上，手臂前伸时不整块翘起来
 def surf(k, q, X):
     """纸样坐标处取高模上的值；k 是片名"""
     p = hi.pan[k]; t, b, _ = locate(p[1], p[2], q); return (X[hi.map[p[0]]][p[2][t]] * b[..., None]).sum(1)
@@ -92,6 +92,7 @@ nodes = np.zeros((2, NH, len(ROWS), 3))
 for si, s in enumerate('LR'):
     for c in range(NH):
         a = c / (NH - 1); k = 'back' if a <= .5 else 'front'; y = np.array(ROWS); xx = np.interp(y, sd[:, 1], sd[:, 0]) * (a if a <= .5 else 1 - a) * 2 * (1 if s == 'L' else -1); nodes[si, c] = surf(k + s, np.stack([xx, y], 1), xs)
+xh, xs, xl = (armpit.flatten(q) for q in (xh, xs, xl)); nh, ns, nl = tnorm(xh, hi.tri), tnorm(xs, hi.tri), tnorm(xl, lo.tri)      # 布料解算出来的前胸两侧各鼓一只包，出掌时像衣服里塞了盘子：压平三厘米。下摆控制点在这之前取，不变
 
 # 贴图布局：每片一个矩形，米为单位
 AR = {}
