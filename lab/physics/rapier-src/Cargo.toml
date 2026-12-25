@@ -1,0 +1,36 @@
+# 自己编译的 Rapier：只留刚体、碰撞、撞击报告，接口是一块共享内存加十几个 C 函数，不用 wasm-bindgen。
+[package]
+name = "rp"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+[lib]
+crate-type = ["cdylib", "rlib"]
+[[bin]]
+name = "native"
+path = "src/native.rs"
+required-features = ["native"]
+[features]
+mt = ["rapier3d/parallel", "dep:rayon", "dep:rayon-core"]
+native = []
+# 采热点用的插桩版，见 pgo.sh
+pgo = ["dep:minicov"]
+[dependencies]
+rapier3d = { path = "../rapier/crates/rapier3d", features = ["profiler"] }
+parry3d = { version = "0.31.1", default-features = false, features = ["required-features"] }
+rayon = { version = "1", optional = true }
+rayon-core = { version = "1", optional = true }
+minicov = { version = "0.3", optional = true }
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dlmalloc = { version = "0.2", default-features = false }
+[patch.crates-io]
+parry3d = { path = "../parry/crates/parry3d" }
+web-time = { path = "web-time" }
+rayon-core = { path = "../rayon-core" }
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = false

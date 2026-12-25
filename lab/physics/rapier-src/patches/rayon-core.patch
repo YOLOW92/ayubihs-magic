@@ -1,0 +1,62 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 3745076..8ef69ff 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -78,6 +78,7 @@ mod latch;
+ mod registry;
+ mod scope;
+ mod sleep;
++pub use sleep::HOT_ROUNDS;
+ mod spawn;
+ mod thread_pool;
+ mod unwind;
+diff --git a/src/sleep/mod.rs b/src/sleep/mod.rs
+index 9b02b39..5bd4b4d 100644
+--- a/src/sleep/mod.rs
++++ b/src/sleep/mod.rs
+@@ -38,6 +38,9 @@ pub(super) struct IdleState {
+     /// How many rounds have we been circling without sleeping?
+     rounds: u32,
+ 
++    /// Extra rounds spent spinning because a step is running (see `HOT_ROUNDS`).
++    hot: u32,
++
+     /// Once we become sleepy, what was the sleepy counter value?
+     /// Set to `INVALID_SLEEPY_COUNTER` otherwise.
+     jobs_counter: JobsEventCounter,
+@@ -53,6 +56,11 @@ struct WorkerSleepState {
+     condvar: Condvar,
+ }
+ 
++/// While non-zero, an idle worker keeps looking for work this many extra rounds before it starts to
++/// fall asleep. The physics step sets it on entry and clears it on exit: the step is a train of
++/// 10 to 300 us parallel regions, and waking a parked thread costs about as much as one of them.
++pub static HOT_ROUNDS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++
+ const ROUNDS_UNTIL_SLEEPY: u32 = 32;
+ const ROUNDS_UNTIL_SLEEPING: u32 = ROUNDS_UNTIL_SLEEPY + 1;
+ 
+@@ -72,6 +80,7 @@ impl Sleep {
+         IdleState {
+             worker_index,
+             rounds: 0,
++            hot: 0,
+             jobs_counter: JobsEventCounter::DUMMY,
+         }
+     }
+@@ -91,6 +100,15 @@ impl Sleep {
+         latch: &CoreLatch,
+         has_injected_jobs: impl FnOnce() -> bool,
+     ) {
++        if idle_state.rounds == 0 && idle_state.hot < HOT_ROUNDS.load(Ordering::Relaxed) {
++            idle_state.hot += 1;
++            for _ in 0..16 {
++                // `spin_loop` is nothing on wasm: the load is the pause there.
++                HOT_ROUNDS.load(Ordering::Relaxed);
++                std::hint::spin_loop();
++            }
++            return;
++        }
+         if idle_state.rounds < ROUNDS_UNTIL_SLEEPY {
+             thread::yield_now();
+             idle_state.rounds += 1;

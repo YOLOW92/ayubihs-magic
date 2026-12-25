@@ -1,0 +1,65 @@
+diff --git a/src/query/contact_manifolds/contact_manifold.rs b/src/query/contact_manifolds/contact_manifold.rs
+index dcdfa7a..03fcb7c 100644
+--- a/src/query/contact_manifolds/contact_manifold.rs
++++ b/src/query/contact_manifolds/contact_manifold.rs
+@@ -495,6 +495,9 @@ pub struct ContactManifold<ManifoldData, ContactData> {
+     /// If either shape involved is a composite shape, this contains the positions of the
+     /// subshapes involved in this contact.
+     pub subshape_poses: Option<alloc::boxed::Box<SubshapePoses>>,
++    /// When there are no contacts: a lower bound of the distance between the two shapes, if the last
++    /// update found one (a separating axis). Zero means unknown.
++    pub separation: Real,
+     /// Additional tracked data associated to this contact manifold.
+     pub data: ManifoldData,
+ }
+@@ -576,6 +579,7 @@ impl<ManifoldData, ContactData: Default + Copy> ContactManifold<ManifoldData, Co
+             subshape1,
+             subshape2,
+             subshape_poses: None,
++            separation: 0.0,
+             data,
+         }
+     }
+@@ -598,6 +602,7 @@ impl<ManifoldData, ContactData: Default + Copy> ContactManifold<ManifoldData, Co
+             subshape1: self.subshape1,
+             subshape2: self.subshape2,
+             subshape_poses: self.subshape_poses.clone(),
++            separation: self.separation,
+             data: self.data.clone(),
+         }
+     }
+diff --git a/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs b/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs
+index 5b36bed..e7e632f 100644
+--- a/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs
++++ b/src/query/contact_manifolds/contact_manifolds_cuboid_cuboid.rs
+@@ -28,6 +28,7 @@ pub fn contact_manifold_cuboid_cuboid<'a, ManifoldData, ContactData: Default + C
+     if manifold.try_update_contacts(pos12) {
+         return;
+     }
++    manifold.separation = 0.0;
+ 
+     let pos21 = &pos12.inverse();
+ 
+@@ -39,12 +40,14 @@ pub fn contact_manifold_cuboid_cuboid<'a, ManifoldData, ContactData: Default + C
+     let sep1 = sat::cuboid_cuboid_find_local_separating_normal_oneway(cuboid1, cuboid2, pos12);
+     if sep1.0 > prediction {
+         manifold.clear();
++        manifold.separation = sep1.0;
+         return;
+     }
+ 
+     let sep2 = sat::cuboid_cuboid_find_local_separating_normal_oneway(cuboid2, cuboid1, pos21);
+     if sep2.0 > prediction {
+         manifold.clear();
++        manifold.separation = sep2.0;
+         return;
+     }
+ 
+@@ -59,6 +62,7 @@ pub fn contact_manifold_cuboid_cuboid<'a, ManifoldData, ContactData: Default + C
+     let sep3 = sat::cuboid_cuboid_find_local_separating_edge_twoway(cuboid1, cuboid2, pos12);
+     if sep3.0 > prediction {
+         manifold.clear();
++        manifold.separation = sep3.0;
+         return;
+     }
+ 

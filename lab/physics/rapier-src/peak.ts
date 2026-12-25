@@ -1,0 +1,7 @@
+// 只看最慢那 5% 的步：时间花在哪。peak.mjs 场景 线程 [选项 键:值,…] [nocut]
+import { readFileSync } from 'node:fs';
+import { engine } from '../engines/index'; import { unpack } from '../core/pack'; import { prepare, SEG } from '../core/full'; import { scene } from '../core/scenes';
+const [sc, th, x = '', cut = 'nocut', en = 'rapier-src'] = process.argv.slice(2), nc = cut === 'nocut', extra = { timers: '1', laps: '1', ...Object.fromEntries(x.split(',').filter(Boolean).map(s => s.split(':'))) };
+const go = await prepare(unpack(new Uint8Array(readFileSync((process.env.PHYSLAB ?? 'lab/physics') + '/data/city.pack'))), engine(en), { threads: +th, sleep: false, extra, seed: 7, maxBodies: nc ? 6000 : 1400, budget: nc ? 1e9 : 602, mix: 35, h: 1 / 60 } as never), s = scene(sc);
+let r = go(s); r.sim.free(); r = go(s); const n = r.steps.length, by = r.steps.map((q, i) => [q.ms, i]).sort((a, b) => b[0] - a[0]), show = (name: string, I: number[]) => { const f = (v: number) => v.toFixed(2), avg = (g: (i: number) => number) => I.reduce((a, i) => a + g(i), 0) / I.length; console.log(`${name} ${I.length} 步 平均 ${f(avg(i => r.steps[i].ms))} 动体 ${f(avg(i => r.steps[i].act))}\n  ` + SEG.map((k, j) => `${k} ${f(avg(i => r.seg[i * SEG.length + j]))}`).join('  ') + '\n  ' + Object.keys(r.engine[0]).map(k => `${k} ${f(avg(i => r.engine[i][k]))}`).join(' ')); };
+show(`${sc} 全部`, by.map(q => q[1])); show(`${sc} 最慢 5%`, by.slice(0, Math.ceil(n * 0.05)).map(q => q[1])); show(`${sc} 最慢 5 步`, by.slice(0, 5).map(q => q[1])); process.exit(0);

@@ -1,0 +1,1772 @@
+diff --git a/src/counters/laps.rs b/src/counters/laps.rs
+new file mode 100644
+index 0000000..5c18982
+--- /dev/null
++++ b/src/counters/laps.rs
+@@ -0,0 +1,44 @@
++//! Fine-grained lap times of the step's serial spine, in milliseconds (calling thread only).
++use web_time::Instant;
++/// Accumulated milliseconds per lap.
++pub static mut LAPS: [f64; 40] = [0.0; 40];
++/// A color with fewer SIMD chunks than this is solved serially (upstream: 32).
++pub static mut MIN_COLOR: usize = 32;
++/// Solve spatial blocks of bodies as a unit instead of going color by color everywhere.
++pub static mut CLUSTERS: bool = false;
++/// Let a pair without contacts rest until its shapes could have closed the known gap.
++pub static mut GAP: bool = true;
++/// Smallest batch of SIMD chunks a worker claims (upstream: 8).
++pub static mut MIN_BATCH: usize = 8;
++/// Whether laps are recorded.
++pub static mut ON: bool = false;
++/// Pair updates by outcome: skipped, recycled, full, full without contacts.
++pub static COUNT: [core::sync::atomic::AtomicU32; 4] =
++    [const { core::sync::atomic::AtomicU32::new(0) }; 4];
++/// Counts one pair update.
++#[inline]
++pub fn count(i: usize) {
++    if unsafe { ON } {
++        COUNT[i].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++    }
++}
++/// A running lap timer.
++pub struct Lap(Option<Instant>);
++impl Lap {
++    /// Starts timing.
++    pub fn new() -> Self {
++        Self(unsafe { ON }.then(Instant::now))
++    }
++    /// Never records.
++    pub fn off() -> Self {
++        Self(None)
++    }
++    /// Adds the time since the last call to lap `i`.
++    pub fn hit(&mut self, i: usize) {
++        if let Some(t) = &mut self.0 {
++            let n = Instant::now();
++            unsafe { LAPS[i] += n.duration_since(*t).as_secs_f64() * 1000.0 };
++            *t = n;
++        }
++    }
++}
+diff --git a/src/counters/mod.rs b/src/counters/mod.rs
+index e48c8eb..ad4ed90 100644
+--- a/src/counters/mod.rs
++++ b/src/counters/mod.rs
+@@ -14,6 +14,7 @@ mod collision_detection_counters;
+ mod solver_counters;
+ mod stages_counters;
+ mod timer;
++pub mod laps;
+ 
+ /// Aggregation of all the performances counters tracked by rapier.
+ #[derive(Clone, Copy, Debug)]
+diff --git a/src/dynamics/ccd/ccd_solver.rs b/src/dynamics/ccd/ccd_solver.rs
+index 68e496f..33dd105 100644
+--- a/src/dynamics/ccd/ccd_solver.rs
++++ b/src/dynamics/ccd/ccd_solver.rs
+@@ -1,5 +1,5 @@
+ use crate::alloc_prelude::*;
+-use crate::dynamics::{IntegrationParameters, IslandManager, RigidBodySet, SoftBodySet};
++use crate::dynamics::{IntegrationParameters, IslandManager, RigidBodyHandle, RigidBodySet, SoftBodySet};
+ use crate::geometry::{
+     BroadPhaseBvh, Collider, ColliderHandle, ColliderSet, CollisionEvent, NarrowPhase,
+ };
+@@ -184,10 +184,24 @@ impl CCDSolver {
+         // NOTE: broad-phase AABBs are NOT enlarged to the swept volumes: only the fast body's
+         // query box is swept; stationary targets keep their fat AABBs. Swept AABBs in
+         // the tree leak into the next step's broad phase (pair explosion, ~2x narrow-phase cost).
+-        let (non_bullets, bullets): (Vec<_>, Vec<_>) = islands
++        // Finding the few fast bodies means touching every awake one: share that walk.
++        #[cfg(feature = "parallel")]
++        let fast: Vec<RigidBodyHandle> = {
++            use rayon::prelude::*;
++            let awake: Vec<RigidBodyHandle> = islands.active_bodies().collect();
++            let bodies = &*bodies;
++            awake
++                .par_chunks(256)
++                .flat_map_iter(|c| c.iter().copied().filter(|h| bodies[*h].ccd.ccd_active))
++                .collect()
++        };
++        #[cfg(not(feature = "parallel"))]
++        let fast: Vec<_> = islands
+             .active_bodies()
+             .filter(|h| bodies[*h].ccd.ccd_active)
+-            .partition(|h| !is_bullet(&bodies[*h]));
++            .collect();
++        let (non_bullets, bullets): (Vec<_>, Vec<_>) =
++            fast.into_iter().partition(|h| !is_bullet(&bodies[*h]));
+ 
+         let mut all_results = Vec::new();
+ 
+diff --git a/src/dynamics/ccd/sweeps.rs b/src/dynamics/ccd/sweeps.rs
+index 3f576af..cc095e1 100644
+--- a/src/dynamics/ccd/sweeps.rs
++++ b/src/dynamics/ccd/sweeps.rs
+@@ -684,9 +684,9 @@ pub(super) fn map_bodies_parallel<T: Send>(
+     // Below a few dozen bodies the rayon fan-out (pool wake + join) costs more
+     // than the sweeps themselves.
+     let map_with = |hooks: &(dyn PhysicsHooks + Sync)| {
+-        if handles.len() >= 64 {
++        if handles.len() >= 8 {
+             use rayon::prelude::*;
+-            return handles.par_iter().map(|h| f(*h, hooks)).collect();
++            return handles.par_iter().with_min_len(2).map(|h| f(*h, hooks)).collect();
+         }
+         handles.iter().map(|h| f(*h, hooks)).collect()
+     };
+diff --git a/src/dynamics/island_manager/manager.rs b/src/dynamics/island_manager/manager.rs
+index c80e1b4..68522bb 100644
+--- a/src/dynamics/island_manager/manager.rs
++++ b/src/dynamics/island_manager/manager.rs
+@@ -28,6 +28,12 @@ use parry::utils::VecMap;
+ #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
+ #[derive(Clone, Default)]
+ pub struct IslandManager {
++    /// Steps since the awake bodies were last put in Morton order, and how many there were.
++    #[cfg_attr(feature = "serde-serialize", serde(skip))]
++    pub(crate) spatial_order: (u32, usize),
++    /// Two more partitions of the slots into blocks, cut along shifted Morton curves: block id per slot.
++    #[cfg_attr(feature = "serde-serialize", serde(skip))]
++    pub(crate) alt_blocks: [Vec<u32>; 2],
+     /// Bumped whenever any body's `active_set_id`/island assignment changes, so
+     /// the solver's persistent constraint cache can cheaply detect that its cached
+     /// solver-body indices went stale.
+diff --git a/src/dynamics/island_manager/substep_groups.rs b/src/dynamics/island_manager/substep_groups.rs
+index 27c1ac0..616814c 100644
+--- a/src/dynamics/island_manager/substep_groups.rs
++++ b/src/dynamics/island_manager/substep_groups.rs
+@@ -8,6 +8,7 @@ use crate::dynamics::{
+     ImpulseJointSet, MultibodyJointSet, RigidBodyHandle, RigidBodySet, SoftBodySet,
+ };
+ use crate::geometry::{ColliderSet, ContactPair, NarrowPhase};
++use crate::math::Real;
+ use alloc::vec::Vec;
+ use core::ops::Range;
+ 
+@@ -56,7 +57,77 @@ pub(crate) struct SubstepGroupsWorkspace {
+     workspace: Vec<RigidBodyHandle>,
+ }
+ 
++/// Interleaves the low 10 bits of `v` with two zero bits.
++fn spread(v: u32) -> u32 {
++    let v = v & 0x3ff;
++    let v = (v | (v << 16)) & 0x030000ff;
++    let v = (v | (v << 8)) & 0x0300f00f;
++    let v = (v | (v << 4)) & 0x030c30c3;
++    (v | (v << 2)) & 0x09249249
++}
++
+ impl IslandManager {
++    /// Slots per spatial block for this many awake bodies.
++    pub(crate) fn block_size(num_bodies: usize) -> usize {
++        (num_bodies / 32).clamp(32, 128)
++    }
++
++    /// Puts the awake bodies in Morton order, so that consecutive solver slots are neighbors in
++    /// space (see the solver's cluster layout). Reordering costs a rebuild of the solver graph, and
++    /// piles move slowly: once every 32 steps, or when an eighth of the bodies came or left.
++    pub(crate) fn sort_spatially(&mut self, bodies: &mut RigidBodySet) {
++        let Some(awake_id) = self.awake_island else {
++            return;
++        };
++        let list = &mut self.islands[awake_id].bodies;
++        let (age, len) = &mut self.spatial_order;
++        *age += 1;
++        if list.len() < 64 || (*age < 32 && list.len().abs_diff(*len) <= *len / 8) {
++            return;
++        }
++        *age = 0;
++        *len = list.len();
++        // 1024 cells of half a meter along each axis.
++        let key = |p: crate::math::Vector, shift: [Real; 3]| {
++            let q = |v: Real| ((v * 2.0) as i32 + 512).clamp(0, 1023) as u32;
++            spread(q(p[0] + shift[0]))
++                | spread(q(p[1] + shift[1])) << 1
++                | spread(q(p[2] + shift[2])) << 2
++        };
++        let mut keys: Vec<(u32, RigidBodyHandle, crate::math::Vector)> = list
++            .iter()
++            .map(|h| {
++                let p = bodies[*h].translation();
++                (key(p, [0.0; 3]), *h, p)
++            })
++            .collect();
++        keys.sort_by_key(|k| k.0);
++        let block = Self::block_size(list.len());
++        for (alt, shift) in self
++            .alt_blocks
++            .iter_mut()
++            .zip([[2.7, 1.9, 3.3], [5.3, 3.7, 1.4]])
++        {
++            let mut order: Vec<(u32, u32)> = keys
++                .iter()
++                .enumerate()
++                .map(|(i, k)| (key(k.2, shift), i as u32))
++                .collect();
++            order.sort_by_key(|o| o.0);
++            alt.clear();
++            alt.resize(list.len(), 0);
++            for (i, (_, slot)) in order.iter().enumerate() {
++                alt[*slot as usize] = (i / block) as u32;
++            }
++        }
++        for (i, (_, h, _)) in keys.iter().enumerate() {
++            list[i] = *h;
++            bodies.index_mut_internal(*h).ids.active_set_id = i as u32;
++        }
++        self.bump_active_set_epoch();
++    }
++
++
+     /// Recomputes the awake set's substep solve-groups, reordering the awake island's body list so
+     /// groups are contiguous (descending extra count). Must run after `update_islands` (last
+     /// mutator of the awake body list) and before anything consumes body order or stamps solver-body indices. `any_extra` = caller's OR of `additional_solver_iterations > 0`; when `false` this is one branch + `Vec::clear` (empty groups = one implicit whole-set group).
+diff --git a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
+index 322d1b7..9d71603 100644
+--- a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
++++ b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
+@@ -810,6 +810,7 @@ mod test {
+         let ids: [ContactRef; SIMD_WIDTH] = core::array::from_fn(|ii| ContactRef {
+             edge: ii as u32,
+             manifold: 0,
++            bodies: [u32::MAX; 2],
+         });
+         ContactWithCoulombFrictionBuilder::generate(
+             ids,
+diff --git a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
+index baad269..2127ebf 100644
+--- a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
++++ b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
+@@ -886,6 +886,7 @@ mod test {
+         let ids: [ContactRef; SIMD_WIDTH] = core::array::from_fn(|ii| ContactRef {
+             edge: ii as u32,
+             manifold: 0,
++            bodies: [u32::MAX; 2],
+         });
+         ContactWithTwistFrictionBuilder::generate(
+             ids,
+diff --git a/src/dynamics/solver/solver_contact_graph.rs b/src/dynamics/solver/solver_contact_graph.rs
+index 0ea603c..5f47ddb 100644
+--- a/src/dynamics/solver/solver_contact_graph.rs
++++ b/src/dynamics/solver/solver_contact_graph.rs
+@@ -42,6 +42,9 @@ pub(crate) fn bucket_id(color: u8) -> u16 {
+ pub(crate) struct ContactRef {
+     pub edge: u32,
+     pub manifold: u32,
++    /// Solver-body slots of the manifold (as stamped on it), kept here so the constraint layout
++    /// never has to chase the edge -> pair -> manifold chain.
++    pub bodies: [u32; 2],
+ }
+ 
+ impl ContactRef {
+@@ -49,6 +52,7 @@ impl ContactRef {
+     pub(crate) const PADDING: ContactRef = ContactRef {
+         edge: u32::MAX,
+         manifold: u32::MAX,
++        bodies: [u32::MAX; 2],
+     };
+ 
+     #[inline]
+@@ -237,7 +241,7 @@ mod test {
+     use super::*;
+ 
+     fn cref(edge: u32) -> ContactRef {
+-        ContactRef { edge, manifold: 0 }
++        ContactRef { edge, manifold: 0, bodies: [u32::MAX; 2] }
+     }
+ 
+     /// Insert/remove with the swap-remove + back-ref fixup must keep every
+diff --git a/src/dynamics/solver/staged_island_solver/clusters.rs b/src/dynamics/solver/staged_island_solver/clusters.rs
+new file mode 100644
+index 0000000..9def92b
+--- /dev/null
++++ b/src/dynamics/solver/staged_island_solver/clusters.rs
+@@ -0,0 +1,204 @@
++//! Spatial-cluster layout of the contact constraints.
++//!
++//! Upstream solves every contact color by color. Two chunks of a color never share a body, but
++//! successive colors hand the same bodies to different workers, so nearly every velocity a worker
++//! reads was last written by another core. On a machine with slow core-to-core transfers that costs
++//! more than the arithmetic.
++//!
++//! Here the solver slots are kept in Morton order (`IslandManager::sort_spatially`) and cut into
++//! blocks of consecutive slots. A contact whose dynamic bodies are all in one block is *interior*:
++//! each block's interior contacts are solved sequentially by a single worker, all blocks at once, as
++//! one stage. The rest is cut twice more, along shifted curves whose block boundaries fall elsewhere:
++//! two more stages. What is interior to none of the three partitions goes color by color, and colors
++//! too small to share go to the serial tail, both as upstream.
++//!
++//! Contacts with fixed bodies are kept out of all this and solved last, one stage of their own: the last
++//! constraint on a body wins, and the ground must (upstream reserves its highest colors for them). The layout depends on the scene alone, never on
++//! the number of workers, and so do the results.
++
++use super::ChunkSegment;
++use crate::dynamics::IslandManager;
++use crate::alloc_prelude::*;
++use crate::dynamics::solver::solver_contact_graph::{ContactRef, SolverContactGraph};
++use core::ops::Range;
++use parry::math::SIMD_WIDTH;
++
++/// Buffers of the cluster layout, reused from step to step.
++#[derive(Default)]
++pub(super) struct ClusterLayout {
++    /// Chunk range of each block's interior contacts. Empty: the layout is not in use.
++    pub clusters: Vec<Range<usize>>,
++    /// Block range of each partition: one solver stage per partition. The fourth holds the contacts with
++    /// fixed bodies.
++    pub levels: Vec<Range<usize>>,
++    /// All chunks, flat, `SIMD_WIDTH` refs each, padded.
++    refs: Vec<ContactRef>,
++    interior: Vec<Vec<ContactRef>>,
++    packed: Vec<Vec<ContactRef>>,
++    cross: Vec<(u8, ContactRef)>,
++    tail: Vec<ContactRef>,
++}
++
++/// Greedy lane packing: a ref goes to the oldest open chunk none of whose bodies it touches.
++/// Chunks are written to `out` full or padded. Slots `>= num_bodies` are fixed bodies.
++fn pack(refs: &[ContactRef], num_bodies: u32, out: &mut Vec<ContactRef>) {
++    const OPEN: usize = 8;
++    #[derive(Copy, Clone)]
++    struct Open {
++        refs: [ContactRef; SIMD_WIDTH],
++        bodies: [u32; 2 * SIMD_WIDTH],
++        len: usize,
++    }
++    const EMPTY: Open = Open {
++        refs: [ContactRef::PADDING; SIMD_WIDTH],
++        bodies: [u32::MAX; 2 * SIMD_WIDTH],
++        len: 0,
++    };
++    let mut open = [EMPTY; OPEN];
++    let mut n = 0;
++    for r in refs {
++        // Fixed bodies never conflict: give each side its own never-matching id.
++        let a = if r.bodies[0] < num_bodies { r.bodies[0] } else { u32::MAX - 1 };
++        let b = if r.bodies[1] < num_bodies { r.bodies[1] } else { u32::MAX - 1 };
++        let mut at = n;
++        for (k, o) in open[..n].iter().enumerate() {
++            let mut hit = false;
++            for q in o.bodies {
++                hit |= (q == a) | (q == b);
++            }
++            if !hit {
++                at = k;
++                break;
++            }
++        }
++        if at == n {
++            if n == OPEN {
++                out.extend_from_slice(&open[0].refs);
++                open.copy_within(1.., 0);
++                n -= 1;
++                at = n;
++            }
++            open[n] = EMPTY;
++            n += 1;
++        }
++        let o = &mut open[at];
++        o.refs[o.len] = *r;
++        o.bodies[2 * o.len] = if a == u32::MAX - 1 { u32::MAX } else { a };
++        o.bodies[2 * o.len + 1] = if b == u32::MAX - 1 { u32::MAX } else { b };
++        o.len += 1;
++        if o.len == SIMD_WIDTH {
++            out.extend_from_slice(&o.refs);
++            open.copy_within(at + 1..n, at);
++            n -= 1;
++        }
++    }
++    for o in &open[..n] {
++        out.extend_from_slice(&o.refs);
++    }
++}
++
++impl ClusterLayout {
++    /// Lays out every two-body contact. Returns `(number of chunks, first overflow chunk)` and fills
++    /// `color_ranges` (contacts interior to no block of any partition) and `segments`.
++    #[allow(clippy::too_many_arguments)]
++    pub fn build(
++        &mut self,
++        graph: &SolverContactGraph,
++        num_bodies: usize,
++        alt_blocks: &[Vec<u32>; 2],
++        overflow_color: usize,
++        min_color_chunks: usize,
++        color_ranges: &mut Vec<(u8, Range<usize>)>,
++        segments: &mut Vec<ChunkSegment>,
++    ) -> (usize, usize) {
++        let block = IslandManager::block_size(num_bodies);
++        let k = num_bodies.div_ceil(block);
++        let nb = num_bodies as u32;
++        self.interior.iter_mut().for_each(Vec::clear);
++        self.packed.iter_mut().for_each(Vec::clear);
++        if self.interior.len() < 4 * k {
++            self.interior.resize_with(4 * k, Vec::new);
++            self.packed.resize_with(4 * k, Vec::new);
++        }
++        self.refs.clear();
++        self.tail.clear();
++        self.cross.clear();
++        self.clusters.clear();
++        self.levels.clear();
++        // Any slot -> block map is valid as long as both sides of a contact read the same one: slots
++        // appended or swapped since the partition was cut only make it less tight.
++        let alt = |level: usize, slot: u32| {
++            alt_blocks[level].get(slot as usize).copied().unwrap_or(slot / block as u32) as usize % k
++        };
++        for (color, refs) in graph.buckets() {
++            for r in refs {
++                let [a, b] = r.bodies;
++                let at = match (a < nb, b < nb) {
++                    (true, false) => 3 * k + a as usize / block,
++                    (false, true) => 3 * k + b as usize / block,
++                    (false, false) => 3 * k,
++                    (true, true) if a as usize / block == b as usize / block => a as usize / block,
++                    (true, true) if alt(0, a) == alt(0, b) => k + alt(0, a),
++                    (true, true) if alt(1, a) == alt(1, b) => 2 * k + alt(1, a),
++                    _ => {
++                        self.cross.push((color, *r));
++                        continue;
++                    }
++                };
++                self.interior[at].push(*r);
++            }
++        }
++        #[cfg(feature = "parallel")]
++        {
++            use rayon::prelude::*;
++            self.packed[..4 * k]
++                .par_iter_mut()
++                .zip(self.interior[..4 * k].par_iter())
++                .with_min_len(4)
++                .for_each(|(out, refs)| pack(refs, nb, out));
++        }
++        #[cfg(not(feature = "parallel"))]
++        for (out, refs) in self.packed[..4 * k].iter_mut().zip(&self.interior[..4 * k]) {
++            pack(refs, nb, out);
++        }
++        for level in 0..4 {
++            let first = self.clusters.len();
++            for p in &self.packed[level * k..(level + 1) * k] {
++                let start = self.refs.len() / SIMD_WIDTH;
++                self.refs.extend_from_slice(p);
++                self.clusters.push(start..self.refs.len() / SIMD_WIDTH);
++            }
++            self.levels.push(first..self.clusters.len());
++        }
++        // `cross` is grouped by color already (the buckets are walked in color order).
++        let mut i = 0;
++        while i < self.cross.len() {
++            let color = self.cross[i].0;
++            let n = self.cross[i..].iter().take_while(|c| c.0 == color).count();
++            let same = &self.cross[i..i + n];
++            i += n;
++            if color as usize == overflow_color || n.div_ceil(SIMD_WIDTH) < min_color_chunks {
++                self.tail.extend(same.iter().map(|c| c.1));
++                continue;
++            }
++            let start = self.refs.len() / SIMD_WIDTH;
++            self.refs.extend(same.iter().map(|c| c.1));
++            self.refs.resize(
++                self.refs.len().next_multiple_of(SIMD_WIDTH),
++                ContactRef::PADDING,
++            );
++            color_ranges.push((color, start..self.refs.len() / SIMD_WIDTH));
++        }
++        let overflow = self.refs.len() / SIMD_WIDTH;
++        pack(&self.tail, nb, &mut self.refs);
++        let num_chunks = self.refs.len() / SIMD_WIDTH;
++        if num_chunks != 0 {
++            segments.push(ChunkSegment {
++                first_chunk: 0,
++                refs: self.refs.as_ptr(),
++                len: self.refs.len() as u32,
++            });
++        }
++        (num_chunks, overflow)
++    }
++}
+diff --git a/src/dynamics/solver/staged_island_solver/init.rs b/src/dynamics/solver/staged_island_solver/init.rs
+index 710c186..82f9fc4 100644
+--- a/src/dynamics/solver/staged_island_solver/init.rs
++++ b/src/dynamics/solver/staged_island_solver/init.rs
+@@ -306,7 +306,7 @@ impl StagedIslandSolver {
+         // persistent buckets. Colors too small to distribute across workers merge into a
+         // per-group serial "overflow" tail. The threshold is calibrated for
+         // [`LAYOUT_REF_WORKERS`], NOT the pool size (see that constant's docs).
+-        let min_color_chunks = CHUNK_BATCH * LAYOUT_REF_WORKERS / 2;
++        let min_color_chunks = unsafe { crate::counters::laps::MIN_COLOR };
+         self.chunk_segments.clear();
+         self.overflow_chunk_refs.clear();
+         self.grouped_chunk_refs.clear();
+@@ -329,7 +329,29 @@ impl StagedIslandSolver {
+                 *next_chunk += refs.len().div_ceil(SIMD_WIDTH);
+             };
+ 
+-        if self.groups.len() == 1 {
++        self.cluster_layout.clusters.clear();
++        self.cluster_layout.levels.clear();
++        if unsafe { crate::counters::laps::CLUSTERS }
++            && self.groups.len() == 1
++            && joint_indices.is_empty()
++            && self.soft_constraints.is_empty()
++            && island_bodies.len() >= 64
++        {
++            let (chunks, overflow) = self.cluster_layout.build(
++                graph,
++                island_bodies.len(),
++                &islands.alt_blocks,
++                NUM_COLORS - 1,
++                min_color_chunks,
++                &mut self.color_ranges,
++                &mut self.chunk_segments,
++            );
++            next_chunk = chunks;
++            let g = &mut self.groups[0];
++            g.chunks = 0..chunks;
++            g.colors = 0..self.color_ranges.len();
++            g.overflow = overflow..chunks;
++        } else if self.groups.len() == 1 {
+             // Single group (the common case): the historical zero-copy layout,
+             // slicing the persistent buckets directly.
+             for (color, refs) in graph.buckets() {
+@@ -622,6 +644,8 @@ impl StagedIslandSolver {
+             chunk_segments: &self.chunk_segments,
+             num_chunks,
+             groups: &self.groups,
++            clusters: &self.cluster_layout.clusters,
++            levels: &self.cluster_layout.levels,
+             color_ranges: &self.color_ranges,
+             joint_color_ranges: &self.joint_color_ranges,
+             joint_rows: &self.joint_rows,
+@@ -653,27 +677,32 @@ impl StagedIslandSolver {
+             any_bouncy: &self.any_bouncy as *const _,
+         };
+ 
++        unsafe {
++            let l = &mut *(&raw mut crate::counters::laps::LAPS);
++            l[21] += num_chunks as f64;
++            l[22] += self.groups[0].overflow.len() as f64;
++            l[23] += self.color_ranges.len() as f64;
++        }
++        let mut lap = crate::counters::laps::Lap::new();
+         let ctx_ref = &ctx;
+ 
+         // Parallel build: spawn workers `1..num_workers` into a rayon scope, run worker 0
+         // inline. Non-parallel/wasm build: `num_workers == 1`, worker 0 runs inline and
+         // `StageSync` advances every stage immediately (no spawning/stealing/spinning).
+         #[cfg(feature = "parallel")]
+-        rayon::in_place_scope(|scope| {
+-            for worker_id in 1..num_workers {
+-                scope.spawn(move |_| {
+-                    // SAFETY: see `SharedCtx` and the per-stage comments in `run_worker`.
+-                    unsafe {
+-                        run_worker(ctx_ref, worker_id);
+-                    }
+-                });
+-            }
+-
++        if num_workers == 1 {
+             // SAFETY: see `SharedCtx` and the per-stage comments in `run_worker`.
+-            unsafe {
+-                run_worker(ctx_ref, 0);
+-            }
+-        });
++            unsafe { run_worker(ctx_ref, 0) };
++        } else {
++            // Worker ids follow the threads, so that the static slices of the stages stay with the
++            // same cores from step to step (spawned jobs would shuffle them every step).
++            rayon::broadcast(|t| {
++                if t.index() < num_workers {
++                    // SAFETY: as above.
++                    unsafe { run_worker(ctx_ref, t.index()) };
++                }
++            });
++        }
+ 
+         #[cfg(not(feature = "parallel"))]
+         {
+@@ -684,6 +713,7 @@ impl StagedIslandSolver {
+             }
+         }
+ 
++        lap.hit(15);
+         counters.solver.velocity_resolution_time.pause();
+         // NOTE: impulse and rigid-body writeback now happen as parallel stages of
+         //       `run_worker`, so their time is included in the resolution counter.
+diff --git a/src/dynamics/solver/staged_island_solver/mod.rs b/src/dynamics/solver/staged_island_solver/mod.rs
+index 193e5d4..80eafe1 100644
+--- a/src/dynamics/solver/staged_island_solver/mod.rs
++++ b/src/dynamics/solver/staged_island_solver/mod.rs
+@@ -3,6 +3,7 @@
+ //! batches between spin-barrier stages; joints/multibody solve in worker-0-exclusive stages.
+ //! Deterministic: results depend only on the coloring, not on batch distribution.
+ 
++mod clusters;
+ mod helpers;
+ mod init;
+ mod joints;
+@@ -55,7 +56,7 @@ const LAYOUT_REF_WORKERS: usize = 8;
+ /// claim/steal cross-core traffic (measurably throttles high worker counts); huge batches leave
+ /// stage-tail imbalance. The stealing in [`StageSync::claim`] keeps the tail at one batch.
+ fn stage_batch(domain_len: usize, num_workers: usize) -> usize {
+-    (domain_len / (num_workers * 8)).clamp(CHUNK_BATCH, 64)
++    (domain_len / (num_workers * 8)).clamp(unsafe { crate::counters::laps::MIN_BATCH }, 64)
+ }
+ 
+ /// One contiguous run of SIMD chunks over a slice of solver-manifold refs (a persistent color
+@@ -172,6 +173,10 @@ struct SharedCtx<'a> {
+     /// The substep solve-groups, group-major over every layout table below.
+     /// Always at least one entry; exactly one on the ungrouped fast path.
+     groups: &'a [GroupLayout],
++    /// Chunk ranges of the spatial blocks, each solved by one worker before the colors.
++    clusters: &'a [Range<usize>],
++    /// The blocks of each partition, as a range of `clusters`.
++    levels: &'a [Range<usize>],
+     color_ranges: &'a [(u8, Range<usize>)],
+     joint_color_ranges: &'a [(u8, Range<usize>)],
+     joint_rows: &'a [Range<usize>],
+@@ -246,6 +251,8 @@ pub(crate) struct StagedIslandSolver {
+     /// (and of the SIMD constraint vectors). Constraints within a range touch
+     /// pairwise-disjoint bodies.
+     color_ranges: Vec<(u8, Range<usize>)>,
++    /// Spatial-cluster layout (see [`clusters`]).
++    cluster_layout: clusters::ClusterLayout,
+     /// The substep solve-groups (see [`GroupLayout`]); rebuilt every step,
+     /// single spanning entry on the ungrouped fast path.
+     groups: Vec<GroupLayout>,
+@@ -319,7 +326,7 @@ impl StagedIslandSolver {
+             velocity_solver: VelocitySolver::new(),
+             chunk_segments: Vec::new(),
+             overflow_chunk_refs: Vec::new(),
+-            color_ranges: Vec::new(),
++            color_ranges: Vec::new(),            cluster_layout: Default::default(),
+             groups: Vec::new(),
+             grouped_chunk_refs: Vec::new(),
+             overflow_workspace: Vec::new(),
+@@ -346,3 +353,31 @@ impl StagedIslandSolver {
+         }
+     }
+ }
++
++/// Runs `f` over the chunks of every spatial block, one block per claim, one stage per partition.
++/// `levels`: `0..3` the contacts between moving bodies, `3..4` those with fixed ones.
++/// SAFETY of the callers: a block's chunks only touch dynamic bodies of that block.
++#[inline]
++fn cluster_stages(
++    ctx: &SharedCtx,
++    levels: Range<usize>,
++    mut stage: usize,
++    worker_id: usize,
++    mut f: impl FnMut(usize),
++) -> usize {
++    if ctx.levels.is_empty() {
++        return stage;
++    }
++    for level in &ctx.levels[levels] {
++        let mut done = 0;
++        while let Some(claimed) = ctx.sync.claim(stage, level, 1, worker_id) {
++            done += claimed.len();
++            for c in claimed {
++                ctx.clusters[c].clone().for_each(&mut f);
++            }
++        }
++        ctx.sync.complete(stage, done, level.len());
++        stage = ctx.sync.sync(stage, level.len());
++    }
++    stage
++}
+diff --git a/src/dynamics/solver/staged_island_solver/solve.rs b/src/dynamics/solver/staged_island_solver/solve.rs
+index 955f79b..286d672 100644
+--- a/src/dynamics/solver/staged_island_solver/solve.rs
++++ b/src/dynamics/solver/staged_island_solver/solve.rs
+@@ -6,7 +6,7 @@ use crate::dynamics::IntegrationParameters;
+ use crate::dynamics::solver::JointConstraintsSet;
+ use crate::math::Real;
+ 
+-use super::{SharedCtx, stage_batch};
++use super::{SharedCtx, cluster_stages, stage_batch};
+ 
+ /// One solve pass: joints (colored, then overflow + generic on worker 0), soft-body rows, then
+ /// contact colors (parallel); returns the updated stage ordinal. `soft_update` updates the soft
+@@ -260,6 +260,9 @@ pub(super) unsafe fn solve_pass(
+         };
+     }
+ 
++    // The spatial blocks' interior contacts, then the contacts between blocks.
++    stage = cluster_stages(ctx, 0..3, stage, worker_id, &solve_chunk);
++
+     // Contact color stages (ascending color id).
+     for (_, chunk_range) in &ctx.color_ranges[group.colors.clone()] {
+         let virt = 0..chunk_range.end - chunk_range.start;
+@@ -357,6 +360,9 @@ pub(super) unsafe fn solve_pass(
+     }
+     stage = sync.sync(stage, 1);
+ 
++    // The contacts with fixed bodies have the last word.
++    stage = cluster_stages(ctx, 3..4, stage, worker_id, &solve_chunk);
++
+     if has_soft && ctx.base_params.soft_bodies.resweep_strain < Real::MAX {
+         // Second sweep of the strained soft constraints after the contacts (already updated and
+         // warm-started by the first sweep): a torn body's structure gets the substep's last word;
+diff --git a/src/dynamics/solver/staged_island_solver/sync.rs b/src/dynamics/solver/staged_island_solver/sync.rs
+index 1eec4ab..2d6edc0 100644
+--- a/src/dynamics/solver/staged_island_solver/sync.rs
++++ b/src/dynamics/solver/staged_island_solver/sync.rs
+@@ -31,6 +31,17 @@ const POS_MASK: CursorInt = (1 << STAGE_SHIFT) - 1;
+ #[repr(align(64))]
+ struct PaddedCursor(AtomicCursor);
+ 
++/// A counter alone on its cache line pair: workers spin on `published` while others still hammer
++/// `completed`.
++#[repr(align(128))]
++struct Alone(AtomicUsize);
++impl core::ops::Deref for Alone {
++    type Target = AtomicUsize;
++    fn deref(&self) -> &AtomicUsize {
++        &self.0
++    }
++}
++
+ /// Completion-gated stage sync with per-worker claim cursors: each worker drains its own static
+ /// sub-slice of every stage (for cache affinity), then steals. A stage advances when all its
+ /// **work units** completed, not when all workers arrive: a preempted worker's
+@@ -40,26 +51,29 @@ pub(super) struct StageSync {
+     pub(super) num_workers: usize,
+     /// The published current stage ordinal. Workers wait on this; claims are
+     /// validated against it through the cursors' stage tags.
+-    published: AtomicUsize,
++    published: Alone,
+     /// Advance ticket, CAS'd `stage -> stage + 1` by the single worker that
+     /// performs the advance (cursor + counter reset, then publish).
+-    advance_ticket: AtomicUsize,
++    advance_ticket: Alone,
+     /// Work units of the published stage completed so far. The stage advances
+     /// when this reaches the stage's total (every unit claimed *and* executed).
+-    completed: AtomicUsize,
++    completed: Alone,
+     cursors: Vec<PaddedCursor>,
++    /// Workers parked on `published` (wasm threads have no `yield_now`).
++    parked: Alone,
+ }
+ 
+ impl StageSync {
+     pub(super) fn new(num_workers: usize) -> Self {
+         Self {
+             num_workers,
+-            published: AtomicUsize::new(0),
+-            advance_ticket: AtomicUsize::new(0),
+-            completed: AtomicUsize::new(0),
++            published: Alone(AtomicUsize::new(0)),
++            advance_ticket: Alone(AtomicUsize::new(0)),
++            completed: Alone(AtomicUsize::new(0)),
+             cursors: (0..num_workers)
+                 .map(|_| PaddedCursor(AtomicCursor::new(0)))
+                 .collect(),
++            parked: Alone(AtomicUsize::new(0)),
+         }
+     }
+ 
+@@ -87,13 +101,20 @@ impl StageSync {
+         // (expecting the current stage) keeps working after completion-driven advances;
+         // idempotent when the ticket CAS itself already stored it.
+         self.advance_ticket.store(next, Ordering::Relaxed);
+-        for cursor in &self.cursors {
+-            cursor
+-                .0
+-                .store((next as CursorInt) << STAGE_SHIFT, Ordering::Relaxed);
+-        }
++        // The cursors are not reset here (that would pull every worker's line over to this core):
++        // a cursor still tagged with an earlier stage reads as untouched in `claim`.
+         self.completed.store(0, Ordering::Relaxed);
++        #[cfg(not(all(target_arch = "wasm32", target_feature = "atomics")))]
+         self.published.store(next, Ordering::Release);
++        #[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
++        {
++            self.published.store(next, Ordering::SeqCst);
++            if self.parked.load(Ordering::SeqCst) != 0 {
++                unsafe {
++                    core::arch::wasm32::memory_atomic_notify(self.published.as_ptr().cast(), u32::MAX);
++                }
++            }
++        }
+     }
+ 
+     /// Ends the caller's stage `stage` (total `stage_work`); returns the next stage ordinal.
+@@ -121,8 +142,21 @@ impl StageSync {
+                 // Only reachable with >1 worker (a single worker never waits on
+                 // another), so `std` is always available here in practice; the
+                 // `alloc`-only build still needs this to compile.
+-                #[cfg(feature = "std")]
++                #[cfg(all(
++                    feature = "std",
++                    not(all(target_arch = "wasm32", target_feature = "atomics"))
++                ))]
+                 std::thread::yield_now();
++                // `yield_now` does nothing on wasm: with fewer free cores than workers the spinning
++                // ones would starve the one holding the last batch. Park until the publish instead.
++                #[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
++                {
++                    self.parked.fetch_add(1, Ordering::SeqCst);
++                    unsafe {
++                        core::arch::wasm32::memory_atomic_wait32(self.published.as_ptr().cast(), stage as i32, 2_000_000);
++                    }
++                    self.parked.fetch_sub(1, Ordering::SeqCst);
++                }
+                 spins = 0;
+             }
+         }
+@@ -155,19 +189,20 @@ impl StageSync {
+             let cursor = &self.cursors[victim].0;
+             let mut packed = cursor.load(Ordering::Relaxed);
+             loop {
+-                if packed & !POS_MASK != stage_tag {
++                if packed & !POS_MASK > stage_tag {
+                     // The machine advanced past the claimant's stage; everything
+                     // it could claim is already done.
+                     return None;
+                 }
+-                let got = (packed & POS_MASK) as usize;
++                let fresh = packed & !POS_MASK != stage_tag;
++                let got = if fresh { 0 } else { (packed & POS_MASK) as usize };
+                 if got >= slice_len {
+                     // This slice is exhausted (don't grow the cursor).
+                     break;
+                 }
+                 match cursor.compare_exchange_weak(
+                     packed,
+-                    packed + batch as CursorInt,
++                    stage_tag | (got + batch) as CursorInt,
+                     Ordering::AcqRel,
+                     Ordering::Relaxed,
+                 ) {
+diff --git a/src/dynamics/solver/staged_island_solver/worker.rs b/src/dynamics/solver/staged_island_solver/worker.rs
+index f38c2e5..1663367 100644
+--- a/src/dynamics/solver/staged_island_solver/worker.rs
++++ b/src/dynamics/solver/staged_island_solver/worker.rs
+@@ -19,7 +19,7 @@ use crate::math::Real;
+ use parry::math::SIMD_WIDTH;
+ 
+ use super::solve::solve_pass;
+-use super::{BODY_BATCH, SharedCtx, chunk_at, stage_batch};
++use super::{BODY_BATCH, SharedCtx, chunk_at, cluster_stages, stage_batch};
+ 
+ /// Per-full-step angular rotation cap (0.25π ≈ 45°): bodies without
+ /// `allow_fast_rotation` get their angular velocity clamped each substep so the full-step
+@@ -37,6 +37,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+     // The caller's stage ordinal; every worker passes the same sequence of
+     // stage sites, so ordinals agree by construction. See `StageSync`.
+     let mut stage = 0;
++    let mut lap = if worker_id == 0 { crate::counters::laps::Lap::new() } else { crate::counters::laps::Lap::off() };
+ 
+     /*
+      * Stage: initialize solver bodies and their velocity increments (parallel over
+@@ -103,6 +104,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+         stage = sync.sync(stage, stage_work);
+     }
+ 
++lap.hit(25);
+     /*
+      * Stage: generate SIMD contact constraints (parallel over claimed chunk slots).
+      */
+@@ -189,6 +191,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+         stage = sync.sync(stage, num_chunks);
+     }
+ 
++lap.hit(26);
+     /*
+      * Group ring: each substep solve-group runs its whole substep loop in turn on its own
+      * slots/chunks/colors/builders. Groups are ordered by decreasing substep count, so
+@@ -501,12 +504,29 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+                 stage = sync.sync(stage, stage_work);
+             }
+ 
++lap.hit(27);
+             /*
+              * Stages: warmstart, color by color (parallel within a color: constraints of a
+              * same color write disjoint solver bodies).
+              */
+             if params.warmstart_coefficient != 0.0 {
+                 let multibodies = unsafe { &*ctx.multibodies };
++                stage = cluster_stages(ctx, 0..4, stage, worker_id, |chunk_id| {
++                    let solver_bodies = unsafe { &mut (*ctx.velocity_solver).solver_bodies };
++                    #[cfg(feature = "dim3")]
++                    if ctx.use_twist {
++                        let builder = unsafe { &*ctx.twist_builders.add(chunk_id) };
++                        let constraint = unsafe { &mut *ctx.twist_constraints.add(chunk_id) };
++                        builder.update(params, solved_dt, solver_bodies, multibodies, constraint);
++                        constraint.warmstart(solver_bodies);
++                    }
++                    if !ctx.use_twist {
++                        let builder = unsafe { &*ctx.coulomb_builders.add(chunk_id) };
++                        let constraint = unsafe { &mut *ctx.coulomb_constraints.add(chunk_id) };
++                        builder.update(params, solved_dt, solver_bodies, multibodies, constraint);
++                        constraint.warmstart(solver_bodies);
++                    }
++                });
+                 for (_, color) in &ctx.color_ranges[group.colors.clone()] {
+                     let mut done = 0;
+                     while let Some(claimed) = sync.claim(
+@@ -608,6 +628,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+                 stage = sync.sync(stage, 1);
+             }
+ 
++lap.hit(28);
+             /*
+              * Stages: solve with bias. The group's count includes the extra iterations its bodies
+              * request (`RigidBody::additional_pgs_iterations`, 3 by default for soft bodies), so
+@@ -636,6 +657,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+                 };
+             }
+ 
++lap.hit(29);
+             /*
+              * Stage: integrate positions (parallel over claimed body slots).
+              * Worker 0 also integrates the multibodies (sole accessor of `bodies` and
+@@ -707,6 +729,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+                 stage = sync.sync(stage, num_group_bodies + 1);
+             }
+ 
++lap.hit(30);
+             /*
+              * Stages: solve without bias.
+              */
+@@ -726,6 +749,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+                     )
+                 };
+             }
++            lap.hit(33);
+         }
+ 
+         /*
+@@ -734,6 +758,25 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+          * the speculative `dist * inv_dt` slack would truncate the bounce.
+          */
+         if has_bouncy {
++            let mut bounce = |chunk_id: usize| {
++                let solver_bodies = unsafe { &mut (*ctx.velocity_solver).solver_bodies };
++                #[cfg(feature = "dim3")]
++                if ctx.use_twist {
++                    let builder = unsafe { &*ctx.twist_builders.add(chunk_id) };
++                    builder.apply_restitution(
++                        unsafe { &mut *ctx.twist_constraints.add(chunk_id) },
++                        solver_bodies,
++                    );
++                }
++                if !ctx.use_twist {
++                    let builder = unsafe { &*ctx.coulomb_builders.add(chunk_id) };
++                    builder.apply_restitution(
++                        unsafe { &mut *ctx.coulomb_constraints.add(chunk_id) },
++                        solver_bodies,
++                    );
++                }
++            };
++            stage = cluster_stages(ctx, 0..3, stage, worker_id, &mut bounce);
+             for (_, color) in &ctx.color_ranges[group.colors.clone()] {
+                 let mut done = 0;
+                 while let Some(claimed) = sync.claim(
+@@ -810,9 +853,11 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+                 sync.complete(stage, 1, 1);
+             }
+             stage = sync.sync(stage, 1);
++            stage = cluster_stages(ctx, 3..4, stage, worker_id, &mut bounce);
+         }
+     }
+ 
++lap.hit(31);
+     /*
+      * Stage: write impulses back to the manifolds (parallel; each chunk writes only its own
+      * manifolds, padding lanes skipped). Worker 0 also writes back the joint and generic
+@@ -880,6 +925,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+         stage = sync.sync(stage, num_chunks + 1);
+     }
+ 
++lap.hit(32);
+     /*
+      * Stage: write the soft-body impulses back to the soft bodies (parallel over constraints) and
+      * the solved particles back to their bodies (parallel over awake bodies; the virtual claim
+@@ -1038,4 +1084,5 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
+         // the caller's scope join is the final synchronization point.
+         let _ = stage;
+     }
++    lap.hit(34);
+ }
+diff --git a/src/geometry/broad_phase_bvh/update.rs b/src/geometry/broad_phase_bvh/update.rs
+index e3a198b..9e65569 100644
+--- a/src/geometry/broad_phase_bvh/update.rs
++++ b/src/geometry/broad_phase_bvh/update.rs
+@@ -270,7 +270,10 @@ impl BroadPhaseBvh {
+         // phase and solver; inline only when a full refit is needed anyway. Insertions need
+         // NO full refit (`Bvh` maintains ancestor AABBs/counts; `refit_partial` resolves their flags — vital for huge mostly-static scenes); removals do (flag raw-merge into ancestors + orphaned wide nodes).
+         let must_full_refit = first_pass || !removed_colliders.is_empty() || forced_reinsertion;
+-        let defer_optimize = run_optimizer && !must_full_refit;
++        // Debris is removed or regrouped on nearly every step of a collapse, which upstream answers by
++        // optimizing inline. The pass only improves the tree, so it can wait for the narrow phase even
++        // then; the full refit still happens now.
++        let defer_optimize = run_optimizer && !first_pass;
+ 
+         if run_optimizer {
+             // The deferred pass is scheduled to run before the next update, so both
+diff --git a/src/geometry/contact_pair.rs b/src/geometry/contact_pair.rs
+index a7dc3b0..1dc0a04 100644
+--- a/src/geometry/contact_pair.rs
++++ b/src/geometry/contact_pair.rs
+@@ -349,6 +349,9 @@ impl RigidPairContacts {
+ #[derive(Copy, Clone, Debug)]
+ #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
+ pub(crate) struct ContactRecycleState {
++    /// No contacts at the last full update: nothing is frozen in world space, so only the relative
++    /// motion matters.
++    pub free: bool,
+     /// Pose of the second collider relative to the first at the last full update.
+     pub pos12: Pose,
+     /// World rotation of the first collider at the last full update. The frozen world-space anchors
+diff --git a/src/geometry/narrow_phase/contacts.rs b/src/geometry/narrow_phase/contacts.rs
+index 65d72b0..0804c58 100644
+--- a/src/geometry/narrow_phase/contacts.rs
++++ b/src/geometry/narrow_phase/contacts.rs
+@@ -8,7 +8,7 @@ use super::pair_update::{
+ };
+ use super::soft_contacts::SoftDetectionCtx;
+ use super::{
+-    NarrowPhase, assign_pair_solver_color, clear_pair_solver_color, collect_pairs_to_update,
++    NarrowPhase, assign_pair_solver_color, clear_pair_solver_color,
+     pack_color_body_info, strong_wake_sleeping_side, unpack_color_body_info,
+ };
+ use crate::alloc_prelude::*;
+@@ -43,7 +43,12 @@ impl NarrowPhase {
+         // meshes (`None`: no soft contact detection, as in the collision pipeline).
+         soft_bodies: Option<(&SoftBodySet, &IntegrationParameters)>,
+     ) {
++        let mut lap = crate::counters::laps::Lap::new();
+         self.update_awake_body_mask(islands);
++        // Only iterate on pairs involving at least one changed collider instead of
++        // the whole graph, which can be very large when most pairs are asleep.
++        let mut update_candidates = core::mem::take(&mut self.update_candidates);
++        self.collect_pairs_by_slot(&mut update_candidates, islands, colliders, modified_colliders);
+         let awake_body_mask = core::mem::take(&mut self.awake_body_mask);
+         let soft_ctx = soft_bodies.map(|(soft_bodies, params)| SoftDetectionCtx {
+             soft_bodies,
+@@ -80,20 +85,8 @@ impl NarrowPhase {
+         #[cfg(not(feature = "parallel"))]
+         let mut force_full_rebuild = false;
+ 
+-        // Only iterate on pairs involving at least one changed collider instead of
+-        // the whole graph, which can be very large when most pairs are asleep.
+-        let mut update_candidates = core::mem::take(&mut self.update_candidates);
+-        collect_pairs_to_update(
+-            &mut update_candidates,
+-            &self.graph_indices,
+-            &self.contact_graph.graph,
+-            islands,
+-            bodies,
+-            colliders,
+-            modified_colliders,
+-            |gid| gid.contact_graph_index,
+-        );
+ 
++        lap.hit(3);
+         // Begin/end-touch transitions detected during the update; applied by the
+         // sorted post-loop pass (see `PairTransition`).
+         #[cfg(not(feature = "parallel"))]
+@@ -238,23 +231,16 @@ impl NarrowPhase {
+             #[cfg(feature = "unsync-callbacks")]
+             let worker_hooks = &();
+ 
+-            const BLOCK: usize = 64;
++            const BLOCK: usize = 32;
+             #[allow(unused_mut)]
+             let (mut dirty, mut force_full_rebuild) = if update_candidates.len() > BLOCK {
+-                let cursor = core::sync::atomic::AtomicUsize::new(0);
+                 let candidates = &update_candidates[..];
+-                let per_thread = rayon::broadcast(|_| {
+-                    let mut stats = (Vec::new(), false);
+-                    loop {
+-                        let start = cursor.fetch_add(BLOCK, core::sync::atomic::Ordering::Relaxed);
+-                        if start >= candidates.len() {
+-                            break;
+-                        }
+-                        let end = (start + BLOCK).min(candidates.len());
+-                        process_block(&mut stats, &candidates[start..end], worker_hooks);
+-                    }
+-                    stats
+-                });
++                let per_thread = crate::utils::affine_for(
++                    candidates.len(),
++                    BLOCK,
++                    || (Vec::new(), false),
++                    |stats, range| process_block(stats, &candidates[range], worker_hooks),
++                );
+                 per_thread
+                     .into_iter()
+                     .fold((Vec::new(), false), |mut a, mut b| {
+@@ -275,11 +261,13 @@ impl NarrowPhase {
+                 (dirty, force_full_rebuild) = stats;
+                 update_candidates.extend_from_slice(&hooked);
+             }
++            lap.hit(4);
+             // The reduce order is scheduler-dependent: sort so the fully-updated
+             // edge list is deterministic.
+             dirty.sort_unstable();
+             self.solver_graph_dirty = dirty;
+             if force_full_rebuild {
++                unsafe { crate::counters::laps::LAPS[24] += 1.0 };
+                 // A composite pair rebuilt its manifolds: invalidate the graph so
+                 // the next maintenance pass rebuilds it from scratch.
+                 self.solver_graph_valid = false;
+@@ -288,12 +276,16 @@ impl NarrowPhase {
+ 
+         #[cfg(feature = "parallel")]
+         {
++            lap.hit(5);
+             drop(snd);
+             // The channel yields transitions in worker-completion order: collect
+             // them so the apply pass can sort (it mutates persistent island and
+             // coloring state whose layout must not depend on the schedule).
+             let mut transitions: Vec<PairTransition> = rcv.iter().collect();
++            lap.hit(6);
++            unsafe { crate::counters::laps::LAPS[20] += transitions.len() as f64 };
+             self.apply_pair_transitions(&mut transitions, islands, bodies, colliders, events);
++            lap.hit(7);
+         }
+ 
+         // The self contacts, once the transitions woke the bodies a new pair touches (the context
+diff --git a/src/geometry/narrow_phase/mod.rs b/src/geometry/narrow_phase/mod.rs
+index 8d13be8..8ccf46d 100644
+--- a/src/geometry/narrow_phase/mod.rs
++++ b/src/geometry/narrow_phase/mod.rs
+@@ -357,6 +357,13 @@ pub struct NarrowPhase {
+     /// dynamic body, low bits = qualified solver-manifold count. Maintained incrementally
+     /// (count-cleared on sleep, mirrored on removals) so selection never re-walks every pair.
+     pair_solver_hints: Vec<u16>,
++    /// Per-pair parent bodies (arena indices, `u32::MAX` = none), indexed like the contact graph's edges
++    /// and mirrored on removals: lets a step find the pairs of awake bodies without touching the pairs.
++    #[cfg_attr(feature = "serde-serialize", serde(skip))]
++    pair_bodies: Vec<[u32; 2]>,
++    /// Workspace: solver slot of each awake body (arena index), `u32::MAX` = not awake.
++    #[cfg_attr(feature = "serde-serialize", serde(skip))]
++    awake_slots: Vec<u32>,
+     /// Persistent per-color buckets of the solver-active contact manifolds,
+     /// maintained by [`Self::maintain_solver_contact_graph`];
+     /// the solver consumes them directly — no re-selection, re-qualification, or counting sort.
+@@ -440,6 +447,8 @@ impl NarrowPhase {
+             body_qualify_info: Vec::new(),
+             awake_body_mask: Vec::new(),
+             pair_solver_hints: Vec::new(),
++            pair_bodies: Vec::new(),
++            awake_slots: Vec::new(),
+             solver_contact_graph: SolverContactGraph::new(),
+             solver_graph_valid: false,
+             solver_graph_epoch: 0,
+@@ -462,6 +471,89 @@ impl NarrowPhase {
+         self.query_dispatcher = Arc::new(d);
+     }
+ 
++    /// Collects the pairs to update in `candidates`: those of an awake body, in the order of the
++    /// bodies' solver slots (neighbors in space, so successive pairs share bodies, and each thread
++    /// meets the same ones every step), then those only a user change concerns.
++    fn collect_pairs_by_slot(
++        &mut self,
++        candidates: &mut Vec<u32>,
++        islands: &IslandManager,
++        colliders: &ColliderSet,
++        modified_colliders: &[ColliderHandle],
++    ) {
++        let parent = |h: ColliderHandle| {
++            colliders
++                .get(h)
++                .and_then(|co| co.parent.as_ref())
++                .map_or(u32::MAX, |p| p.handle.into_raw_parts().0)
++        };
++        let edges = &self.contact_graph.graph.edges;
++        if self.pair_bodies.len() != edges.len() {
++            self.pair_bodies.clear();
++            self.pair_bodies.extend(
++                edges
++                    .iter()
++                    .map(|e| [parent(e.weight.collider1), parent(e.weight.collider2)]),
++            );
++        }
++        self.awake_slots.clear();
++        self.awake_slots.resize(self.awake_body_mask.len(), u32::MAX);
++        let mut num_slots = 0;
++        for h in islands.active_bodies() {
++            self.awake_slots[h.into_raw_parts().0 as usize] = num_slots;
++            num_slots += 1;
++        }
++        let slot = |b: u32| self.awake_slots.get(b as usize).copied().unwrap_or(u32::MAX);
++
++        // Changed colliders whose body is not awake.
++        let mut extra = Vec::new();
++        for handle in modified_colliders {
++            let Some(co) = colliders.get(*handle) else {
++                continue;
++            };
++            if !co.changes.needs_narrow_phase_update() {
++                continue;
++            }
++            let Some(gid) = self.graph_indices.get(handle.0) else {
++                continue;
++            };
++            for edge in self.contact_graph.graph.edges(gid.contact_graph_index) {
++                let id = edge.id().index();
++                let pair = &edges[id].weight;
++                self.pair_bodies[id] = [parent(pair.collider1), parent(pair.collider2)];
++                extra.push(id as u32);
++            }
++        }
++
++        // Counting sort by slot, four slots to a bucket.
++        let mut starts = alloc::vec![0u32; (num_slots as usize >> 2) + 2];
++        for [a, b] in &self.pair_bodies {
++            let s = slot(*a).min(slot(*b));
++            if s != u32::MAX {
++                starts[(s as usize >> 2) + 1] += 1;
++            }
++        }
++        for i in 1..starts.len() {
++            starts[i] += starts[i - 1];
++        }
++        candidates.clear();
++        candidates.resize(starts[starts.len() - 1] as usize, 0);
++        for (edge, [a, b]) in self.pair_bodies.iter().enumerate() {
++            let s = slot(*a).min(slot(*b));
++            if s != u32::MAX {
++                let at = &mut starts[s as usize >> 2];
++                candidates[*at as usize] = edge as u32;
++                *at += 1;
++            }
++        }
++        extra.sort_unstable();
++        extra.dedup();
++        candidates.extend(extra.into_iter().filter(|e| {
++            let [a, b] = self.pair_bodies[*e as usize];
++            slot(a).min(slot(b)) == u32::MAX
++        }));
++    }
++
+     fn update_awake_body_mask(&mut self, islands: &IslandManager) {
+         self.awake_body_mask.clear();
+         let len = islands
+diff --git a/src/geometry/narrow_phase/pair_management.rs b/src/geometry/narrow_phase/pair_management.rs
+index 2eb99b2..be9a2ee 100644
+--- a/src/geometry/narrow_phase/pair_management.rs
++++ b/src/geometry/narrow_phase/pair_management.rs
+@@ -165,6 +165,7 @@ impl NarrowPhase {
+         self.solver_graph_valid = false;
+         self.force_list_valid = false;
+         let pair_solver_hints = &mut self.pair_solver_hints;
++        let pair_bodies = &mut self.pair_bodies;
+         // Persistent islands can't be rebuilt lazily like the tables above:
+         // unlink each removed edge and mirror each swap-remove exactly.
+         let mut edges_len = self.contact_graph.graph.edges.len();
+@@ -174,6 +175,11 @@ impl NarrowPhase {
+             .remove_node_with(contact_graph_id, &mut |e| {
+                 // Mirror the edges vec's swap_remove on the solver hints (on length
+                 // mismatch — deserialized state — drop them; they rebuild lazily).
++                if e.index() < pair_bodies.len() {
++                    pair_bodies.swap_remove(e.index());
++                } else {
++                    pair_bodies.clear();
++                }
+                 if e.index() < pair_solver_hints.len() {
+                     pair_solver_hints.swap_remove(e.index());
+                 } else {
+@@ -433,6 +439,7 @@ impl NarrowPhase {
+                     let force_list = &mut self.force_event_pairs;
+                     let force_pos = &mut self.force_event_pos;
+                     let pair_solver_hints = &mut self.pair_solver_hints;
++                    let pair_bodies = &mut self.pair_bodies;
+                     let num_edges = self.contact_graph.graph.edges.len();
+                     let edges_ptr = self.contact_graph.graph.edges.as_mut_ptr();
+                     let mut removed_index = usize::MAX;
+@@ -445,6 +452,11 @@ impl NarrowPhase {
+                             // Mirror the edges vec's swap_remove on the solver hints
+                             // (on length mismatch — deserialized state — drop them
+                             // and fall back to a full solver-graph rebuild).
++                            if e.index() < pair_bodies.len() {
++                                pair_bodies.swap_remove(e.index());
++                            } else {
++                                pair_bodies.clear();
++                            }
+                             if e.index() < pair_solver_hints.len() {
+                                 pair_solver_hints.swap_remove(e.index());
+                             } else {
+@@ -642,6 +654,16 @@ impl NarrowPhase {
+                     // Keep the solver hints aligned with the edges vec at all times: add/remove
+                     // events interleave within a step, so deferred growth would desync the swap_remove
+                     // mirroring. On mismatch (deserialized), drop them — they rebuild lazily.
++                    if self.pair_bodies.len() == self.contact_graph.graph.edges.len() {
++                        let parent = |co: &crate::geometry::Collider| {
++                            co.parent
++                                .as_ref()
++                                .map_or(u32::MAX, |p| p.handle.into_raw_parts().0)
++                        };
++                        self.pair_bodies.push([parent(co1), parent(co2)]);
++                    } else {
++                        self.pair_bodies.clear();
++                    }
+                     if self.pair_solver_hints.len() == self.contact_graph.graph.edges.len() {
+                         self.pair_solver_hints.push(0);
+                     } else {
+diff --git a/src/geometry/narrow_phase/pair_update.rs b/src/geometry/narrow_phase/pair_update.rs
+index f4cc5de..ed4cf6c 100644
+--- a/src/geometry/narrow_phase/pair_update.rs
++++ b/src/geometry/narrow_phase/pair_update.rs
+@@ -142,7 +142,7 @@ pub(super) fn process_pair(
+                             &co2.pos.rotation,
+                         ));
+ 
+-                if drift <= state.max_drift && rot_cos > 0.98 {
++                if drift <= state.max_drift && (rot_cos > 0.98 || (state.free && unsafe { crate::counters::laps::GAP })) {
+                     // Recycling can't change the qualified-manifold count: only recompute
+                     // a count-cleared hint (pair slept, or state was deserialized).
+                     // SAFETY: each pair is processed at most once per update (disjoint slots).
+@@ -164,6 +164,7 @@ pub(super) fn process_pair(
+                             *hint & PAIR_HINT_DYN_BIT != 0 && *hint & PAIR_HINT_COUNT_MASK != 0;
+                     }
+ 
++                    crate::counters::laps::count(1);
+                     return if requalified {
+                         OUTCOME_RECYCLED_REQUALIFIED
+                     } else {
+@@ -356,6 +357,7 @@ pub(super) fn process_pair(
+         };
+ 
+         outcome = OUTCOME_FULL;
++        crate::counters::laps::count(2);
+         let friction = CoefficientCombineRule::combine(
+             co1.material.friction,
+             co2.material.friction,
+@@ -722,12 +724,25 @@ pub(super) fn process_pair(
+             // A pair without contacts has an (unknown) separation larger than
+             // the prediction distance. Cap its recycle window by the
+             // prediction distance so an incoming contact can't be missed.
+-            let max_drift = if rigid.has_any_active_contact() {
+-                contact_recycle_distance
++            // When a separating axis is known, so is a lower bound of the separation: no point can
++            // come within the prediction distance before the shapes have moved by the difference.
++            let free = !rigid.has_any_active_contact();
++            if free {
++                crate::counters::laps::count(3);
++            }
++            let max_drift = if free {
++                let gap = match &rigid.manifolds[..] {
++                    [m] if unsafe { crate::counters::laps::GAP } && rigid.workspace.is_none() && m.points.is_empty() => {
++                        m.separation - effective_prediction_distance
++                    }
++                    _ => 0.0,
++                };
++                contact_recycle_distance.min(prediction_distance).max(gap)
+             } else {
+-                contact_recycle_distance.min(prediction_distance)
++                contact_recycle_distance
+             };
+             rigid.recycle_state = Some(crate::geometry::ContactRecycleState {
++                free,
+                 pos12,
+                 rot1: co1.pos.rotation,
+                 rot2: co2.pos.rotation,
+diff --git a/src/geometry/narrow_phase/solver_graph.rs b/src/geometry/narrow_phase/solver_graph.rs
+index a97a86a..4dde22a 100644
+--- a/src/geometry/narrow_phase/solver_graph.rs
++++ b/src/geometry/narrow_phase/solver_graph.rs
+@@ -254,6 +254,7 @@ impl NarrowPhase {
+                                                     ContactRef {
+                                                         edge: edge as u32,
+                                                         manifold: ordinal,
++                                                        bodies: solver_body_ids,
+                                                     };
+                                                 (*mdata).graph_pos = GraphPos::new(bucket, local);
+                                                 (*mdata).solver_body_ids = solver_body_ids;
+@@ -467,8 +468,35 @@ impl NarrowPhase {
+         events: &dyn EventHandler,
+     ) {
+         let inv_dt = crate::utils::inv(dt);
+-        for i in 0..self.force_event_pairs.len() {
+-            let edge = self.force_event_pairs[i] as usize;
++        // Most watched pairs stay under their threshold: sum the impulses on all workers, and only walk
++        // the pairs that report, or that must clear last step's flag, on this thread.
++        #[cfg(feature = "parallel")]
++        let due: Vec<u32> = {
++            use rayon::prelude::*;
++            let edges = &self.contact_graph.graph.edges;
++            self.force_event_pairs
++                .par_chunks(256)
++                .flat_map_iter(|c| {
++                    c.iter().copied().filter(|edge| {
++                        let pair = &edges[*edge as usize].weight;
++                        let threshold = |h| {
++                            colliders
++                                .get(h)
++                                .map(|co: &Collider| co.effective_contact_force_event_threshold())
++                                .unwrap_or(Real::MAX)
++                        };
++                        pair.event_status
++                            .contains(PairEventStatus::INITIAL_FORCE_THRESHOLD_EVENT_EMITTED)
++                            || pair.total_impulse_magnitude() * inv_dt
++                                > threshold(pair.collider1).min(threshold(pair.collider2))
++                    })
++                })
++                .collect()
++        };
++        #[cfg(not(feature = "parallel"))]
++        let due = &self.force_event_pairs;
++        for i in 0..due.len() {
++            let edge = due[i] as usize;
+             let pair = &mut self.contact_graph.graph.edges[edge].weight;
+             let threshold = |h| {
+                 colliders
+@@ -645,6 +673,7 @@ impl NarrowPhase {
+             let contact = ContactRef {
+                 edge,
+                 manifold: ordinal as u32,
++                bodies: desired.map_or([u32::MAX; 2], |d| d.1),
+             };
+             match desired {
+                 Some((color, solver_body_ids, is_generic)) => {
+diff --git a/src/lib.rs b/src/lib.rs
+index 6834fc3..fe69789 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -10,6 +10,7 @@
+ //!
+ //! User documentation for Rapier is on [the official Rapier site](https://rapier.rs/docs/).
+ 
++#![cfg_attr(all(target_arch = "wasm32", target_feature = "atomics"), feature(stdarch_wasm_atomic_wait))]
+ #![no_std]
+ #![deny(bare_trait_objects)]
+ #![warn(missing_docs)]
+diff --git a/src/pipeline/physics_pipeline/solve.rs b/src/pipeline/physics_pipeline/solve.rs
+index 7ba3202..20ea973 100644
+--- a/src/pipeline/physics_pipeline/solve.rs
++++ b/src/pipeline/physics_pipeline/solve.rs
+@@ -60,6 +60,7 @@ impl PhysicsPipeline {
+         handle_user_changes: bool,
+         soft_bodies: &SoftBodySet,
+     ) {
++        let mut lap = crate::counters::laps::Lap::new();
+         self.counters.stages.collision_detection_time.resume();
+         self.counters.cd.broad_phase_time.resume();
+ 
+@@ -77,6 +78,7 @@ impl PhysicsPipeline {
+             &mut self.broad_phase_events,
+         );
+ 
++        lap.hit(0);
+         // Run the update's deferred (quality-only) tree optimization on another thread
+         // while the narrow phase and solver don't need the tree;
+         // joined by `join_deferred_bvh_optimize` before next use.
+@@ -109,6 +111,7 @@ impl PhysicsPipeline {
+         self.counters.cd.broad_phase_time.pause();
+         self.counters.cd.narrow_phase_time.resume();
+ 
++        lap.hit(1);
+         // Update narrow-phase.
+         if handle_user_changes {
+             narrow_phase.handle_user_changes(
+@@ -127,6 +130,7 @@ impl PhysicsPipeline {
+             &self.broad_phase_events,
+             events,
+         );
++        lap.hit(2);
+         narrow_phase.compute_contacts(
+             integration_parameters.prediction_distance(),
+             integration_parameters.dt,
+@@ -146,6 +150,7 @@ impl PhysicsPipeline {
+             events,
+             Some((soft_bodies, integration_parameters)),
+         );
++        lap = crate::counters::laps::Lap::new();
+         narrow_phase.compute_intersections(
+             islands,
+             bodies,
+@@ -155,6 +160,7 @@ impl PhysicsPipeline {
+             events,
+         );
+ 
++        lap.hit(8);
+         self.counters.cd.ncontact_pairs = narrow_phase.contact_graph().graph.edges.len();
+         self.counters.cd.narrow_phase_time.pause();
+         self.counters.stages.collision_detection_time.pause();
+@@ -176,6 +182,7 @@ impl PhysicsPipeline {
+         // Persistent islands, two tiers: a bounded local dual search settles each removal (proves
+         // connectivity — common case, island never marked dirty — or peels the detached side at its cost);
+         // the rest falls to the deferred union-find split (one island/step), run before the fused traversal so split bids see the post-split state.
++        let mut lap = crate::counters::laps::Lap::new();
+         self.counters.stages.island_construction_time.resume();
+         islands.persistent.resolve_removals(
+             bodies,
+@@ -189,6 +196,7 @@ impl PhysicsPipeline {
+         islands.persistent.run_pending_split(bodies);
+         self.counters.stages.island_construction_time.pause();
+ 
++        lap.hit(9);
+         // Single fused traversal of the active bodies: sleep-energy/candidacy update (must
+         // run after the narrow-phase wake-ups, before the sleep traversals below) +
+         // effective external forces. Pass cost is dominated by body cache lines, not math.
+@@ -258,7 +266,6 @@ impl PhysicsPipeline {
+         }
+         #[cfg(feature = "parallel")]
+         {
+-            use rayon::prelude::*;
+             let dt = integration_parameters.dt;
+             let length_unit = integration_parameters.length_unit;
+             let soft_bodies: &SoftBodySet = soft_bodies;
+@@ -266,10 +273,8 @@ impl PhysicsPipeline {
+             self.active_body_handles.extend(islands.active_bodies());
+             let bodies_ptr = core::sync::atomic::AtomicPtr::new(bodies as *mut RigidBodySet);
+             let persistent = &islands.persistent;
+-            let chunk_results: Vec<BodyUpdateChunkResult> = self
+-                .active_body_handles
+-                .par_chunks(256)
+-                .map(|chunk| {
++            let chunk_results: Vec<BodyUpdateChunkResult> =
++                crate::utils::affine_chunks(&self.active_body_handles, 192, |chunk| {
+                     // SAFETY: every body handle is distinct, so the mutated bodies are disjoint.
+                     let bodies =
+                         unsafe { &mut *bodies_ptr.load(core::sync::atomic::Ordering::Relaxed) };
+@@ -288,8 +293,7 @@ impl PhysicsPipeline {
+                         observe(rb, &mut observations);
+                     }
+                     (any_extra, chunk_bid, observations)
+-                })
+-                .collect();
++                });
+             // Chunks are collected in order, so the reduction stays deterministic.
+             for (any_extra, chunk_bid, observations) in &chunk_results {
+                 any_extra_iterations |= any_extra;
+@@ -299,6 +303,7 @@ impl PhysicsPipeline {
+                 self.sleep_observations.extend_from_slice(observations);
+             }
+         }
++        lap.hit(10);
+         // Promote the winning bid to next step's pending split.
+         if let Some((_, island_id)) = split_bid {
+             islands.persistent.schedule_split(island_id);
+@@ -320,6 +325,9 @@ impl PhysicsPipeline {
+         // Substep solve-groups: partition the awake body list by effective
+         // `additional_solver_iterations`. Must run after `update_islands` (last mutator of the
+         // awake list) and before the maintenance below (consumes the body order). No elevated body => one branch.
++        if unsafe { crate::counters::laps::CLUSTERS } && islands.solve_groups.is_empty() && !any_extra_iterations {
++            islands.sort_spatially(bodies);
++        }
+         islands.update_substep_groups(
+             any_extra_iterations,
+             bodies,
+@@ -336,6 +344,7 @@ impl PhysicsPipeline {
+             .stages
+             .island_constraints_collection_time
+             .resume();
++        lap.hit(11);
+         // Per-body contact-color masks for coloring joints in the contacts' color space, captured
+         // type-erased before the narrow-phase is mutably borrowed for the solver scope.
+         // SAFETY (used below): nothing mutates the narrow-phase while the solver runs.
+@@ -348,6 +357,7 @@ impl PhysicsPipeline {
+         // step's changed contacts. The assemblies consume the buckets directly — nothing
+         // is collected, selected or sorted per step.
+         narrow_phase.maintain_solver_contact_graph(islands, bodies, colliders, multibody_joints);
++        lap.hit(12);
+         if !self.joint_selection_primed {
+             impulse_joints.invalidate_selection_memo();
+             self.joint_selection_primed = true;
+@@ -374,6 +384,7 @@ impl PhysicsPipeline {
+             crate::dynamics::solver::manifold_store::ManifoldStore::from_parts(manifold_store_parts)
+         };
+ 
++        lap.hit(13);
+         // Solve the single awake island. The staged solver is the only solver: a parallel
+         // build fans the colored constraints across `num_threads` workers; otherwise
+         // `num_threads` = 1 and it runs inline, skipping all cross-worker coordination.
+@@ -410,6 +421,7 @@ impl PhysicsPipeline {
+                 .writeback_contacts(narrow_phase);
+         }
+ 
++        lap = crate::counters::laps::Lap::new();
+         // Generate contact force events if needed, and update each pair's
+         // above-threshold status (the source of `ContactForceEvent::started`).
+         narrow_phase.emit_contact_force_events(
+@@ -419,6 +431,7 @@ impl PhysicsPipeline {
+             events,
+         );
+ 
++        lap.hit(16);
+         self.counters.stages.solver_time.pause();
+     }
+ }
+diff --git a/src/pipeline/physics_pipeline/substep.rs b/src/pipeline/physics_pipeline/substep.rs
+index 913cc7a..b1794ce 100644
+--- a/src/pipeline/physics_pipeline/substep.rs
++++ b/src/pipeline/physics_pipeline/substep.rs
+@@ -159,7 +159,6 @@ impl PhysicsPipeline {
+ 
+         #[cfg(feature = "parallel")]
+         {
+-            use rayon::prelude::*;
+ 
+             self.active_body_handles.clear();
+             self.active_body_handles.extend(islands.active_bodies());
+@@ -171,10 +170,8 @@ impl PhysicsPipeline {
+                 Vec<(crate::dynamics::RigidBodyHandle, crate::math::Pose)>,
+                 Vec<ColliderHandle>,
+             );
+-            let moved: Vec<ChunkResult> = self
+-                .active_body_handles
+-                .par_chunks(256)
+-                .map(|chunk| {
++            let moved: Vec<ChunkResult> =
++                crate::utils::affine_chunks(&self.active_body_handles, 192, |chunk| {
+                     // SAFETY: the body handles are distinct, and each collider has a
+                     //         single parent, so all the mutated bodies and colliders
+                     //         are disjoint across this loop.
+@@ -218,8 +215,7 @@ impl PhysicsPipeline {
+                     }
+ 
+                     (moved, quarantined_bodies, quarantined_colliders)
+-                })
+-                .collect();
++                });
+ 
+             // Chunks are collected in order, so the harvested lists are deterministic.
+             for (chunk, quarantined_bodies, quarantined_colliders) in &moved {
+@@ -343,6 +339,7 @@ impl PhysicsPipeline {
+         }
+ 
+         // Quarantine user-introduced non-finite state before it reaches the broad-phase.
++        let mut lap = crate::counters::laps::Lap::new();
+         self.quarantine.detect_user_changes(bodies, colliders);
+ 
+         // Soft bodies whose settings changed must wake up for the change to take effect; the
+@@ -595,7 +592,9 @@ impl PhysicsPipeline {
+                 };
+                 any_ccd_active |= ccd_active;
+                 if ccd_active {
++                    let mut lap = crate::counters::laps::Lap::new();
+                     self.join_deferred_bvh_optimize(broad_phase);
++                    lap.hit(35);
+                     self.run_ccd_motion_clamping(
+                         &integration_parameters,
+                         islands,
+@@ -608,6 +607,7 @@ impl PhysicsPipeline {
+                         hooks,
+                         events,
+                     );
++                    lap.hit(19);
+                 }
+             }
+ 
+@@ -618,7 +618,9 @@ impl PhysicsPipeline {
+             } else {
+                 &step_parameters
+             };
++            let mut lap = crate::counters::laps::Lap::new();
+             self.advance_to_final_positions(prediction_parameters, islands, bodies, colliders);
++            lap.hit(17);
+             // Neutralize bodies whose integrated pose went non-finite before the remaining
+             // CCD substeps can spread their velocities.
+             self.quarantine.apply_end_step(bodies, colliders);
+@@ -659,7 +661,9 @@ impl PhysicsPipeline {
+                 // harvested by `advance_to_final_positions`.
+                 self.counters.stages.collision_detection_time.resume();
+                 self.counters.cd.final_broad_phase_time.resume();
++                let mut lap = crate::counters::laps::Lap::new();
+                 self.update_moved_collider_aabbs(&step_parameters, broad_phase);
++                lap.hit(18);
+                 self.counters.cd.final_broad_phase_time.pause();
+                 self.counters.stages.collision_detection_time.pause();
+             }
+diff --git a/src/utils/affine.rs b/src/utils/affine.rs
+new file mode 100644
+index 0000000..3b966a1
+--- /dev/null
++++ b/src/utils/affine.rs
+@@ -0,0 +1,74 @@
++//! Parallel-for whose items stick to the same thread from step to step.
++//!
++//! Rayon hands chunks to whichever thread asks first. The step visits the same bodies and pairs over
++//! and over, and on machines where a cache line takes 100 to 300 ns to cross cores, fetching what
++//! another thread touched last costs more than the work. Here thread `k` always starts with the
++//! `k`-th slice, and only then helps the others.
++
++use alloc::vec::Vec;
++use core::ops::Range;
++use core::sync::atomic::{AtomicUsize, Ordering};
++
++#[repr(align(128))]
++struct Cursor(AtomicUsize);
++
++/// Runs `f` over `0..len`, `block` items at a time. Each participating thread gets its own state from
++/// `init`; the states are returned in thread order.
++pub(crate) fn affine_for<S: Send>(
++    len: usize,
++    block: usize,
++    init: impl Fn() -> S + Sync,
++    f: impl Fn(&mut S, Range<usize>) + Sync,
++) -> Vec<S> {
++    let threads = rayon::current_num_threads();
++    if len <= block || threads == 1 {
++        let mut state = init();
++        if len != 0 {
++            f(&mut state, 0..len);
++        }
++        return alloc::vec![state];
++    }
++    // Whole blocks per slice, so that slices do not share one.
++    let share = len.div_ceil(block).div_ceil(threads) * block;
++    let cursors: Vec<Cursor> = (0..threads).map(|_| Cursor(AtomicUsize::new(0))).collect();
++    rayon::broadcast(|ctx| {
++        let mut state = init();
++        for k in 0..threads {
++            let victim = (ctx.index() + k) % threads;
++            let start = (share * victim).min(len);
++            let size = (share * (victim + 1)).min(len) - start;
++            while cursors[victim].0.load(Ordering::Relaxed) < size {
++                let got = cursors[victim].0.fetch_add(block, Ordering::Relaxed);
++                if got >= size {
++                    break;
++                }
++                f(&mut state, start + got..start + (got + block).min(size));
++            }
++        }
++        state
++    })
++}
++
++/// [`affine_for`] over chunks, returning one result per chunk, in chunk order.
++pub(crate) fn affine_chunks<T: Sync, R: Send>(
++    items: &[T],
++    chunk: usize,
++    f: impl Fn(&[T]) -> R + Sync,
++) -> Vec<R> {
++    let num = items.len().div_ceil(chunk);
++    let mut out: Vec<Option<R>> = (0..num).map(|_| None).collect();
++    let ptr = &super::SyncPtr(out.as_mut_ptr());
++    affine_for(
++        num,
++        1,
++        || (),
++        |_, range| {
++            for i in range {
++                let r = f(&items[i * chunk..((i + 1) * chunk).min(items.len())]);
++                // SAFETY: each chunk index is claimed once.
++                unsafe { *ptr.add(i) = Some(r) };
++            }
++        },
++    );
++    out.into_iter().map(Option::unwrap).collect()
++}
+diff --git a/src/utils/mod.rs b/src/utils/mod.rs
+index 7e57e63..88b5534 100644
+--- a/src/utils/mod.rs
++++ b/src/utils/mod.rs
+@@ -1,6 +1,10 @@
+ //! Miscellaneous utilities.
+ 
+ #[cfg(not(target_arch = "spirv"))]
++#[cfg(feature = "parallel")]
++mod affine;
++#[cfg(feature = "parallel")]
++pub(crate) use affine::{affine_chunks, affine_for};
+ mod angular_inertia_ops;
+ mod component_mul;
+ mod copysign;
