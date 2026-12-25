@@ -105,6 +105,16 @@ def train_st():
     for i, dc in enumerate(DZ):
         for j, nm in enumerate('ab'):
             a = A.put('door_' + nm, (0, 0, dc), 0, 10 + i * 2 + j); g = A.put('g_door_' + nm, (0, 0, dc), 0, 20 + i * 2 + j); A.link(ids[f'floor{i}'], a, 6); A.link(ids[f'roof{i}'], a, 4); A.link(a, g, 1.)
+    # 远处版：通用的减面会把薄薄两层皮揉没，25 米外车身就透了。外皮、地板、顶板原样留着，座椅换成六面体，拉手、立杆、小件不画
+    def low(p):
+        o = []
+        for c in p.comps:
+            P = c.pts(); d = (P.max(0) - P.min(0)); hot = any(f.A[:, 10].max() > .5 and f.lay in LAMPY for f in c.f)
+            if c.convex and all(f.tag in DIRS or isinstance(f.tag, tuple) for f in c.f if not f.hide): (d.max() > .5 and np.sort(d)[1] > .12 or hot) and o.extend(lodbox(c))
+            elif c.body and d.max() > .8: o += [f.copy() for f in c.f if not f.hide and f.lay != REBAR]
+        return o or None
+    for n in A.protos:
+        if n.startswith(('floor', 'roof', 'w', 'end_', 'door')): A.protos[n].lowf = low
     # 车身各件各占一个楼层号，不让破坏模块再并一份整块：每件只用一次，并了等于整车几何多存一遍（六万个顶点）
     for i, q in enumerate(q for q in A.pieces if q['floor'] == 0): q['floor'] = 30 + i
     A.extra = dict(slide=.62); return A
