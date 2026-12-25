@@ -138,7 +138,9 @@ def st_via(name='st_via', stair=False):
     if stair:
         P = A.proto; slabs(A, 'h', 1, 4.88)
         # 楼梯上来的落脚板：洞只到 z = 5.8（世界 55.9）
-        P('slab_l', 'slab', 'concrete', [box(4.89, XE, PY - .25, PY - .09, 5.8, 7.99, CON, 0, {'+y': ROUGH}), box(4.89, XE, PY - .09, PY, 5.8, 7.99, PAVE, 0, o=(0, 0, 0), seed=sd(2), hide='-y')] + tactile(5.0, 6.8, 6.1, 6.7, PY), 2.2, 'box', 5, [((x, PY - .15, 5.85), (x, PY - .15, 7.95)) for x in np.linspace(5.1, 7.1, 5)], amp=.05, bar_r=.008)
+        P('slab_l', 'slab', 'concrete', [box(4.89, XE, PY - .25, PY - .09, 5.8, 7.99, CON, 0, {'+y': ROUGH}), box(4.89, XE, PY - .09, PY, 5.8, 7.99, PAVE, 0, o=(0, 0, 0), seed=sd(2), hide='-y')] + tactile(4.96, 6.46, 6.1, 6.7, PY), 2.2, 'box', 5, [((x, PY - .15, 5.85), (x, PY - .15, 7.95)) for x in np.linspace(5.1, 7.1, 5)], amp=.05, bar_r=.008)
+        # 楼梯和东墙之间的窄条盖板，不留空
+        for nm, a_, b_ in (('slab_x', -1.99, 1.99), ('slab_z', 4.01, 5.79)): P(nm, 'slab', 'concrete', [box(6.60, XE, PY - .20, PY, a_, b_, CON, 0, {'+y': PAVE}, o=(0, 0, 0))], 2., 'box', 3, [((x, PY - .1, a_ + .05), (x, PY - .1, b_ - .05)) for x in (6.75, 7.15)], amp=.04, bar_r=.008)
         # 门洞这一段西墙：4 到 5.9 留墙，门洞两侧不锈钢框，过梁，跨缝盖板
         P('jamb', 'wall', 'steel', [box(-7.49, -7.34, PY - .02, PY + 2.62, z - .06, z + .06, CAR, .006, seed=SILV) for z in (5.94, 7.93)] + [box(-7.49, -7.34, PY + 2.30, PY + 2.68, 5.88, 7.99, PANEL, .006, seed=sd(6)), box(-7.335, -7.33, PY + 2.36, PY + 2.62, 6.1, 7.8, PLASTIC, 0, {'+x': sub('h_led', 0, 0, .49, .5, 0)} and {}, seed=GREEN), text('西口', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 6.6)), text('↓', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 7.3))], 1., 'box', 3, mass=190)
         P('sill', 'prop', 'steel', [box(-7.62, -7.34, PY - .25, PY + .006, 6.0, 7.87, CAR, .003, seed=SILV)], 1., 'box', 0, mass=60)
@@ -151,7 +153,7 @@ def st_via(name='st_via', stair=False):
         P('para', 'wall', 'steel', lo(3.26), .9, 'box', 2, mass=120, bend=20); P('g_para', 'glass', 'glass', lg(3.26), .1, 'none'); P('para_n', 'wall', 'steel', lo(2.28), .9, 'box', 2, mass=90, bend=20); P('g_para_n', 'glass', 'glass', lg(2.28), .1, 'none')
     platform(A, stair)
     if stair:
-        A.put('wall_s', (0, 0, 0), 0, 1); A.put('g_s', (0, 0, 0), 0, 1); A.put('jamb', (0, 0, 0), 0, 1); A.put('slab_l', (0, 0, 0), 0, 1); A.put('sill', (0, 0, 0), 0, 1)
+        A.put('wall_s', (0, 0, 0), 0, 1); A.put('g_s', (0, 0, 0), 0, 1); A.put('jamb', (0, 0, 0), 0, 1); A.put('slab_l', (0, 0, 0), 0, 1); A.put('slab_x', (0, 0, -2), 0, 1); A.put('slab_x', (0, 0, 2), 0, 1); A.put('slab_z', (0, 0, 0), 0, 1); A.put('sill', (0, 0, 0), 0, 1)
         for z in (-2.3, .97, 4.24): A.put('para', (4.94, 0, z), 0, 1); A.put('g_para', (4.94, 0, z), 0, 1)
         A.put('para_n', (6.03, 0, -4.06), 90, 1); A.put('g_para_n', (6.03, 0, -4.06), 90, 1)
     A.size = [14.8, 12.95, 16.0]; A.lights = []; return A
@@ -187,7 +189,7 @@ def st_endrail():
     c += [box(-.5, .5, .66, 1.04, .024, .034, PLASTIC, 0, {'-z': PAINT}, seed=WHT), text('立入禁止', .20, 0, .85, .036, seed=sd(3))]
     A.proto('rail', 'prop', 'steel', c, .7, 'box', 2, mass=88, bend=22); A.put('rail'); return A
 def group():
-    save_group([st_via(), st_via('st_via_s', True), st_end()])
+    L_ = [st_via(), st_via('st_via_s', True), st_end()]; [keep_text(A) for A in L_]; save_group(L_)
     # 相邻两跨之间是伸缩缝：沿 Z 首尾相接的件，碰撞盒两头各缩 5 厘米（画面不变）。不缩的话一跨倒下时几百吨的块贴着邻跨磨，左右两跨跟着全塌（实测）
     for n in ('st_via', 'st_via_s', 'st_end'):
         f = os.path.join(OUT, n + '.json'); J = json.load(open(f))
@@ -197,4 +199,4 @@ def group():
 if __name__ == '__main__':
     n = sys.argv[1:] or ['st_via', 'st_bench', 'st_fence', 'st_endrail']   # 三段高架共用 st_via.glb，写 st_via 就三个一起出
     if 'st_via' in n: group()
-    for k, f in dict(st_bench=st_bench, st_fence=st_fence, st_endrail=st_endrail).items(): k in n and save(f())
+    for k, f in dict(st_bench=st_bench, st_fence=st_fence, st_endrail=st_endrail).items(): k in n and (lambda A: (keep_text(A), save(A)))(f())
