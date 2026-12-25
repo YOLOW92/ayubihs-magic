@@ -1,5 +1,5 @@
 // 骨架：动作采样和混合、正向运动学、两节反解。位置都相对角色脚底点（世界轴向）。
-import { qmul, qmulInv, qrot, qnlerp, qarc, qbasis, type F32 } from './qmath';
+import { qmul, qmulInv, qrot, qnlerp, qarc, qbasis, smooth, type F32 } from './qmath';
 
 export interface ModelJson { bones: string[]; parents: number[]; bindPos: number[][]; bindRot: number[][]; hoodPivot: number[]; yokePivot: number[]; sole: number; skirt: { cols: number; rows: number[]; nodes: number[][][][] }; meshes: Record<string, { attr: Record<string, { off: number; n: number; size: number; type: string; norm: boolean }> }> }
 export interface ClipsJson { bones: string[]; ankle: number; toeh: number; clips: Record<string, { off: number; n: number; dur: number; speed: number; loop: boolean; con?: { L: [number, number]; R: [number, number] } }> }
@@ -55,7 +55,7 @@ export class Rig {
     // 手：手指方向 = s*X，掌心 = -Y
     let hx = f[fi], hy = f[fi + 1], hz = f[fi + 2]; k = 1 / Math.hypot(hx, hy, hz); hx *= k; hy *= k; hz *= k; let qx = pm[pmi], qy = pm[pmi + 1], qz = pm[pmi + 2]; k = qx * hx + qy * hy + qz * hz; qx -= k * hx; qy -= k * hy; qz -= k * hz; k = -1 / (Math.hypot(qx, qy, qz) || 1); qx *= k; qy *= k; qz *= k; const a = hx * s, b = hy * s, c = hz * s; qbasis(t, 12, a, b, c, qx, qy, qz, b * qz - c * qy, c * qx - a * qz, a * qy - b * qx);
     // 小臂跟着手转一部分，袖口不拧
-    col(0, vx, vy, vz); qrot(t, 16, t, 12, 0, 1, 0); let ex = t[16], ey = t[17], ez = t[18]; k = ex * vx + ey * vy + ez * vz; ex -= k * vx; ey -= k * vy; ez -= k * vz; k = Math.hypot(ex, ey, ez); if (k > .2) { ex /= k; ey /= k; ez /= k; const cs = Yx * ex + Yy * ey + Yz * ez, sn = (Yy * ez - Yz * ey) * vx + (Yz * ex - Yx * ez) * vy + (Yx * ey - Yy * ex) * vz, an = Math.atan2(sn, cs) * .45, q = Math.sin(an / 2); t[20] = vx * q; t[21] = vy * q; t[22] = vz * q; t[23] = Math.cos(an / 2); qmul(t, 24, t, 20, t, 0); for (let i = 0; i < 4; i++) t[i] = t[24 + i]; }
+    col(0, vx, vy, vz); qrot(t, 16, t, 12, 0, 1, 0); let ex = t[16], ey = t[17], ez = t[18]; k = ex * vx + ey * vy + ez * vz; ex -= k * vx; ey -= k * vy; ez -= k * vz; k = Math.hypot(ex, ey, ez); if (k > .2) { ex /= k; ey /= k; ez /= k; const cs = Yx * ex + Yy * ey + Yz * ez, sn = (Yy * ez - Yz * ey) * vx + (Yz * ex - Yx * ez) * vy + (Yx * ey - Yy * ex) * vz, raw = Math.atan2(sn, cs), an = raw * .45 * (1 - smooth(2.1, 3.05, Math.abs(raw))) /* 快到半圈时收回去，过了半圈才不会一下翻到另一边 */, q = Math.sin(an / 2); t[20] = vx * q; t[21] = vy * q; t[22] = vz * q; t[23] = Math.cos(an / 2); qmul(t, 24, t, 20, t, 0); for (let i = 0; i < 4; i++) t[i] = t[24 + i]; }
     qnlerp(t, 4, G, fa * 4, t, 0, w); this.setG(fa, t, 4); this.fkP(ha); this.fkOneG(ha); qnlerp(t, 4, G, ha * 4, t, 12, w); this.setG(ha, t, 4); for (let i = 0; i < 15; i++) this.fkOne(ha + 1 + i);
   }
   private fkOneG(i: number) { qmul(this.G, i * 4, this.G, this.par[i] * 4, this.L, i * 4); }

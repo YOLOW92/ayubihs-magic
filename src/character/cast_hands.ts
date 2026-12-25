@@ -1,5 +1,5 @@
 // 五指分开的手：每根手指自己的弯曲量，各追各的（弹簧快慢不同），所以张开、收拢时指尖有先后，不是一只僵手。
-// 写的是 rig.L 里两只手 30 节手指；要在 index.ts 的 fingers() 之后、rig.fk() 之前调用。
+// 写的是 rig.L 里两只手 30 节手指，在 index.ts 的 rig.fk() 之前调用。
 import { clamp, noise1, qaxis, qmul, qnlerp, smooth, type F32 } from './qmath';
 import type { Rig } from './rig';
 /** 一只手的样子：拇指、食、中、无名、小指的弯曲 0..1，张开 0..1 */
@@ -9,7 +9,7 @@ export const HANDS = {
 } satisfies Record<string, HandPose>;
 export type HandName = keyof typeof HANDS;
 const FN = ['thumb', 'index', 'middle', 'ring', 'pinky'], N = 12;
-/** 握紧时拇指横压在食指中指外侧（和 index.ts 的 THUMB 同一组数） */
+/** 握紧时拇指横压在食指中指外侧（由 check.ts 的 thumb 求出来） */
 const TH = [-.0581, -.4693, .1779, .863, .268, 1.12];
 export class Hands {
   /** 0–5 右手，6–11 左手，次序同 HandPose */
@@ -19,6 +19,8 @@ export class Hands {
     this.set('rest', 'rest'); this.x.set(this.g);
   }
   set(r: HandName, l: HandName) { const a = HANDS[r], b = HANDS[l]; for (let i = 0; i < 6; i++) { this.g[i] = a[i]; this.g[i + 6] = b[i]; } }
+  /** 闲置小动作盖上来的手指，格式见 act.ts 的 Out.fing */
+  lay(f: F32) { for (let h = 0; h < 8; h += 4) { const w = f[h + 3]; if (w < .01) continue; const o = h ? 6 : 0; for (let i = 0; i < 6; i++) { const to = i === 0 ? f[h] : i === 5 ? f[h + 2] : clamp(f[h + 1] + (i - 2.5) * .05, 0, 1); this.g[o + i] += (to - this.g[o + i]) * w; } } }
   raw(r: ArrayLike<number>, l: ArrayLike<number>) { for (let i = 0; i < 6; i++) { this.g[i] = r[i]; this.g[i + 6] = l[i]; } }
   /** clench 跑起来手会攥一点；shake 蓄力时指尖发颤；fast 出手那一下弹开得快 */
   step(dt: number, clock: number, clench: number, shake: number, fast: number) {

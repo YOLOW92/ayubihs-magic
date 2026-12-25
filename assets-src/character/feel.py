@@ -101,7 +101,7 @@ if __name__ == '__main__':
     put('f_upB', 'cmu:140_08', 1.40, 5.40, aim=(0, 0), fl=True, src=[1.4, 2.53, 3.63, 4.47, 5.4], dst=[0, .75, 1.35, 1.95, 2.7], at=dict(up=2.2), turn=True, **Z)
     put('f_upS', 'cmu:139_18', 1.20, 4.75, aim=(0, 0), fl=True, src=[1.2, 2.0, 3.07, 3.87, 4.75], dst=[0, .5, 1.2, 1.7, 2.4], at=dict(up=2.0), turn=True, **Z)
     # 踉跄护头、侧闪护头、压低护头、被推得往前抢步、低头躲
-    put('f_guard', 'cmu:76_03', 1.0, 2.4); put('f_guardS', 'cmu:76_03', 3.6, 5.0); put('f_duck', 'cmu:76_03', 6.5, 8.1); put('f_trip', 'cmu:22_12', 0, 1.5); put('f_dodge', 'accad:Male2_E21_DuckLeft', .75, 1.75)
+    put('f_guard', 'cmu:76_03', 1.0, 2.4); put('f_guardS', 'cmu:76_03', 3.6, 5.0); put('f_duck', 'cmu:76_03', 6.5, 8.1); put('f_trip', 'cmu:22_12', 0, 1.5)
     put('f_block', 'accad:Male2_E11_BlockLeftHigh', .55, 1.6)
     # 闲置
     quiet('f_shift', 'cmu:139_02', 2.0, 6.4, arms=0.); quiet('f_look', 'accad:Male1_A4_LookAround', 9.4, 14.2, arms=0.); quiet('f_swing', 'accad:Male1_A3_SwingArms', .6, 3.6, arms=0.); quiet('f_fix', 'accad:Female1_D1_Urban', 1.0, 3.2, arms=.8, body=.5); quiet('f_cuff', 'accad:Female1_D1_Urban', 9.3, 12.4, arms=.8, body=.5); quiet('f_cold', 'cmu:80_41', 1.2, 7.9, arms=1.)

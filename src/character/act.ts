@@ -45,7 +45,7 @@ export interface Sense {
   step(x: number, z: number, g: number): void; splash(k: number): void; punch(k: number): void;
 }
 /** 身体的运动状态。只有 move 层写；feel 层可以改 vel（推一把）、可以接管（见 Feel.owns） */
-export interface Body { pos: THREE.Vector3; vel: THREE.Vector3; visY: number; heading: number; grounded: boolean; airT: number; landT: number; landV: number; hovering: boolean; energy: number; launch: number; /** 最近落地的是哪只脚 0 左 1 右 */ lastFoot: number }
+export interface Body { pos: THREE.Vector3; vel: THREE.Vector3; visY: number; heading: number; grounded: boolean; airT: number; landT: number; landV: number; hovering: boolean; energy: number; launch: number; /** 最近落地的是哪只脚 0 左 1 右 */ lastFoot: number; /** 这一步身体归受力层（被掀翻、踉跄）：施法只动上身 */ held: boolean }
 /** 双脚怎么处理：0 循环步态（con、phase） 1 站住，拉远了自己迈小步 2 按片段（plant 说哪只脚踩实） 3 不管（空中、翻滚、倒地） */
 export type FootMode = 0 | 1 | 2 | 3;
 /** 这一步要画的姿势。按 move → feel.under → cast → feel.over 的顺序接力改，前面写的后面能看到 */
@@ -61,6 +61,8 @@ export interface Out {
   x: F32;
   /** 手的坐标系：0 朝准星 1 朝身体 */
   handFree: number;
+  /** 上身要不要朝准星拧过去 0..1（施法层给） */ aim: number;
+  /** 闲置小动作要的手指：右手 拇指、四指、张开、权重，左手同样 */ fing: F32;
 }
 /** 惯性过渡：换动作时不交叉淡化，直接换源，把上一刻的姿势差和速度当成一个会衰减的偏移 */
 export class Inert {
@@ -106,7 +108,7 @@ export class Tape {
 }
 
 /** 三层共同的规矩：save/load 存够恢复现场的状态（不超过 16 个数），松开 R 时从录带里读回来接着演。不许每帧 new */
-interface Layer { save(o: F32, i: number): void; load(o: F32, i: number): void; reset(): void; stats?(): string }
+interface Layer { save(o: F32, i: number): void; load(o: F32, i: number): void; reset(): void; stats(): string }
 export const SLOT = 16;
 export interface Move extends Layer {
   /** 代替 index.ts 的 move()：读输入，改 body，调 moveCapsule。每个分步一次 */
@@ -118,6 +120,8 @@ export interface Cast extends Layer {
   pose(dt: number, s: Sense, b: Body, o: Out): void;
   /** 现在出手的是哪只手，player.hand() 照它给掌心 */
   readonly palm: 0 | 1;
+  /** 把十根手指写进骨架，正向运动学之前调 */
+  fingers(): void;
 }
 export interface Feel extends Layer {
   /** 每一小步最先调。返回 true = 这一步身体归受力层（被掀翻、爬起），move.drive 不跑，由它自己动 body */
@@ -126,6 +130,10 @@ export interface Feel extends Layer {
   under(dt: number, s: Sense, b: Body, o: Out): void;
   /** 趔趄、护头、掀翻：盖在施法上面 */
   over(dt: number, s: Sense, b: Body, o: Out): void;
+  /** 被掀翻以后已经挨着地（滑、滚、躺、爬） */
+  readonly down: boolean;
+  /** 推一把：方向 (x,z)，dv 速度变化（米/秒），d 离爆心多远 */
+  shove(s: Sense, b: Body, x: number, z: number, dv: number, d: number): void;
 }
 /** 造层时拿到的东西。cut 告诉惯性过渡这一步换了源 */
 export interface Kit { ctx: Ctx; rig: Rig; cut(hl?: number): void }

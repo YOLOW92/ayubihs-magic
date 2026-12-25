@@ -41,9 +41,9 @@ export function createFeel(kit: Kit): Feel | null {
   /** 有碎块飞着的时候才查身边：一秒十次 */
   function debris(s: Sense, B: Body) { if (T.now > watch || T.now < probe) return; probe = T.now + .1; if (T.now - hurt < .9 || fall.on) return; at[0] = B.pos.x; at[1] = B.pos.y + 1.0; at[2] = B.pos.z; let best = 0, x = 0, z = 0; for (const q of ctx.destruction.nearbyBodies(at, 1.25, 8)) { const v = Math.hypot(q.vel[0], q.vel[1], q.vel[2]); if (v < 2.5 || q.size < .1 || q.size > 2.5) continue; const dx = at[0] - q.pos[0], dz = at[2] - q.pos[2]; if (q.vel[0] * dx + q.vel[2] * dz + (at[1] - q.pos[1]) * q.vel[1] < 0) continue; const j = clamp(q.size, .1, .8) ** 1.5 * v * 1.5; if (j > best) { best = j; const h = Math.hypot(q.vel[0], q.vel[2]); if (h > 1) { x = q.vel[0] / h; z = q.vel[2] / h; } else { const l = Math.hypot(dx, dz) || 1; x = dx / l; z = dz / l; } } } if (best > .3) { hurt = T.now; shove(s, B, x, z, Math.min(best, 3.6), 9); } }
   const still = (s: Sense, B: Body) => B.grounded && !fall.on && !stag.on && s.wx === 0 && s.wz === 0 && !s.crouch && s.busy < .05 && s.gest.name === 'idle' && Math.hypot(B.vel.x, B.vel.z) < .12 && lk < .25 && ht > 1.2 && q0 < .12 && wx * wx + wz * wz < 9;
-  const api: Feel = {
+  const api: Feel = { shove, get down() { return fall.on > 1; },
     owns(dt, s, B) {
-      if (!re) { re = s.react; re.mine = true; } const r = re.take(); if (r) shove(s, B, r.x, r.z, 9 * r.s / (1 + (r.d / 2.2) ** 2), r.d); debris(s, B);
+      if (!re) re = s.react; const r = re.take(); if (r) shove(s, B, r.x, r.z, 9 * r.s / (1 + (r.d / 2.2) ** 2), r.d); debris(s, B);
       ht += dt; { let k = 0; for (const e of quakes) { const a = T.now - e.at; if (a >= 0 && a < e.dur + .6) k = Math.max(k, e.s * smooth(0, .08, a) * (1 - smooth(e.dur * .5, e.dur + .6, a)) * (1 - smooth(8, 60, dist(e.x, e.z)))); } q0 = damp(q0, Math.min(1, k), k > q0 ? 16 : 4, dt); }
       { re.gust(B.pos.x, B.pos.y + 1.2, B.pos.z, t3); const k = Math.hypot(t3[0], t3[2]), c = k > 14 ? 14 / k : 1; wx = damp(wx, t3[0] * c, 3.2, dt); wz = damp(wz, t3[2] * c, 3.2, dt); }
       { const v = Math.hypot(B.vel.x, B.vel.z), up = fall.on ? 1 : stag.on ? .7 : v > 4 ? .85 : v > 2.6 ? .4 : 0; ex = damp(ex, up, up > ex ? .22 : .13, dt); ph += dt * (.25 + .30 * ex) * 6.2832; if (ph > 628.32) ph -= 628.32; }

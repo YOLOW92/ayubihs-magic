@@ -317,7 +317,7 @@ move 的状态机：
 hero.sh py move.py                         在 sim 上跑，产物自动取回 .run/out/hero/
 hero.sh py mocap.py sheet /content/out/hero/x.jpg cmu:16_08@0-2 accad:Male2_E4_CrossRight~    火柴人连拍，侧视加正视
 hero.sh check clip <包> <段> [角度]         片段原样穿上真模型，连拍 16 格
-hero.sh check sheet run 180 5              真状态机连拍（角度、每格几帧）。HERO=all 打开新层
+hero.sh check sheet run 180 5              真状态机连拍（角度、每格几帧）。新层默认就开着
 CK=move hero.sh check <自己的模式>          跑 check_move.ts，从 check.ts 里 import 现成的壳
 hero.sh check feet | tape | unit           贴地 | 倒流 | 底座自测
 CK=ab [HERO=all] hero.sh check ab           站、跑着施法、倒流的每帧耗时，新旧各跑几遍比中位数

@@ -36,5 +36,5 @@ export class Idle {
     const on = smooth(.05, .75, t) * (1 - smooth(2.7, 3.45, t)), cl = smooth(1.2, 1.9, t) * (1 - smooth(2.1, 2.6, t)); m.turn(p, BI.neck, 1, 0, 0, on * .22); m.turn(p, BI.head, 1, 0, 0, on * .24); m.turn(p, BI.head, 0, 1, 0, sg * on * .14); m.fk(p, b.heading); const S = r * 3, n = noise1(t * 1.7, 61) * .008; L(-sg * .05, -.255 + n, .315, 0); L(sg * .35, -1, -.1, 3); m.reach(p, r, m.P[S] + q[0], m.P[S + 1] + q[1], m.P[S + 2] + q[2], q[3], q[4], q[5], .2 * on, on); L(-sg * .55, .18, .82, 0); L(-sg * .1, .93, -.36, 3); m.palm(p, H, sg, q[0], q[1], q[2], q[3], q[4], q[5], on); this.hand(o, sg, .15 + .5 * cl, .16 + .55 * cl, .35 * (1 - cl), on); void s; void clamp; void wrap;
   }
   /** 手指：sg 1 左 -1 右；拇指、四指、张开 */
-  private hand(o: Out, sg: number, th: number, cu: number, sp: number, w: number) { const i = sg < 0 ? 24 : 27, x = o.x; x[i] += (th - x[i]) * w; x[i + 1] += (cu - x[i + 1]) * w; x[i + 2] += (sp - x[i + 2]) * w; }
+  private hand(o: Out, sg: number, th: number, cu: number, sp: number, w: number) { const i = sg < 0 ? 0 : 4, f = o.fing; f[i] = th; f[i + 1] = cu; f[i + 2] = sp; f[i + 3] = w; }
 }

@@ -126,7 +126,7 @@ export function createMove(kit: Kit): Move | null {
   const mixCon = (c: ArrayLike<number>, w: number, first = false) => { for (let i = 0; i < 4; i++) { if (first) con[i] = c[i]; else { const d = c[i] - con[i]; con[i] += (i & 1 ? d : d - Math.round(d)) * w; } } }, sl = (n: string) => R[n].speed * R[n].dur;
   /** 走、跑、侧移、后退、蹲：共用一个相位的连续混合 */
   function loco(dt: number, s: Sense, b: Body, o: Out) {
-    const v = b.vel, sp = Math.hypot(v.x, v.z), p = o.p, ha = s.yaw + Math.PI, mh = sp > .2 ? Math.atan2(v.x, v.z) : b.heading, aim = s.busy > .3 && !(grace > 0 && s.gest.name === 'idle') && s.gest.name !== 'hover' && s.gest.name !== 'guard', fast = smooth(1.9, 2.7, slow); idleT += dt;
+    const v = b.vel, sp = Math.hypot(v.x, v.z), p = o.p, ha = s.yaw + Math.PI, mh = sp > .2 ? Math.atan2(v.x, v.z) : b.heading, aim = s.busy > .3 && !(grace > 0 && s.gest.name === 'idle') && s.gest.name !== 'hover', fast = smooth(1.9, 2.7, slow); idleT += dt;
     // 朝向：平时朝行进方向；瞄准时朝准星，胯按速度往行进方向拧一部分；被推着走时不转
     if (sp > .25) {
       still = 0; if (stag > 0) hv = damp(hv, 0, 14, dt); else if (aim || cr > .5 && aim) { const ra = wrap(mh - ha), b0 = bk; if (Math.abs(ra) > 1.9) bk = true; else if (Math.abs(ra) < 1.4) bk = false; if (bk !== b0 && fast > .5) cut(.1); const rb = bk ? wrap(ra + Math.PI) : ra, a = Math.abs(ra), side = smooth(.75, 1.15, a) * (1 - smooth(2.0, 2.4, a)) * (1 - fast); spring(b, ha + rb * (.62 - .52 * side), 11, dt); } else spring(b, mh, 11, dt);
