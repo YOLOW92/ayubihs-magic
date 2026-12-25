@@ -45,11 +45,15 @@ function data(l: L, i: number, h: boolean) {
 }
 function put(l: L, i: number, grid: Uint8Array, W: Float32Array, h: boolean, hot = false) {
   data(l, i, h); const r = l.range, k = l.cur, x0 = Math.max(0, Math.floor((l.pos[0] - r + HALF) / CELL)), x1 = Math.min(GRID - 1, Math.floor((l.pos[0] + r + HALF) / CELL)), z0 = Math.max(0, Math.floor((l.pos[2] - r + HALF) / CELL)), z1 = Math.min(GRID - 1, Math.floor((l.pos[2] + r + HALF) / CELL));
-  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    const dx = Math.max(0, Math.abs((x + .5) * CELL - HALF - l.pos[0]) - CELL / 2), dz = Math.max(0, Math.abs((z + .5) * CELL - HALF - l.pos[2]) - CELL / 2), d2 = dx * dx + dz * dz; if (d2 > r * r) continue;
-    const w = k / (d2 + 4) * (1 - d2 / (r * r)), c = (z * GRID + x) * 8, g = z * GRID * 16 + x * 16; if (w < .02 && !h || w < W[c] * (hot || W[c] > HOT ? cfg.burst : cfg.cut)) continue; let s = 0; while (s < 8 && W[c + s] >= w) s++; if (s === 8) continue;
-    for (let t = 7; t > s; t--) { W[c + t] = W[c + t - 1]; grid[g + t] = grid[g + t - 1]; } W[c + s] = w; grid[g + s] = i;
-    if (hot && s === 0) for (let t = 7; t > 0 && (t >= cfg.cap || W[c + t] < w * cfg.burst); t--) { grid[g + t] = 255; W[c + t] = 0; }
+  const px = l.pos[0] + HALF, pz = l.pos[2] + HALF, rr = r * r, ir = 1 / rr, cut = cfg.cut, burst = cfg.burst, cap = cfg.cap; // 一盏远程的灯要过上千格，乱战里这段是主线程上最热的一处，写平一点
+  for (let z = z0; z <= z1; z++) {
+    const b0 = z * CELL - pz, b1 = pz - (z + 1) * CELL, dz = b0 > 0 ? b0 : b1 > 0 ? b1 : 0, zz = dz * dz; if (zz > rr) continue; let c = (z * GRID + x0) * 8 - 8, g = (z * GRID + x0) * 16 - 16;
+    for (let x = x0; x <= x1; x++) {
+      c += 8; g += 16; const a0 = x * CELL - px, a1 = px - (x + 1) * CELL, dx = a0 > 0 ? a0 : a1 > 0 ? a1 : 0, d2 = dx * dx + zz; if (d2 > rr) continue;
+      const w = k / (d2 + 4) * (1 - d2 * ir), W0 = W[c]; if (w < .02 && !h || w < W0 * (hot || W0 > HOT ? burst : cut) || W[c + 7] >= w) continue; let s = 0; while (W[c + s] >= w) s++;
+      for (let t = 7; t > s; t--) { W[c + t] = W[c + t - 1]; grid[g + t] = grid[g + t - 1]; } W[c + s] = w; grid[g + s] = i;
+      if (hot && s === 0) for (let t = 7; t > 0 && (t >= cap || W[c + t] < w * burst); t--) { grid[g + t] = 255; W[c + t] = 0; }
+    }
   }
 }
 /** 渲染前调用：按 now 求每盏灯的亮度，填贴图和网格 */

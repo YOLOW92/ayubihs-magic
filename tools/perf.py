@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """流畅度测试台：在测试显卡 上真显卡跑正式游戏，锁住显卡主频，同一机位多轮，分趟显卡计时，主线程火焰图，逐个尖峰归因。由 tools/perf.sh 调用。
-HOST=sim 时在 16 核机器上用软件显卡跑小画面：显卡数和帧间隔没有意义，只看主线程火焰图和占核，不用排测试显卡 的队。
+HOST=sim 时在 16 核机器上用软件显卡跑：显卡数和帧间隔没有意义，只看主线程和截图。step 只真画截图前十来帧（SIZE=960x540 看样子够用），pics 每个机位画十二帧。
 场景：idle 开局静止；after 接在 fight 后面，打完那一刻的废墟和火；views 固定机位巡一圈（layout.json 的 views）；walk 跑动转镜头；fight 九个法术轮着放一遍加强制连塌两栋楼；rewind 紧接 fight 倒流和重置。用逗号连写，按次序跑。模式里另有 vsync：和玩家一样按 60 帧上屏，“掉帧”是间隔超过 25 毫秒的次数，最接近真实手感。
 验收线看两样，都不受抢核影响：
  step 步进：一帧画完、等显卡交差再画下一帧，同一段放三轮，逐帧取最小。显卡按趟计时，主线程只算同步那一段。报平均、最重连续八帧、最长一帧和是谁。场景固定：静止、mess（爆炎、火龙卷、陨石、冰封碎城）、rest（其余五个）。同时在几个固定帧存 1080p 原图，两份源码能逐帧对比画质。stepflame 多放一轮，给主线程最长的帧归因；step:nop=1、stepflame:nop=1 连画图命令也换成空操作，可以放到 16 核机器上跑。
@@ -132,29 +132,31 @@ def flame(prof,r,frames):
     a,b=agg(S); idle=a.get('(idle)',0); top=lambda x,n,d: [[k,round(v/d,3)] for k,v in sorted(x.items(),key=lambda z:-z[1])[:n]]
     R={'self_ms_per_frame':top(a,45,frames),'total_ms_per_frame':top(b,70,frames),'idle_ms_per_frame':round(idle/frames,2),'spikes':[]}
     if off is not None:
-        T=[x[0] for x in S]
+        T=[x[0] for x in S]; ix=sorted(range(len(r['d'])),key=lambda i:-r['d'][i])[:60]; sel=[] # 最重的六十帧合起来看：单独一帧里谁都可能是被抢了核，六十帧里都高的才是真重
+        for i in ix: e=r['at'][i]*1000+off; sel+=S[bisect.bisect(T,e-r['d'][i]*1000):bisect.bisect(T,e)]
+        ha,hb=agg(sel); R['heavy']=[top(ha,30,len(ix)),[x for x in top(hb,60,len(ix)) if x[0]!='(root)'],round(sum(r['d'][i] for i in ix)/len(ix),1)]
         for i in sorted(range(len(r['d'])),key=lambda i:-r['d'][i])[:14]:
             if r['d'][i]<20: break
             e=r['at'][i]*1000+off; s0=e-r['d'][i]*1000; a,b=agg(S[bisect.bisect(T,s0):bisect.bisect(T,e)]); R['spikes'].append({'ms':round(r['d'][i],1),'busy':round(r['b'][i],1),'t':round((r['at'][i]-r['mark'])/1000,2),'self':top(a,9,1),'total':[x for x in top(b,26,1) if x[0]!='(root)']})
     return R
 def text(n,R):
-    L=[f"== {n} 主线程，毫秒每帧（空闲 {R['idle_ms_per_frame']}）",'-- 自身']+[f"{v:8.3f} {k}" for k,v in R['self_ms_per_frame']]+['-- 累计']+[f"{v:8.3f} {k}" for k,v in R['total_ms_per_frame']]+['-- 最长的帧']
+    L=[f"== {n} 主线程，毫秒每帧（空闲 {R['idle_ms_per_frame']}）",'-- 自身']+[f"{v:8.3f} {k}" for k,v in R['self_ms_per_frame']]+['-- 累计']+[f"{v:8.3f} {k}" for k,v in R['total_ms_per_frame']]+(['-- 最重的六十帧合计，平均 %s 毫秒，自身'%R['heavy'][2]]+[f"{v:8.3f} {k}" for k,v in R['heavy'][0]]+['-- 最重的六十帧，累计']+[f"{v:8.3f} {k}" for k,v in R['heavy'][1]] if 'heavy' in R else [])+['-- 最长的帧']
     for s in R['spikes']: L.append(f"{s['ms']} ms（忙 {s['busy']}）@{s['t']}s  自身: "+' | '.join(f'{k} {v:.1f}' for k,v in s['self'])+'\n      累计: '+' | '.join(f'{k} {v:.1f}' for k,v in s['total']))
     return '\n'.join(L)
 res={'waited_s':waited,'locked':locked,'lock_msg':(lock.stdout+lock.stderr).strip()[:160],'console':[],'runs':[]}; code=0
 names=spec['scenes']; rounds=spec.get('rounds',3); base=spec.get('query','q=high'); views=spec.get('views') or {}; W,Hh=spec.get('size',[1920,1080])
-NOP="(()=>{const P=WebGL2RenderingContext.prototype,n=()=>{};for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','drawRangeElements','clear','clearBufferfv','clearBufferfi','clearBufferiv','clearBufferuiv','blitFramebuffer','generateMipmap'])P[k]=n;const G=P.getExtension;P.getExtension=function(x){const e=G.call(this,x);if(e&&x==='WEBGL_multi_draw'){const Q=Object.getPrototypeOf(e);for(const k of Object.getOwnPropertyNames(Q))if(/^multiDraw/.test(k))Q[k]=n}return e}})()"
+NOP="(()=>{const P=WebGL2RenderingContext.prototype;for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','drawRangeElements','clear','clearBufferfv','clearBufferfi','clearBufferiv','clearBufferuiv','blitFramebuffer','generateMipmap']){const o=P[k];P[k]=function(...a){if(!window.__nop)return o.apply(this,a)}}const G=P.getExtension;P.getExtension=function(x){const e=G.call(this,x);if(e&&x==='WEBGL_multi_draw'){const Q=Object.getPrototypeOf(e);for(const k of Object.getOwnPropertyNames(Q))if(/^multiDraw/.test(k)&&!Q[k].w){const o=Q[k];Q[k]=function(...a){if(!window.__nop)return o.apply(this,a)};Q[k].w=1}}return e}})();window.__nop=%d;" # 画图命令的开关：window.__nop 为真时什么都不画
 def page(b,extra='',src=0,nop=False):
     g=b.new_page(viewport={'width':W,'height':Hh})
     g.on('console',lambda m: res['console'].append(f'[{m.type}] {m.text[:300]}') if len(res['console'])<80 and (m.type in('error','warning') or m.text.startswith('@')) and '404' not in m.text else None)
     g.on('pageerror',lambda e:res['console'].append('[pageerror] '+str(e)[:300]))
-    t=time.time(); (g.add_init_script(NOP) if nop else None); g.goto(f'http://127.0.0.1:{port}/{src}/index.html?test=1&{base}{extra}'); g.wait_for_function('window.__game&&window.__game.ready',timeout=900000 if soft else 240000)
+    t=time.time(); (g.add_init_script(NOP%(1 if nop is True else 0)) if nop else None); g.goto(f'http://127.0.0.1:{port}/{src}/index.html?test=1&{base}{extra}'); g.wait_for_function('window.__game&&window.__game.ready',timeout=900000 if soft else 240000)
     if spec.get('tiny',True): g.add_style_tag(content='canvas{width:32px!important;height:18px!important}') # 照样按 1080p 画，只是贴到页面上时缩成邮票：无界面 Chrome 每帧要把整屏读回内存，白占 4 毫秒处理器，真机没有这一步
     res.setdefault('ready_s',round(time.time()-t,1)); (None if 'mute' in extra+base else g.keyboard.press('F9')); g.wait_for_timeout(3000); g.evaluate(JS); return g
-STEP=r"""async([seq,tail,idle,shots])=>{ const g=__game,P=g.ctx.player,R=g.ctx.render,GT=R.gpu,cv=R.renderer.domElement,out=[],pics={},I=R.renderer.info.render,NM=['blast','quake','gravity','lightning','wind','frost','firestorm','shatter','meteor']; g.stepMode(true);
+STEP=r"""async([seq,tail,idle,shots,soft])=>{ const g=__game,P=g.ctx.player,R=g.ctx.render,GT=R.gpu,cv=R.renderer.domElement,out=[],pics={},I=R.renderer.info.render,NM=['blast','quake','gravity','lightning','wind','frost','firestorm','shatter','meteor']; g.stepMode(true);
  const face=(tx,ty,tz)=>{ const dx=tx-P.pos.x,dz=tz-P.pos.z; P.yaw=Math.atan2(-dx,-dz); P.pitch=Math.atan2(ty-P.pos.y-1.6,Math.hypot(dx,dz)); };
  const T=[[-36,6,-30],[-36,2,-30],[-20,1,-16],[-10,12,-30],[-24,1,-18],[-36,3,-30],[-40,2,-26],[-58,3,-24],[-58,8,-24]],H=[.1,.1,2.2,.1,2.4,1.8,2.4,1.5,1.5];
- const at=[],mark=window.__sync(); let ev='';const one=async()=>{ for(const k in GT.sum) GT.sum[k]=0; const n=out.length,hot=window.__dgAt?.includes(n); if(hot) window.__dg=[]; const a=performance.now(),p=g.step(1),b=performance.now()-a; if(hot){ window.__dgOut[n]=window.__dg; window.__dg=null; } if(shots.includes(n)) pics[n]=cv.toDataURL('image/jpeg',.92); await p; const w=performance.now()-a; for(let i=0;i<40;i++){ await new Promise(r=>setTimeout(r,i<3?0:1)); GT.poll(); if(!GT.q.length) break; } at.push(a+b); const o={t:+g.ctx.time.now.toFixed(2),cpu:+b.toFixed(2),phys:+(w-b).toFixed(1),tri:I.triangles/1000|0,draw:I.calls}; if(ev){o.ev=ev;ev='';} let s=0; for(const k in GT.sum){ if(GT.sum[k]>.03) o[k]=+GT.sum[k].toFixed(2); s+=GT.sum[k]; } o.sum=+s.toFixed(2); out.push(o); };
+ const at=[],mark=window.__sync(); let ev='';const one=async()=>{ for(const k in GT.sum) GT.sum[k]=0; const n=out.length; if(soft) window.__nop=!shots.some(s=>n>=s-12&&n<=s); /* 软件渲染太慢，只真画截图前十来帧 */ const hot=window.__dgAt?.includes(n); if(hot) window.__dg=[]; const a=performance.now(),p=g.step(1),b=performance.now()-a; if(hot){ window.__dgOut[n]=window.__dg; window.__dg=null; } if(shots.includes(n)) pics[n]=cv.toDataURL('image/jpeg',.92); await p; const w=performance.now()-a; for(let i=0;i<40;i++){ await new Promise(r=>setTimeout(r,i<3?0:1)); GT.poll(); if(!GT.q.length) break; } at.push(a+b); const o={t:+g.ctx.time.now.toFixed(2),cpu:+b.toFixed(2),phys:+(w-b).toFixed(1),tri:I.triangles/1000|0,draw:I.calls}; if(ev){o.ev=ev;ev='';} let s=0; for(const k in GT.sum){ if(GT.sum[k]>.03) o[k]=+GT.sum[k].toFixed(2); s+=GT.sum[k]; } o.sum=+s.toFixed(2); out.push(o); };
  g.key('Backspace',true); await g.step(1); g.key('Backspace',false); await g.step(30); if(seq.length) P.pos.set(-14,g.ctx.destruction.groundHeight(-14,-8),-8); await g.step(10); for(let k=0;k<4;k++){ await new Promise(r=>setTimeout(r,30)); GT.poll(); }
  for(let k=0;k<idle;k++) await one();
  for(const i of seq){ face(...T[i]); g.key('Digit'+(i+1),true); for(let k=0;k<5;k++) await one(); g.key('Digit'+(i+1),false); await one(); ev=NM[i]+'按'; g.mouse('left',true); for(let k=0;k<H[i]*60;k++) await one(); if(i===2) face(-36,8,-30); ev=NM[i]+'放'; g.mouse('left',false); for(let k=0;k<tail*60;k++) await one(); }
@@ -194,11 +196,11 @@ try:
             if mode.split(':')[0] in('step','stepflame'): # 步进：显卡分趟和主线程同步段，都不受抢核影响
                 if g: g.close(); g=None
                 if not free: b.close(); free=True; b=launch(True)
-                more=mode.partition(':')[2]; g=page(b,'&prof'+('&'+more if more else ''),src,'nop' in more); (g.evaluate(AGAIN) if 'again' in more else None)
+                more=mode.partition(':')[2]; g=page(b,'&prof'+('&'+more if more else ''),src,True if 'nop' in more else 'soft' if soft else False); (g.evaluate(AGAIN) if 'again' in more else None)
                 for n in [x for x in names if x in SCN] or ['idle','mess']:
                     seq,tail,idle,shots=SCN[n]; tag=f"{who}step-{n}{'+'+more if more else ''}"; R=[]; info=[]
-                    for turn in range(spec.get('steprounds',3)): # 同一段重放几轮。每一帧做的事都一样，逐帧取各轮最小的那次：被抢核、显卡进程饿着的那几帧就筛掉了
-                        t0=time.time(); c0=cpu(); r=g.evaluate(STEP,[seq,tail,idle,shots if turn==0 and not more else []]); c1=cpu(); o=r['out']; R.append(o); w=(time.time()-t0)*1000; x={k:c1[k]-c0.get(k,0) for k in c1}
+                    for turn in range(1 if soft and 'nop' not in more else spec.get('steprounds',3)): # 同一段重放几轮。每一帧做的事都一样，逐帧取各轮最小的那次：被抢核、显卡进程饿着的那几帧就筛掉了
+                        t0=time.time(); c0=cpu(); r=g.evaluate(STEP,[seq,tail,idle,shots if turn==0 and (not more or soft) else [],soft and 'nop' not in more]); c1=cpu(); o=r['out']; R.append(o); w=(time.time()-t0)*1000; x={k:c1[k]-c0.get(k,0) for k in c1}
                         info.append({'clock':clock(t0,time.time()),'other':round(max(0,x['_别人'])/w*50),'main_cpu':round(x['主线程']/len(o),2),'gpuproc_cpu':round(x['显卡进程']/len(o),2),'sec':round(w/1000)})
                         for k,v in r['pics'].items(): open(f'{out}/{tag}-{int(k):04d}.jpg','wb').write(base64.b64decode(v.split(',')[1]))
                     o=[]
@@ -207,7 +209,7 @@ try:
                         for k in ks: x[k]=min(f.get(k,0) for f in fs) if sum(k in f for f in fs)==len(fs) else b_.get(k,0)
                         x['sum']=round(sum(x[k] for k in ks),2); o.append({**x,**({'ev':fs[0]['ev']} if 'ev' in fs[0] else {})})
                     if 'flame' in mode.split(':')[0]: # 再放一轮开着采样，给主线程最长的十几帧归因
-                        cdp=g.context.new_cdp_session(g); cdp.send('Profiler.enable'); cdp.send('Profiler.setSamplingInterval',{'interval':200}); cdp.send('Profiler.start'); r=g.evaluate(STEP,[seq,tail,idle,[]]); r['d']=[x['cpu'] for x in r['out']]; r['b']=r['d']; F=flame(cdp.send('Profiler.stop')['profile'],r,len(r['d'])); L=text('步进 '+n,F).split('-- 最长的帧'); ix=sorted(range(len(r['d'])),key=lambda i:-r['d'][i])[:14]
+                        cdp=g.context.new_cdp_session(g); cdp.send('Profiler.enable'); cdp.send('Profiler.setSamplingInterval',{'interval':200}); cdp.send('Profiler.start'); r=g.evaluate(STEP,[seq,tail,idle,[],False]); r['d']=[x['cpu'] for x in r['out']]; r['b']=r['d']; F=flame(cdp.send('Profiler.stop')['profile'],r,len(r['d'])); L=text('步进 '+n,F).split('-- 最长的帧'); ix=sorted(range(len(r['d'])),key=lambda i:-r['d'][i])[:14]
                         open(f'{out}/{who}flame-step-{n}.txt','w').write(L[0]+'-- 最长的帧：'+' '.join(f"{r['d'][i]:.0f}@{after(r['out'],i)}" for i in ix)+L[1])
                     json.dump(o,open(f'{out}/{tag}.json','w')); G=heavy(o,'sum'); M=heavy(o,'cpu'); P=defaultdict(float); m=G[2]
                     for x in o:
@@ -219,7 +221,7 @@ try:
                 g.close(); g=None; continue
             if mode.split(':')[0]=='drawgpu':
                 if g: g.close(); g=None
-                more=mode.partition(':')[2]; g=page(b,'&'+more if more else '',src); g.evaluate(DRAWGPU,spec.get('drawat') or [60,250,520,760,900,1000,1290,1400]); g.evaluate(STEP,[*SCN['mess'][:2],0,[]]); O=g.evaluate(DRAWOUT); L=[]
+                more=mode.partition(':')[2]; g=page(b,'&'+more if more else '',src); g.evaluate(DRAWGPU,spec.get('drawat') or [60,250,520,760,900,1000,1290,1400]); g.evaluate(STEP,[*SCN['mess'][:2],0,[],False]); O=g.evaluate(DRAWOUT); L=[]
                 for k,v in O.items():
                     A=defaultdict(lambda:[0,0.])
                     for w,n_,m_,t_ in v: x=A[(w,n_,m_)]; x[0]+=1; x[1]+=t_
@@ -230,7 +232,7 @@ try:
                 more=mode.partition(':')[2]; g=page(b,'&'+more if more else '',src); g.evaluate('()=>{__game.stepMode(true);document.documentElement.style.cursor="none"}')
                 json.dump(g.evaluate('__game.ctx.lights.list.map(l=>[...l.pos,l.intensity,l.range,...l.color,l.duration===Infinity?1:0,l.cos,l.dir?1:0])'),open(f'{out}/{who}lights.json','w'))
                 for k,v in {**views,**(spec.get('pics') or {})}.items():
-                    u=g.evaluate("async c=>{const g=__game,cv=g.ctx.render.renderer.domElement;g.cam=c;await g.step(28);const p=g.step(1),u=cv.toDataURL('image/jpeg',.93);await p;return u}",v); open(f"{out}/{who}pic{'+'+more if more else ''}-{k}.jpg",'wb').write(base64.b64decode(u.split(',')[1]))
+                    u=g.evaluate("async c=>{const g=__game,cv=g.ctx.render.renderer.domElement;g.cam=c;await g.step(NN);const p=g.step(1),u=cv.toDataURL('image/jpeg',.93);await p;return u}".replace('NN','12' if soft else '28'),v); open(f"{out}/{who}pic{'+'+more if more else ''}-{k}.jpg",'wb').write(base64.b64decode(u.split(',')[1]))
                 g.close(); g=None; continue
             if mode.split(':')[0]=='draws': # 开局机位连走四帧，列出每一笔绘制：画到多宽的缓冲、谁、什么材质、多少三角形、主线程多少毫秒
                 if g: g.close()
