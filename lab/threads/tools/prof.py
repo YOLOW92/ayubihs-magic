@@ -2,7 +2,7 @@
 """多核账本的采样器（在云上跑，由 run.sh 调用）：prof.py <打包目录> <输出目录> <spec.json>
 每一遍：开新浏览器 → 从导航开始采主线程、同时每 50 毫秒记一次各线程占核 → ready → 静止、乱战、倒流各采一段。
 乱战脚本直接取 tools/perf.py 里那份，和 docs/PERF.md 的数同一套动作。原始 .cpuprofile 全留着，归类在 split.py 做。
-spec：{soft, size:[w,h], query, reps, scenes:[…], iso:true 带 COOP/COEP, args:[附加浏览器参数], cores:"0-7" 限核, vsync:true 按屏幕刷新, eval:载入后在页面里跑一段，结果存 eval-*.json}
+spec：{soft, size:[w,h], query, reps, scenes:[…], iso:true 带 COOP/COEP, args:[附加浏览器参数], cores:"0-7" 限核, vsync:true 按屏幕刷新, eval:载入后在页面里跑一段，结果存 eval-*.json, variants:[{name,iso,query}] 几种开法轮流跑，每遍次序往后错一位}
 只量载入（scenes 是空的）时自动按屏幕刷新：不限帧率的话，加载画面的进度条动画会让合成线程空转，白吃两核机器的四分之一。"""
 import sys,json,time,os,re,threading,http.server,functools,fcntl
 from collections import defaultdict
@@ -51,17 +51,18 @@ def merge(a,b):
     return o
 res=[]
 with sync_playwright() as p:
-    for rep,root in enumerate([d for _ in range(spec.get('reps',1)) for d in (spec.get('dists') or [root])]): # dists：几份打包轮流跑，一遍轮完再来一遍
-        W,Hh=spec.get('size',[1920,1080]); b=p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,ignore_default_args=['--disable-gpu'],args=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu',*(['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if soft else ['--use-gl=angle','--use-angle=gl-egl']),'--mute-audio','--autoplay-policy=no-user-gesture-required',*([] if spec.get('vsync') or spec.get('scenes')==[] else ['--disable-frame-rate-limit','--disable-gpu-vsync']),*spec.get('args',[])])
+    V=spec.get('variants') or [{}]; runs=[(d,V[(i+k)%len(V)]) for k in range(spec.get('reps',1)) for d in (spec.get('dists') or [root]) for i in range(len(V))]; base=dict(spec)
+    for rep,(root,var) in enumerate(runs): # dists：几份打包轮流跑，一遍轮完再来一遍
+        spec.clear(); spec.update({**base,**var}); W,Hh=spec.get('size',[1920,1080]); b=p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,ignore_default_args=['--disable-gpu'],args=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu',*(['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if soft else ['--use-gl=angle','--use-angle=gl-egl']),'--mute-audio','--autoplay-policy=no-user-gesture-required',*([] if spec.get('vsync') or spec.get('scenes')==[] else ['--disable-frame-rate-limit','--disable-gpu-vsync']),*spec.get('args',[])])
         g=b.new_page(viewport={'width':W,'height':Hh}); c=g.context.new_cdp_session(g); log=[]; g.on('console',lambda m:log.append(m.text[:300]) if m.type in('error','warning') or m.text.startswith('@') else None); g.on('pageerror',lambda e:log.append('ERR '+str(e)[:300]))
         c.send('Profiler.enable'); c.send('Profiler.setSamplingInterval',{'interval':1000}); g.goto(U+spec.get('query','test=1&warm=1&seed=7&q=high'),wait_until='commit'); c.send('Profiler.start'); w=Watch(); t0=time.time(); s0=stat(); w.start()
         g.wait_for_function('window.__game&&window.__game.ready',timeout=900000,polling=100); t1=time.time(); s1=stat(); w.on=False
         info=g.evaluate("()=>({now:performance.now(),wall:Date.now(),iso:self.crossOriginIsolated,hc:navigator.hardwareConcurrency,marks:performance.getEntriesByType('mark').map(m=>[m.name,m.startTime]),res:performance.getEntriesByType('resource').map(r=>[r.name.split('/').slice(-2).join('/'),Math.round(r.startTime),Math.round(r.responseEnd),r.decodedBodySize])})")
         P=c.send('Profiler.stop')['profile']; json.dump(P,open(f'{out}/load-{rep}.cpuprofile','w')); mine=sum(sum(v[0] for v in r[1].values()) for r in w.rows)
-        json.dump({'root':root,'info':info,'rows':w.rows,'t0':t0,'wall':round(t1-t0,2),'load':[s0[2],s1[2]],'others_cores':round((s1[0]-s0[0]-mine)/1000/(t1-t0),2)},open(f'{out}/load-{rep}.json','w')); print(f'第 {rep} 遍 {root} 载入 {t1-t0:.1f} 秒 别人占 {(s1[0]-s0[0]-mine)/1000/(t1-t0):.1f} 核 隔离 {info["iso"]}',flush=True)
+        json.dump({'root':root,'variant':var.get('name'),'info':info,'rows':w.rows,'t0':t0,'wall':round(t1-t0,2),'load':[s0[2],s1[2]],'others_cores':round((s1[0]-s0[0]-mine)/1000/(t1-t0),2)},open(f'{out}/load-{rep}.json','w')); print(f'第 {rep} 遍 {root} 载入 {t1-t0:.1f} 秒 别人占 {(s1[0]-s0[0]-mine)/1000/(t1-t0):.1f} 核 隔离 {info["iso"]}',flush=True)
         if spec.get('eval'): ev=g.evaluate(spec['eval']); json.dump({'root':root,'eval':ev},open(f'{out}/eval-{rep}.json','w'),ensure_ascii=False)
         g.add_style_tag(content='canvas{width:32px!important;height:18px!important}'); g.wait_for_timeout(2500); g.evaluate(JS); c.send('Profiler.setSamplingInterval',{'interval':250}); g.evaluate("__S.idle.s=6")
         for s in spec.get('scenes',['idle','fight','rewind']):
             c.send('Profiler.start'); a=threads(); s0=stat(); t0=time.time(); r=g.evaluate('([n])=>__bench(__S[n].s,__S[n].go)',[s]); t1=time.time(); z=threads(); s1=stat(); P=c.send('Profiler.stop')['profile']; json.dump(P,open(f'{out}/{s}-{rep}.cpuprofile','w')); T=merge(a,z); n=len(r['d']); mine=sum(T.values())
-            o={'scene':s,'rep':rep,'frames':n,'wall':round(t1-t0,2),'main_avg':round(sum(r['b'])/n,2),'frame_avg':round(sum(r['d'])/n,2),'cpu':{k:round(v/n,3) for k,v in sorted(T.items(),key=lambda x:-x[1]) if v/n>.05},'others_cores':round((s1[0]-s0[0]-mine)/1000/(t1-t0),2),'stats':r['stats'],'log':log[-6:]}; res.append(o); json.dump(res,open(f'{out}/run.json','w'),ensure_ascii=False,indent=1); print(s,n,'帧 主线程占核',o['cpu'].get('页面/主'),'别人',o['others_cores'],'核',flush=True)
+            o={'scene':s,'rep':rep,'variant':var.get('name'),'frames':n,'wall':round(t1-t0,2),'main_avg':round(sum(r['b'])/n,2),'frame_avg':round(sum(r['d'])/n,2),'cpu':{k:round(v/n,3) for k,v in sorted(T.items(),key=lambda x:-x[1]) if v/n>.05},'others_cores':round((s1[0]-s0[0]-mine)/1000/(t1-t0),2),'stats':r['stats'],'log':log[-6:]}; res.append(o); json.dump(res,open(f'{out}/run.json','w'),ensure_ascii=False,indent=1); print(s,n,'帧 主线程占核',o['cpu'].get('页面/主'),'别人',o['others_cores'],'核',flush=True)
         json.dump(log,open(f'{out}/log-{rep}.json','w'),ensure_ascii=False,indent=1); b.close()

@@ -1,0 +1,112 @@
+{
+ "旧服务器": {
+  "iso": false,
+  "sab": false,
+  "文件": {
+   "avif": true,
+   "bin": true,
+   "glb": true,
+   "json": true,
+   "opus": true,
+   "png": true,
+   "wasm": true,
+   "webp": true
+  },
+  "图片": 2048,
+  "模块线程": {
+   "iso": false,
+   "sab": false
+  },
+  "拼出来的线程": {
+   "iso": false,
+   "ok": true
+  },
+  "声音": true,
+  "done": true,
+  "记录": [],
+  "没加载成": []
+ },
+ "只加头、网址不变": {
+  "iso": true,
+  "sab": true,
+  "文件": {
+   "avif": true,
+   "bin": true,
+   "glb": true,
+   "json": true,
+   "opus": true,
+   "png": true,
+   "wasm": true,
+   "webp": true
+  },
+  "图片": 2048,
+  "模块线程": "失败 线程没起来",
+  "拼出来的线程": {
+   "iso": true,
+   "ok": true
+  },
+  "声音": true,
+  "done": true,
+  "记录": [],
+  "没加载成": [
+   [
+    "assets/w.js",
+    "net::ERR_BLOCKED_BY_RESPONSE"
+   ]
+  ]
+ },
+ "加头、网址也换": {
+  "iso": true,
+  "sab": true,
+  "文件": {
+   "avif": true,
+   "bin": true,
+   "glb": true,
+   "json": true,
+   "opus": true,
+   "png": true,
+   "wasm": true,
+   "webp": true
+  },
+  "图片": 2048,
+  "模块线程": {
+   "iso": true,
+   "sab": true
+  },
+  "拼出来的线程": {
+   "iso": true,
+   "ok": true
+  },
+  "声音": true,
+  "done": true,
+  "记录": [],
+  "没加载成": []
+ },
+ "再开一次（全走缓存）": {
+  "iso": true,
+  "sab": true,
+  "文件": {
+   "avif": true,
+   "bin": true,
+   "glb": true,
+   "json": true,
+   "opus": true,
+   "png": true,
+   "wasm": true,
+   "webp": true
+  },
+  "图片": 2048,
+  "模块线程": {
+   "iso": true,
+   "sab": true
+  },
+  "拼出来的线程": {
+   "iso": true,
+   "ok": true
+  },
+  "声音": true,
+  "done": true,
+  "记录": [],
+  "没加载成": []
+ }
+}

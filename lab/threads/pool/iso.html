@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><title>iso</title><link rel=icon href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"><link rel=stylesheet href=assets/a.css><script type=module>
+// 两个响应头对现有几种加载方式有没有影响：由 iso.py 打开
+const R = window.R = { iso: crossOriginIsolated, sab: typeof SharedArrayBuffer !== 'undefined' }, say = async (k, f) => { try { R[k] = await Promise.race([f(), new Promise((_, n) => setTimeout(() => n(new Error('没回应')), 8000))]); } catch (e) { R[k] = '失败 ' + (e?.message ?? e); } }, ask = w => new Promise((ok, no) => { w.onmessage = e => ok(e.data); w.onerror = e => no(new Error('线程没起来')); w.postMessage(1); });
+await say('文件', async () => { const o = {}; for (const f of await (await fetch('assets/list.json')).json()) { const r = await fetch('assets/' + f); o[f.split('.').pop()] = r.ok && (await r.arrayBuffer()).byteLength > 0; } return o; });
+await say('图片', async () => { const i = new Image(); i.src = 'assets/' + (await (await fetch('assets/list.json')).json()).find(f => /avif|webp|png|jpg/.test(f)); await i.decode(); return i.naturalWidth; });
+await say('模块线程', () => ask(new Worker(new URL('assets/w.js', location.href), { type: 'module' })));
+await say('拼出来的线程', () => ask(new Worker(URL.createObjectURL(new Blob([`onmessage=async()=>{const r=await fetch('${new URL('assets/list.json', location.href)}');postMessage({iso:self.crossOriginIsolated,ok:r.ok})}`], { type: 'text/javascript' }))))); // three 的 KTX2 读取器就是这么开的
+await say('声音', async () => { const c = new OfflineAudioContext(1, 128, 48000); await c.audioWorklet.addModule('assets/aw.js'); return true; });
+R.done = true;
+</script>
