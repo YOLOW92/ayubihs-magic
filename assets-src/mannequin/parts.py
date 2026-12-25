@@ -96,6 +96,9 @@ class Gar:
     def level(s, n, rim=True):
         """整件先减面（带着版型坐标），再从减完的边界长出折边和里子，最后才按件裁开，所以各级都不露缝"""
         b = simpS(s.base(s.uv), n)
+        # 肩头、后背上沿朝天的面，绕身体的贴图坐标会把织纹拉成条：改成俯视投影，拆点
+        A_, B_, C_ = (b['X'][b['t'][:, q]] for q in range(3)); fn = norm(np.cross(B_ - A_, C_ - A_)); up_ = np.abs(fn[:, 1]) > .62
+        if up_.any(): q = b['t'][up_].ravel(); n0 = len(b['v']); b = dict(b, **{a: np.vstack([b[a], b[a][q]]) for a in KEYS}); b['uv'][n0:] = np.c_[b['X'][q][:, 0] + .9, b['X'][q][:, 2] + 1.2]; t_ = b['t'].copy(); t_[up_] = n0 + np.arange(len(q)).reshape(-1, 3); b['t'] = t_
         for f, zn in s.zones:
             a, c = split(b, f(b['X'])); a['z'][:, 0] = ZONE[zn]; b = scat([a, c])
         o = [b]; s.last = b
