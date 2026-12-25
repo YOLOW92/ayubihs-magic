@@ -16,7 +16,9 @@ def train_st():
     planes = lambda k: [(np.array([0, 1., 0]), TOPY), (np.array([0, 1., 0]), FL), (np.array([0, 0, 1.]), DZ[k])] + ([(np.array([0, 0, 1.]), math.copysign(CABZ, DZ[k]))] if k in (0, 3) else [])
     for k, n in enumerate(SEG):
         for c in raw(n):
-            P = c.pts(); lo, hi = P.min(0), P.max(0); big = (hi - lo).max() > 1.0 or not c.body
+            P = c.pts(); lo, hi = P.min(0), P.max(0)
+            if max(hi[2], -lo[2]) > 9.92: c.body = False   # 车钩伸在外面，不算进碰撞盒，不然两节车互相顶
+            big = (hi - lo).max() > 1.0 or not c.body
             if c.convex or not big: G.setdefault(key(k, (lo + hi) / 2), []).append(c); continue
             fs = c.f
             for nn, o in planes(k): fs = splitf(fs, nn, [o])
@@ -37,20 +39,23 @@ def train_st():
     for e, k in (('end_f', 3), ('end_b', 0)): L(e, f'floor{k}', 180); L(e, f'roof{k}', 100); [L(e, f'w{s}{k}{"b" if k else "a"}', 60) for s in 'lr']
     near = lambda k, s, z: next(n for n in (f'w{s}{k}{"a" if z < DZ[k] else "b"}', f'floor{k}') if n in ids)
     at = lambda z: 0 if z < -4.925 else 1 if z < 0 else 2 if z < 4.925 else 3
-    # 窗、车头玻璃、空调、受电弓、车底、转向架：原型照搬，重新连
-    for n in ('g_w', 'g_c', 'g_endf', 'g_endb', 'bogie', 'aircon', 'panto', 'under', 'door', 'g_door'): A.protos[n] = R.protos[n]
+    # 窗、车头玻璃、空调、受电弓、车底、转向架：原型照搬，重新连。靠轨道一侧的窗和门玻璃每截并成一件：整车要控制在 60 件以内，
+    # 再多破坏模块摆放时会把它当成一大片楼，把旁边睡着的件（下一节车、栅栏）全叫醒
+    for n in ('g_w', 'bogie', 'aircon', 'panto', 'under', 'door'): A.protos[n] = R.protos[n]
+    GL = {k: [] for k in range(4)}; GE = {'end_f': raw('g_endf'), 'end_b': raw('g_endb')}
     for q in R.pieces:
         n, z = q['p'], q['t'][2]; s = 'r' if q['t'][0] > 0 else 'l'; k = at(z)
-        if n in SEG or n in ('door', 'g_door') and s == 'r': continue
+        if n in SEG or n in ('door', 'g_door') and s == 'r' or n in ('g_endf', 'g_endb'): continue
+        if n in ('g_w', 'g_c', 'g_door') and (s == 'l' or n == 'g_c'): (GL[k] if s == 'l' else GE['end_f' if z > 0 else 'end_b']).extend(c.xf(q['R'], q['t'] - q['R'] @ R.protos[n].c) for c in raw(n)); continue
         A.pieces.append(dict(q, floor=0)); i = len(A.pieces) - 1
-        if n in ('g_w', 'g_c'): own = 'end_f' if z > CABZ else 'end_b' if z < -CABZ else near(k, s, z); A.link(ids[own], i, 1.)
-        elif n in ('g_endf', 'g_endb'): A.link(ids['end_f' if n == 'g_endf' else 'end_b'], i, 1.)
-        elif n == 'door': A.link(ids[f'floor{k}'], i, 8); A.link(ids[f'roof{k}'], i, 6); ids[f'door{k}'] = i
-        elif n == 'g_door': A.link(ids[f'door{k}'], i, 1.)
+        if n == 'g_w': A.link(ids[near(k, s, z)], i, 1.)
+        elif n == 'door': A.link(ids[f'floor{k}'], i, 8); A.link(ids[f'roof{k}'], i, 6)
         elif n == 'bogie': A.link(ids[f'floor{k}'], i, 90)
         elif n == 'aircon': A.link(ids[f'roof{k}'], i, 20)
         elif n == 'panto': A.link(ids['roof3'], i, 5)
         elif n == 'under': A.link(ids['floor1'], i, 30); A.link(ids['floor2'], i, 30)
+    for k, c in GL.items(): A.proto(f'gl{k}', 'glass', 'glass', c, .1, 'none'); i = A.put(f'gl{k}'); [A.link(ids[m], i, 1.) for m in (f'wl{k}a', f'wl{k}b') if m in ids]
+    for n, c in GE.items(): A.proto('g_' + n, 'glass', 'glass', c, .1, 'none'); A.link(ids[n], A.put('g_' + n), 1.)
     # 临站台一侧：门板从中缝切成两扇，压薄一点，滑开时正好藏进侧墙两层皮中间；门边补一条胶
     D, GD = raw('door'), raw('g_door'); xm = float(R.protos['door'].c[0]); e = np.array([0, 0, 1.])
     def leaf(cs, s, rubber):

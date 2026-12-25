@@ -4,6 +4,7 @@ st_bench 四联椅、st_fence 固定栅、st_endrail 站台端栏杆。原点在
 from common import *
 from rail import rail_segment
 D, H, PY, EDGE, CW = 6.6, 5.45, 8.21, 3.4, 12.11          # 桥面、横梁底、站台面、站台边、接触线
+WY = .50                                                  # 西墙实心部分高出站台面多少：矮，广场上才看得见电车的窗
 XW, XE, ROOF = 7.36, 7.30, 11.62                          # 西、东站台板的外沿；雨棚板底（外侧）
 hid = lambda c, *t: ([setattr(f, 'hide', True) for f in c.f if f.tag in t], c)[1]
 
@@ -56,7 +57,7 @@ def overhead(A, X, y0=12.0):
 def slabs(A, tag, s, xo, z0=-2., z1=2., hole=None):
     """站台板一块：混凝土板，上面一层铺装，边上留出笠石的位置，黄色点状砖和内方线"""
     f = lambda a, b: (min(s * a, s * b), max(s * a, s * b)); a, b = f(EDGE, xo); c, d = f(EDGE + .40, xo); L_ = z1 - z0; e, g = f(EDGE + .80, EDGE + 1.10); p, q = f(EDGE + 1.13, EDGE + 1.23)
-    C = [box(a, b, PY - .25, PY - .09, z0, z1, CON, 0, {'+y': ROUGH}), box(c, d, PY - .09, PY, z0, z1, PAVE, 0, o=(0, 0, 0), seed=sd(2), hide='-y').split('x', [s * (EDGE + 1.6)] + ([s * (xo - .5)] if xo > 6 else []))] + tactile(e, g, z0 + .05, z0 + .05 + .3 * int((L_ - .02) / .3), PY)
+    C = [box(a, b, PY - .25, PY - .09, z0, z1, CON, 0, {'+y': ROUGH}), box(c, d, PY - .09, PY, z0, z1, PAVE, 0, o=(0, 0, 0), seed=sd(2), hide='-y').split('x', [s * (EDGE + 1.6)] + ([s * (xo - .5)] if xo > 6 else []))] + tactile(e, g, z0 + .004, z1 - .004, PY)
     C.append(card([(p, PY + .003, z1 - .02), (q, PY + .003, z1 - .02), (q, PY + .003, z0 + .02), (p, PY + .003, z0 + .02)], PLASTIC, seed=YEL)); C[-1].f[0].A[:, 9] = .3
     nb = max(3, int((b - a) / .5)); A.proto('slab_' + tag, 'slab', 'concrete', C, 2.2, 'box', 6 if b - a > 2 else 4, [((x, PY - .15, z0 + .03), (x, PY - .15, z1 - .03)) for x in np.linspace(a + .15, b - .15, nb)] + [((a + .03, PY - .15, z), (b - .03, PY - .15, z)) for z in np.linspace(z0 + .2, z1 - .2, 7)], amp=.05, bar_r=.008)
 def platform(A, stair=False, zz=(-6, -2, 2, 6), posts=(-4, 4), end=False):
@@ -81,21 +82,21 @@ def platform(A, stair=False, zz=(-6, -2, 2, 6), posts=(-4, 4), end=False):
     P('roof', 'slab', 'steel', [corr(3.12, 7.46, -1.99, 1.99, ROOF + .06)] + [box(x - .03, x + .03, ROOF - .05, ROOF + .06, -2, 2, PAINT, 0, seed=LIGHT_, hide='+y +z -z') for x in (3.6, 5.4, 7.2)] + [box(3.02, 3.12, ROOF - .08, ROOF + .16, -2, 2, PAINT, 0, seed=GREENP)], .8, 'box', 3, mass=310, bend=22)
     P('lamp', 'prop', 'plastic', battens(2.4), .2, 'box', 2, mass=7)
     # 西墙：外皮金属板带肋、里面白砖、不锈钢压顶、窗框；上面通长玻璃。东墙：半高钢板加横肋，广告灯箱
-    y0, y1, y2 = PY - .8, PY + 1.12, PY + 2.62
+    y0, y1, y2 = PY - .8, PY + WY, PY + 2.62
     def wwall(L_):
-        a = L_ / 2; c = [box(-7.47, -7.36, y0, y1, -a, a, PANEL, 0, {'+x': TILE_W, '-x': PANEL}, seed=sd(6), o=(0, y1, -a), hide='+y').split('y', [y0 + .3, y1 - .35]), box(-7.485, -7.345, y1, y1 + .05, -a, a, CAR, .008, seed=SILV, flat='+z -z -y'), box(-7.482, -7.47, y1 - .42, y1 - .27, -a, a, PAINT, 0, seed=GREENP, hide='+x +z -z'), box(-7.375, -7.355, PY, PY + .12, -a, a, KERB, 0, hide='-x +z -z')]
+        a = L_ / 2; c = [box(-7.47, -7.36, y0, y1, -a, a, PANEL, 0, {'+x': TILE_W, '-x': PANEL}, seed=sd(6), o=(0, y1, -a), hide='+y').split('y', [y0 + .3, y1 - .35]), box(-7.46, -7.37, PY + 1.08, PY + 1.13, -a, a, CAR, .008, seed=SILV, flat='+z -z'), box(-7.485, -7.345, y1, y1 + .05, -a, a, CAR, .008, seed=SILV, flat='+z -z -y'), box(-7.482, -7.47, y1 - .34, y1 - .20, -a, a, PAINT, 0, seed=GREENP, hide='+x +z -z'), box(-7.375, -7.355, PY, PY + .12, -a, a, KERB, 0, hide='-x +z -z')]
         for f in c[0].f:
             if f.tag == '-x':
-                for v in f.A: v[9] += .42 * max(0, 1 - (v[1] - y0) / (y1 - y0)) + .1
+                for v in f.A: v[9] += .16 * max(0, 1 - (v[1] - y0) / (y1 - y0)) + .04
         n = max(1, round(L_ / 2)); return c + [box(-7.45, -7.38, y1 + .05, y2, z - .025, z + .025, PAINT, 0, seed=DARK_, hide='-y +y') for z in np.linspace(-a + .025, a - .025, n + 1)] + [box(-7.45, -7.38, y2, y2 + .06, -a, a, PAINT, 0, seed=DARK_, hide='+z -z')]
     P('wall_w', 'wall', 'tile', wwall(3.98), 1.1, 'box', 5, mass=820)
-    gl = lambda L_, k: [q.xf(t=(-7.415, y1 + .06, u)) for i in range(k) for u in (-L_ / 2 + L_ / k * (i + .5),) for q in pane(-L_ / k / 2 + .03, L_ / k / 2 - .03, 0, y2 - y1 - .07, 0, ax='x')]
+    gl = lambda L_, k: [q.xf(t=(-7.415, 0, u)) for i in range(k) for u in (-L_ / 2 + L_ / k * (i + .5),) for a, b in ((y1 + .06, PY + 1.07), (PY + 1.14, y2 - .01)) for q in pane(-L_ / k / 2 + .03, L_ / k / 2 - .03, a, b, 0, ax='x')]
     P('g_w', 'glass', 'glass', gl(3.98, 2), .1, 'none')
     ew = [box(7.33, 7.41, PY - .24, PY + 2.0, 0, 3.87, PANEL, 0, seed=sd(2)).split('y', [PY + .3]), box(7.30, 7.43, PY + 2.0, PY + 2.05, 0, 3.87, PAINT, 0, seed=DARK_)] + [box(7.31, 7.33, PY + .03, PY + 2.0, z - .03, z + .03, PAINT, 0, seed=DARK_, hide='+x -y +y') for z in (.03, 1.93, 3.84)]
     P('wall_e', 'wall', 'steel', ew, .8, 'box', 3, mass=240, bend=16)
     q = lambda f: [c.xf(rot('y', -90), (7.30, PY + .62, 1.0)) for c in ad(1.76, .44 * 1.76 / 1.6 + .02, S(f, .75), fr=.03)]
     P('ad_e1', 'sign', 'plastic', q('h_english') + [c.xf(t=(0, 0, 1.87)) for c in q('h_kissa')], .4, 'box', 2, mass=38); P('ad_e2', 'sign', 'plastic', q('h_vintage') + [c.xf(t=(0, 0, 1.87)) for c in q('h_dental')], .4, 'box', 2, mass=38)
-    wp = lambda f, z, w=.62, e=.75: [c.xf(rot('y', 90), (-7.36, PY - .02 + .10, z)) for c in ad(w, w * 1.64, S(f, e), t=.05)]
+    wp = lambda f, z, w=.62, e=.75: [c.xf(rot('y', 90), (-7.36, PY - .02 + .10, z)) for c in ad(w, w * 1.64, S(f, e), t=.05) + [box(-w / 2, w / 2, 0, w * 1.64, -.012, 0, PANEL, 0, seed=sd(4), hide='+z')]]
     P('ad_w1', 'sign', 'plastic', wp('p_travel', -.5) + wp('p_movie', .5), .4, 'box', 2, mass=24); P('ad_w2', 'sign', 'plastic', wp('p_timetable', -.5, e=.5) + wp('p_map', .5, e=.5), .4, 'box', 2, mass=24)
     # 站名牌（挂在雨棚下、柱列里侧）、发车标（横挂在站台中间，两面；会变的字由 platform.ts 盖一层）、柱上的小件
     ny = PY + 2.35; hang = lambda x0, x1, z0, z1, y: [box(x - .012, x + .012, y, ROOF - .02, z - .012, z + .012, PAINT, 0, seed=DARK_, hide='+y -y') for x, z in ((x0, z0), (x1, z1))]
@@ -141,9 +142,9 @@ def st_via(name='st_via', stair=False):
         # 门洞这一段西墙：4 到 5.9 留墙，门洞两侧不锈钢框，过梁，跨缝盖板
         P('jamb', 'wall', 'steel', [box(-7.49, -7.34, PY - .02, PY + 2.62, z - .06, z + .06, CAR, .006, seed=SILV) for z in (5.94, 7.93)] + [box(-7.49, -7.34, PY + 2.30, PY + 2.68, 5.88, 7.99, PANEL, .006, seed=sd(6)), box(-7.335, -7.33, PY + 2.36, PY + 2.62, 6.1, 7.8, PLASTIC, 0, {'+x': sub('h_led', 0, 0, .49, .5, 0)} and {}, seed=GREEN), text('西口', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 6.6)), text('↓', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 7.3))], 1., 'box', 3, mass=190)
         P('sill', 'prop', 'steel', [box(-7.62, -7.34, PY - .25, PY + .006, 6.0, 7.87, CAR, .003, seed=SILV)], 1., 'box', 0, mass=60)
-        a = 1.88; y0, y1 = PY - .8, PY + 1.12
-        P('wall_s', 'wall', 'tile', [box(-7.47, -7.36, y0, y1, 4.01, 4.01 + a, PANEL, .008, {'+x': TILE_W, '+y': GALV}, flat='+z -z', seed=sd(6), o=(0, y1, 4.)).split('y', [y0 + .3, y1 - .35]), box(-7.485, -7.345, y1, y1 + .05, 4.01, 4.01 + a, CAR, .008, seed=SILV), box(-7.482, -7.47, y1 - .42, y1 - .27, 4.01, 4.01 + a, PAINT, 0, seed=GREENP, hide='+x'), box(-7.45, -7.38, y1 + 1.5, y1 + 1.56, 4.01, 4.01 + a, PAINT, 0, seed=DARK_)] + [box(-7.45, -7.38, y1 + .05, y1 + 1.5, z - .025, z + .025, PAINT, 0, seed=DARK_) for z in (4.04, 4.01 + a - .03)], 1.1, 'box', 4, mass=390)
-        P('g_s', 'glass', 'glass', [q.xf(t=(-7.415, y1 + .06, 4.01 + a / 2)) for q in pane(-a / 2 + .06, a / 2 - .06, 0, 1.43, 0, ax='x')], .1, 'none')
+        a = 1.88; y0, y1, y2 = PY - .8, PY + WY, PY + 2.62
+        P('wall_s', 'wall', 'tile', [box(-7.47, -7.36, y0, y1, 4.01, 4.01 + a, PANEL, .008, {'+x': TILE_W, '+y': GALV}, flat='+z -z', seed=sd(6), o=(0, y1, 4.)).split('y', [y0 + .3, y1 - .35]), box(-7.485, -7.345, y1, y1 + .05, 4.01, 4.01 + a, CAR, .008, seed=SILV), box(-7.482, -7.47, y1 - .34, y1 - .20, 4.01, 4.01 + a, PAINT, 0, seed=GREENP, hide='+x'), box(-7.46, -7.37, PY + 1.08, PY + 1.13, 4.01, 4.01 + a, CAR, .008, seed=SILV), box(-7.45, -7.38, y2, y2 + .06, 4.01, 4.01 + a, PAINT, 0, seed=DARK_)] + [box(-7.45, -7.38, y1 + .05, y2, z - .025, z + .025, PAINT, 0, seed=DARK_) for z in (4.04, 4.01 + a - .03)], 1.1, 'box', 4, mass=390)
+        P('g_s', 'glass', 'glass', [q.xf(t=(-7.415, 0, 4.01 + a / 2)) for u, v in ((y1 + .06, PY + 1.07), (PY + 1.14, y2 - .01)) for q in pane(-a / 2 + .06, a / 2 - .06, u, v, 0, ax='x')], .1, 'none')
         # 楼梯洞三面的栏板：腰壁加玻璃，朝西的到 5.8 为止，留出上来的口
         lo = lambda l: [box(-.05, .05, PY - .26, PY + .34, -l / 2, l / 2, PANEL, .006, seed=sd(6)), box(-.03, .03, PY + 1.08, PY + 1.13, -l / 2, l / 2, CAR, .012, seed=SILV)] + [box(-.02, .02, PY + .34, PY + 1.08, z - .02, z + .02, CAR, 0, seed=SILV, hide='+y -y') for z in np.linspace(-l / 2 + .02, l / 2 - .02, max(2, round(l / 1.1) + 1))]
         lg = lambda l: [k.xf(t=(0, PY + .36, u)) for n in (max(1, round(l / 1.1)),) for i in range(n) for u in (-l / 2 + l / n * (i + .5),) for k in pane(-l / n / 2 + .04, l / n / 2 - .04, 0, .70, 0, ax='x')]
@@ -185,7 +186,14 @@ def st_endrail():
     A = Asset('st_endrail'); l = 1.78; c = [tube([(-l, y, 0), (l, y, 0)], r, 6, PAINT, WHT) for y, r in ((1.30, .022), (.14, .014))] + [tube([(x, .14, 0), (x, 1.30, 0)], .010, 4, PAINT, WHT, ends=False) for x in np.linspace(-l, l, 30)] + [k for x in (-l, 0, l) for k in (box(x - .025, x + .025, .012, 1.3, -.025, .025, PAINT, 0, seed=WHT, hide='-y'), box(x - .07, x + .07, 0, .012, -.2, .2, PAINT, 0, seed=DARK_, hide='-y'))]
     c += [box(-.5, .5, .66, 1.04, .024, .034, PLASTIC, 0, {'-z': PAINT}, seed=WHT), text('立入禁止', .20, 0, .85, .036, seed=sd(3))]
     A.proto('rail', 'prop', 'steel', c, .7, 'box', 2, mass=88, bend=22); A.put('rail'); return A
-def group(): save_group([st_via(), st_via('st_via_s', True), st_end()])
+def group():
+    save_group([st_via(), st_via('st_via_s', True), st_end()])
+    # 相邻两跨之间是伸缩缝：沿 Z 首尾相接的件，碰撞盒两头各缩 5 厘米（画面不变）。不缩的话一跨倒下时几百吨的块贴着邻跨磨，左右两跨跟着全塌（实测）
+    for n in ('st_via', 'st_via_s', 'st_end'):
+        f = os.path.join(OUT, n + '.json'); J = json.load(open(f))
+        for k, p in J['protos'].items():
+            if k.startswith(('deck', 'track', 'cop', 'slab', 'roof', 'dwarf', 'wall_', 'pg_h', 'pe_h', 'girder_h', 'parapet')): p['half'][2] = round(p['half'][2] - .05, 4)
+        json.dump(J, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
 if __name__ == '__main__':
     n = sys.argv[1:] or ['st_via', 'st_bench', 'st_fence', 'st_endrail']   # 三段高架共用 st_via.glb，写 st_via 就三个一起出
     if 'st_via' in n: group()
