@@ -12,11 +12,13 @@ export class GpuTimer {
   get ok() { return !!this.ext; }
   /** 最近 240 次的中位数，汇报用（平均值会被别的进程抢显卡带偏） */
   med(n: string) { const r = [...(this.ring[n] ?? [])].sort((a, b) => a - b); return r[r.length >> 1] ?? 0; }
-  /** 最近几帧的中位数：反应快，又不被单独一帧带偏 */
-  fast(n: string) { const r = this.ring[n]; if (!r || r.length < 5) return 0; const t = this.tmp; for (let i = 0; i < 5; i++) t[i] = r[r.length - 1 - i]; t.sort(); return t[2]; } private tmp = new Float64Array(5);
+  /** 最近六次的平均：倒影、阴影隔帧画，单看一帧会忽高忽低 */
+  fast(n: string) { const r = this.ring[n]; if (!r || r.length < 6) return 0; let t = 0; for (let i = 1; i <= 6; i++) t += r[r.length - i]; return t / 6; }
+  /** 测试台用：从上次清零起，每趟一共花了多少毫秒（除以帧数就是平均每帧，隔帧画的也摊匀了） */ sum: Record<string, number> = {}; private polls = 0;
   begin(n: string) { if (!this.ext || this.open || this.q.length > 60) return; const q = this.pool.pop() ?? this.g.createQuery()!; this.g.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.q.push({ q, n }); this.open = true; }
   end() { if (this.open) { this.g.endQuery(this.ext!.TIME_ELAPSED_EXT); this.open = false; } }
-  poll() { if (!this.ext) return; const bad = this.g.getParameter(this.ext.GPU_DISJOINT_EXT); while (this.q.length && this.g.getQueryParameter(this.q[0].q, this.g.QUERY_RESULT_AVAILABLE)) { const { q, n } = this.q.shift()!, v = this.g.getQueryParameter(q, this.g.QUERY_RESULT) / 1e6; this.pool.push(q); if (!bad) { const r = this.ring[n] ??= []; r.push(v); if (r.length > 240) r.shift(); } if (!bad) this.ms[n] = this.ms[n] === undefined ? v : this.ms[n] * .92 + v * .08; } }
+  /** 问“有没有断档”要和显卡进程同步往返一次，六十四回才问一回 */
+  poll() { if (!this.ext || !this.q.length) return; const bad = ++this.polls % 64 === 0 && this.g.getParameter(this.ext.GPU_DISJOINT_EXT); while (this.q.length && this.g.getQueryParameter(this.q[0].q, this.g.QUERY_RESULT_AVAILABLE)) { const { q, n } = this.q.shift()!, v = this.g.getQueryParameter(q, this.g.QUERY_RESULT) / 1e6; this.pool.push(q); if (!bad) { const r = this.ring[n] ??= []; r.push(v); if (r.length > 240) r.shift(); this.sum[n] = (this.sum[n] ?? 0) + v; } if (!bad) this.ms[n] = this.ms[n] === undefined ? v : this.ms[n] * .92 + v * .08; } }
 }
 export class AutoQuality {
   lv: number; private lo: number; private slow = 0; private fast = 0; private wait = 0; private back = 4; private upAt = -99; private t = 0; private ema = 12; private busy = 6; private hot = 0; private cool = 0; private hold = 0; private backC = 5; private upC = -99;

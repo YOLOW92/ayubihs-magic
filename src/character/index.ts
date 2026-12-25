@@ -175,12 +175,19 @@ export function create(ctx: Ctx): P2 {
     if (me.enabled) { const s = .0021 * (c.render.camera.fov / 60); if (i.mouse.dx || i.mouse.dy) moved = 1; me.yaw = wrap(me.yaw - i.mouse.dx * s); me.pitch = clamp(me.pitch - i.mouse.dy * s, -1.25, 1.2); }
     if (c.time.rewinding !== wasRewind) { wasRewind = c.time.rewinding; if (wasRewind) { gest.wait = false; gest.set('rewind'); } else if (gest.name === 'rewind') gest.set('idle'); }
     if (!ready) { cam.update(real, pos, me.yaw, me.pitch, { speed: 0, cast: 0, air: 0, crouch: 0, moved: false, enabled: true }); return; }
-    let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; }, r = react.poll(); if (r) hit(r.k, r.near, r.x, r.z);
+    if (!warmed) rehearse(); let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; }, r = react.poll(); if (r) hit(r.k, r.near, r.x, r.z);
     const n = dt > .034 ? Math.ceil(dt / .034) : 1, h = dt / n; for (let k = 0; k < n; k++) { clock += h; move(h, me.enabled); lap('move'); if (hovering && gest.name === 'idle') gest.set('hover'); else if (!hovering && gest.name === 'hover') gest.set('idle'); gest.update(h); visY = grounded ? damp(visY, pos.y, 17, h) : pos.y; if (Math.abs(visY - pos.y) > .6) visY = pos.y; pose(h); lap('pose'); } // 掉帧时分段算，动作不跳
     skirt.low = c.quality?.level === 'low'; rig.write(mats); cloth(dt); creases(); lap('cloth'); const g = group.position; mvD[0] = pos.x - g.x; mvD[1] = visY - g.y; mvD[2] = pos.z - g.z; if (Math.abs(mvD[0]) + Math.abs(mvD[1]) + Math.abs(mvD[2]) > 3) mvD[0] = mvD[1] = mvD[2] = 0; g.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); mvP[0] = pos.x; mvP[1] = visY; mvP[2] = pos.z; c.render.mover?.(mvP, mvD, .8, 2.35);
     gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = grounded; gait.hover = hovering; gait.energy = energy; gait.slam = slamT;
     if (me.enabled) cam.update(real, v3.set(pos.x, visY, pos.z), me.yaw, me.pitch, { speed: gait.speed, cast: gest.name === 'hover' ? 0 : gest.active, air: airW, crouch: Math.max(0, gest.x[22]) + crouchJ, moved: moved > 0, enabled: true }); lap('cam');
     const f = cam.fade(pos), on = !group.userData.off, I = rig.P, U = CU; U.uClock.value = clock; U.uFade.value = f; U.uBody.value.set(pos.x + I[0], visY + I[1], pos.z + I[2], .125); U.uLow.value = c.quality?.level === 'low' ? 1 : 0; group.visible = f > .01 && on; contact.fade(on ? f : 0);
+  }
+
+  /** 头一帧（还在加载画面后面）把所有手势、走跑、护头踉跄空跑一遍：不然第一次爆炸时脚本引擎现场编译，一帧卡三五十毫秒。跑完回到原样 */
+  let warmed = false; function rehearse() {
+    warmed = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, beat = () => { gest.update(h); pose(h); rig.write(mats); cloth(h); creases(); };
+    for (let r = 0; r < 2; r++) for (const n of ['cast', 'slam', 'hold', 'raise', 'rewind', 'idle'] as PoseName[]) { gest.set(n, .7); vel.set(0, 0, 0); if (n === 'idle') vel.set(r ? 5 : 2, 0, 1); grounded = n !== 'raise'; for (let k = 0; k < 14; k++) { if (n === 'idle' && k === 6) hit(1, r > 0, .7, .7); beat(); } }
+    grounded = true; gest.wait = false; gest.set('idle'); vel.set(0, 0, 0); for (let k = 0; k < 80; k++) beat(); api.warp(at, yw, pt); beat();
   }
 
   // ---------------------------------------------------------------- 准星

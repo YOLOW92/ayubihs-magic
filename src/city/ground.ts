@@ -127,7 +127,7 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
 #endif
  }`;
   const m = onCity(ctx, 'ground', pars, ['in float zone; out float vZ; out vec3 vWN;', 'vZ=zone; vWN=normal;'], 'groundShade(wP,gW,dist,diffuseColor.rgb);', uni);
-  const mesh = new THREE.Group(); mesh.name = 'ground'; for (const t of tiles(g, 60)) { const q = new THREE.Mesh(t, m); q.name = 'ground'; q.receiveShadow = true; q.matrixAutoUpdate = false; q.userData.reflect = false; q.renderOrder = 3; mesh.add(q); } ctx.render.scene.add(mesh);
+  const mesh = new THREE.Group(); mesh.name = 'ground'; for (const t of tiles(g, 1000)) { const q = new THREE.Mesh(t, m); q.name = 'ground'; q.receiveShadow = true; q.matrixAutoUpdate = false; q.userData.reflect = false; q.renderOrder = 3; mesh.add(q); } ctx.render.scene.add(mesh);
   const farTris = await buildFarGround(ctx, pars, uni);
   // —— 井盖、雨水篦：贴在路面上的薄片，共用光照函数
   const cv = [...meta.covers, ...moreCovers(meta.covers)], pos: number[] = [], uv: number[] = [], ix: number[] = [], cy: number[] = [];
