@@ -160,13 +160,13 @@ def st_map():
     """站前导览牌：左边地图，右边公交时刻和告示"""
     A = Asset('st_map'); [foot(A, x, 0, .14, d=.4) for x in (-.98, .98)]; A.proto('post', 'column', 'steel', [box(-.045, .045, .015, 2.16, -.045, .045, CAR, .006, seed=SILV), box(-.09, .09, .015, .03, -.09, .09, GALV, 0)], 1.4, 'box', 2, bend=18); [A.put('post', (x, 0, 0)) for x in (-.98, .98)]
     f = lambda n, x0, x1, y0, y1, u0, v0, u1, v1, e=.42: card([(x0, y0, .062), (x1, y0, .062), (x1, y1, .062), (x0, y1, .062)], sub(n, u0, v0, u1, v1, e))
-    p = [box(-.93, .93, .72, 2.12, -.05, .055, CAR, .006, seed=SILV).split('y', [1.4]), box(-.91, .91, .74, 1.86, .055, .058, PLASTIC, 0, seed=WHT, hide='-z', em=.10), box(-.93, .93, 1.88, 2.12, .055, .062, PAINT, 0, seed=sd(4), hide='-z'), text('周辺案内図', .15, -.40, 2.0, .064, BLANK, .5, .9, gap=.015), f('p_map', -.88, .06, .77, 1.84, 0, .09, 1, .90), f('p_timetable', .12, .48, .98, 1.84, 0, .10, 1, .84), f('p_travel', .53, .88, 1.14, 1.84, 0, 0, 1, 1), f('p_live', .53, .70, .77, 1.09, 0, 0, 1, 1), f('p_job', .72, .88, .77, 1.09, 0, 0, 1, 1), lathe([(.030, 0), (.030, .003), (0, .003)], (-.20, 1.28, .063), 'z', 12, PLASTIC, sd(3)).detail()]
+    p = [box(-.93, .93, .72, 2.12, -.05, .055, CAR, .006, seed=SILV).split('y', [1.4]), box(-.91, .91, .74, 1.86, .055, .058, PLASTIC, 0, seed=WHT, hide='-z', em=.10), box(-.93, .93, 1.88, 2.12, .055, .062, PAINT, 0, seed=sd(4), hide='-z'), text('周辺案内図', .15, -.40, 2.0, .064, BLANK, .5, .9, gap=.015), f('p_map', -.88, -.22, .77, 1.84, 0, .085, 1, .895), f('p_timetable', -.15, .37, 1.07, 1.84, 0, 0, 1, .74), f('p_travel', .43, .88, .94, 1.84, 0, 0, 1, 1), f('p_live', -.15, -.01, .77, 1.02, 0, .05, 1, .95), f('p_job', .02, .16, .77, 1.02, 0, .05, 1, .95), f('p_estate', .19, .33, .77, 1.02, 0, .05, 1, .95)]
     p += [k.xf(rot('y', 180), (x, .80, -.05)) for x, n in ((-.42, 'p_travel'), (.42, 'p_movie')) for k in ad(.72, 1.24, n, .28, .03)]; A.proto('panel', 'sign', 'steel', p, .8, 'box', 2, mass=95, bend=14); A.put('panel'); return A
 
 def roof_(w, d, y, t=.07, seed=DG): return [box(-w / 2, w / 2, y, y + t, -d / 2, d / 2, PAINT, 0, {'-y': PANEL, '+y': ROOF}, seed=seed).split('x', [0]), box(-w / 2 - .01, w / 2 + .01, y - .02, y + t + .03, d / 2, d / 2 + .03, CAR, 0, seed=SILV), box(-w / 2 - .01, w / 2 + .01, y + t, y + t + .03, -d / 2, -d / 2 + .03, CAR, 0, seed=SILV)]
 def st_taxi():
     """出租车候车棚：两根柱、单坡顶、檐口灯箱"""
-    A = Asset('st_taxi'); w = 3.2; H = 2.38; [foot(A, x, -.38, .15, d=.45) for x in (-1.25, 1.25)]; A.proto('post', 'column', 'steel', post(H, .05, PAINT, DG, .015), 1.5, 'box', 2, bend=18); [A.put('post', (x, 0, -.38)) for x in (-1.25, 1.25)]
+    A = Asset('st_taxi'); w = 3.2; H = 2.38; [foot(A, x, -.38, .15, d=.45) for x in (-1.25, 1.25)]; A.proto('post', 'column', 'steel', post(H + .015, .05, PAINT, DG, .015), 1.5, 'box', 2, bend=18); [A.put('post', (x, 0, -.38)) for x in (-1.25, 1.25)]
     A.proto('arm', 'beam', 'steel', [prism([(-.52, H), (.52, H + .07), (.52, H + .10), (-.52, H + .13)], 'x', -.03, .03, PAINT, DG)], 1.2, 'box', 2, bend=14); [A.put('arm', (x, 0, 0), floor=1) for x in (-1.25, 1.25)]
     A.proto('roof', 'slab', 'steel', roof_(w, 1.16, H + .13), .9, 'box', 3, mass=125, bend=12); A.put('roof', floor=1)
     A.proto('sign', 'sign', 'plastic', [box(-1.12, 1.12, H + .10, H + .36, .56, .64, PAINT, .006, seed=DG), box(-1.08, 1.08, H + .13, H + .33, .64, .644, BLANK, 0, {'+z': S(None, .75, BLANK, [0, 0, 2, .2])}, seed=.5), text('タクシーのりば', .165, .16, H + .232, .646, PLASTIC, BLK_, gap=.01), card([(-1.05, H + .14, .646), (-.68, H + .14, .646), (-.68, H + .32, .646), (-1.05, H + .32, .646)], sub('h_taxi', .0, .0, .5, 1, .8))], .4, 'box', 1, mass=22); A.put('sign', floor=1)
@@ -175,7 +175,7 @@ def st_taxi():
 
 def st_shelter():
     """公交候车棚：后墙玻璃、一头是灯箱广告、一条横档长凳"""
-    A = Asset('st_shelter'); w = 4.1; H = 2.34; X = (-1.9, 0, 1.9); [foot(A, x, -.42, .15, d=.45) for x in X]; A.proto('post', 'column', 'steel', post(H, .045, PAINT, DG, .015), 1.5, 'box', 2, bend=18); [A.put('post', (x, 0, -.42)) for x in X]
+    A = Asset('st_shelter'); w = 4.1; H = 2.34; X = (-1.9, 0, 1.9); [foot(A, x, -.42, .15, d=.45) for x in X]; A.proto('post', 'column', 'steel', post(H + .015, .045, PAINT, DG, .015), 1.5, 'box', 2, bend=18); [A.put('post', (x, 0, -.42)) for x in X]
     A.proto('arm', 'beam', 'steel', [prism([(-.50, H), (.55, H + .06), (.55, H + .09), (-.50, H + .12)], 'x', -.028, .028, PAINT, DG)], 1.2, 'box', 2, bend=14); [A.put('arm', (x, 0, 0), floor=1) for x in X]
     A.proto('roof', 'slab', 'steel', roof_(w, 1.12, H + .12), .9, 'box', 3, mass=150, bend=12); A.put('roof', floor=1); g = 1.9 - .09
     A.proto('rails', 'prop', 'steel', [box(-g / 2, g / 2, y, y + .04, -.44, -.40, PAINT, 0, seed=DG, hide='+x -x') for y in (.30, 1.98)], .5, 'box', 1, mass=9); A.proto('g_back', 'glass', 'glass', gpane(-g / 2, g / 2, .34, 1.98, -.42, .005, .74), .1, 'none'); [(A.put('rails', (x, 0, 0)), A.put('g_back', (x, 0, 0))) for x in (-.95, .95)]
