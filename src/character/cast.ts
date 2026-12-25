@@ -15,7 +15,7 @@ interface Go {
 }
 interface Hold extends Omit<Go, 'from'> { /** 段内时刻：按起手秒数 a 和蓄力 w 算 */ at(a: number, w: number): number; /** 松手后没有别的手势接上时，还能再撑几秒 */ stay: number }
 interface Set { /** 连放换左右手 */ swap: boolean; hold?: Hold; go?: Go; slam?: Go; raise?: Go }
-const BLAST: Go = { clip: 'c_blast', from: .5, cut: .025, ik: [.50, .56, .68, .90], foot: 1, hands: [[0, 'claw', 'flat'], [.52, 'push', 'fist'], [.95, 'rest', 'rest']], snap: [.5, .8], back: .80, pitch: .35 };
+const BLAST: Go = { clip: 'c_blast', from: .5, cut: .025, ik: [.50, .56, .68, .90], foot: 1, hands: [[0, 'claw', 'flat'], [.52, 'push', 'fist'], [.95, 'rest', 'rest']], snap: [.5, .8], back: .80, pitch: .35, walk: .68 };
 const SHOW: Record<SpellId, Set> = {
   blast: { swap: true, hold: { ...BLAST, cut: .05, ik: undefined, snap: undefined, back: 99, at: (a, w) => .5 * (.6 * smooth(0, .30, a) + .4 * Math.min(1, w / .55)), stay: 0, pitch: .25 }, go: BLAST },
   quake: { swap: true, slam: { clip: 'c_quake', from: 0, cut: .04, floor: [.20, .29, .90, 1.04], foot: 2, hands: [[0, 'open', 'soft'], [.20, 'flat', 'open'], [1.0, 'rest', 'rest']], snap: [.2, .5], back: 1.0, walk: .55 } },
