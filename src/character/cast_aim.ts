@@ -18,33 +18,37 @@ export class Turn {
 export class Facing {
   /** 胸比胯多转了多少 */ tw = 0; /** 胸的世界朝向 */ private cx = 0; private chest = new Turn(); private hips = new Turn(); private hd = 0; private own = false;
   /** 转大弯时脚步的计时和方向 */ private tt = 9; private ts = 0;
-  reset() { this.tw = this.chest.v = this.hips.v = 0; this.own = false; this.tt = 9; }
+  /** 甩出去以后顺势转一整圈：转过的角度，加在胯的朝向上 */ spin = 0; private sv = 0;
+  reset() { this.tw = this.chest.v = this.hips.v = this.spin = this.sv = 0; this.own = false; this.tt = 9; }
+  /** 转到 a 弧度了。没转完就被别的动作接走：从此刻的朝向、带着此刻的转速接着转回来 */
+  whirl(a: number, dt: number) { this.sv = dt > 0 ? (a - this.spin) / dt : 0; this.spin = a; if (Math.abs(a) > 6.283) this.spin = 0; }
+  land() { if (!this.spin) return; this.hd = wrap(this.hd + this.spin); this.hips.v = clamp(this.sv, -13, 13); this.spin = 0; }
   /** 起手：离准星还差得远就安排脚步 */
   begin(e: number) { if (Math.abs(e) > .75) { this.tt = 0; this.ts = Math.sign(e); } }
   /** stand：站着，胯也跟过去；reach：手此刻要不要真的够到准星（没到时候双臂跟着胸走，不先甩过去） */
   step(dt: number, s: Sense, b: Body, o: Out, on: boolean, stand: boolean, reach: number, rise: number) {
     const ha = s.yaw + Math.PI; this.tt += dt;
-    if (stand) { if (!this.own) { this.own = true; this.hd = b.heading; this.hips.v = 0; } this.hd = wrap(this.hd + this.hips.step(wrap(ha - this.hd), dt, 13, 170, 11)); b.heading = this.hd; } else this.own = false;
-    const h = b.heading;
+    if (stand) { if (!this.own) { this.own = true; this.hd = b.heading; this.hips.v = 0; } this.hd = wrap(this.hd + this.hips.step(wrap(ha - this.hd), dt, 13, 170, 11)); b.heading = wrap(this.hd + this.spin); } else { this.own = false; this.spin = 0; }
+    const h = stand ? this.hd : b.heading;
     if (on) { const lim = stand ? .87 : 1.25, w0 = wrap(this.cx - h); if (Math.abs(this.tw) < 1e-4 || Math.abs(wrap(w0 - this.tw)) > .5) this.cx = h + this.tw; const goal = h + clamp(wrap(ha - h), -lim, lim); this.cx += this.chest.step(wrap(goal - this.cx), dt, 14.5, 260, 16); let tw = wrap(this.cx - h); if (Math.abs(tw) > lim) { tw = Math.sign(tw) * lim; this.cx = h + tw; } this.tw = tw; o.handYaw = wrap(this.cx - ha) * (1 - reach); }
     else { this.tw *= Math.exp(-7 * dt); this.chest.v *= Math.exp(-12 * dt); this.cx = h + this.tw; o.handYaw = 0; }
     o.twist += this.tw * rise; // 躺着、滚着时不拧腰
   }
   /** 转大弯的两步：外侧脚先迈，内侧脚以前脚掌为轴拧，再收上来 */
-  feet(o: Out) { if (this.tt > .34) return; const out = this.ts > 0 ? 1 : 0, t = this.tt; if (o.foot !== 2) { o.foot = 2; o.plant[0] = o.plant[1] = 1; } if (t < .17) o.plant[out] = 0; else if (t < .33) o.plant[1 - out] = 0; }
+  feet(o: Out) { if (this.spin) { const a = Math.abs(this.spin); o.foot = 2; o.plant[0] = a > 2.3 && a < 4.0 ? 0 : 1; o.plant[1] = a > .25 && a < 2.0 || a > 4.2 && a < 5.9 ? 0 : 1; return; } /* 转圈三步：右、左、右 */ if (this.tt > .34) return; const out = this.ts > 0 ? 1 : 0, t = this.tt; if (o.foot !== 2) { o.foot = 2; o.plant[0] = o.plant[1] = 1; } if (t < .17) o.plant[out] = 0; else if (t < .33) o.plant[1 - out] = 0; }
 }
 
 /** 眼睛钉住目标：颈和头在世界里对准，不管胸怎么拧。所有叠加都写进骨架以后、正向运动学之前调 */
 export class Gaze {
-  w = 0; private y = 0; private p = 0; private ty = new Turn(); private tp = new Turn(); private t: F32 = new Float32Array(40); /** 脖子转到头还差多少，由上胸补 */ fix = 0; private on = false;
+  w = 0; private y = 0; private p = 0; private ty = new Turn(); private tp = new Turn(); private t: F32 = new Float32Array(40); /** 脖子转到头还差多少，由上胸补 */ fix = 0; private on = false; /** 头比胸多转多少：目标从一侧肩后换到另一侧时，头要甩过去，不是一帧换边 */ private r = 0;
   reset() { this.w = this.fix = 0; this.on = false; }
   /** want 0..1；yaw pitch 是要看的世界方向（pitch 正 = 往上） */
   step(rig: Rig, dt: number, want: number, yaw: number, pitch: number) {
     this.w = damp(this.w, want, want > this.w ? 26 : 9, dt); if (this.w < .004) { this.on = false; this.fix = damp(this.fix, 0, 9, dt); return; }
     const { t } = this, { G, L, id } = rig, N = id.neck * 4, H = id.head * 4; for (let k = 0; k < 4; k++) t[k] = G[k]; let c = 0; for (const b of CH) { qmul(t, 4 - c, t, c, L, id[b] * 4); c = 4 - c; } /* t[c] 是胸的世界转动 */ if (c) { for (let k = 0; k < 4; k++) t[k] = t[4 + k]; }
-    qmul(t, 8, t, 0, L, N); qmul(t, 12, t, 8, L, H); if (!this.on) { this.on = true; this.y = yawOf(t, 12); this.p = pitchOf(t, 12); this.ty.v = this.tp.v = 0; }
+    qmul(t, 8, t, 0, L, N); qmul(t, 12, t, 8, L, H); if (!this.on) { this.on = true; this.y = yawOf(t, 12); this.p = pitchOf(t, 12); this.ty.v = this.tp.v = 0; this.r = clamp(wrap(this.y - yawOf(t, 0)), -1.5, 1.5); }
     this.y = wrap(this.y + this.ty.step(wrap(yaw - this.y), dt, 14.5, 420, 19)); this.p += this.tp.step(pitch - this.p, dt, 12, 420, 19);
-    const cy = yawOf(t, 0), cp = pitchOf(t, 0), d = wrap(this.y - cy), y = cy + clamp(d, -1.4, 1.4), p = clamp(this.p, cp - .85, cp + .85), over = Math.abs(d) > 1.36 ? Math.sign(d) * Math.min(.26, Math.abs(d) - 1.36) : 0; this.fix = damp(this.fix, over * this.w, 18, dt);
+    const cy = yawOf(t, 0), cp = pitchOf(t, 0), d = wrap(this.y - cy), to = clamp(d, -1.4, 1.4) - this.r, m = (Math.abs(to) > 1.2 ? 13 : 28) * dt; this.r = this.r + clamp(to, -m, m); const y = cy + this.r, p = clamp(this.p, cp - .85, cp + .85), over = Math.abs(d) > 1.36 ? Math.sign(d) * Math.min(.26, Math.abs(d) - 1.36) : 0; this.fix = damp(this.fix, over * this.w, 18, dt);
     qaxis(t, 16, 0, 1, 0, y); qaxis(t, 20, 1, 0, 0, -p); qmul(t, 24, t, 16, t, 20); qmulInv(t, 28, t, 0, t, 24); /* 头相对胸 */ t[32] = t[33] = t[34] = 0; t[35] = 1; qnlerp(t, 32, t, 32, t, 28, .45); qmulInv(t, 36, t, 32, t, 28); const w = this.w * .94; qnlerp(L, N, L, N, t, 32, w); qnlerp(L, H, L, H, t, 36, w);
   }
 }

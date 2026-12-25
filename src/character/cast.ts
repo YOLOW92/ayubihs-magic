@@ -45,7 +45,7 @@ export function createCast(k: Kit): Cast | null {
   let mode = OFF, id = 0, go: Go | Hold | null = null, clip: Take | null = null, T = 0, mir = false, palm: 0 | 1 = 0, legs = 0, pass = 1, /** 放掉老手势的快慢：刚松开倒流时手离得远，慢一点 */ ease = 22, swirl = 0, grip = 0, rest = 0, seen = -1, off = false, X: F32 | null = null, combo = 0, comboId = -1, comboAt = -99, sag = 0, shake = 0, gest: Sense['gest'] | null = null;
   /** 这一发用第几个变招；幅度、收势快慢、侧倾各抽一点，存进录带；按住型从手势第几秒接上 */
   let alt = 0, amp = 1, rate = 1, tilt = 0, casts = 0, a0 = 0; const roll = (k: number) => { const v = Math.sin(casts * 12.9898 + k * 78.233) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
-  let was: Sense['gest']['name'] = 'idle', cur0 = -1, curAt = -99, heldAt = -99, throwAt = -99, look = 0, lookY = 0, lookP = 0, lagT = 0, back = false;
+  let was: Sense['gest']['name'] = 'idle', cur0 = -1, curAt = -99, heldAt = -99, throwAt = -99, look = 0, lookY = 0, lookP = 0, lagT = 0, back = false, whirl = 0;
   /** 碎城、陨石各自最近一次起手的时刻：倒流松手后要照它接着托 */ const born = [-99, -99], now_ = () => ctx.time.now;
   const current = () => Math.max(0, IDS.indexOf(ctx.spells?.current ?? 'blast'));
   ctx.bus.on('spell', e => { if (ctx.time.rewinding || e.phase !== 'charge') return; if (e.id === 'shatter') born[0] = now_(); else if (e.id === 'meteor') born[1] = now_(); }); ctx.bus.on('reset', () => { born[0] = born[1] = -99; stop(.1); }); ctx.bus.on('rewind', e => { if (!e.active) back = true; });
@@ -65,7 +65,7 @@ export function createCast(k: Kit): Cast | null {
     const g = s.gest, n = g.name, now = s.now, i = whose(g, direct), d = SHOW[IDS[i]], same = i === id && mode === HOLD, low = id === 3 && i === 3 && mode === GO && T > .4 && T < .98 && legs > .5; id = i; let g1: Go | Hold | undefined = n === 'hold' ? d.hold : n === 'cast' ? d.go : n === 'slam' ? d.slam : d.raise; if (!g1) g1 = n === 'hold' ? SHOW.blast.hold! : BLAST;
     if (!(same && n !== 'hold')) { combo = comboId === i && now - comboAt < 4.5 && now >= comboAt ? combo + 1 : 0; comboId = i; mir = d.swap && (i === 0 ? combo % 3 === 1 : combo % 2 === 1); alt = i === 0 ? (combo % 3 === 2 ? 1 : 0) : i === 3 && low ? (alt === 1 ? 2 : 1) : 0; casts++; amp = 1 + .08 * roll(1); rate = 1 + .12 * roll(2); tilt = .07 * roll(3); } comboAt = now; palm = mir ? 1 : 0;
     const name = ALT[i]?.[alt] ?? g1.clip; if (n === 'hold') { play(g1, HOLD, 0, name); heldAt = now; a0 = g.age > .1 ? g.age : 0; } else { const early = same && i === 0 && T < .3; play(g1, GO, (g1 as Go).from, name); if (low) k.cut(.04); if (early) k.cut(.02); }
-    face.begin(wrap(s.yaw + Math.PI - b.heading)); room.look(0, s, b, true);
+    face.land(); face.begin(wrap(s.yaw + Math.PI - b.heading)); room.look(0, s, b, true); whirl = i === 4 && mode === GO && b.grounded && room.wall > .9 && room.edge > 1 ? 1 : 0; // 狂风甩出去以后，地方够就顺势转一整圈
   }
   /** 倒流松手：人留在原地，碎城还没拍、陨石还没落，就从该到的那一刻接着托 */
   function rejoin(s: Sense, b: Body) { const g = s.gest; if (g.name !== 'idle' && g.name !== 'hover' || mode !== OFF) return; const a = s.now - born[0], m = s.now - born[1]; if (a > 0 && a < SLAM - .05) { id = 7; mir = false; alt = 0; play(SHOW.shatter.hold!, HOLD, a); k.cut(.13); face.begin(wrap(s.yaw + Math.PI - b.heading)); } else if (m > 0 && m < PULLED - .2) { id = 8; mir = false; alt = 0; play(SHOW.meteor.raise!, GO, m); k.cut(.14); } }
@@ -90,6 +90,7 @@ export function createCast(k: Kit): Cast | null {
     else if (n === 'hold' && mode === HOLD && current() !== id && ctx.spells?.holding && SHOW[IDS[current()]].hold) begin(s, true, b); // 上一个还托着就按下了另一个
     if (back) { back = false; rejoin(s, b); }
     sway.read(dt, o.p, b.grounded && sp > .6);
+    if (id === 4 && mode === GO && legs > .5 && whirl > 0) { if (at() < .80) face.whirl(-6.2832 * whirl * smooth(.12, .80, at()), dt); else { face.whirl(-6.2833, dt); whirl = 0; } } else face.land();
     // 走到段里第几秒
     if (go && clip) {
       if (calm) rest += dt; else rest = 0;
@@ -108,7 +109,7 @@ export function createCast(k: Kit): Cast | null {
       { const t0 = mode === HOLD ? smooth(0, .3, T) : smooth(go.floor ? .02 : 0, go.floor ? .26 : .1, u - ((go as Go).from ?? 0)), f = Math.max(room.need(ext.fh ?? 0, legs > .5 ? ext.ff ?? 0 : 0, go.floor ? (ext.fa ?? 0) : 0), 0) * t0; room.push = damp(room.push, f, 24, dt); }
       const i1 = win(go.ik, u), i2 = win(go.ik2, u), fl = win(go.floor, u); reach = Math.max(i1, i2, fl, go.ik || go.floor ? 0 : mode === GO ? smooth(0, .12, u) : 0);
       // 走动时躯干少用一点：深弓步、单膝那种前倾边走边做会栽倒
-      /* 人倒着、躺着时躯干跟着身体，只有手出去，不然腰会在一帧里拧过来 */ rise = smooth(.3, .85, 1 - 2 * (o.p[3] * o.p[3] + o.p[5] * o.p[5])); const up = (1 + ((go.walk ?? 1) - 1) * (1 - legs)) * (legs > .5 ? 1 : rise); w5[LEGS] = legs * home; w5[TORSO] = up; w5[ARML] = w5[ARMR] = 1; w5[HEAD] = up; blendParts(o.p, q, w5); if (legs > .5) o.p[2] -= room.push; if (legs < .5) sway.add(o.p, 1, 1 - Math.max(i1, i2, fl));
+      /* 人倒着、躺着时躯干跟着身体，只有手出去，不然腰会在一帧里拧过来 */ rise = smooth(.3, .85, 1 - 2 * (o.p[3] * o.p[3] + o.p[5] * o.p[5])); const up = (1 + ((go.walk ?? 1) - 1) * (1 - legs)) * (legs > .5 ? 1 : rise); w5[LEGS] = legs * home; w5[TORSO] = up; w5[ARML] = w5[ARMR] = 1; w5[HEAD] = up; blendParts(o.p, q, w5); if (legs > .5) o.p[2] -= room.push;  if (legs < .5) sway.add(o.p, 1, 1 - Math.max(i1, i2, fl));
       if (legs > .5 && b.grounded) { o.foot = u > go.back ? 1 : go.foot; const a = mir ? 1 : 0; if (o.foot === 2) { o.plant[a] = planted(clip, 0, u); o.plant[1 - a] = planted(clip, 1, u); if (T < .02) o.plant[0] = o.plant[1] = 1; } o.resid = 0; o.warp = 1; face.feet(o); }
       const hang = Math.min(1, pass * 4); /* 从悬停、倒流的手势接过来：手的目标先滑过去，反解权重最后才放，免得在两种肘弯之间翻 */ handsOf(q, x, o.pole); if (pass > .01) { for (let i = 0; i < 20; i++) if (i % 10 !== 9) x[i] += (g.x[i] - x[i]) * pass; o.pole[3] = o.pole[7] = 1 - pass; } const A = mir ? 10 : 0, B = 10 - A, held = mode === HOLD && n === 'hold', keep = grip = damp(grip, id === 2 && held ? .95 : 0, held ? 14 : 30, dt); x[A + 9] = Math.max(keep, i1, fl, g.x[A + 9] * hang); x[B + 9] = Math.max(keep, i2, go.both ? fl : 0, g.x[B + 9] * hang); x[30] = Math.max(i1, i2); o.handFree = 0; o.aim = 1; o.lean += -s.pitch * (go.pitch ?? 0) * (mode === HOLD ? smooth(0, .3, g.age) : 1); o.side += tilt * (legs > .5 ? 1 : .5) * (mode === HOLD ? smooth(0, .3, T) : smooth(0, .12, u) * home);
       // 端着走：手随每一步颠，比落脚晚一点
@@ -120,6 +121,7 @@ export function createCast(k: Kit): Cast | null {
       if (legs > .5 && mode === GO && !go.floor && go.foot === 2 && id !== 3) o.drop += .032 * smooth(.40, .75, u) * home;
       // 砸地：胯从半空就开始按要用的量往下沉，贴地后再按真差多少补，都限着速度
       { let need = 0; if (go.floor) { need = .13 * smooth(.09, .29, u); if (fl > .01) { let d = floor(A, fl, s, b, x); if (go.both) d = Math.max(d, floor(B, fl, s, b, x)); need = clamp(sag + d * .6, 0, .24); } need *= 1 - smooth(go.floor[2], go.floor[3], u); } sag += clamp(need - sag, -1.1 * dt, 1.7 * dt); } o.drop += sag * legs;
+      if (legs > .5 && !go.floor) o.drop = Math.min(o.drop, Math.max(0, o.p[1] - .385)); // 弓步已经蹲到底了就不再往下，腿折不进去会把靴子压进地里
       if (room.wall < 1.29) walls(s, x, o.pole, room.wall);
       // 蓄力越满越抖；托着、抓着的时候也抖
       const hot = id === 8 ? smooth(.6, 1.5, T) * (1 - smooth(1.75, 2.05, T)) : id === 7 && mode === HOLD ? smooth(.7, 1.05, T) : mode === HOLD && id !== 4 && id !== 6 ? clamp(g.weight * (id === 0 ? 1.8 : 1), 0, 1) : 0; shake = damp(shake, hot, 9, dt); if (shake > .01) { const c = s.clock; o.lean += Math.sin(c * 47) * .0045 * shake; o.side += Math.sin(c * 39 + 1) * .0035 * shake; o.drop += Math.sin(c * 43) * .0016 * shake; }
@@ -141,7 +143,7 @@ export function createCast(k: Kit): Cast | null {
     get palm() { return palm; }, pose, fingers: () => { hands.write(); if (!ctx.time.rewinding || gaze.w > .004) gaze.step(rig, lagT, look, lookY, lookP); },
     save(o, i) { o[i] = mode; o[i + 1] = id; o[i + 2] = T; o[i + 3] = mir ? 1 : 0; o[i + 4] = legs; o[i + 5] = pass; o[i + 6] = combo; o[i + 7] = go ? (go === SHOW[IDS[id]].hold ? 0 : go === SHOW[IDS[id]].slam ? 2 : go === SHOW[IDS[id]].raise ? 3 : 1) : -1; o[i + 8] = alt; o[i + 9] = comboId; o[i + 10] = shake; o[i + 11] = sag; o[i + 12] = amp; o[i + 13] = rate; o[i + 14] = tilt; o[i + 15] = face.tw; },
     load(o, i) { mode = o[i]; id = o[i + 1]; T = o[i + 2]; mir = o[i + 3] > .5; legs = o[i + 4]; pass = o[i + 5]; combo = o[i + 6]; const d = SHOW[IDS[id]], w = o[i + 7]; go = (w === 0 ? d.hold : w === 1 ? d.go ?? BLAST : w === 2 ? d.slam : w === 3 ? d.raise : null) ?? null; alt = o[i + 8]; clip = go ? rig.clips[ALT[id]?.[alt] ?? go.clip] as Take : null; amp = o[i + 12] || 1; rate = o[i + 13] || 1; tilt = o[i + 14]; face.reset(); face.tw = o[i + 15]; gaze.reset(); room.reset(); sway.reset(); back = false; was = 'idle'; if (!go) mode = OFF; comboId = o[i + 9]; shake = o[i + 10]; sag = o[i + 11]; palm = go && mir ? 1 : 0; rest = 0; off = false; pass = 1; ease = 7; if (gest) seen = gest.serial; comboAt = throwAt = -99; },
-    reset() { face.reset(); gaze.reset(); room.reset(); sway.reset(); look = 0; throwAt = -99; comboId = -1; mode = OFF; go = null; clip = null; legs = 0; palm = 0; shake = sag = grip = 0; if (gest) seen = gest.serial; },
+    reset() { face.reset(); gaze.reset(); room.reset(); sway.reset(); look = 0; throwAt = -99; comboId = -1; mode = OFF; go = null; clip = null; legs = 0; palm = 0; whirl = shake = sag = grip = 0; if (gest) seen = gest.serial; },
     stats: () => go ? `${IDS[id]} ${ALT[id]?.[alt] ?? go.clip}@${T.toFixed(2)}${mir ? ' 左' : ''}` : '',
   };
 }
