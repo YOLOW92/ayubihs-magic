@@ -4,7 +4,8 @@ import { createBus, mulberry } from './core/bus';
 import { createInput } from './core/input';
 import { on, params } from './core/flags';
 import { create as createRender } from './render';
-import { create as createDestruction, rehearse } from './destruction';
+import { create as createDestruction, rehearse, spark } from './destruction';
+import { heads } from './load/heads';
 import { create as createLights } from './render/lights';
 import { create as createFx } from './fx';
 import { rehearseSpells } from './render/rehearse';
@@ -15,12 +16,15 @@ import { create as createAudio } from './audio';
 import { create as createUi } from './ui';
 import { createBoot } from './ui/boot';
 import { saved } from './ui/settings';
+import { pool as loaders } from './load/pool';
 import { createKick } from './ui/kick';
 import { createClear } from './ui/clear';
 
 const app = document.getElementById('app')!;
 // 测试（?test=1）不出加载画面、不用点击、不锁鼠标、不排练塌楼；&intro=1 走真人那套，&warm=1 只加排练
 const test = params.has('test'), human = !test || params.has('intro'), boot = createBoot();
+// 检查显卡要停下来等半秒，先把线程都叫起来干活
+if (!params.has('scene')) spark(), loaders(), void heads();
 if (!await boot.check()) await new Promise(() => {});
 const level = (params.get('q') ?? (test || saved.q === 'auto' ? 'high' : saved.q)) as Quality['level'];
 const quality: Quality = { level, auto: !params.has('q') && !test && saved.q === 'auto', scale: 1, shadows: level === 'low' ? 1024 : 2048, fxScale: level === 'high' ? 0.5 : 0.35, maxBodies: level === 'low' ? 500 : level === 'medium' ? 900 : 1400, reflections: level !== 'low', ao: level !== 'low' };
@@ -42,7 +46,7 @@ const ui = createUi(ctx), systems: System[] = [ctx.player, createSpells(ctx), ct
 // 几大件缺省都开，网址写 dummies=0、station=0、fx2=0、ruin=0、music=0 关掉（见 core/flags.ts）。fx2 在 fx/index.ts 里接，ruin 在 destruction 里接，music 在 audio 里接
 if (on('dummies')) systems.splice(4, 0, (await import('./mannequin')).create(ctx));
 if (on('station')) systems.splice(4, 0, (await import('./station')).create(ctx)); // 街区里的让位也看这个参数
-const cost: Record<string, number> = {}; const kick = createKick(ctx), clear = createClear(ctx); let stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
+const cost: Record<string, number> = {}; const kick = createKick(ctx), clear = createClear(ctx); let blind = false, stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
 
 function frame(realDt: number) {
   const t = ctx.time, m = input.mouse, k = ctx.tuning['镜头.灵敏度']?.value ?? 1; m.dx *= k; m.dy *= k; t.realDt = realDt; t.real += realDt; t.frame++;
@@ -57,7 +61,7 @@ function frame(realDt: number) {
   for (const s of systems) { const a = performance.now(); s.update?.(ctx, t.dt); cost[s.name] = (cost[s.name] ?? 0) * 0.9 + (performance.now() - a) * 0.1; }
   kick.before();
   for (const s of systems) { const a = performance.now(); s.late?.(ctx, t.dt); cost[s.name + '.late'] = (cost[s.name + '.late'] ?? 0) * 0.9 + (performance.now() - a) * 0.1; }
-  const a = performance.now(); ctx.render.render(); cost.draw = (cost.draw ?? 0) * 0.9 + (performance.now() - a) * 0.1; kick.after();
+  const a = performance.now(); if (!blind) ctx.render.render(); cost.draw = (cost.draw ?? 0) * 0.9 + (performance.now() - a) * 0.1; kick.after();
   input.endFrame();
 }
 function loop(ms: number) { requestAnimationFrame(loop); const dt = Math.min((ms - last) / 1000, 0.1); last = ms; if (stepMode || dead || dt <= 0) return; if (!ui.paused) frame(dt); else if (redraw) { redraw = false; frame(0); } }
@@ -73,6 +77,11 @@ const game = {
 };
 (window as unknown as { __game: typeof game }).__game = game;
 
+/** 排练塌多少帧（一帧三十分之一秒）。核多的机器后台编译跟得上，八十帧就够热了；核少的照旧 */ const ROLL = (navigator.hardwareConcurrency || 4) >= 8 ? 80 : 100;
+let odd = false; const strong = (navigator.hardwareConcurrency || 4) >= 8;
+/** 排练用的步进。核多：画面和物理各跑各的，谁也不等谁，物理跟不上就跳着走（排练只为跑热，不要求对得上）。核少：画这一帧的时候物理算下一帧，只等上一帧的结果 */
+const turn = () => new Promise<void>(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+let held: Promise<void> = Promise.resolve(); async function roll(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { /* 核多的机器隔一帧真画一次：排练的快慢卡在显卡进程上，脚本照样每帧都跑 */ blind = strong && !params.has('x_blind') && (odd = !odd); frame(dt); blind = false; drill?.next(); if (strong) { await turn(); continue; } const p = ctx.destruction.sync?.() ?? Promise.resolve(); await held; held = p; } } let drill: Iterator<void> | undefined;
 const scenes = import.meta.glob('./debug/scenes/*.ts'), name = params.get('scene'), sc = name && scenes[`./debug/scenes/${name}.ts`];
 export type Game = typeof game;
 
@@ -81,8 +90,16 @@ addEventListener('resize', () => { redraw = true; });
 ctx.render.renderer.domElement.addEventListener('webglcontextlost', () => { dead = true; if (document.pointerLockElement) document.exitPointerLock(); boot.fail('显卡重置了画面', '多半是显卡驱动重启、电脑刚睡醒，或者显存不够了。重新载入就好，这一局从头来。'); });
 
 try {
-  // 材质烘焙和特效着色器的后台编译互不相干，叠着做。两核机器上平均快三秒左右，和每次的波动差不多大
-  let baking: unknown; for (const s of systems) { if (s === ctx.fx) { boot.stage('render'); baking = ctx.render.init?.(ctx); } if (s === ctx.render) continue; boot.stage(s.name); await s.init?.(ctx); } await baking;
+  // 谁也不等谁的一起开始：材质烘焙、角色、声音清单和街区叠着做，下载和解包都在载入线程里。特效要等街区进了场景、环境图就位再编译着色器
+  const R = ctx.render as Render & { baked?: Promise<unknown> }, go = (s: System) => Promise.resolve(s.init?.(ctx)), side: Promise<unknown>[] = [], late = new Set<System>([ctx.fx, R]), own = new Set<System>([ctx.destruction]);
+  boot.stage('player'); R.baked = go(R); R.baked.catch(() => 0); for (const s of systems) if (own.has(s)) { boot.stage(s.name); await go(s); }
+  /** 要等街区摆好才能进场的（桥、站房让位、地面高低），按原来的先后 */ const after = ['station', 'dummies'];
+  for (const s of systems) if (!late.has(s) && !own.has(s) && s.name !== 'city' && !after.includes(s.name)) side.push(go(s)); for (const p of side) p.catch(() => 0);
+  for (const s of systems) if (s.name === 'city' || after.includes(s.name)) { boot.stage(s.name); await go(s); } boot.stage('fx');
+  // 等贴图、等着色器、等几何的时候主线程闲着，拿来把角色的动作空跑热；没跑完的留到排练里接着跑
+  const roll1 = !sc && (human || params.has('warm')) && !params.has('cold'), P = ctx.player as Player & { later?: boolean; drill?(): Iterator<void>; warp?(p: V3, yaw: number, pitch: number): void };
+  const busy = async (p: Promise<unknown> | undefined) => { let on = true; p?.then(() => { on = false; }, () => { on = false; }); while (p && on && drill) { if (drill.next().done) drill = undefined; await new Promise(r => setTimeout(r, 0)); } await p; };
+  const fxP = go(ctx.fx); fxP.catch(() => 0); await Promise.all(side); if (roll1 && P.drill) { P.later = true; P.warp?.(START.pos, START.yaw, START.pitch); drill = P.drill(); } await busy(fxP); await busy(R.baked); boot.stage('ui'); await busy(ctx.destruction.filled?.()); performance.mark('细 几何齐');
   // 调试场景：src/debug/scenes/<名字>.ts，默认导出 async (ctx, game) => void，在各系统 init 之后执行
   if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
   if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
@@ -90,7 +107,8 @@ try {
   const auto = quality.auto; quality.auto = false;
   boot.stage('first'); if (human && !sc) { await breath(); for (let i = 0; i < 4; i++) { frame(1 / 60); await breath(); } } else frame(1 / 60);
   // 在加载画面后面真塌一次楼、九个法术各放一遍再复原，第一次塌楼、第一次出手就不会一顿一顿的
-  if (!sc && (human || params.has('warm')) && !params.has('cold')) { boot.stage('rehearse'); await rehearse(ctx, game.step); await rehearseSpells(ctx, game.step); }
+  if (roll1) { boot.stage('rehearse'); await ctx.destruction.hot?.(); performance.mark('细 物理热'); if (strong) ctx.destruction.drill?.(true); await rehearse(ctx, roll, +(params.get('roll') ?? ROLL)); await rehearseSpells(ctx, roll); await held; while (drill && !drill.next().done); drill = undefined; if (strong) { ctx.destruction.drill?.(false); await ctx.destruction.sync?.(); } } else await ctx.destruction.hot?.();
+  loaders().close();
   // 加载和排练时的帧时间不算数，进了游戏再让自动画质看表，不然一开局就被降到低档
   setTimeout(() => { quality.auto = auto && saved.q === 'auto'; }, 1500);
   boot.ready(); if (test) console.log('@载入 ' + JSON.stringify(boot.times));

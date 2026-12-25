@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import type { Ctx, System, V3 } from '../core/contracts';
 import { BASE, json } from './load';
+import { hint } from '../load/tex';
 import { buildGround } from './ground';
-import { buildNear, type Near } from './near';
-import { buildFar } from './far';
+import { buildNear, hintNear, type Near } from './near';
+import { buildFar, hintFar } from './far';
 import { buildTrees } from './trees';
 import { buildIslands } from './ambient';
 import { buildPartyWalls } from './partywall';
@@ -23,6 +24,7 @@ interface Lamp { h: { pos: V3; intensity: number; dir?: V3 | null }; k: number; 
 /** 盯着一件会被掀翻的东西。deadAt 是它没了的时刻，倒流回那之前又亮 */
 interface Watch { id: number; home: THREE.Vector3; hq: THREE.Quaternion; pos: THREE.Vector3; quat: THREE.Quaternion; moved: boolean; wired: boolean; deadAt: number; seed: number; lamps: Lamp[] }
 export function create(_: Ctx): System {
+  hintNear(); hintFar(); hint(BASE + 'farline.png', true); const st1 = _.params.get('station') === '1'; for (const f of [...(st1 ? [] : ['mark.png', 'field.png', 'glow.png']), 'cover.png', 'farmask.png', 'leaf_c.webp', 'leaf_n.webp', 'bark.webp']) hint(BASE + f);
   let near: Near | null = null, tris = 0, placed: Placed[] = [], signals: ReturnType<typeof createSignals> | null = null, tick = 0, /** 物理全停了几帧：停够四十帧就不再去问位姿 */ quiet = 0, bad = 0, life: Awaited<ReturnType<typeof buildTrees>>['life'] | null = null, wires: ReturnType<typeof buildWires> = null, walls: ReturnType<typeof buildPartyWalls> | null = null, litter: ReturnType<typeof buildLitter> | null = null; const st = { trees: 0, near: 0, far: 0, ground: 0 }, P = new THREE.Vector3(), Q = new THREE.Quaternion(), D = new THREE.Vector3();
   /** 常亮灯：交给灯光模块的格子灯。这里管供电、跟着物件走、断线前闪几下 */
   const lamps: Lamp[] = [], watch: Watch[] = [], hash = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };

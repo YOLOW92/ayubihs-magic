@@ -2,6 +2,7 @@
 // 这里用自己的扁平数组重写剔除，并把看不清的小块从阴影和远处剔掉。只依赖 0.188 的几个内部字段，升级 three 时要核对。
 import * as THREE from 'three';
 import { Rows, sendRows } from './texup';
+import type { Dst, Shared } from '../load/geo';
 
 /** 包围盒、包围球：直接扫数组。three 自己按索引逐点取，全城要三四秒 */
 function bounds(g: THREE.BufferGeometry) {
@@ -38,12 +39,34 @@ export class PartBatch extends THREE.BatchedMesh {
   useGpu(r: THREE.WebGLRenderer | null) { this.gpu = r; this.grouped = !!r && hook(r, this.inner._multiDrawCounts, this.many); }
   get inner() { return this as unknown as Inner; }
   /** 需要时扩容，再加几何 */
+  /** 形状在打好的包里、主线程手上只有名字时，怎么给它分位置（view.ts 摆楼那一刻给） */ named: ((n: string, lod?: string) => number) | null = null;
   put(g: THREE.BufferGeometry, lod?: THREE.BufferGeometry | null) {
+    const N = g as unknown as { packed?: string; at?: number }; if (N.packed) { if (N.at === undefined && !this.named) throw new Error('这个形状只有名字，过了分位置的时候：' + N.packed); return (N.at ??= this.named!(N.packed, (lod as unknown as { packed?: string } | null)?.packed)); }
     const i = this.inner, nv = i._nextVertexStart + g.attributes.position.count, ni = i._nextIndexStart + g.index!.count;
     if (nv > i._maxVertexCount || ni > i._maxIndexCount) this.setGeometrySize(Math.max(nv, Math.ceil(i._maxVertexCount * 1.5)), Math.max(ni, Math.ceil(i._maxIndexCount * 1.5)));
     if (!g.boundingSphere) bounds(g); const id = this.addGeometry(g); this.getBoundingSphereAt(id, S); this.gs[id * 4] = S.center.x; this.gs[id * 4 + 1] = S.center.y; this.gs[id * 4 + 2] = S.center.z; this.gs[id * 4 + 3] = S.radius;
-    if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos', 'list'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = i._geometryInfo[id].start; this.gn[id] = g.index!.count; this.far[id] = lod ? this.put(lod) : id; return id;
+    this.known(id, i._geometryInfo[id].start, g.index!.count); const l = lod ? this.put(lod) : id; this.far[id] = l; /* 先放完再写：放的时候可能换了更大的表，写到旧表上就丢了 */ return id;
   }
+  /** 几何归载入线程填（src/load）：先把总缓冲按上限开好，有共享内存就开在共享内存上，线程直接往里写 */
+  adopt(shared: boolean): Shared {
+    const i = this.inner as unknown as Inner & { _geometryInitialized: boolean }, V = i._maxVertexCount, I = i._maxIndexCount, B = (n: number) => (shared ? new SharedArrayBuffer(n) : new ArrayBuffer(n)) as ArrayBuffer, g = this.geometry, A = <T extends THREE.TypedArray>(n: string, a: T, w: number, norm = false) => { g.setAttribute(n, new THREE.BufferAttribute(a, w, norm)); return a; };
+    if (i._geometryInitialized) throw new Error('总缓冲已经开过了'); const o = { pos: A('position', new Float32Array(B(V * 12)), 3), nor: A('normal', new Int16Array(B(V * 8)), 4, true), uv: A('uv', new Float32Array(B(V * 8)), 2), uv1: A('uv1', new Float32Array(B(V * 8)), 2), col: A('color', new Uint8Array(B(V * 4)), 4, true), idx: new Uint32Array(B(I * 4)) }; g.setIndex(new THREE.BufferAttribute(o.idx, 1)); i._geometryInitialized = true; this.lent = shared; return o;
+  }
+  /** 载入线程正往总缓冲里写。这时候换一块更大的，线程写的就全丢在旧的那块里，楼会看不见：宁可当场报错 */ private lent = false;
+  setGeometrySize(v: number, i: number) { if (this.lent) throw new Error('总缓冲开小了，载入到一半不能换'); return super.setGeometrySize(v, i); }
+  /** 只占位置不填内容：给一个形状留 nv 个顶点、ni 个索引。包围球是打包时算好的 */
+  room(nv: number, ni: number, s: ArrayLike<number>, at = 0) {
+    const i = this.inner as unknown as Inner & { _geometryCount: number; _visibilityChanged: boolean }, id = i._geometryCount++, v = i._nextVertexStart, x = i._nextIndexStart; if (v + nv > i._maxVertexCount || x + ni > i._maxIndexCount) throw new Error('总缓冲不够放');
+    (i._geometryInfo as unknown[]).push({ vertexStart: v, vertexCount: nv, reservedVertexCount: nv, indexStart: x, indexCount: ni, reservedIndexCount: ni, start: x, count: ni, boundingBox: null, boundingSphere: new THREE.Sphere(new THREE.Vector3(s[at], s[at + 1], s[at + 2]), s[at + 3]), active: true }); i._nextVertexStart = v + nv; i._nextIndexStart = x + ni; i._visibilityChanged = true;
+    for (let k = 0; k < 4; k++) this.gs[id * 4 + k] = s[at + k]; this.known(id, x, ni); this.far[id] = id; return id;
+  }
+  /** 远处用哪个形状顶替 */ stand(id: number, lod: number) { this.far[id] = lod; }
+  /** 够不够再放这么多 */ fits(nv: number, ni: number) { const i = this.inner; return i._nextVertexStart + nv <= i._maxVertexCount && i._nextIndexStart + ni <= i._maxIndexCount; }
+  /** 没有共享内存：线程算好一整段，搬进来 */
+  fill(d: Dst) { const g = this.geometry, S = (n: string, a: THREE.TypedArray, w: number) => (g.attributes[n].array as Float32Array).set(a as Float32Array, d.v0 * w); S('position', d.pos, 3); S('normal', d.nor, 4); S('uv', d.uv, 2); S('uv1', d.uv1, 2); S('color', d.col, 4); (g.index!.array as Uint32Array).set(d.idx, d.i0); }
+  /** 都填完了、还没上传：没用到的尾巴不传显卡 */
+  trim() { this.lent = false; const i = this.inner, g = this.geometry, V = i._maxVertexCount = i._nextVertexStart, I = i._maxIndexCount = i._nextIndexStart; if (!V) return; for (const [n, a] of Object.entries(g.attributes)) g.setAttribute(n, new THREE.BufferAttribute((a.array as Float32Array).subarray(0, V * a.itemSize), a.itemSize, a.normalized)); g.setIndex(new THREE.BufferAttribute((g.index!.array as Uint32Array).subarray(0, I), 1)); }
+  private known(id: number, start: number, n: number) { if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos', 'list'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = start; this.gn[id] = n; }
   /** 借一个槽位；没有了返回 -1 */
   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.at[s] = this.shown; this.on[this.shown++] = s; } return s; }
   /** 原位位姿、断电时刻（没断电给 1e9）、挨过哪几下。只在换东西画、挨打、断电时写 */

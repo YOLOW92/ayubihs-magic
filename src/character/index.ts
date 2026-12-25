@@ -1,6 +1,7 @@
 // 角色：读模型和动作，移动、混合、施法手势、对爆炸和风的反应、雨衣下摆、镜头和准星。模型和动作由 assets-src/character 生成。
 // 分工：move*.ts 移动和身法，cast*.ts 施法，feel*.ts 受力和闲置，三层在 relay() 里接力（act.ts 是接口）；legs.ts 双脚贴地，gesture.ts 手势时钟，react.ts 气浪和风，skirt.ts cape.ts 下摆和挡雨片，camera.ts 镜头，look.ts 材质。
 import * as THREE from 'three';
+import { grab, texOf } from '../load/tex';
 import type { Ctx, Hit, Player, V3 } from '../core/contracts';
 import { Inert, SLOT, Tape, loadPack, type Body, type Cast, type Feel, type Kit, type Move, type Out, type PackJson, type Sense } from './act';
 import { CameraRig } from './camera';
@@ -38,7 +39,7 @@ export function create(ctx: Ctx): P2 {
   const mvP: V3 = [0, 0, 0], mvD: V3 = [0, 0, 0], wind = { x: 1.0, y: 0, z: .45 };
 
   async function init() {
-    const u = new URL('assets/character/', document.baseURI).href, get = (f: string) => fetch(u + f); const L = new THREE.TextureLoader(), tex = (f: string, srgb = false) => L.loadAsync(u + f).then(x => { x.flipY = false; x.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = 8; x.needsUpdate = true; return x; });
+    const u = new URL('assets/character/', document.baseURI).href, get = (f: string) => fetch(u + f); const tex = (f: string, srgb = false) => grab(u + f).then(p => { const x = texOf(p); x.flipY = false; x.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = 8; x.needsUpdate = true; return x; });
     const pack = (n: string) => Promise.all([get(n + '.json').then(r => r.json() as Promise<PackJson>), get(n + '.bin').then(r => r.arrayBuffer())]);
     const [mj, mb, cj, cb, nrm, orm, fold, skin, ...packs] = await Promise.all([get('model.json').then(r => r.json() as Promise<ModelJson>), get('model.bin').then(r => r.arrayBuffer()), get('clips.json').then(r => r.json() as Promise<ClipsJson>), get('clips.bin').then(r => r.arrayBuffer()), tex('coat_n.webp'), tex('coat_orm.webp'), tex('coat_f.webp'), tex('skin.webp', true), pack('move'), pack('cast'), pack('feel')]);
     rig = new Rig(mj, cj, cb); iHood = rig.nB; iYoke = iHood + 1; skirt = new Skirt(mj, rig, iHood + 2); hoodPv = mj.hoodPivot; yokePv = mj.yokePivot;
@@ -179,7 +180,7 @@ export function create(ctx: Ctx): P2 {
     if (c.time.rewinding !== wasRewind) { wasRewind = c.time.rewinding; if (wasRewind) { gest.wait = false; gest.set('rewind'); back0 = ready && (c.tuning['倒流.主角跟着倒']?.value ?? 0) > .5; /* 作者 12-25 定：街倒回去，人留在现在 */ if (!back0 && ready) { ct.reset(); broke = true; } } else { if (back0) { back0 = false; resume(); } if (gest.name === 'rewind') gest.set('idle'); } }
     if (back0 && (i.down('KeyW') || i.down('KeyA') || i.down('KeyS') || i.down('KeyD') || i.pressed('Space'))) leave(true); // 倒流时自己迈步，就脱开录带
     if (!ready) { cam.update(real, pos, me.yaw, me.pitch, { speed: 0, cast: 0, air: 0, crouch: 0, moved: false, enabled: true }); return; }
-    if (!warmed) rehearse(); let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; };
+    if (!warmed && !api.later) rehearse(); let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; };
     const n = dt > .034 ? Math.ceil(dt / .034) : 1, h = dt / n; if (ride) ride.n = n; for (let k = 0; k < n; k++) { clock += h; if (back0) { gest.update(h); if (replay(h)) { lap('pose'); continue; } leave(false); } sense(me.enabled); if (k) S.jump = false; beat(h, lap); } ride = null; if (!c.time.rewinding && dt > 0) record(); // 掉帧时分段算，动作不跳
     skirt.low = c.quality?.level === 'low'; rig.write(mats); slim(); cloth(dt); creases(); lap('cloth'); const g = group.position; mvD[0] = pos.x - g.x; mvD[1] = visY - g.y; mvD[2] = pos.z - g.z; if (Math.abs(mvD[0]) + Math.abs(mvD[1]) + Math.abs(mvD[2]) > 3) mvD[0] = mvD[1] = mvD[2] = 0; g.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); mvP[0] = pos.x; mvP[1] = visY; mvP[2] = pos.z; c.render.mover?.(mvP, mvD, .8, 2.35);
     gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = B.grounded; gait.hover = B.hovering; gait.energy = B.energy; gait.slam = slamT;
@@ -192,12 +193,14 @@ export function create(ctx: Ctx): P2 {
     drive(h); lap?.('move'); if (B.hovering && gest.name === 'idle') gest.set('hover'); else if (!B.hovering && gest.name === 'hover') gest.set('idle'); gest.update(h); visY = B.grounded ? damp(visY, pos.y, 17, h) : pos.y; if (Math.abs(visY - pos.y) > .6) visY = pos.y; pose(h); lap?.('pose');
   }
   /** 头一帧（还在加载画面后面）把跑跳滚、九种手势、掀翻踉跄、倒带都空跑一遍：不然第一次用到时脚本引擎现场编译，一帧卡三五十毫秒。跑完回到原样 */
-  let warmed = false; function rehearse() {
-    warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { n = Math.ceil(n * part); for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); rig.write(mats); slim(); cloth(h); creases(); } }, back = () => api.warp(at, yw, pt); let part = 1;
+  let warmed = false; const rehearse = () => { for (const _ of drill()); };
+  /** 分段空跑：每停一下人都已经站回原位，中间可以照常走帧。排练塌楼时主线程总在等物理，正好塞在那里 */
+  function* drill(): Generator<void> {
+    if (warmed) return; warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { n = Math.ceil(n * part); for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); rig.write(mats); slim(); cloth(h); creases(); } }, back = () => api.warp(at, yw, pt), rest = () => { gest.set('idle'); muted = false; }; let part = 1;
     for (let r = 0; r < 2; r++) { part = r ? .5 : 1;
       for (const n of ['cast', 'hold', 'slam', 'raise', 'rewind', 'idle'] as PoseName[]) { gest.set(n, .7); go(14, r, 0); }
-      back(); go(25, 1, 0, 's'); go(14, -1, 0, 's'); go(14, 0, 1, 's'); go(10); go(16, 1, 0, 'js'); back(); go(8, 0, 1); go(8, 0, 0, 'c'); go(14, 0, 0, 'e'); go(8, 1, 0, 'e'); pos.y = at[1] + 4; vel.y = -9; go(34, 1, 0, 's'); back(); pos.y = at[1] + 2.4; vel.y = -7; go(20); back();
-      if (!r) for (const [dv, x] of [[7, 1], [7, -1], [3, 1], [1, -1]]) { react.sham(dv > 2); fe.shove(S, B, x * Math.sin(B.heading), x * Math.cos(B.heading), dv, 1); go(dv > 6 ? 70 : 24, 0, 0, ''); back(); }
+      back(); rest(); yield; muted = true; go(25, 1, 0, 's'); go(14, -1, 0, 's'); go(14, 0, 1, 's'); go(10); go(16, 1, 0, 'js'); back(); rest(); yield; muted = true; go(8, 0, 1); go(8, 0, 0, 'c'); go(14, 0, 0, 'e'); go(8, 1, 0, 'e'); pos.y = at[1] + 4; vel.y = -9; go(34, 1, 0, 's'); back(); pos.y = at[1] + 2.4; vel.y = -7; go(20); back(); rest(); yield; muted = true;
+      if (!r) for (const [dv, x] of [[7, 1], [7, -1], [3, 1], [1, -1]]) { react.sham(dv > 2); fe.shove(S, B, x * Math.sin(B.heading), x * Math.cos(B.heading), dv, 1); go(dv > 6 ? 70 : 24, 0, 0, ''); back(); rest(); yield; muted = true; }
     }
     for (let k = 0; k < 40; k++) { record(); gest.set('rewind'); replay(h); } tape.clear(); inert.see(C, h); gest.wait = false; gest.set('idle'); back(); react.sham(false); part = 1; go(40); for (const l of [mv, ct, fe]) l.reset(); back(); go(1); oldOk = false; broke = true; muted = false;
   }
@@ -205,6 +208,7 @@ export function create(ctx: Ctx): P2 {
   // ---------------------------------------------------------------- 准星
   const o = new THREE.Vector3(), d = new THREE.Vector3(), aimO = { point: new THREE.Vector3(), normal: new THREE.Vector3(), hit: null as Hit | null };
   const api = {
+    /** 载入时另外安排空跑（main.ts 塞在排练塌楼的空档里） */ later: false, drill,
     name: 'player', pos, yaw: 0, pitch: -.06, enabled: true, gait,
     /** 从镜头射线求点，但起点挪到角色身前：镜头和角色之间的东西（电线杆、护栏）不会挡住准星。返回的对象是复用的，要留着就自己拷贝 */
     aim(max = 200) { const c = ctx.render.camera; c.getWorldDirection(d); const s = Math.max(0, (pos.x - c.position.x) * d.x + (pos.y + 1.2 - c.position.y) * d.y + (pos.z - c.position.z) * d.z) + .45; o.copy(c.position).addScaledVector(d, s); const h: Hit | null = D().raycast(o, d, max); if (h) { aimO.point.copy(h.point); aimO.normal.copy(h.normal); } else { aimO.point.copy(o).addScaledVector(d, max); aimO.normal.set(0, 1, 0); } aimO.hit = h; return aimO; },

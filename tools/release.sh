@@ -12,7 +12,10 @@ if [ "$1" != --test ]; then
   (cd $B && npx tsc --noEmit) || { echo '类型检查没过'; exit 2; }
   N=.release-new; rm -rf $N; O2=$PWD/$N; (cd $B && NOPUBLIC=1 OUT=$O2 npx vite build --logLevel error) || { rm -rf $N; echo '构建失败'; exit 2; }
   # dist 自己也有 assets/，所以是合并不是替换。真拷一份（约 200MB）：用硬链接的话，别人原地改素材会把打好的包也改了
-  cp -aT $B/public $N || exit 3; [ "$B" = . ] || rm -rf $B
+  cp -aT $B/public $N || exit 3
+  # 载入用的包（几何、BC7 贴图）：没打成也能玩，只是读原来的 GLB，慢得多
+  SLIM=1 tools/pack.sh $B $N || echo '注意：载入用的包没打成，这一版载入会慢'
+  [ "$B" = . ] || rm -rf $B
   echo "$(date +%m%d-%H%M)-$(git rev-parse --short HEAD 2>/dev/null || echo x)" > $N/version.txt
   rm -rf $R && mv $N $R || exit 3; echo "打好了：$PWD/$R（$(du -sh $R | cut -f1)，版本 $(cat $R/version.txt)）"
 fi

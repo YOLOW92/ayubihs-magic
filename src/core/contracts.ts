@@ -93,6 +93,9 @@ export interface Destruction extends System {
   reset(): void;
   /** 可以倒流的秒数 */
   readonly rewindDepth: number;
+  /** 载入：几何都填好了，可以画第一帧 */ filled?(): Promise<void>;
+  /** 载入：物理线程自己跑热了，可以排练塌楼 */ hot?(): Promise<void>;
+  /** 载入：排练开始、结束 */ drill?(on: boolean): void;
   /** 让一个没有地基的整件按时刻表沿直线滑行（电车）。rows 每行 [起始时刻, 起始路程, 速度, 加速度]，位置 = 摆放位置 + dir * 路程；period 为 0 时用绝对时间。
    *  没人碰时不占物理；被打、被撞、被力场拉到，或传 null，当步变成普通动体，带着此刻的速度。hide：路程超出就不画、不碰撞。倒流到脱轨之前自动变回按表走 */
   drive?(id: number, o: { dir: V3; rows: Float64Array; period: number; hide: [number, number] } | null): void;

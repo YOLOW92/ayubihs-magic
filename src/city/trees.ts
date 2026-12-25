@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import { mulberry } from '../core/bus';
-import { BASE, bitmap } from './load';
+import { BASE } from './load';
+import { grab, texOf } from '../load/tex';
 import { groundY } from './ground';
 import { sharedUniforms } from './power';
 import { patchStandard } from '../render/material';
@@ -78,7 +79,7 @@ const GONE = /* glsl */`
  vec4 lfN=texture(uLeafN,vMapUv); float rid=lfN.b; { float lo=smoothstep(.007,.016,length(fwidth(vMapUv))); rid=rid>.985?1.:mix(rid,fract(vTB.z*7.31+floor(vMapUv.x*9.)*.37+floor(vMapUv.y*9.)*.61),lo*.8); } float bAge=vTS.y-fract(rid*5.7)*1.1;
  if(rid<vTS.x) discard; if(bAge>.75&&rid<.985&&fract(rid*13.7)>.10) discard;`;
 export async function buildTrees(ctx: Ctx, list: [number, number, number][], shrubs: { pos: V3; s: number }[]) {
-  const load = async (f: string, srgb: boolean, rep = false) => { const t = new THREE.Texture(await bitmap(BASE + f)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
+  const load = async (f: string, srgb: boolean, rep = false) => { const t = texOf(await grab(BASE + f)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
   const [map, nrm, bark] = await Promise.all([load('leaf_c.webp', true), load('leaf_n.webp', false), load('bark.webp', true, true)]), uni = { uNow: sharedUniforms.uNow, uLeafN: { value: nrm }, uBark: { value: bark } };
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.75 }), leaf = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.55, envMapIntensity: 0.55 }); wood.name = 'bark'; leaf.name = 'leaves';
   const VAR = 'varying vec3 vW,vTB,vTO; varying vec4 vTS; uniform sampler2D uLeafN,uBark;', EDGE = '{ vec3 fx=dFdx(vViewPosition), fy=dFdy(vViewPosition), fc=cross(fx,fy); float ed=abs(dot(fc,vViewPosition))/max(length(fc)*length(vViewPosition),1e-9); diffuseColor.a*=smoothstep(.02,.15,ed); }' /* 正好侧对镜头的叶枝收掉，不然是一条硬边的薄片 */, COVER = 'diffuseColor.a*=1.+max(0.,length(fwidth(vMapUv))*2048./3.-1.)*.3; if(diffuseColor.a<.4) discard;';

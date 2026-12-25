@@ -42,7 +42,7 @@ export type ToWorker =
   | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean; /** 楼层破坏那一套（fx2=1） */ ruin?: boolean }
   | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3; /** 镜头朝向 */ look?: V3 }
   | { k: 'sync'; id: number }
-  | { k: 'warm'; def: AssetDef }
+  | { k: 'warm'; def: AssetDef } | { k: 'hurry' } | { k: 'drill'; on: boolean }
   | { k: 'buf'; b: ArrayBuffer };
 
 /** 事件：种类和 GameEvents 同名，字段也一致 */

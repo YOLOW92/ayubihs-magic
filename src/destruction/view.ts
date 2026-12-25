@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { K, HIDDEN, MAX_BODIES, REST, SINGLE, STRIDE, type Snap } from './defs';
 import { merge, type Loaded } from './asset';
 import { PartBatch } from './batch';
+import { cellsOf } from '../load/cells';
+import { dst, type Shared } from '../load/geo';
+import { pool } from '../load/pool';
 import { obbExt, pmul, qrot, qrotInv } from './sim/math';
 import { Marks } from './marks';
 import { rooms, wrap, DENTS, dentData, dentTex } from './skin';
@@ -26,21 +29,37 @@ export class View {
   a = new Float32Array(MAX_BODIES * 8); b = new Float32Array(MAX_BODIES * 8); now = new Float64Array(MAX_BODIES * 8); private seen = new Int32Array(MAX_BODIES).fill(-9); parts: (number[] | undefined)[] = []; rad = new Float32Array(MAX_BODIES); /** 体的中心：自己坐标里的，和现在的世界位置。几件连着的体，位姿是整栋原点的，离它自己可能十几米 */ private mid = new Float32Array(MAX_BODIES * 3); cen = new Float32Array(MAX_BODIES * 3);
   private tick = 0; private carry: number[] = []; private posed = true; movers: number[] = []; private last: number[] = []; tA = 0; tB = 0; private dirtyBodies = new Set<number>(); live = new Set<number>();
 
-  constructor(scene: THREE.Scene, opaque: THREE.Material, glass: THREE.Material, eye: THREE.Camera, gpu: THREE.WebGLRenderer | null = null, /** 整个街区：几何缓冲一次开够，省得加载时反复搬 */ full = false) {
-    const so = wrap(opaque, true), sg = wrap(glass, false); this.batch = { opaque: new PartBatch(14336, (full ? 5800000 : 700000) + (ruinOn ? 700000 : 0), (full ? 9200000 : 1200000) + (ruinOn ? 2600000 : 0), so.mat), glass: new PartBatch(3072, 72000, 120000, sg.mat) }; so.use(this.batch.opaque.inst); sg.use(this.batch.glass.inst); this.batch.opaque.castShadow = this.batch.opaque.receiveShadow = true; this.batch.glass.receiveShadow = true; this.batch.opaque.eye = this.batch.glass.eye = eye; this.batch.opaque.useGpu(gpu); this.batch.glass.useGpu(gpu); this.batch.opaque.name = 'city-opaque'; this.batch.glass.name = 'city-glass'; scene.add(this.batch.opaque, this.batch.glass);
+  constructor(scene: THREE.Scene, opaque: THREE.Material, glass: THREE.Material, eye: THREE.Camera, gpu: THREE.WebGLRenderer | null = null, /** 整个街区：几何缓冲一次开够，载入线程要直接往里写，中途不许搬家。开大了不吃亏，没用到的尾巴载完就不传了 */ full = false) {
+    const so = wrap(opaque, true), sg = wrap(glass, false); this.batch = { opaque: new PartBatch(14336, full ? 8000000 : ruinOn ? 1400000 : 700000, full ? 16000000 : ruinOn ? 3800000 : 1200000, so.mat), glass: new PartBatch(3072, 72000, 120000, sg.mat) }; so.use(this.batch.opaque.inst); sg.use(this.batch.glass.inst); this.batch.opaque.castShadow = this.batch.opaque.receiveShadow = true; this.batch.glass.receiveShadow = true; this.batch.opaque.eye = this.batch.glass.eye = eye; this.batch.opaque.useGpu(gpu); this.batch.glass.useGpu(gpu); this.batch.opaque.name = 'city-opaque'; this.batch.glass.name = 'city-glass'; scene.add(this.batch.opaque, this.batch.glass);
+    if (full) { const sab = pool().shared, o = [this.batch.opaque.adopt(sab), this.batch.glass.adopt(sab)] as [Shared, Shared]; if (sab) this.shared = o; this.open = true; }
   }
   private prep(L: Loaded): AssetGpu {
-    let g = this.gpu.get(L); if (g) return g; const { json, geo, def } = L, names = Object.keys(json.protos), ids = new Map<string, number>(), isGlass = names.map(n => json.protos[n].mat === 'glass' || json.protos[n].kind === 'glass');
-    const id = (n: string, gl: boolean, lod?: string) => { let i = ids.get(n); if (i === undefined) ids.set(n, i = this.batch[gl ? 'glass' : 'opaque'].put(geo.get(n)!, lod ? geo.get(lod) : null)); return i; }, far = (p: Loaded['json']['protos'][string]) => (p.lod && geo.has(p.lod) ? p.lod : p.mesh);
-    const top = Math.max(...json.pieces.map(p => (p.floor >= 100 ? 0 : p.floor))), E = new Float64Array(3), big = json.pieces.length > 200, sx = json.size[0] / 2 - 0.3, sz = json.size[2] / 2 - 0.3;
-    /** 屋里的件：窗是不透明的假室内，外皮完好时根本看不见。大楼资产自己标了（楼层加 100），杂居楼按离外墙多远算；一层店面看得进去，屋顶露天，都不算 */
-    const inside = (i: number) => { const p = json.pieces[i]; if (p.floor >= 100) return true; const k = def.pieces[i * 9], h = def.protos[k].half, o = i * 9 + 1; if (!big || isGlass[k] || p.floor < 1 || p.floor >= top || def.protos[k].kind === K.slab || def.protos[k].kind === K.stair) return false; obbExt(E, def.pieces as unknown as Float64Array, o + 3, h[0], h[1], h[2]); return Math.abs(def.pieces[o]) + E[0] < sx && Math.abs(def.pieces[o + 2]) + E[2] < sz; };
-    const nP = json.pieces.length, piece = new Int32Array(nP), pieceGlass = new Uint8Array(nP), cellOf = new Int32Array(nP).fill(-1), byFloor = new Map<number, number[]>(), chunk = names.map((n, k) => new Int32Array(json.protos[n].chunks.map(c => id(c.mesh, isGlass[k], low(geo, c.mesh)))));
-    for (let i = 0; i < nP; i++) { const k = def.pieces[i * 9]; piece[i] = id(json.protos[names[k]].mesh, isGlass[k], json.protos[names[k]].lod); pieceGlass[i] = isGlass[k] ? 1 : 0; { const f = json.pieces[i].floor * 4 + (inside(i) ? 2 : 0) + (isGlass[k] ? 1 : 0); // 玻璃和实体各自并，屋里的另并
- if (!byFloor.has(f)) byFloor.set(f, []); byFloor.get(f)!.push(i); } }
-    const cells: AssetGpu['cells'] = []; for (const [floor, list] of byFloor) { if (list.length < 2) continue; const gl = floor & 1, join = (f: (p: Loaded['json']['protos'][string]) => string) => merge(list.map(i => ({ g: geo.get(f(json.protos[json.pieces[i].p]))!, t: def.pieces.subarray(i * 9 + 1, i * 9 + 8) }))), m = join(p => p.mesh), low = list.some(i => far(json.protos[json.pieces[i].p]) !== json.protos[json.pieces[i].p].mesh) ? join(far) : null; for (const i of list) cellOf[i] = cells.length; cells.push({ geo: this.batch[gl ? 'glass' : 'opaque'].put(m, low), floor: (floor >> 2) % 100, inner: (floor & 2) > 0 }); }
+    let g = this.gpu.get(L); if (g) return g; this.flush?.(); const { json, geo, def, pack } = L, C = pack?.cells ?? cellsOf(json, def), { names, glass: isGlass } = C, ids = new Map<string, number>(), far = (p: Loaded['json']['protos'][string]) => (p.lod && (pack ? pack.shapes[p.lod] : geo.has(p.lod)) ? p.lod : p.mesh);
+    // 有包：这里只分位置，记下“哪个形状搬到哪”，填内容是载入线程的事。没有包：照旧当场拷
+    const B = (gl: boolean) => this.batch[gl ? 'glass' : 'opaque'], from = [this.batch.opaque, this.batch.glass].map(b => [b.inner._nextVertexStart, b.inner._nextIndexStart]), copies: number[] = [], lays: number[] = [], at: number[] = [];
+    const one = (n: string, gl: boolean) => { const s = pack!.shapes[n], b = B(gl), i = b.room(s[1], s[3], s, 4), f = b.inner._geometryInfo[i] as unknown as { vertexStart: number; start: number }; copies.push(gl ? 1 : 0, s[0], s[1], s[2], s[3], f.vertexStart, f.start); return i; };
+    const id = (n: string, gl: boolean, lod?: string) => { let i = ids.get(n); if (i === undefined) { if (pack) { i = one(n, gl); if (lod && pack.shapes[lod]) B(gl).stand(i, one(lod, gl)); } else i = B(gl).put(geo.get(n)!, lod ? geo.get(lod) : null); ids.set(n, i); } return i; };
+    const nP = json.pieces.length, piece = new Int32Array(nP), pieceGlass = new Uint8Array(nP), cellOf = new Int32Array(nP).fill(-1), chunk = names.map((n, k) => new Int32Array(json.protos[n].chunks.map(c => id(c.mesh, isGlass[k], low(geo, c.mesh)))));
+    for (let i = 0; i < nP; i++) { const k = def.pieces[i * 9]; piece[i] = id(json.protos[names[k]].mesh, isGlass[k], json.protos[names[k]].lod); pieceGlass[i] = isGlass[k] ? 1 : 0; }
+    // 玻璃和实体各自并，屋里的另并
+    const cells: AssetGpu['cells'] = []; for (const [floor, list] of C.floors) {
+      if (list.length < 2) continue; const gl = (floor & 1) > 0, b = B(gl), full = (p: Loaded['json']['protos'][string]) => p.mesh, low = list.some(i => far(json.protos[json.pieces[i].p]) !== json.protos[json.pieces[i].p].mesh); let cell: number;
+      if (pack) {
+        const join = (f: typeof far, s: number) => { let nv = 0, ni = 0; for (const i of list) { const q = pack.shapes[f(json.protos[json.pieces[i].p])]; nv += q[1]; ni += q[3]; } const r = b.room(nv, ni, pack.balls[floor], s), o = b.inner._geometryInfo[r] as unknown as { vertexStart: number; start: number }; let v = o.vertexStart, x = o.start; for (const i of list) { const q = pack.shapes[f(json.protos[json.pieces[i].p])]; lays.push(gl ? 1 : 0, q[0], q[1], q[2], q[3], v, x); for (let k = 1; k < 8; k++) at.push(def.pieces[i * 9 + k]); v += q[1]; x += q[3]; } return r; };
+        cell = join(full, 0); if (low) b.stand(cell, join(far, 4));
+      } else { const join = (f: typeof far) => merge(list.map(i => ({ g: geo.get(f(json.protos[json.pieces[i].p]))!, t: def.pieces.subarray(i * 9 + 1, i * 9 + 8) }))); cell = b.put(join(full), low ? join(far) : null); }
+      for (const i of list) cellOf[i] = cells.length; cells.push({ geo: cell, floor: (floor >> 2) % 100, inner: (floor & 2) > 0 });
+    }
+    // 摆好以后 ruin/ 紧接着还要放断茬、鼓柱子的形状（geo 里只有名字）：也在这里分位置，等这一轮同步的活做完再一起发给线程
+    if (pack) { this.batch.opaque.named = (n, lod) => id(n, false, lod); const flush = this.flush = () => { if (this.flush !== flush) return; this.flush = null; this.batch.opaque.named = null; const span = [this.batch.opaque, this.batch.glass].map((b, i) => [from[i][0], b.inner._nextVertexStart - from[i][0], from[i][1], b.inner._nextIndexStart - from[i][1]]) as [number[], number[]], sab = this.shared;
+      this.jobs.push(pool().run<'geo'>({ k: 'geo', url: pack.url, nv: pack.nv, ni: pack.ni, copies: Int32Array.from(copies), lays: Int32Array.from(lays), at: Float32Array.from(at), span, sab }).then(own => own.forEach((o, i) => { if (o) (i ? this.batch.glass : this.batch.opaque).fill(dst(o, span[i][1], span[i][3], span[i][0], span[i][2])); })).catch(e => console.error(`${json.name} 的几何没读到，这件看不见（照样能撞、能塌）：${String(e)}`))); }; queueMicrotask(flush); }
     g = { L, piece, chunk, pieceGlass, cells, cellOf }; this.gpu.set(L, g); return g;
   }
+  /** 刚分好位置、还没发出去的那一件。下一件动手之前必须先发，不然两件的地盘叠在一起，没有共享内存时后到的会把别人的盖成空白 */ private flush: (() => void) | null = null;
+  /** 载入线程还在填的几何 */ private jobs: Promise<void>[] = []; private shared: [Shared, Shared] | undefined;
+  /** 都填好了才许画第一帧 */
+  async filled() { while (this.jobs.length) await Promise.all(this.jobs.splice(0)); if (this.open) { this.open = false; this.batch.opaque.trim(); this.batch.glass.trim(); } }
+  private open = false;
   count(L: Loaded) { let n = L.json.pieces.length; for (const p of L.json.pieces) n += L.json.protos[p.p].chunks.length; return n; }
   private grow(n: number) {
     if (n <= this.owner.length) return; const cap = Math.max(n, this.owner.length * 2, 8192), o = this as unknown as Record<string, Float64Array>, g = (k: string, C: new (n: number) => { set(a: never): void }, w = 1) => { const a = new C(cap * w); a.set(o[k] as never); o[k] = a as never; };

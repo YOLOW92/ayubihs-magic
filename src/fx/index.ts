@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import type { Ctx, Fx, FxHandle, FxKind, FxParams, MatKind, V3 } from '../core/contracts';
 import { Sprites, STRIDE } from './sprites';
+import { pool as loaders } from '../load/pool';
 import { Bits, SLOTS } from './bits';
 import { Bolts, Cracks, Crystals, Shards } from './ribbon';
 import { U } from '../render/shared';
@@ -113,11 +114,15 @@ export function create(ctx: Ctx): Fx {
   /** 倒流：结束时刻又在 now 之后的，搬回来接着播 */
   function revive(now: number, all = false) { for (let n = past.length - 1; n >= 0; n--) { const i = past[n]; if (!all && over(i) < now - 1) break; if (over(i) > now) { past.splice(n, 1); list.push(i); } } }
 
+  /** 下载、解压、抠通道都在载入线程里，从创建时就开始；传显卡等到 init */
+  const base = 'assets/fx/', bc7 = !!(ctx.render.renderer.getContext() as WebGL2RenderingContext).getExtension('EXT_texture_compression_bptc'), quiet = <T>(p: Promise<T>) => { p.catch(() => 0); return p; };
+  const early = { meta: fetch(base + 'atlas.json').then(r => r.json()) as Promise<{ layers: LayerMeta[] }>, atlas: bc7 ? quiet(Promise.all(['a', 'b'].map(n => loaders().run<'ktx'>({ k: 'ktx', url: `${base}${n}.bc7.ktx2` })))) : Promise.reject(new Error('显卡不认 BC7')), mv: quiet(loaders().run<'rg'>({ k: 'rg', url: base + 'mv.webp' })) }; quiet(early.atlas);
   async function load() {
-    const base = 'assets/fx/', meta = await (await fetch(base + 'atlas.json')).json() as { layers: LayerMeta[] }, ktx = new KTX2Loader().detectSupport(ctx.render.renderer);
-    const [A, B, img] = await Promise.all([ktx.loadAsync(base + 'a.ktx2'), ktx.loadAsync(base + 'b.ktx2'), fetch(base + 'mv.webp').then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))]); ktx.dispose();
+    const meta = await early.meta, tex = (m: { w: number; h: number; layers: number; mips: { data: Uint8Array; width: number; height: number }[] }) => new THREE.CompressedArrayTexture(m.mips as never, m.w, m.h, m.layers, THREE.RGBA_BPTC_Format as never, THREE.UnsignedByteType);
+    // 打包时转好的 BC7；没有这份文件或显卡不认，就照旧现场转码
+    const old = async () => { const k = new KTX2Loader().detectSupport(ctx.render.renderer), r = await Promise.all([k.loadAsync(base + 'a.ktx2'), k.loadAsync(base + 'b.ktx2')]); k.dispose(); return r; }, [[A, B], mv] = await Promise.all([early.atlas.then(m => m.map(tex)).catch(e => { console.warn('特效贴图现场转码：' + e); return old(); }), early.mv]);
     for (const t of [A, B]) { t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 1; t.needsUpdate = true; }
-    const c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, img.width, img.height).data, n = meta.layers.length, w = img.width, h = img.height / n, rg = new Uint8Array(w * h * n * 2); for (let i = 0; i < w * h * n; i++) { rg[i * 2] = px[i * 4]; rg[i * 2 + 1] = px[i * 4 + 1]; }
+    const n = meta.layers.length, w = mv.w, h = mv.h / n, rg = mv.data;
     const M = new THREE.DataArrayTexture(rg, w, h, n); M.format = THREE.RGFormat; M.type = THREE.UnsignedByteType; M.minFilter = M.magFilter = THREE.LinearFilter; M.unpackAlignment = 1; M.needsUpdate = true;
     sp.u.tA.value = A; sp.u.tB.value = B; sp.u.tM.value = M; E.layers = meta.layers; meta.layers.forEach((l, i) => { E.id[l.name] = i; sp.u.uMv.value[i].set(l.mv[0], l.mv[1]); }); for (const t of [A, B, M]) ctx.render.renderer.initTexture(t);
   }
@@ -146,15 +151,16 @@ export function create(ctx: Ctx): Fx {
   const self: Fx = {
     name: 'fx',
     async init() {
-      const R = ctx.render; R.fxScene.add(sp.mesh, sp.haze, bits.streak, bits.oStreak); // 光点放特效层：主画面里一两个像素的亮点会被 TAA 当噪声抹掉。排序和剔除放到真正画之前做：那时机位才是最终的
+      const R = ctx.render, baked = (R as { baked?: Promise<unknown> }).baked; R.fxScene.add(sp.mesh, sp.haze, bits.streak, bits.oStreak); // 光点放特效层：主画面里一两个像素的亮点会被 TAA 当噪声抹掉。排序和剔除放到真正画之前做：那时机位才是最终的
       R.fxScene.onBeforeRender = (_r, _s, c) => { const a = performance.now(), main = c === R.camera; sp.end(c, main ? budget : budget * .3, main); sp.haze.visible = main && sp.h.uHn.value > 0; cost.sort = cost.sort * .9 + (performance.now() - a) * .1; if (main) { cost.sprites = sp.drawn; cost.coverage = sp.coverage; cost.haze = sp.h.uHn.value; } }; R.scene.add(...solid);
       // 几何原点都在世界原点，别让俯视高度图、环境图、水面反射把没展开的几何画进去：单独一层，只给主相机看
       R.camera.layers.enable(2); for (const m of all) if (m !== rock.mesh && m !== sp.mesh && m !== sp.haze) { m.layers.set(2); m.userData.reflect = false; }
       sp.mesh.onBeforeRender = sp.haze.onBeforeRender = (r, _s, _c, _g, m) => { const t = r.getRenderTarget(), w = t ? t.width : r.domElement.width, h = t ? t.height : r.domElement.height, v = sp.u.uRes.value; if (v.x !== w || v.y !== h) { v.set(w, h); (m as THREE.RawShaderMaterial).uniformsNeedUpdate = true; } };
       // 翘起的路面板要接着斑马线：路面材质编译时顺手记下它的标线贴图（只读，不改它的着色器）
       R.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (!m || m.name !== 'ground') return; const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f.call(m, s, r); const t = s.uniforms.uMark?.value as THREE.Texture | undefined; if (t) { cracks.u.uMark.value = t; cracks.u.uMarkOn.value = 1; } }; });
-      try { await load(); ready = true; } catch (e) { console.error('特效图集没加载成：' + e); ready = true; } listen(); rehearse();
-      const v = all.map(m => m.visible); all.forEach(m => m.visible = true); await Promise.all([R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]).catch(() => 0); all.forEach((m, i) => m.visible = v[i]);
+      try { await load(); performance.mark('细 特效贴图'); await baked; /* 环境图先就位再编译，不然同一个着色器编两遍 */ ready = true; } catch (e) { console.error('特效图集没加载成：' + e); ready = true; } listen(); rehearse();
+      const v = all.map(m => m.visible); all.forEach(m => m.visible = true); // 真画的时候都画进缓冲，颜色空间是线性的；目标空着时编出来的是直接上屏的那一版，一个也用不上，第一帧又得停下来重编一遍
+      const at = R.renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); R.renderer.setRenderTarget(rt); const made = [R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]; R.renderer.setRenderTarget(at); rt.dispose(); performance.mark('细 交编译'); await Promise.all(made).catch(() => 0); performance.mark('细 编完'); all.forEach((m, i) => m.visible = v[i]);
     },
     spawn(kind, p) { if (!DEFS[kind]) return { set() {}, stop() {}, alive: false }; const dup = p.seed === undefined && (kind === 'fireball' || kind === 'lightningBolt' || kind === 'dustSurge') ? near(kind, kind === 'lightningBolt' && p.to ? p.to : p.pos, Math.max(p.radius * .4, .5), .06) : null; return handle(dup ?? make(kind, p)); },
     update() { E.now = ctx.time.now; if (!ctx.time.rewinding) flush(); },

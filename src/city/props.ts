@@ -2,6 +2,7 @@
 import type { BuildingAsset, Ctx, V3 } from '../core/contracts';
 import layoutJson from './layout.json';
 import { groundY, loadHeight } from './ground';
+import { heads } from '../load/heads';
 export interface Item { a: string; p: V3; yaw: number; lights?: number; door?: number; wire?: number; phase?: number }
 export interface Slot { a: string; slot: string; front: [number, number]; yaw: number; want: V3 }
 export interface View { pos: V3; look: V3; fov?: number; note?: string }
@@ -10,11 +11,11 @@ export const layout = layoutJson as unknown as Layout;
 const cache = new Map<string, Promise<BuildingAsset | null>>();
 /** 资产说明；没有就返回 null 并警告一次 */
 export function asset(name: string): Promise<BuildingAsset | null> {
-  let p = cache.get(name); if (!p) cache.set(name, p = fetch(`${import.meta.env.BASE_URL}assets/city/${name}.json`).then(async r => { if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw 0; return await r.json() as BuildingAsset; }).catch(() => { console.warn('街区：缺资产 ' + name + '，先跳过'); return null; }));
+  let p = cache.get(name); if (!p) cache.set(name, p = heads().then(h => h?.assets[name]?.json ?? fetch(`${import.meta.env.BASE_URL}assets/city/${name}.json`).then(async r => { if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw 0; return await r.json() as BuildingAsset; })).catch(() => { console.warn('街区：缺资产 ' + name + '，先跳过'); return null; }));
   return p;
 }
 /** 有开门的版本就用，没有就用普通的（探测失败不警告） */
-async function openVariant(a: string): Promise<string> { try { const r = await fetch(`${import.meta.env.BASE_URL}assets/city/${a}_open.json`, { method: 'HEAD' }); return r.ok && /json/.test(r.headers.get('content-type') ?? '') ? a + '_open' : a; } catch { return a; } }
+async function openVariant(a: string): Promise<string> { const h = await heads(); if (h) return h.assets[a + '_open'] ? a + '_open' : a; try { const r = await fetch(`${import.meta.env.BASE_URL}assets/city/${a}_open.json`, { method: 'HEAD' }); return r.ok && /json/.test(r.headers.get('content-type') ?? '') ? a + '_open' : a; } catch { return a; } }
 /** 灯箱、布旗各有几家店的面：按摆放次序挑，二十五米内尽量不重样 */
 const FACES: Record<string, string[]> = { stand_sign: ['', '_b', '_c', '_d', '_e'], nobori: ['', '_b', '_c', '_d', '_e', '_f'], bicycle: ['', '_b', '_c', ''] };
 export function faces(items: Item[]): Map<Item, string> {

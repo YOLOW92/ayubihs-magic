@@ -11,16 +11,19 @@ import { View } from './view';
 import { createRuin, on as ruinOn, POOL, preload, type Ruin } from './ruin';
 
 const QT = new THREE.Quaternion(), QL = new THREE.Quaternion(), PL = new THREE.Vector3(), PP = new Float64Array(7), LOOK = new THREE.Vector3();
+/** 物理线程可以比别的都早起来：它要编译，还要空塌几遍，是最长的一条线 */
+let lit: Worker | null = null; export const spark = () => (lit ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
 export function create(ctx: Ctx): Destruction {
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); const send = (m: ToWorker, t?: Transferable[]) => worker.postMessage(m, t ?? []);
+  const worker = spark(); const send = (m: ToWorker, t?: Transferable[]) => worker.postMessage(m, t ?? []);
   let ruin: Ruin | null = null, pooled = false, view!: View, grit!: ReturnType<typeof createGrit>, heap!: Rubble, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 1000000, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', syncId = 0, wasRew = false, trace: number[][] | null = null, lastStats: Record<string, number> = {}, underrun = 0, guessed = 0, mainMax = 0, mainSum = 0, mainN = 0, evSum = 0, evFrame = 0, evMax = 0, lift = 0, workMax = 0, warmed = false, asked = false, hotInfo = { per: 0, ms: 0 }; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), nearP = new Map<string, number>(), ext = new Map<number, number>();
   /** 快照隔多久来一个（秒，平滑过）：弱机器一步要一两百毫秒，画面得多等一会儿，不然没有新位置可用就一顿一顿的 */ let gap = 0, came = 0;
-  let ready!: () => void, hot!: () => void; const hotP = new Promise<void>(r => { hot = r; }); const up = new Promise<void>(r => { ready = r; }); const mats = MATS as MatKind[];
-  worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') { queue.push(m); const n = performance.now(), d = m.settled ? 0 : Math.min(0.5, (n - came) / 1000); came = n; gap += (d - gap) * (d > gap ? 0.2 : 0.06); } else if (m.k === 'ready') ready(); else if (m.k === 'warm') { hotInfo = m; hot(); } else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
-  worker.onerror = e => { err = e.message; console.error('物理线程起不来：' + e.message); ready(); hot(); for (const f of syncs.values()) f(); syncs.clear(); };
+  /** 整个街区：几何总缓冲一次开够，内容由载入线程填 */ const sc = ctx.params.get('scene'), full = !sc || /^(game|city)$/.test(sc);
+  let hot!: () => void; const hotP = new Promise<void>(r => { hot = r; }); const mats = MATS as MatKind[];
+  worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') { queue.push(m); const n = performance.now(), d = m.settled ? 0 : Math.min(0.5, (n - came) / 1000); came = n; gap += (d - gap) * (d > gap ? 0.2 : 0.06); } else if (m.k === 'warm') { hotInfo = m; hot(); } else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
+  worker.onerror = e => { err = e.message; console.error('物理线程起不来：' + e.message); hot(); for (const f of syncs.values()) f(); syncs.clear(); };
   send({ k: 'init', maxBodies: ctx.quality.maxBodies, seed: 7, log: ctx.params.has('test'), ruin: ruinOn });
   // 预热和别的模块的加载并行：先拿第一栋楼去物理线程里塌几遍，摆楼的时候等它跑完
-  void loadAsset(ctx.params.get('b') === 'testbuilding' ? 'testbuilding' : 'zakkyo_a').then(L => send({ k: 'warm', def: L.def }), () => hot());
+  void loadAsset(ctx.params.get('b') === 'testbuilding' ? 'testbuilding' : 'zakkyo_a', full).then(L => send({ k: 'warm', def: L.def }), () => hot());
   /** 按了重来、线程那边还没回话：在这之前的快照都是上一局的，只还缓冲，不派事件 */ let waiting = false;
   const eat = (s: Snap) => {
     if (waiting) { if (!s.reset) { send({ k: 'buf', b: s.buf }, [s.buf]); return; } waiting = false; }
@@ -31,11 +34,13 @@ export function create(ctx: Ctx): Destruction {
   const ashes = (e: GameEvents['collapse'], t: number) => { if (e.size[1] >= 4 && e.mass >= 60) view.ash(e.pos[0], e.pos[2], t + 0.8, Math.min(34, 10 + Math.max(e.size[0], e.size[2]) * 0.6 + e.size[1] * 0.5)); };
   const D: Destruction = {
     name: 'destruction',
-    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass'), ctx.render.camera, ctx.render.renderer, !ctx.params.get('scene') || /^(game|city)$/.test(ctx.params.get('scene')!)); ruin = createRuin(ctx, view); q = new Query(view); heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); await up; },
+    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass'), ctx.render.camera, ctx.render.renderer, full); ruin = createRuin(ctx, view); q = new Query(view); heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); }, // 不等物理线程起来：发给它的话会先排着队，排练前再等
     async spawn(name, pos, yaw = 0, opts) {
-      const L = await loadAsset(name), id = nInst++; let a = nAsset.get(L); if (a === undefined) { nAsset.set(L, a = nAsset.size); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'asset', id: a, def: L.def }] }); }
-      const i = view.add(L, id, pos, yaw, !!opts?.static); q.index(i); ruin?.add(i); if (ruin && name !== POOL && i.nP > 200 && !pooled) { pooled = true; await D.spawn(POOL, [0, 0, 0], 0, { static: true }); } send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200) { warmed = true; view.warm(i); grit.warm(); heap.warm(pos[0], pos[2]); } if (i.nP > 200) heap.ready(pos[0], pos[2], 15); if (i.nP > 200) await hotP; return id;
+      const id = nInst++, L = await loadAsset(name, full); let a = nAsset.get(L); if (a === undefined) { nAsset.set(L, a = nAsset.size); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'asset', id: a, def: L.def }] }); }
+      const i = view.add(L, id, pos, yaw, !!opts?.static); q.index(i); ruin?.add(i); if (ruin && name !== POOL && i.nP > 200 && !pooled) { pooled = true; await D.spawn(POOL, [0, 0, 0], 0, { static: true }); } send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200) { warmed = true; view.warm(i); grit.warm(); heap.warm(pos[0], pos[2]); } if (i.nP > 200) heap.ready(pos[0], pos[2], 15); return id;
     },
+    /** 几何都填进总缓冲了，可以画 */ filled: () => view.filled(), /** 物理线程自己那几遍空塌跑完了，可以排练 */ hot: () => { send({ k: 'hurry' }); return hotP; },
+    /** 排练开始、结束。画面跟物理的间隔也放回去，不然头几秒画面要晚将近两百毫秒 */ drill(on: boolean) { send({ k: 'drill', on }); if (!on) { delay = 1 / 60; gap = 0; } },
     damage(d: DamageQuery) { if (ctx.time.rewinding) return; view.hit(d, ctx.time.now); cmds.push({ c: 'damage', q: { ...d, pos: [...d.pos], to: d.to && [...d.to], dir: d.dir && [...d.dir] } }); },
     addField(f) { const id = ++nField; fields.set(id, { ...f, pos: [...f.pos] }); cmds.push({ c: 'field', id, f: fields.get(id)! }); return id; },
     updateField(id, p) { const f = fields.get(id); if (!f) return; Object.assign(f, p); if (p.pos) f.pos = [...p.pos]; cmds.push({ c: 'field', id, f: { ...f } }); },

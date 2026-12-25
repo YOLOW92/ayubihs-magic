@@ -1,7 +1,8 @@
 // 远景天际线：真实楼体 + 程序化立面。窗格用解析积分抗锯齿，远处自然化成平均亮度，不闪
 import * as THREE from 'three';
 import type { Ctx } from '../core/contracts';
-import { BASE, bin, json } from './load';
+import { BASE } from './load';
+import { pool } from '../load/pool';
 import { powerGLSL, sharedUniforms } from './power';
 import { patchStandard } from '../render/material';
 import { NOISE } from './glsl';
@@ -79,18 +80,12 @@ void main() {`)
   m.customProgramCacheKey = () => 'skyline'; return m;
 }
 export interface Far { group: THREE.Group; tris: number; material: THREE.MeshStandardMaterial }
+let early: ReturnType<typeof askFar> | null = null; const askFar = () => pool().run<'far'>({ k: 'far', url: BASE + 'far.bin.gz', meta: BASE + 'far.json' }); export const hintFar = () => { early = askFar(); early.catch(() => 0); };
 export async function buildFar(ctx: Ctx): Promise<Far> {
-  const [buf, meta] = await Promise.all([bin('far.bin.gz'), json<Meta>(BASE + 'far.json')]); const group = new THREE.Group(), material = farMaterial(); let tris = 0; group.name = 'far';
-  // 顶点合成一份，三角形按绕路口的方位分成九瓣：人总在中间，镜头只看得见其中三四瓣，剩下的整瓣剔掉
-  const N = meta.chunks.reduce((s, c) => s + c.n, 0), SEC = 9, sec: number[][] = Array.from({ length: SEC }, () => []), pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), at = new Uint8Array(N * 4), nor = new Int8Array(N * 4); let o = 0;
-  for (const c of meta.chunks) {
-    const n = c.n, p = new Int16Array(buf, c.off, n * 3), u = new Int16Array(buf, c.off + n * 6, n * 2), a = new Uint8Array(buf, c.off + n * 10, n * 4), r = new Int8Array(buf, c.off + n * 14, n * 3), d = new Int32Array(buf, c.ioff, c.i), idx = new Uint32Array(c.i);
-    for (let i = 0, k = o; i < n; i++, k++) { for (let q = 0; q < 3; q++) { pos[k * 3 + q] = p[q * n + i] * meta.scale; nor[k * 4 + q] = r[q * n + i]; } uv[k * 2] = u[i] * meta.uvScale; uv[k * 2 + 1] = u[n + i] * meta.uvScale; for (let q = 0; q < 4; q++) at[k * 4 + q] = a[q * n + i]; }
-    for (let i = 0, v = o; i < c.i; i++) idx[i] = v += d[i];
-    for (let i = 0; i < c.i; i += 3) { let x = 0, z = 0; for (let q = 0; q < 3; q++) { x += pos[idx[i + q] * 3]; z += pos[idx[i + q] * 3 + 2]; } sec[Math.min(SEC - 1, Math.floor((Math.atan2(z, x) / 6.28319 + 0.5) * SEC))].push(idx[i], idx[i + 1], idx[i + 2]); } o += n; tris += c.i / 3;
-  }
-  const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), fuv: new THREE.BufferAttribute(uv, 2), fat: new THREE.BufferAttribute(at, 4) }, v = new THREE.Vector3();
-  for (const l of sec) { if (!l.length) continue; const g = new THREE.BufferGeometry(), box = new THREE.Box3(); for (const [k, a] of Object.entries(A)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(new Uint32Array(l), 1)); for (const i of l) box.expandByPoint(v.fromArray(pos, i * 3)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; m.renderOrder = 5; group.add(m); }
+  const o = await (early ?? askFar()), meta = o.meta as Meta, group = new THREE.Group(), material = farMaterial(), tris = o.tris; group.name = 'far';
+  // 顶点合成一份，三角形按绕路口的方位分成九瓣（在载入线程里分，见 src/load/geo.ts）：人总在中间，镜头只看得见其中三四瓣，剩下的整瓣剔掉
+  const A = { position: new THREE.BufferAttribute(o.pos, 3), normal: new THREE.BufferAttribute(o.nor, 4, true), fuv: new THREE.BufferAttribute(o.uv, 2), fat: new THREE.BufferAttribute(o.at, 4) };
+  for (const l of o.sec) { if (!l.idx.length) continue; const g = new THREE.BufferGeometry(), box = new THREE.Box3(new THREE.Vector3(...l.box.slice(0, 3)), new THREE.Vector3(...l.box.slice(3))); for (const [k, a] of Object.entries(A)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(l.idx, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; m.renderOrder = 5; group.add(m); }
   if (meta.beacons?.length) group.add(beacons(meta.beacons));
   ctx.render.scene.add(group); return { group, tris, material };
 }

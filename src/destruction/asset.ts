@@ -4,21 +4,28 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BuildingAsset } from '../core/contracts';
 import { KINDS, MATS, type AssetDef } from './defs';
 import { testBuilding, testCar } from './testAsset';
-import { swap } from './ruin/load';
+import { edges, on as ruinOn, swap } from './ruin/load';
 import { bitsAsset, isBits } from './ruin/bits';
+import { CITY, heads, sumOf, type Shape } from '../load/heads';
+import { cellsOf, type Cells } from '../load/cells';
 
-export interface Loaded { json: BuildingAsset; def: AssetDef; geo: Map<string, THREE.BufferGeometry> }
+/** pack：打包时算好的（形状目录、包围球、分层），有它就不读 GLB，geo 是空的 */
+export interface Pack { url: string; nv: number; ni: number; shapes: Record<string, Shape>; balls: Record<string, number[]>; cells: Cells }
+export interface Loaded { json: BuildingAsset; def: AssetDef; geo: Map<string, THREE.BufferGeometry>; pack?: Pack }
 const cache = new Map<string, Promise<Loaded>>();
-export function loadAsset(name: string): Promise<Loaded> { let p = cache.get(name); if (!p) cache.set(name, p = read(name)); return p; }
+/** packed：几何由载入线程填（整个街区用）；调试场景照旧读 GLB */
+export function loadAsset(name: string, packed = false): Promise<Loaded> { const k = packed ? name + '#' : name; let p = cache.get(k); if (!p) cache.set(k, p = read(name, packed)); return p; }
 
-async function read(name: string): Promise<Loaded> {
+async function read(name: string, packed: boolean): Promise<Loaded> {
+  // 做过断口的楼另有一份包（名字加 ~r），断口、断茬、鼓柱子的形状都在里面；geo 里只放名字，view 按名字分位置
+  const H = packed ? await heads() : null, h = H && ((ruinOn && H.assets[name + '~r']) || H.assets[name]);
+  if (H && h) { const def = toDef(h.json, undefined, h.hull), cells = cellsOf(h.json, def), f = H.files[h.geo]; if (sumOf(cells.floors) === h.sum) { if (h.edge) edges.set(name, h.edge); return { json: h.json, def, geo: new Map(h.edge ? Object.keys(f.shapes).map(n => [n, { packed: n } as unknown as THREE.BufferGeometry]) : []), pack: { url: CITY + h.geo, nv: f.nv, ni: f.ni, shapes: f.shapes, balls: h.cells, cells } }; } console.warn(`${name}: 分层办法和打包时不一样了，照旧读 GLB。重新跑一次打包`); }
   let made: { asset: BuildingAsset; meshes: Map<string, THREE.BufferGeometry> } | null = name === 'testbuilding' ? testBuilding() : name === 'testcar' ? testCar() : isBits(name) ? await bitsAsset() : null;
   if (!made) {
     try {
-      const base = `${import.meta.env.BASE_URL}assets/city/`, r = await fetch(`${base}${name}.json`); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw new Error('没有这个资产'); const asset = await r.json() as BuildingAsset, meshes = new Map<string, THREE.BufferGeometry>();
-      const g = await new GLTFLoader().loadAsync(base + (asset.glb || `${name}.glb`).split('/').pop()!); g.scene.updateMatrixWorld(true);
-      g.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const q = m.matrixWorld.elements.every((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) < 1e-6) ? m.geometry : m.geometry.clone().applyMatrix4(m.matrixWorld); meshes.set(m.name, q); if (m.parent && m.parent !== g.scene && !meshes.has(m.parent.name)) meshes.set(m.parent.name, q); });
-      made = { asset, meshes };
+      const base = `${import.meta.env.BASE_URL}assets/city/`, r = await fetch(`${base}${name}.json`); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw new Error('没有这个资产'); const asset = await r.json() as BuildingAsset;
+      const g = await new GLTFLoader().loadAsync(base + (asset.glb || `${name}.glb`).split('/').pop()!);
+      made = { asset, meshes: collect(g) };
     } catch (e) { console.warn(`资产 ${name} 读不到，先用测试件顶上：${String(e)}`); made = /car|taxi|bus|truck|van|vend|rail|sign|light|pole|bag|bin/.test(name) ? testCar() : testBuilding(); }
   }
   const { asset, meshes } = made, geo = new Map<string, THREE.BufferGeometry>(), get = (n: string) => meshes.get(n) ?? meshes.get(THREE.PropertyBinding.sanitizeNodeName(n));
@@ -26,6 +33,11 @@ async function read(name: string): Promise<Loaded> {
   await swap(asset.name, geo); return { json: asset, def: toDef(asset, geo), geo };
 }
 
+/** GLB 里按名字取的几何 */
+export function collect(g: { scene: THREE.Group }) {
+  const meshes = new Map<string, THREE.BufferGeometry>(); g.scene.updateMatrixWorld(true);
+  g.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const q = m.matrixWorld.elements.every((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) < 1e-6) ? m.geometry : m.geometry.clone().applyMatrix4(m.matrixWorld); meshes.set(m.name, q); if (m.parent && m.parent !== g.scene && !meshes.has(m.parent.name)) meshes.set(m.parent.name, q); }); return meshes;
+}
 /** 统一顶点格式：同一个 BatchedMesh 里属性必须一样 */
 export function normalize(g: THREE.BufferGeometry) {
   const n = g.attributes.position.count, o = new THREE.BufferGeometry(), f = (name: string, w: number, d: number[]) => { const a = g.attributes[name] as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined; if (a && !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && a.itemSize === w && a.array instanceof Float32Array && a.array.length === n * w) return a.array; /* 格式本来就对，直接用，不抄 */ const r = new Float32Array(n * w); if (!a) { for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) r[i * w + k] = d[k]; return r; }
@@ -47,10 +59,10 @@ export function merge(L: { g: THREE.BufferGeometry; t: ArrayLike<number> }[]) {
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); o.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2)); o.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); o.setIndex(new THREE.BufferAttribute(idx, 1)); return o;
 }
 
-export function toDef(a: BuildingAsset, meshes?: Map<string, THREE.BufferGeometry>): AssetDef {
+export function toDef(a: BuildingAsset, meshes?: Map<string, THREE.BufferGeometry>, hulls?: Record<string, number[]>): AssetDef {
   const names = Object.keys(a.protos), id = new Map(names.map((n, i) => [n, i])), pieces = new Float32Array(a.pieces.length * 9), anchored = new Uint8Array(a.pieces.length), links = new Float32Array(a.links.length * 3);
   a.pieces.forEach((p, i) => { const k = id.get(p.p); if (k === undefined) throw new Error(`${a.name}: 没有原型 ${p.p}`); pieces.set([k, ...p.t, ...(p.q ?? [0, 0, 0, 1]), p.floor], i * 9); anchored[i] = p.anchored ? 1 : 0; }); a.links.forEach((l, i) => links.set(l, i * 3));
-  return { name: a.name, size: a.size, pieces, anchored, links, protos: names.map(n => { const p = a.protos[n]; return { kind: KINDS.indexOf(p.kind as never), mat: MATS.indexOf(p.mat), half: p.half, mass: p.mass, toughness: p.toughness, collider: p.collider === 'box' ? 0 : p.collider === 'hull' ? 1 : 2, hull: p.collider === 'hull' && meshes?.get(p.mesh) ? hullPoints(meshes.get(p.mesh)!) : undefined, chunks: p.chunks.map(c => ({ pos: c.pos, half: c.half, mass: c.mass })) }; }) };
+  return { name: a.name, size: a.size, pieces, anchored, links, protos: names.map(n => { const p = a.protos[n]; return { kind: KINDS.indexOf(p.kind as never), mat: MATS.indexOf(p.mat), half: p.half, mass: p.mass, toughness: p.toughness, collider: p.collider === 'box' ? 0 : p.collider === 'hull' ? 1 : 2, hull: hulls?.[n] ? new Float32Array(hulls[n]) : p.collider === 'hull' && meshes?.get(p.mesh) ? hullPoints(meshes.get(p.mesh)!) : undefined, chunks: p.chunks.map(c => ({ pos: c.pos, half: c.half, mass: c.mass })) }; }) };
 }
 /** 凸包用的点：各方向最远的若干个就够了 */
 function hullPoints(g: THREE.BufferGeometry): Float32Array {

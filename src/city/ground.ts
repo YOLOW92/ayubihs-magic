@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Ctx } from '../core/contracts';
 import { mulberry } from '../core/bus';
 import { BASE, bin, bitmap, json } from './load';
+import { grab, texOf, type Grab } from '../load/tex';
 import { NOISE } from './glsl';
 import { MIST, MISTC } from './far';
 export interface GroundMeta { verts: number; tris: number; R: number; heightStep: number; heightN: number; glow: number; covers: number[][]; /** x y z 颜色 强度 顶替楼的地块名 */ signs: [number, number, number, number, number, number, number, string][]; islands: [number, number][][] }
@@ -20,8 +21,8 @@ export function groundY(x: number, z: number): number { if (!H) return 0; const 
 let hTex: THREE.DataTexture | null = null;
 export function heightTexture(): THREE.DataTexture { if (hTex) return hTex; const f = new Float32Array(HN * HN); for (let i = 0; i < f.length; i++) f[i] = H![i] / 1000; hTex = new THREE.DataTexture(f, HN, HN, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true; return hTex; }
 /** 车灯照在地上的光由灯光模块画；这里只留招牌、店面映在地上的烘焙光 */
-function tex(img: TexImageSource & { width: number; height: number }, o: { srgb?: boolean; repeat?: boolean; mips?: boolean; aniso?: number } = {}) {
-  const t = new THREE.Texture(img as ImageBitmap); t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.flipY = false; t.premultiplyAlpha = false;
+function tex(img: Grab, o: { srgb?: boolean; repeat?: boolean; mips?: boolean; aniso?: number } = {}) {
+  const t = texOf(img); t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.flipY = false; t.premultiplyAlpha = false;
   t.generateMipmaps = o.mips !== false; t.minFilter = o.mips === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = o.aniso ?? 4; t.needsUpdate = true; return t;
 }
 type Sh = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
@@ -39,8 +40,8 @@ const GLOW = /* glsl */`uniform sampler2D uGlow; uniform float uGlowK; vec3 glow
 `;
 export async function buildGround(ctx: Ctx, C: Clear = null) {
   const high = ctx.quality.level !== 'low', an = high ? 6 : 4;
-  let [buf, hb, meta, mark, field, glow, cover] = await Promise.all([bin('ground.bin'), loadHeight(), json<GroundMeta>(BASE + 'ground.json'), bitmap(BASE + 'mark.png'), bitmap(BASE + 'field.png'), bitmap(BASE + 'glow.png'), bitmap(BASE + 'cover.png')]);
-  void hb; if (C) { [mark, field, glow] = await Promise.all([C.patchMap('mark', mark), C.patchMap('field', field), C.patchMap('glow', glow)]); C.dig(H!); } HN = meta.heightN; HR = meta.R; ctx.destruction.setGround?.({ x0: -HR + meta.heightStep / 2, z0: -HR + meta.heightStep / 2, step: meta.heightStep, nx: HN, nz: HN, y: H!, scale: 0.001 });
+  /* 车站要在这三张图上挖洞，得要位图 */ const get: (u: string) => Promise<Grab> = C ? bitmap : grab; let [buf, hb, meta, mark, field, glow, cover] = await Promise.all([bin('ground.bin'), loadHeight(), json<GroundMeta>(BASE + 'ground.json'), get(BASE + 'mark.png'), get(BASE + 'field.png'), get(BASE + 'glow.png'), grab(BASE + 'cover.png')]);
+  void hb; if (C) { [mark, field, glow] = await Promise.all([C.patchMap('mark', mark as ImageBitmap), C.patchMap('field', field as ImageBitmap), C.patchMap('glow', glow as ImageBitmap)]); C.dig(H!); } HN = meta.heightN; HR = meta.R; ctx.destruction.setGround?.({ x0: -HR + meta.heightStep / 2, z0: -HR + meta.heightStep / 2, step: meta.heightStep, nx: HN, nz: HN, y: H!, scale: 0.001 });
   const uni = { uMark: { value: tex(mark, { aniso: an }) }, uField: { value: tex(field) }, uGlow: { value: tex(glow, { mips: false }) }, uGlowK: { value: meta.glow * 13 } };
   const n = meta.verts, nz = new Int8Array(buf, n * 12, n * 4), zone = new Float32Array(n); for (let i = 0; i < n; i++) zone[i] = nz[i * 4 + 3] / 127 * 2; let g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 0, n * 3), 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nz, 4), 3, 0, true)); g.setAttribute('zone', new THREE.BufferAttribute(zone, 1)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, n * 16, meta.tris * 3), 1)); g.computeBoundingSphere(); if (C) g = C.hole(g);
@@ -156,7 +157,7 @@ function tiles(g: THREE.BufferGeometry, size: number): THREE.BufferGeometry[] {
 }
 /** 路口网格以外到地平线的地面：同一套湿路面，路形和标线来自 PLATEAU 道路遮罩，坡度是真实地形 */
 async function buildFarGround(ctx: Ctx, pars: string, uni: Record<string, THREE.IUniform>): Promise<number> {
-  const [buf, info, mask, line] = await Promise.all([bin('farground.bin'), json<{ ground: { verts: number; tris: number } }>(BASE + 'far.json'), bitmap(BASE + 'farmask.png'), bitmap(BASE + 'farline.png')]);
+  const [buf, info, mask, line] = await Promise.all([bin('farground.bin'), json<{ ground: { verts: number; tris: number } }>(BASE + 'far.json'), grab(BASE + 'farmask.png'), grab(BASE + 'farline.png', true)]);
   const n = info.ground.verts, t = info.ground.tris, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(buf, n * 12, n * 3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, n * 24, t * 3), 1)); g.computeBoundingSphere();
   const lt = tex(line, { aniso: 8 }); lt.format = THREE.RGFormat;
   const m = onCity(ctx, 'farground', pars.replace('uniform sampler2D uMark', 'uniform sampler2D uFarM,uFarL,uMark'), ['out float vZ; out vec3 vWN;', 'vZ=0.; vWN=normal;'], 'groundShade(wP,gW,dist,diffuseColor.rgb);', { ...uni, uFarM: { value: tex(mask, { aniso: 4 }) }, uFarL: { value: lt } }); m.defines = { ...m.defines, FARG: 1 };

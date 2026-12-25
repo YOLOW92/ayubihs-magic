@@ -14,8 +14,6 @@ export const indoor = (x: number, z: number): boolean => x > 47.4 && x < 62 && z
 export const halls: [number, number, number, number, number][] = [[54.7, 23.9, 7.3, 6, 0], [54.7, 48.2, 7.3, 9.9, 0], [53.3, 34.1, 5.9, 4.2, 0]];
 /** 就地改摆放表：去掉让位的物件和树，补两棵树，高架只留到车站北端，停着的电车换成车站自己的，机位表接上车站的 */
 export function prune(L: Layout): void {
-  // 全城构件批次按没有车站开的（580 万顶点、920 万索引），车站放进来超一成，会整块重开成一倍半，多占一百多兆。趁一件都还没放，先按够用的开
-  const b = (window as unknown as { __destr?: { view?: { batch: { opaque: { _maxVertexCount: number; _maxIndexCount: number; _nextVertexStart: number; setGeometrySize(v: number, i: number): void } } } } }).__destr?.view?.batch.opaque; if (b && b._nextVertexStart === 0) b.setGeometrySize(b._maxVertexCount + 2e5, b._maxIndexCount + 6e5);
   L.items = L.items.filter(i => !skip(i.p[0], i.p[2]) && !C.items.some(([a, x, z]) => a === i.a && near(i.p[0], i.p[2], x as number, z as number)));
   L.trees = [...L.trees.filter(t => !C.trees.some(([x, z]) => near(t[0], t[1], x, z))), ...C.addTrees as Layout['trees']];
   L.rail.z1 = C.railZ1; L.rail.train.n = 0; Object.assign(L.views, plan.views);

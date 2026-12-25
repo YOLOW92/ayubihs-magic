@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { Ctx, Render, V3 } from '../core/contracts';
 import { U, GRID, CELL, MAXD, OCT, OCOLS, OROWS, decalData, gridData, decalTex, gridTex, SKY } from './shared';
-import { Baker, loadCity, image, type LayerInfo } from './texload';
+import { Baker, loadCity, pixels, type LayerInfo } from './texload';
 import { installStandardPatch, makeCityMaterial } from './material';
 import { buildLights, clearLights, gridDirty, hero, glow, cube, blink, slotPos, slotDirty, slotDone } from './lights';
 import { shareUniforms, touch } from './shareu';
@@ -28,7 +28,7 @@ type Cam = { pos: V3; look: V3; fov?: number } | null;
 export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[]; tune: Record<string, number>; refreshSkyVis(): void; resetLights(): void } {
   installStandardPatch();
   // 下载和解码从创建时就开始，和别的模块的加载并行
-  const infoP = fetch('assets/mat/layers.json').then(r => r.json()) as Promise<LayerInfo[]>, early = Promise.all([image('assets/env/sky.avif'), fetch('assets/env/sky.json').then(r => r.json()), image('assets/mat/decals.avif')]), cityP = loadCity(infoP);
+  const infoP = fetch('assets/mat/layers.json').then(r => r.json()) as Promise<LayerInfo[]>, early = Promise.all([pixels('assets/env/sky.avif'), fetch('assets/env/sky.json').then(r => r.json()), pixels('assets/mat/decals.avif')]), cityP = loadCity(infoP);
   const Q = ctx.quality, renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false }), scene = new THREE.Scene(), fxScene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .1, 1500);
   const gl = renderer.getContext() as WebGL2RenderingContext, _t = Raw.track(gl), gpu = new GpuTimer(gl), auto = new AutoQuality(Q), prof = ctx.params.has('prof');
   renderer.info.autoReset = false; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; scene.matrixWorldAutoUpdate = false; renderer.setPixelRatio(1);
@@ -181,8 +181,10 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       const [skyIm, skyInfo, dec] = await early;
       if (skyIm) { U.tSky.value = bk.flat(skyIm, 'bc7', false, true); { const g = bk.gl; bk.begin(); g.bindTexture(g.TEXTURE_2D, (U.tSky.value as unknown as { sourceTexture: WebGLTexture }).sourceTexture); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE); bk.end(); } /* 上下不能绕回去，不然天顶的模糊层会混进地平线的暖色 */ U.uSkyR.value.set(skyInfo.lo, skyInfo.hi - skyInfo.lo); skyIm.close(); }
       if (dec) { bk.begin(); const g = bk.gl, s = bk.temp(dec, dec.width, dec.height, g.RGBA8, false), d = bk.alloc('bc7', 512, 512, 5, false); for (let i = 0; i < 5; i++) { const p = bk.prep(s, 512, 512, 6, i * 512, 0); bk.encode(p, d, i, false); bk.free(p); } bk.free(s); bk.end(); U.tDecalA.value = bk.wrapTex(d); }
-      { const only = new THREE.Scene(); only.add(sky); renderer.autoClear = true; envRT = pm.fromScene(only, 0, .3, 1500, { size: 256, position: new THREE.Vector3(0, 9, 0) }); renderer.autoClear = false; scene.environment = envRT.texture; scene.add(sky); } // 先用纯天空环境图占位，尺寸和正式的一样，免得换图时重编译
-      mark('天空贴花'); const t = await cityP(bk, mark); mark('材质'); U.tAlb.value = t.albedo; U.tNrm.value = t.normal; U.tHgt.value = t.height; if (t.signage) U.tSign.value = t.signage; if (t.screen) U.tScreen.value = t.screen; if (t.interior) U.tRoom.value = t.interior;
+      { const only = new THREE.Scene(); only.add(sky); renderer.autoClear = true; envRT = pm.fromScene(only, 0, .3, 1500, { size: 256, position: new THREE.Vector3(0, 9, 0) }); renderer.autoClear = false; scene.environment = envRT.texture; scene.add(sky);
+        // 大楼、玻璃这几个最重的着色器现在就交出去编：它们的网格早就在场景里，几何和贴图还没到也不碍事。目标要先设成缓冲，不然编出来的是直接上屏的那一版，用不上
+        if (!ctx.params.has('x_early')) { const at = renderer.getRenderTarget(); renderer.setRenderTarget(main); for (const o of scene.children) if ((o as THREE.BatchedMesh).isBatchedMesh) renderer.compile(o, camera, scene); renderer.setRenderTarget(at); } /* 只编这两批：地面的材质特效模块还要接一手，编早了它就接不上（翘起的路面板会没有标线） */ performance.mark('细 环境占位'); } // 先用纯天空环境图占位，尺寸和正式的一样，免得换图时重编译
+      mark('天空贴花'); const t = await cityP(bk, mark); mark('材质'); performance.mark('细 材质'); U.tAlb.value = t.albedo; U.tNrm.value = t.normal; U.tHgt.value = t.height; if (t.signage) U.tSign.value = t.signage; if (t.screen) U.tScreen.value = t.screen; if (t.interior) U.tRoom.value = t.interior;
       skyReady = true; vramTex = bk.bytes; envWait = 1; resize();
     },
     distort(o) { if (nd >= 8) return; const d = warps[nd++]; d.p.set(...o.pos); d.r = o.radius; d.s = o.strength; d.k = o.kind === 'lens' ? 0 : o.kind === 'haze' ? 1 : 2; }, // 先记下，等本帧机位定了再投影
