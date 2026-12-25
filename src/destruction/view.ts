@@ -146,7 +146,7 @@ export class View {
     const drv = s.drv ?? NODRV; if (this.riding.size || drv.length) { for (const id of this.riding.keys()) { let on = false; for (let i = 0; i < drv.length; i += 2) if (drv[i] === id) on = true; if (!on) { this.riding.delete(id); this.rideAt.delete(id); } } for (let i = 0; i < drv.length; i += 2) if (!this.riding.has(drv[i])) this.riding.set(drv[i], drv[i + 1]); }
     this.shake.clear(); for (let i = 0; i < s.trem.length; i += 2) this.shake.set(s.trem[i], s.trem[i + 1]);
     this.last = cur.filter(b => this.seen[b] === t); if (!this.posed) this.carry.push(...this.movers); this.posed = false; this.movers = cur;
-    for (let i = 0; i < s.ops.length; i += 2) { const p = s.ops[i], o = s.ops[i + 1]; if (!s.rew && o >= 0 && o & SINGLE && this.owner[p] !== o) this.marks.fell(p, s.t); if (!s.rew) this.power(p, o, s.t); else if (o === REST && this.off[p] < 1e9 && this.off[p] >= s.t) { this.off[p] = 1e9; this.stamp(p); } const c = this.parentOf[p]; if (c >= 0) { const i = p * 4, j = c * 4, S = this.scar; if (o === HIDDEN) S[i] = S[i + 1] = S[i + 2] = S[i + 3] = 0; else if (this.owner[p] === HIDDEN) { S[i] = Math.max(S[i], S[j]); S[i + 1] = Math.max(S[i + 1], S[j + 1]); } } this.setOwner(p, o); }
+    for (let i = 0; i < s.ops.length; i += 2) { const p = s.ops[i], o = s.ops[i + 1]; if (!s.rew && o >= 0 && o & SINGLE && this.owner[p] !== o && !(this.owner[p] === REST && this.insts[this.instOf[p]].loose)) this.marks.fell(p, s.t); /* 路锥、垃圾袋刚摆好交给物理时不算掉下来，不落灰 */ if (!s.rew) this.power(p, o, s.t); else if (o === REST && this.off[p] < 1e9 && this.off[p] >= s.t) { this.off[p] = 1e9; this.stamp(p); } const c = this.parentOf[p]; if (c >= 0) { const i = p * 4, j = c * 4, S = this.scar; if (o === HIDDEN) S[i] = S[i + 1] = S[i + 2] = S[i + 3] = 0; else if (this.owner[p] === HIDDEN) { S[i] = Math.max(S[i], S[j]); S[i + 1] = Math.max(S[i + 1], S[j + 1]); } } this.setOwner(p, o); }
     if (!s.rew && this.plug.size) this.unplug(s.t);
     if (s.rew && this.dark.length) this.dark = this.dark.filter(d => { if (d.t < s.t) return true; if (this.off[d.p] >= d.t) { this.off[d.p] = 1e9; this.stamp(d.p); } return false; });
   }
@@ -191,8 +191,12 @@ export class View {
     const A = this.a, B = this.b, N = this.now, u = 1 - alpha; this.posed = true;
     // 一帧里连收了几个快照时，中间那些已经停下的体也要画到最终位置
     if (this.carry.length) { for (const b of this.carry) { const j = b * 8; for (let k = 0; k < 8; k++) N[j + k] = B[j + k]; this.dirtyBodies.add(b); } this.carry.length = 0; }
-    for (const b of this.movers) {
-      const j = b * 8; for (let k = 0; k < 3; k++) N[j + k] = A[j + k] * u + B[j + k] * alpha; const s = A[j + 3] * B[j + 3] + A[j + 4] * B[j + 4] + A[j + 5] * B[j + 5] + A[j + 6] * B[j + 6] < 0 ? -alpha : alpha; let l = 0; for (let k = 3; k < 7; k++) { const v = A[j + k] * u + B[j + k] * s; N[j + k] = v; l += v * v; } l = 1 / Math.sqrt(l || 1); for (let k = 3; k < 7; k++) N[j + k] *= l; N[j + 7] = Math.max(0, Math.min(1, A[j + 7] * u + B[j + 7] * alpha)); this.drawBody(b); this.hop(b);
+    const M = this.movers, V = this.rad; for (let n = 0; n < M.length; n++) {
+      const b = M[n], j = b * 8, x = A[j] * u + B[j] * alpha, y = A[j + 1] * u + B[j + 1] * alpha, z = A[j + 2] * u + B[j + 2] * alpha, a3 = A[j + 3], a4 = A[j + 4], a5 = A[j + 5], a6 = A[j + 6], b3 = B[j + 3], b4 = B[j + 4], b5 = B[j + 5], b6 = B[j + 6], s = a3 * b3 + a4 * b4 + a5 * b5 + a6 * b6 < 0 ? -alpha : alpha, k = Math.max(0, Math.min(1, A[j + 7] * u + B[j + 7] * alpha));
+      let q0 = a3 * u + b3 * s, q1 = a4 * u + b4 * s, q2 = a5 * u + b5 * s, q3 = a6 * u + b6 * s; const l = 1 / Math.sqrt(q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3 || 1); q0 *= l; q1 *= l; q2 *= l; q3 *= l;
+      // 石堆里近一半的块只是在微微蹭动：离画着的位置不到零点二毫米就不重写矩阵、不重传
+      if (Math.abs(x - N[j]) + Math.abs(y - N[j + 1]) + Math.abs(z - N[j + 2]) + (Math.abs(q0 - N[j + 3]) + Math.abs(q1 - N[j + 4]) + Math.abs(q2 - N[j + 5]) + Math.abs(q3 - N[j + 6])) * V[b] < 2e-4 && N[j + 7] === k) continue;
+      N[j] = x; N[j + 1] = y; N[j + 2] = z; N[j + 3] = q0; N[j + 4] = q1; N[j + 5] = q2; N[j + 6] = q3; N[j + 7] = k; this.drawBody(b); this.hop(b);
     } if (this.riding.size) this.glide(this.tA + (this.tB - this.tA) * alpha); this.refresh(); if (this.shake.size || this.shaken.size) this.tremble(this.tA + (this.tB - this.tA) * alpha); this.batch.opaque.upload(); this.batch.glass.upload();
   }
   private drawBody(b: number) {

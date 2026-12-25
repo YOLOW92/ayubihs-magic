@@ -3,6 +3,12 @@
 import * as THREE from 'three';
 import { Rows, sendRows } from './texup';
 
+/** 包围盒、包围球：直接扫数组。three 自己按索引逐点取，全城要三四秒 */
+function bounds(g: THREE.BufferGeometry) {
+  const p = g.attributes.position.array as Float32Array, b = g.boundingBox = new THREE.Box3(), s = g.boundingSphere = new THREE.Sphere(); let ax = 1e9, ay = 1e9, az = 1e9, bx = -1e9, by = -1e9, bz = -1e9, r = 0;
+  for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; if (z < az) az = z; if (z > bz) bz = z; } b.min.set(ax, ay, az); b.max.set(bx, by, bz); b.getCenter(s.center); const { x: cx, y: cy, z: cz } = s.center;
+  for (let i = 0; i < p.length; i += 3) { const d = (p[i] - cx) ** 2 + (p[i + 1] - cy) ** 2 + (p[i + 2] - cz) ** 2; if (d > r) r = d; } s.radius = Math.sqrt(r);
+}
 export interface Inner { _matricesTexture: THREE.DataTexture; _colorsTexture: THREE.DataTexture; _initColorsTexture(): void; _indirectTexture: THREE.DataTexture; _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _geometryInfo: { start: number; count: number; boundingSphere: THREE.Sphere | null }[]; _maxVertexCount: number; _maxIndexCount: number; _nextVertexStart: number; _nextIndexStart: number }
 /** 同一形状的几件合成一次实例绘制：几千件一趟要几千条绘制命令，显卡进程光转发就要好几毫秒，合完只剩几百条。
  *  间接表前 D 格放每条命令的起点（最高位置 1），后面按形状排好实例号；着色器里先查起点再加 gl_InstanceID。别处直接用 three 的 BatchedMesh 时最高位是 0，走原来的取法。 */
@@ -35,7 +41,7 @@ export class PartBatch extends THREE.BatchedMesh {
   put(g: THREE.BufferGeometry, lod?: THREE.BufferGeometry | null) {
     const i = this.inner, nv = i._nextVertexStart + g.attributes.position.count, ni = i._nextIndexStart + g.index!.count;
     if (nv > i._maxVertexCount || ni > i._maxIndexCount) this.setGeometrySize(Math.max(nv, Math.ceil(i._maxVertexCount * 1.5)), Math.max(ni, Math.ceil(i._maxIndexCount * 1.5)));
-    const id = this.addGeometry(g); this.getBoundingSphereAt(id, S); this.gs[id * 4] = S.center.x; this.gs[id * 4 + 1] = S.center.y; this.gs[id * 4 + 2] = S.center.z; this.gs[id * 4 + 3] = S.radius;
+    if (!g.boundingSphere) bounds(g); const id = this.addGeometry(g); this.getBoundingSphereAt(id, S); this.gs[id * 4] = S.center.x; this.gs[id * 4 + 1] = S.center.y; this.gs[id * 4 + 2] = S.center.z; this.gs[id * 4 + 3] = S.radius;
     if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos', 'list'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = i._geometryInfo[id].start; this.gn[id] = g.index!.count; this.far[id] = lod ? this.put(lod) : id; return id;
   }
   /** 借一个槽位；没有了返回 -1 */
