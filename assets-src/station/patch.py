@@ -1,8 +1,8 @@
 """站前广场的三张地面补丁：mark（导盲砖）、field（积水、磨损）、glow（灯照在地上的光）。只出改动的那一块，运行时由 src/station/ground.ts 叠一次。
 用法：uv run --no-project --with numpy --with pillow --with scipy --with shapely python assets-src/station/patch.py [查看图目录]
 坐标都从 src/station/plan.json 读：clear、tactile、wet、lamps、place。改了那里就重跑（十几秒，只算数）。
-glow 的算法和 assets-src/skyline/build_misc.py 相同，去掉让位的两栋楼和贩卖机，加上车站的灯；不改车站时应和原图逐像素一样（脚本会核对）。"""
-import gzip, json, math, os, sys
+glow 的照度算法和 assets-src/skyline/build_misc.py 相同：在现用的 glow.png 上减掉让位的两栋楼和贩卖机，加上车站的灯。glow.png 重烤过就重跑本脚本。"""
+import json, math, os, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -54,39 +54,25 @@ kerb = np.asarray(np.fromfile(SK + 'height.bin', '<i2').reshape(960, 960)); walk
 save('field', np.clip(new, 0, 255).round().astype(np.uint8), f0)
 
 # —— 地上的光
-near_ = json.load(open(SK + 'near.json')); buf = gzip.decompress(open(SK + 'near.bin.gz', 'rb').read()); Image.MAX_IMAGE_PIXELS = None; sg = np.asarray(Image.open(R + 'public/assets/mat/signage.png').convert('RGB').resize((1024, 1024), Image.BOX), float) / 255; sg = sg ** 2.2
-def emitters(station):
-    em = []; drop = (lambda x, z: cleared(x, z, .4)) if station else (lambda x, z: False)
-    for c in near_['chunks']:
-        if c['key'].startswith('rest'): continue
-        m_ = c['n']; o = c['off']; p = np.frombuffer(buf, '<u2', m_ * 3, o).reshape(3, m_).T / 250 + np.array(c['min']); uv = np.frombuffer(buf, '<f4', m_ * 2, o + m_ * 6).reshape(2, m_).T; b = np.frombuffer(buf, 'u1', m_ * 6, o + m_ * 14).reshape(6, m_).T
-        P = p.reshape(-1, 4, 3); U = uv.reshape(-1, 4, 2); B = b.reshape(-1, 4, 6)[:, 0]; N = np.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1]); A = np.linalg.norm(N, axis=1) / 2; N = N / (2 * A[:, None] + 1e-9); m = P.mean(1)
-        for i in np.where((m[:, 1] <= 4) & ((B[:, 0] == 27) & (B[:, 4] > 20) if c['kind'] != 'glass' else (B[:, 0] > 0) & (m[:, 1] < 3.6)))[0]:
-            if drop(m[i, 0], m[i, 2]): continue
-            if c['kind'] != 'glass': u0, v0 = U[i].min(0); u1, v1 = U[i].max(0); t = sg[int(v0 * 1024) + 1:max(int(v1 * 1024), int(v0 * 1024) + 2), int(u0 * 1024) + 1:max(int(u1 * 1024), int(u0 * 1024) + 2)]; k = t.mean((0, 1)) * A[i] * B[i, 4] / 255; em.append((*m[i], *N[i], *(k * 2.2)))
-            else: k = .22 * A[i] * B[i, 5] / 255; em.append((*m[i], *N[i], k, k * .74, k * .5))
-    for b in L['buildings']:
-        w, h, d = b.get('size') or b['want']; s, c = math.sin(b['yaw']), math.cos(b['yaw'])
-        for i in range(5): u = (i - 2) * w / 5; em.append((b['front'][0] + c * u, 2., b['front'][1] - s * u, s, 0, c, 2.3, 1.7, 1.15))
-        if b['a'] == 'tower_a':
-            for y in (14, 20, 26): em.append((b['front'][0], y, b['front'][1], s, 0, c, 26, 30, 36))
+def removed():
+    """要抹掉的：两栋让位的楼的店面（patch_gone.py 挑出来的）和让位的贩卖机"""
+    em = [tuple(e) for e in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patch_gone.json')))]
     for t in L['items']:
-        if t['a'] == 'vending' and not (station and gone(t)): s, c = math.sin(t['yaw']), math.cos(t['yaw']); em.append((t['p'][0] + s * .45, 1.2, t['p'][2] + c * .45, s, 0, c, 1.0, 1.05, 1.1))
-    if station: em += J_em()
+        if t['a'] == 'vending' and gone(t): s, c = math.sin(t['yaw']), math.cos(t['yaw']); em.append((t['p'][0] + s * .45, 1.2, t['p'][2] + c * .45, s, 0, c, 1.0, 1.05, 1.1))
     return np.array(em)
 def J_em():
     """车站自己的：检票厅门洞往外的光、雨棚筒灯、报刊亭、地铁口、候车棚、灯柱、贩卖机"""
     e = []; warm, cool = np.array([1, .86, .66]), np.array([.93, 1, .96]); W_ = lambda x, y, z, nx, nz, c, k: e.append((x, y, z, nx, 0, nz, *(c * k)))
-    for z in np.arange(20.5, 57, 3.): W_(47.3, 2.2, z, -1, 0, warm * .6 + cool * .4, 5.2 if z < 38 else 3.6)
-    for z in np.arange(21, 57, 6.): e.append((45, 3.85, z, 0, -1, 0, *(warm * 7.)))
+    for z in np.arange(20.5, 57, 3.): W_(47.3, 2.2, z, -1, 0, warm * .6 + cool * .4, 1.9 if z < 38 else 1.4)
+    for z in np.arange(21, 57, 6.): e.append((45, 3.85, z, 0, -1, 0, *(warm * 2.0)))
     for p in J['place']:
         x, _, z = p['p']; s, c = math.sin(p['yaw']), math.cos(p['yaw'])
-        if p['a'] == 'st_kiosk': [W_(x + s * 1.25 + c * u, 1.8, z + c * 1.25 - s * u, s, c, warm, 2.0) for u in (-1.1, 0, 1.1)]
-        elif p['a'] == 'st_subway': W_(x + s * 3.6, 2.6, z + c * 3.6, s, c, cool, 1.6); e.append((x, 2.75, z + c * 1.4, 0, -1, 0, *(cool * 3.)))
-        elif p['a'] in ('st_shelter', 'st_taxi'): e.append((x, 2.4, z, 0, -1, 0, *(cool * 2.2)))
+        if p['a'] == 'st_kiosk': [W_(x + s * 1.25 + c * u, 1.8, z + c * 1.25 - s * u, s, c, warm, 1.3) for u in (-1.1, 0, 1.1)]
+        elif p['a'] == 'st_subway': W_(x + s * 3.6, 2.6, z + c * 3.6, s, c, cool, .9); e.append((x, 2.75, z + c * 1.4, 0, -1, 0, *(cool * 1.5)))
+        elif p['a'] in ('st_shelter', 'st_taxi'): e.append((x, 2.4, z, 0, -1, 0, *(cool * 1.2)))
         elif p['a'] == 'st_map': W_(x + s * .2, 1.9, z + c * .2, s, c, cool, .7)
         elif p['a'] == 'st_smoke': e.append((x, 2.2, z, 0, -1, 0, *(cool * .9)))
-        elif p['a'] == 'st_lamp': e.append((x, 4.3, z, 0, -1, 0, *(warm * 6.)))
+        elif p['a'] == 'st_lamp': e.append((x, 4.3, z, 0, -1, 0, *(warm * (1.0 if any(math.hypot(l['pos'][0] - x, l['pos'][2] - z) < 2 for l in J['lamps']) else 3.0))))  # 有真灯照着的少画一点
         elif p['a'] in ('vending', 'vending_b') and p['p'][1] < .3 and x < 44: W_(x + s * .45, 1.2, z + c * .45, s, c, np.array([1, 1.05, 1.1]), 1.)
     return e
 def bake(E):
@@ -96,9 +82,9 @@ def bake(E):
         if i1 <= i0 or j1 <= j0: continue
         dx = gx[j0:j1, i0:i1] - e[0]; dz = gz[j0:j1, i0:i1] - e[2]; r2 = dx * dx + dz * dz + e[1] ** 2; rr = np.sqrt(r2); ce = np.maximum((dx * e[3] - e[1] * e[4] + dz * e[5]) / rr, 0) if abs(e[4]) < .9 else e[1] / rr; I[j0:j1, i0:i1] += (ce * e[1] / rr / (math.pi * r2) * np.clip(1 - rr / r, 0, 1))[..., None] * e[6:9]
     return nd.gaussian_filter(I / G['glow'], (1, 1, 0))
-g0 = np.asarray(Image.open(SK + 'glow.png').convert('RGB')).astype(np.int32); a0 = bake(emitters(False)); a1 = bake(emitters(True)); enc = lambda I: np.sqrt(np.clip(I, 0, 1)) * 255; df = np.abs(enc(a0).round() - g0); jm = np.argwhere(df.max(2) > 6); print('差得多的格子', len(jm), (jm.min(0) / 1.6 - 120, jm.max(0) / 1.6 - 120) if len(jm) else ''); print('重算原图的差 最大', df.max(), '平均', round(float(df.mean()), 3))
+g0 = np.asarray(Image.open(SK + 'glow.png').convert('RGB')).astype(np.int32); enc = lambda I: np.sqrt(np.clip(I, 0, 1)) * 255; lin = np.maximum((g0 / 255) ** 2 - bake(removed()), 0) + bake(np.array(J_em()))
 hall = np.asarray(Image.fromarray((nd.gaussian_filter(raster(box(47.9, 18.4, 59.8, 57.8)).astype(np.float32), .3 * S) * 255).astype(np.uint8)).resize((384, 384), Image.BOX))[..., None] / 255  # 站房地板是构件，下面的光不用留
-new = enc((g0 / 255) ** 2 + a1 - a0); new = (new * (1 - hall)).round().astype(np.uint8); d = np.abs(new.astype(int) - g0).max(2); new[d < 2] = g0.astype(np.uint8)[d < 2]; save('glow', new, g0.astype(np.uint8))
+new = enc(lin); new = (new * (1 - hall)).round().astype(np.uint8); d = np.abs(new.astype(int) - g0).max(2); new[d < 2] = g0.astype(np.uint8)[d < 2]; save('glow', new, g0.astype(np.uint8))
 json.dump(meta, open(OUT + 'patch.json', 'w'))
 if len(sys.argv) > 1:
     O = sys.argv[1]; os.makedirs(O, exist_ok=True)
