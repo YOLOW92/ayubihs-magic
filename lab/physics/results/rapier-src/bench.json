@@ -1,1 +1,6672 @@
-{}
+{
+"busy-mt-nocut-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/busy-mt-nocut-collapse-c2.json"
+},
+"date": "2026-12-25T07:05:12.048Z",
+"summary": {
+"mean": {
+"median": 8.07,
+"worst": 8.12,
+"best": 7.88
+},
+"p50": {
+"median": 7.45,
+"worst": 7.68,
+"best": 7.39
+},
+"p95": {
+"median": 21.13,
+"worst": 21.85,
+"best": 20.47
+},
+"p99": {
+"median": 27.78,
+"worst": 29.29,
+"best": 25.54
+},
+"max": {
+"median": 41.25,
+"worst": 42.27,
+"best": 39.39
+},
+"over8": {
+"median": 41.98,
+"worst": 43.09,
+"best": 41.85
+},
+"over16": {
+"median": 9.88,
+"worst": 10.49,
+"best": 9.51
+},
+"cpuPerStep": {
+"median": 8.05,
+"worst": 8.1,
+"best": 7.86
+},
+"threadPerStep": {
+"median": 4.51,
+"worst": 4.62,
+"best": 4.51
+},
+"others": {
+"median": 1,
+"worst": 1,
+"best": 1
+}
+},
+"denoised": {
+"mean": 7.8,
+"p95": 20.45,
+"p99": 25.55,
+"max": 35.76
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.09,
+"引擎解算": 7.49,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.23,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+429,
+1802
+],
+"hash": [
+"f3ae714d"
+]
+},
+"busy-mt-nocut-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/busy-mt-nocut-meteor-c2.json"
+},
+"date": "2026-12-25T07:07:09.648Z",
+"summary": {
+"mean": {
+"median": 12.31,
+"worst": 12.54,
+"best": 11.16
+},
+"p50": {
+"median": 5.24,
+"worst": 5.29,
+"best": 4.92
+},
+"p95": {
+"median": 39.26,
+"worst": 40.42,
+"best": 36.37
+},
+"p99": {
+"median": 48.58,
+"worst": 49.07,
+"best": 40.94
+},
+"max": {
+"median": 68.89,
+"worst": 74.63,
+"best": 67.44
+},
+"over8": {
+"median": 38.64,
+"worst": 39.14,
+"best": 37.78
+},
+"over16": {
+"median": 29.38,
+"worst": 30,
+"best": 27.28
+},
+"cpuPerStep": {
+"median": 12.32,
+"worst": 12.56,
+"best": 11.21
+},
+"threadPerStep": {
+"median": 6.75,
+"worst": 6.98,
+"best": 6.27
+},
+"others": {
+"median": 1,
+"worst": 1,
+"best": 1
+}
+},
+"denoised": {
+"mean": 11.79,
+"p95": 38.07,
+"p99": 43.59,
+"max": 50.53
+},
+"seg": {
+"命令": 0.07,
+"结构和力场": 0.06,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.13,
+"引擎解算": 10.27,
+"读回和限速": 0.11,
+"撞击断裂停稳录制": 0.32,
+"事件": 0.01,
+"打包快照": 0.04
+},
+"act": [
+713,
+3967
+],
+"hash": [
+"44ba17de"
+]
+},
+"busy-old-nocut-collapse-c2": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/busy-old-nocut-collapse-c2.json"
+},
+"date": "2026-12-25T07:04:19.294Z",
+"summary": {
+"mean": {
+"median": 7.29,
+"worst": 7.59,
+"best": 7.09
+},
+"p50": {
+"median": 5.71,
+"worst": 5.96,
+"best": 5.21
+},
+"p95": {
+"median": 22.95,
+"worst": 23.73,
+"best": 22.65
+},
+"p99": {
+"median": 25.99,
+"worst": 29.86,
+"best": 25.9
+},
+"max": {
+"median": 48.11,
+"worst": 51.2,
+"best": 47.96
+},
+"over8": {
+"median": 38.15,
+"worst": 38.27,
+"best": 35.31
+},
+"over16": {
+"median": 12.22,
+"worst": 12.47,
+"best": 11.48
+},
+"cpuPerStep": {
+"median": 7.27,
+"worst": 7.54,
+"best": 7.07
+},
+"threadPerStep": {
+"median": 7.08,
+"worst": 7.15,
+"best": 6.95
+},
+"others": {
+"median": 1,
+"worst": 1,
+"best": 1
+}
+},
+"denoised": {
+"mean": 7.09,
+"p95": 22.6,
+"p99": 25.59,
+"max": 30.51
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.49,
+"引擎解算": 6.08,
+"读回和限速": 0.16,
+"撞击断裂停稳录制": 0.36,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+395,
+1721
+],
+"hash": [
+"1c5c3da1"
+]
+},
+"busy-old-nocut-meteor-c2": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/busy-old-nocut-meteor-c2.json"
+},
+"date": "2026-12-25T07:05:54.685Z",
+"summary": {
+"mean": {
+"median": 11.89,
+"worst": 12.61,
+"best": 11.88
+},
+"p50": {
+"median": 4.24,
+"worst": 4.28,
+"best": 4.22
+},
+"p95": {
+"median": 38.77,
+"worst": 40.37,
+"best": 37.56
+},
+"p99": {
+"median": 47.34,
+"worst": 50.8,
+"best": 44.27
+},
+"max": {
+"median": 82.52,
+"worst": 83.26,
+"best": 80.58
+},
+"over8": {
+"median": 38.27,
+"worst": 38.64,
+"best": 38.27
+},
+"over16": {
+"median": 29.01,
+"worst": 29.88,
+"best": 28.64
+},
+"cpuPerStep": {
+"median": 11.89,
+"worst": 12.6,
+"best": 11.88
+},
+"threadPerStep": {
+"median": 11.62,
+"worst": 11.96,
+"best": 11.52
+},
+"others": {
+"median": 1,
+"worst": 1,
+"best": 1
+}
+},
+"denoised": {
+"mean": 11.81,
+"p95": 38.3,
+"p99": 44.27,
+"max": 65.2
+},
+"seg": {
+"命令": 0.1,
+"结构和力场": 0.09,
+"分体和唤醒": 0.16,
+"同步给引擎": 1.1,
+"引擎解算": 9.53,
+"读回和限速": 0.31,
+"撞击断裂停稳录制": 0.54,
+"事件": 0.01,
+"打包快照": 0.04
+},
+"act": [
+710,
+3938
+],
+"hash": [
+"475139a2"
+]
+},
+"busy-st-nocut-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/busy-st-nocut-collapse-c2.json"
+},
+"date": "2026-12-25T07:04:43.457Z",
+"summary": {
+"mean": {
+"median": 6.5,
+"worst": 6.87,
+"best": 6.45
+},
+"p50": {
+"median": 6.16,
+"worst": 6.17,
+"best": 6.11
+},
+"p95": {
+"median": 18.36,
+"worst": 18.86,
+"best": 17.91
+},
+"p99": {
+"median": 24.72,
+"worst": 30.2,
+"best": 22.98
+},
+"max": {
+"median": 48.06,
+"worst": 53.11,
+"best": 35.31
+},
+"over8": {
+"median": 24.94,
+"worst": 26.67,
+"best": 24.57
+},
+"over16": {
+"median": 7.9,
+"worst": 8.89,
+"best": 7.04
+},
+"cpuPerStep": {
+"median": 6.49,
+"worst": 6.84,
+"best": 6.43
+},
+"threadPerStep": {
+"median": 6.35,
+"worst": 6.38,
+"best": 6.31
+},
+"others": {
+"median": 1,
+"worst": 1,
+"best": 1
+}
+},
+"denoised": {
+"mean": 6.38,
+"p95": 17.99,
+"p99": 22.98,
+"max": 34.27
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.03,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.08,
+"引擎解算": 5.87,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.22,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+429,
+1802
+],
+"hash": [
+"f3ae714d"
+]
+},
+"busy-st-nocut-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/busy-st-nocut-meteor-c2.json"
+},
+"date": "2026-12-25T07:06:28.157Z",
+"summary": {
+"mean": {
+"median": 9.46,
+"worst": 9.74,
+"best": 9.43
+},
+"p50": {
+"median": 3.93,
+"worst": 3.95,
+"best": 3.91
+},
+"p95": {
+"median": 31.73,
+"worst": 33.06,
+"best": 31.54
+},
+"p99": {
+"median": 36.8,
+"worst": 39.44,
+"best": 36.77
+},
+"max": {
+"median": 71.26,
+"worst": 71.79,
+"best": 55.43
+},
+"over8": {
+"median": 33.95,
+"worst": 33.95,
+"best": 33.7
+},
+"over16": {
+"median": 25.06,
+"worst": 25.93,
+"best": 24.94
+},
+"cpuPerStep": {
+"median": 9.47,
+"worst": 9.75,
+"best": 9.43
+},
+"threadPerStep": {
+"median": 9.21,
+"worst": 9.33,
+"best": 9.16
+},
+"others": {
+"median": 1,
+"worst": 1,
+"best": 1
+}
+},
+"denoised": {
+"mean": 9.39,
+"p95": 31.69,
+"p99": 36.8,
+"max": 71.26
+},
+"seg": {
+"命令": 0.1,
+"结构和力场": 0.06,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.16,
+"引擎解算": 8.57,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.29,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+713,
+3967
+],
+"hash": [
+"44ba17de"
+]
+},
+"cold1-mt-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold1-mt-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:09.375Z",
+"summary": {
+"mean": {
+"median": 3.59,
+"worst": 3.59,
+"best": 3.59
+},
+"p50": {
+"median": 3.52,
+"worst": 3.52,
+"best": 3.52
+},
+"p95": {
+"median": 7.61,
+"worst": 7.61,
+"best": 7.61
+},
+"p99": {
+"median": 10.75,
+"worst": 10.75,
+"best": 10.75
+},
+"max": {
+"median": 82.11,
+"worst": 82.11,
+"best": 82.11
+},
+"over8": {
+"median": 3.21,
+"worst": 3.21,
+"best": 3.21
+},
+"over16": {
+"median": 0.49,
+"worst": 0.49,
+"best": 0.49
+},
+"cpuPerStep": {
+"median": 21.41,
+"worst": 21.41,
+"best": 21.41
+},
+"threadPerStep": {
+"median": 3.17,
+"worst": 3.17,
+"best": 3.17
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.59,
+"p95": 7.61,
+"p99": 10.75,
+"max": 82.11
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.08,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.08,
+"引擎解算": 2.98,
+"读回和限速": 0.08,
+"撞击断裂停稳录制": 0.19,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"cold1-mt-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold1-mt-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:16.474Z",
+"summary": {
+"mean": {
+"median": 3.11,
+"worst": 3.11,
+"best": 3.11
+},
+"p50": {
+"median": 1.38,
+"worst": 1.38,
+"best": 1.38
+},
+"p95": {
+"median": 9.82,
+"worst": 9.82,
+"best": 9.82
+},
+"p99": {
+"median": 18.53,
+"worst": 18.53,
+"best": 18.53
+},
+"max": {
+"median": 56.16,
+"worst": 56.16,
+"best": 56.16
+},
+"over8": {
+"median": 9.38,
+"worst": 9.38,
+"best": 9.38
+},
+"over16": {
+"median": 1.23,
+"worst": 1.23,
+"best": 1.23
+},
+"cpuPerStep": {
+"median": 18.12,
+"worst": 18.12,
+"best": 18.12
+},
+"threadPerStep": {
+"median": 2.81,
+"worst": 2.81,
+"best": 2.81
+},
+"others": {
+"median": 0.02,
+"worst": 0.02,
+"best": 0.02
+}
+},
+"denoised": {
+"mean": 3.11,
+"p95": 9.82,
+"p99": 18.53,
+"max": 56.16
+},
+"seg": {
+"命令": 0.14,
+"结构和力场": 0.11,
+"分体和唤醒": 0.11,
+"同步给引擎": 0.08,
+"引擎解算": 2.35,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.19,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"cold1-old-collapse-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold1-old-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:06.035Z",
+"summary": {
+"mean": {
+"median": 5.15,
+"worst": 5.15,
+"best": 5.15
+},
+"p50": {
+"median": 5,
+"worst": 5,
+"best": 5
+},
+"p95": {
+"median": 9.85,
+"worst": 9.85,
+"best": 9.85
+},
+"p99": {
+"median": 13.62,
+"worst": 13.62,
+"best": 13.62
+},
+"max": {
+"median": 58.97,
+"worst": 58.97,
+"best": 58.97
+},
+"over8": {
+"median": 12.84,
+"worst": 12.84,
+"best": 12.84
+},
+"over16": {
+"median": 0.86,
+"worst": 0.86,
+"best": 0.86
+},
+"cpuPerStep": {
+"median": 6.8,
+"worst": 6.8,
+"best": 6.8
+},
+"threadPerStep": {
+"median": 5.15,
+"worst": 5.15,
+"best": 5.15
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.15,
+"p95": 9.85,
+"p99": 13.62,
+"max": 58.97
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.07,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.41,
+"引擎解算": 4.06,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.27,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+274,
+734
+],
+"hash": [
+"4f64bca1"
+]
+},
+"cold1-old-meteor-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold1-old-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:13.530Z",
+"summary": {
+"mean": {
+"median": 4.51,
+"worst": 4.51,
+"best": 4.51
+},
+"p50": {
+"median": 1.6,
+"worst": 1.6,
+"best": 1.6
+},
+"p95": {
+"median": 14.94,
+"worst": 14.94,
+"best": 14.94
+},
+"p99": {
+"median": 20.43,
+"worst": 20.43,
+"best": 20.43
+},
+"max": {
+"median": 54.17,
+"worst": 54.17,
+"best": 54.17
+},
+"over8": {
+"median": 25.68,
+"worst": 25.68,
+"best": 25.68
+},
+"over16": {
+"median": 3.46,
+"worst": 3.46,
+"best": 3.46
+},
+"cpuPerStep": {
+"median": 6.68,
+"worst": 6.68,
+"best": 6.68
+},
+"threadPerStep": {
+"median": 4.51,
+"worst": 4.51,
+"best": 4.51
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.51,
+"p95": 14.94,
+"p99": 20.43,
+"max": 54.17
+},
+"seg": {
+"命令": 0.13,
+"结构和力场": 0.09,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.42,
+"引擎解算": 3.37,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.23,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+297,
+1517
+],
+"hash": [
+"49d541ec"
+]
+},
+"cold2-mt-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold2-mt-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:23.998Z",
+"summary": {
+"mean": {
+"median": 3.01,
+"worst": 3.01,
+"best": 3.01
+},
+"p50": {
+"median": 2.92,
+"worst": 2.92,
+"best": 2.92
+},
+"p95": {
+"median": 6.31,
+"worst": 6.31,
+"best": 6.31
+},
+"p99": {
+"median": 8.73,
+"worst": 8.73,
+"best": 8.73
+},
+"max": {
+"median": 71.89,
+"worst": 71.89,
+"best": 71.89
+},
+"over8": {
+"median": 1.23,
+"worst": 1.23,
+"best": 1.23
+},
+"over16": {
+"median": 0.37,
+"worst": 0.37,
+"best": 0.37
+},
+"cpuPerStep": {
+"median": 17.72,
+"worst": 17.72,
+"best": 17.72
+},
+"threadPerStep": {
+"median": 2.67,
+"worst": 2.67,
+"best": 2.67
+},
+"others": {
+"median": 0.01,
+"worst": 0.01,
+"best": 0.01
+}
+},
+"denoised": {
+"mean": 3.01,
+"p95": 6.31,
+"p99": 8.73,
+"max": 71.89
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.07,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.07,
+"引擎解算": 2.45,
+"读回和限速": 0.07,
+"撞击断裂停稳录制": 0.17,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"cold2-mt-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold2-mt-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:30.505Z",
+"summary": {
+"mean": {
+"median": 2.6,
+"worst": 2.6,
+"best": 2.6
+},
+"p50": {
+"median": 1.18,
+"worst": 1.18,
+"best": 1.18
+},
+"p95": {
+"median": 8.91,
+"worst": 8.91,
+"best": 8.91
+},
+"p99": {
+"median": 15.33,
+"worst": 15.33,
+"best": 15.33
+},
+"max": {
+"median": 54.47,
+"worst": 54.47,
+"best": 54.47
+},
+"over8": {
+"median": 6.54,
+"worst": 6.54,
+"best": 6.54
+},
+"over16": {
+"median": 0.74,
+"worst": 0.74,
+"best": 0.74
+},
+"cpuPerStep": {
+"median": 15.12,
+"worst": 15.12,
+"best": 15.12
+},
+"threadPerStep": {
+"median": 2.34,
+"worst": 2.34,
+"best": 2.34
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.6,
+"p95": 8.91,
+"p99": 15.33,
+"max": 54.47
+},
+"seg": {
+"命令": 0.12,
+"结构和力场": 0.09,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.07,
+"引擎解算": 1.95,
+"读回和限速": 0.07,
+"撞击断裂停稳录制": 0.16,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"cold2-old-collapse-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold2-old-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:21.138Z",
+"summary": {
+"mean": {
+"median": 5.15,
+"worst": 5.15,
+"best": 5.15
+},
+"p50": {
+"median": 5.01,
+"worst": 5.01,
+"best": 5.01
+},
+"p95": {
+"median": 9.74,
+"worst": 9.74,
+"best": 9.74
+},
+"p99": {
+"median": 12.44,
+"worst": 12.44,
+"best": 12.44
+},
+"max": {
+"median": 58.52,
+"worst": 58.52,
+"best": 58.52
+},
+"over8": {
+"median": 12.84,
+"worst": 12.84,
+"best": 12.84
+},
+"over16": {
+"median": 0.86,
+"worst": 0.86,
+"best": 0.86
+},
+"cpuPerStep": {
+"median": 6.79,
+"worst": 6.79,
+"best": 6.79
+},
+"threadPerStep": {
+"median": 5.15,
+"worst": 5.15,
+"best": 5.15
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.15,
+"p95": 9.74,
+"p99": 12.44,
+"max": 58.52
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.07,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.4,
+"引擎解算": 4.07,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.27,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+274,
+734
+],
+"hash": [
+"4f64bca1"
+]
+},
+"cold2-old-meteor-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold2-old-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:27.993Z",
+"summary": {
+"mean": {
+"median": 4.34,
+"worst": 4.34,
+"best": 4.34
+},
+"p50": {
+"median": 1.57,
+"worst": 1.57,
+"best": 1.57
+},
+"p95": {
+"median": 14.6,
+"worst": 14.6,
+"best": 14.6
+},
+"p99": {
+"median": 19.85,
+"worst": 19.85,
+"best": 19.85
+},
+"max": {
+"median": 52.88,
+"worst": 52.88,
+"best": 52.88
+},
+"over8": {
+"median": 24.94,
+"worst": 24.94,
+"best": 24.94
+},
+"over16": {
+"median": 2.1,
+"worst": 2.1,
+"best": 2.1
+},
+"cpuPerStep": {
+"median": 6.52,
+"worst": 6.52,
+"best": 6.52
+},
+"threadPerStep": {
+"median": 4.34,
+"worst": 4.34,
+"best": 4.34
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.34,
+"p95": 14.6,
+"p99": 19.85,
+"max": 52.88
+},
+"seg": {
+"命令": 0.12,
+"结构和力场": 0.09,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.28,
+"引擎解算": 3.34,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.24,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+297,
+1517
+],
+"hash": [
+"49d541ec"
+]
+},
+"cold3-mt-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold3-mt-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:38.185Z",
+"summary": {
+"mean": {
+"median": 3.34,
+"worst": 3.34,
+"best": 3.34
+},
+"p50": {
+"median": 3.07,
+"worst": 3.07,
+"best": 3.07
+},
+"p95": {
+"median": 6.94,
+"worst": 6.94,
+"best": 6.94
+},
+"p99": {
+"median": 9.56,
+"worst": 9.56,
+"best": 9.56
+},
+"max": {
+"median": 78.65,
+"worst": 78.65,
+"best": 78.65
+},
+"over8": {
+"median": 2.1,
+"worst": 2.1,
+"best": 2.1
+},
+"over16": {
+"median": 0.37,
+"worst": 0.37,
+"best": 0.37
+},
+"cpuPerStep": {
+"median": 19.87,
+"worst": 19.87,
+"best": 19.87
+},
+"threadPerStep": {
+"median": 2.96,
+"worst": 2.96,
+"best": 2.96
+},
+"others": {
+"median": 0.02,
+"worst": 0.02,
+"best": 0.02
+}
+},
+"denoised": {
+"mean": 3.34,
+"p95": 6.94,
+"p99": 9.56,
+"max": 78.65
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.07,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.07,
+"引擎解算": 2.77,
+"读回和限速": 0.07,
+"撞击断裂停稳录制": 0.18,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"cold3-mt-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold3-mt-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:45.176Z",
+"summary": {
+"mean": {
+"median": 2.99,
+"worst": 2.99,
+"best": 2.99
+},
+"p50": {
+"median": 1.43,
+"worst": 1.43,
+"best": 1.43
+},
+"p95": {
+"median": 10.4,
+"worst": 10.4,
+"best": 10.4
+},
+"p99": {
+"median": 15.36,
+"worst": 15.36,
+"best": 15.36
+},
+"max": {
+"median": 49.2,
+"worst": 49.2,
+"best": 49.2
+},
+"over8": {
+"median": 8.77,
+"worst": 8.77,
+"best": 8.77
+},
+"over16": {
+"median": 0.62,
+"worst": 0.62,
+"best": 0.62
+},
+"cpuPerStep": {
+"median": 17.57,
+"worst": 17.57,
+"best": 17.57
+},
+"threadPerStep": {
+"median": 2.71,
+"worst": 2.71,
+"best": 2.71
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.99,
+"p95": 10.4,
+"p99": 15.36,
+"max": 49.2
+},
+"seg": {
+"命令": 0.12,
+"结构和力场": 0.09,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.07,
+"引擎解算": 2.32,
+"读回和限速": 0.07,
+"撞击断裂停稳录制": 0.17,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"cold3-old-collapse-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold3-old-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:35.063Z",
+"summary": {
+"mean": {
+"median": 5.02,
+"worst": 5.02,
+"best": 5.02
+},
+"p50": {
+"median": 4.96,
+"worst": 4.96,
+"best": 4.96
+},
+"p95": {
+"median": 9.71,
+"worst": 9.71,
+"best": 9.71
+},
+"p99": {
+"median": 12.04,
+"worst": 12.04,
+"best": 12.04
+},
+"max": {
+"median": 58.37,
+"worst": 58.37,
+"best": 58.37
+},
+"over8": {
+"median": 11.6,
+"worst": 11.6,
+"best": 11.6
+},
+"over16": {
+"median": 0.37,
+"worst": 0.37,
+"best": 0.37
+},
+"cpuPerStep": {
+"median": 6.66,
+"worst": 6.66,
+"best": 6.66
+},
+"threadPerStep": {
+"median": 5.02,
+"worst": 5.02,
+"best": 5.02
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.02,
+"p95": 9.71,
+"p99": 12.04,
+"max": 58.37
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.07,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.28,
+"引擎解算": 4.05,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.27,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+274,
+734
+],
+"hash": [
+"4f64bca1"
+]
+},
+"cold3-old-meteor-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold3-old-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:42.326Z",
+"summary": {
+"mean": {
+"median": 4.49,
+"worst": 4.49,
+"best": 4.49
+},
+"p50": {
+"median": 1.59,
+"worst": 1.59,
+"best": 1.59
+},
+"p95": {
+"median": 15.16,
+"worst": 15.16,
+"best": 15.16
+},
+"p99": {
+"median": 20.56,
+"worst": 20.56,
+"best": 20.56
+},
+"max": {
+"median": 60.01,
+"worst": 60.01,
+"best": 60.01
+},
+"over8": {
+"median": 25.68,
+"worst": 25.68,
+"best": 25.68
+},
+"over16": {
+"median": 2.72,
+"worst": 2.72,
+"best": 2.72
+},
+"cpuPerStep": {
+"median": 6.66,
+"worst": 6.66,
+"best": 6.66
+},
+"threadPerStep": {
+"median": 4.49,
+"worst": 4.49,
+"best": 4.49
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.49,
+"p95": 15.16,
+"p99": 20.56,
+"max": 60.01
+},
+"seg": {
+"命令": 0.12,
+"结构和力场": 0.1,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.41,
+"引擎解算": 3.36,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.22,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+297,
+1517
+],
+"hash": [
+"49d541ec"
+]
+},
+"cold4-mt-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold4-mt-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:53.183Z",
+"summary": {
+"mean": {
+"median": 3.36,
+"worst": 3.36,
+"best": 3.36
+},
+"p50": {
+"median": 2.91,
+"worst": 2.91,
+"best": 2.91
+},
+"p95": {
+"median": 7.05,
+"worst": 7.05,
+"best": 7.05
+},
+"p99": {
+"median": 10.27,
+"worst": 10.27,
+"best": 10.27
+},
+"max": {
+"median": 84.56,
+"worst": 84.56,
+"best": 84.56
+},
+"over8": {
+"median": 2.59,
+"worst": 2.59,
+"best": 2.59
+},
+"over16": {
+"median": 0.49,
+"worst": 0.49,
+"best": 0.49
+},
+"cpuPerStep": {
+"median": 19.87,
+"worst": 19.87,
+"best": 19.87
+},
+"threadPerStep": {
+"median": 2.95,
+"worst": 2.95,
+"best": 2.95
+},
+"others": {
+"median": 0.01,
+"worst": 0.01,
+"best": 0.01
+}
+},
+"denoised": {
+"mean": 3.36,
+"p95": 7.05,
+"p99": 10.27,
+"max": 84.56
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.07,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.07,
+"引擎解算": 2.76,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.18,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"cold4-mt-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold4-mt-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:59.928Z",
+"summary": {
+"mean": {
+"median": 2.81,
+"worst": 2.81,
+"best": 2.81
+},
+"p50": {
+"median": 1.29,
+"worst": 1.29,
+"best": 1.29
+},
+"p95": {
+"median": 9.52,
+"worst": 9.52,
+"best": 9.52
+},
+"p99": {
+"median": 13.76,
+"worst": 13.76,
+"best": 13.76
+},
+"max": {
+"median": 53.08,
+"worst": 53.08,
+"best": 53.08
+},
+"over8": {
+"median": 7.65,
+"worst": 7.65,
+"best": 7.65
+},
+"over16": {
+"median": 0.62,
+"worst": 0.62,
+"best": 0.62
+},
+"cpuPerStep": {
+"median": 16.49,
+"worst": 16.49,
+"best": 16.49
+},
+"threadPerStep": {
+"median": 2.54,
+"worst": 2.54,
+"best": 2.54
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.81,
+"p95": 9.52,
+"p99": 13.76,
+"max": 53.08
+},
+"seg": {
+"命令": 0.11,
+"结构和力场": 0.1,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.07,
+"引擎解算": 2.15,
+"读回和限速": 0.07,
+"撞击断裂停稳录制": 0.17,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"cold4-old-collapse-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold4-old-collapse-c8.json"
+},
+"date": "2026-12-25T06:56:50.041Z",
+"summary": {
+"mean": {
+"median": 5.33,
+"worst": 5.33,
+"best": 5.33
+},
+"p50": {
+"median": 5.08,
+"worst": 5.08,
+"best": 5.08
+},
+"p95": {
+"median": 10.19,
+"worst": 10.19,
+"best": 10.19
+},
+"p99": {
+"median": 13.49,
+"worst": 13.49,
+"best": 13.49
+},
+"max": {
+"median": 88.32,
+"worst": 88.32,
+"best": 88.32
+},
+"over8": {
+"median": 16.05,
+"worst": 16.05,
+"best": 16.05
+},
+"over16": {
+"median": 0.99,
+"worst": 0.99,
+"best": 0.99
+},
+"cpuPerStep": {
+"median": 7.06,
+"worst": 7.06,
+"best": 7.06
+},
+"threadPerStep": {
+"median": 5.33,
+"worst": 5.33,
+"best": 5.33
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.33,
+"p95": 10.19,
+"p99": 13.49,
+"max": 88.32
+},
+"seg": {
+"命令": 0.03,
+"结构和力场": 0.07,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.43,
+"引擎解算": 4.18,
+"读回和限速": 0.16,
+"撞击断裂停稳录制": 0.28,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+274,
+734
+],
+"hash": [
+"4f64bca1"
+]
+},
+"cold4-old-meteor-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold4-old-meteor-c8.json"
+},
+"date": "2026-12-25T06:56:57.235Z",
+"summary": {
+"mean": {
+"median": 4.4,
+"worst": 4.4,
+"best": 4.4
+},
+"p50": {
+"median": 1.55,
+"worst": 1.55,
+"best": 1.55
+},
+"p95": {
+"median": 14.69,
+"worst": 14.69,
+"best": 14.69
+},
+"p99": {
+"median": 19.79,
+"worst": 19.79,
+"best": 19.79
+},
+"max": {
+"median": 53.64,
+"worst": 53.64,
+"best": 53.64
+},
+"over8": {
+"median": 25.06,
+"worst": 25.06,
+"best": 25.06
+},
+"over16": {
+"median": 2.84,
+"worst": 2.84,
+"best": 2.84
+},
+"cpuPerStep": {
+"median": 6.51,
+"worst": 6.51,
+"best": 6.51
+},
+"threadPerStep": {
+"median": 4.4,
+"worst": 4.4,
+"best": 4.4
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.4,
+"p95": 14.69,
+"p99": 19.79,
+"max": 53.64
+},
+"seg": {
+"命令": 0.12,
+"结构和力场": 0.09,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.28,
+"引擎解算": 3.36,
+"读回和限速": 0.2,
+"撞击断裂停稳录制": 0.22,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+297,
+1517
+],
+"hash": [
+"49d541ec"
+]
+},
+"cold5-mt-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold5-mt-collapse-c8.json"
+},
+"date": "2026-12-25T06:57:08.130Z",
+"summary": {
+"mean": {
+"median": 3.61,
+"worst": 3.61,
+"best": 3.61
+},
+"p50": {
+"median": 3.53,
+"worst": 3.53,
+"best": 3.53
+},
+"p95": {
+"median": 7.14,
+"worst": 7.14,
+"best": 7.14
+},
+"p99": {
+"median": 10.1,
+"worst": 10.1,
+"best": 10.1
+},
+"max": {
+"median": 83.81,
+"worst": 83.81,
+"best": 83.81
+},
+"over8": {
+"median": 2.72,
+"worst": 2.72,
+"best": 2.72
+},
+"over16": {
+"median": 0.49,
+"worst": 0.49,
+"best": 0.49
+},
+"cpuPerStep": {
+"median": 21.48,
+"worst": 21.48,
+"best": 21.48
+},
+"threadPerStep": {
+"median": 3.23,
+"worst": 3.23,
+"best": 3.23
+},
+"others": {
+"median": 0.04,
+"worst": 0.04,
+"best": 0.04
+}
+},
+"denoised": {
+"mean": 3.61,
+"p95": 7.14,
+"p99": 10.1,
+"max": 83.81
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.07,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.07,
+"引擎解算": 3,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.19,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"cold5-mt-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold5-mt-meteor-c8.json"
+},
+"date": "2026-12-25T06:57:14.951Z",
+"summary": {
+"mean": {
+"median": 2.86,
+"worst": 2.86,
+"best": 2.86
+},
+"p50": {
+"median": 1.24,
+"worst": 1.24,
+"best": 1.24
+},
+"p95": {
+"median": 9.86,
+"worst": 9.86,
+"best": 9.86
+},
+"p99": {
+"median": 14.66,
+"worst": 14.66,
+"best": 14.66
+},
+"max": {
+"median": 58.32,
+"worst": 58.32,
+"best": 58.32
+},
+"over8": {
+"median": 8.77,
+"worst": 8.77,
+"best": 8.77
+},
+"over16": {
+"median": 0.62,
+"worst": 0.62,
+"best": 0.62
+},
+"cpuPerStep": {
+"median": 16.61,
+"worst": 16.61,
+"best": 16.61
+},
+"threadPerStep": {
+"median": 2.6,
+"worst": 2.6,
+"best": 2.6
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.86,
+"p95": 9.86,
+"p99": 14.66,
+"max": 58.32
+},
+"seg": {
+"命令": 0.12,
+"结构和力场": 0.1,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.08,
+"引擎解算": 2.18,
+"读回和限速": 0.08,
+"撞击断裂停稳录制": 0.17,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"cold5-old-collapse-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "collapse",
+"reps": "1",
+"warm": "0",
+"json": "out/cold5-old-collapse-c8.json"
+},
+"date": "2026-12-25T06:57:04.796Z",
+"summary": {
+"mean": {
+"median": 5.35,
+"worst": 5.35,
+"best": 5.35
+},
+"p50": {
+"median": 5.25,
+"worst": 5.25,
+"best": 5.25
+},
+"p95": {
+"median": 10.07,
+"worst": 10.07,
+"best": 10.07
+},
+"p99": {
+"median": 17.16,
+"worst": 17.16,
+"best": 17.16
+},
+"max": {
+"median": 82.99,
+"worst": 82.99,
+"best": 82.99
+},
+"over8": {
+"median": 15.19,
+"worst": 15.19,
+"best": 15.19
+},
+"over16": {
+"median": 1.11,
+"worst": 1.11,
+"best": 1.11
+},
+"cpuPerStep": {
+"median": 6.99,
+"worst": 6.99,
+"best": 6.99
+},
+"threadPerStep": {
+"median": 5.35,
+"worst": 5.35,
+"best": 5.35
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.35,
+"p95": 10.07,
+"p99": 17.16,
+"max": 82.99
+},
+"seg": {
+"命令": 0.03,
+"结构和力场": 0.08,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.42,
+"引擎解算": 4.18,
+"读回和限速": 0.16,
+"撞击断裂停稳录制": 0.3,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+274,
+734
+],
+"hash": [
+"4f64bca1"
+]
+},
+"cold5-old-meteor-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "meteor",
+"reps": "1",
+"warm": "0",
+"json": "out/cold5-old-meteor-c8.json"
+},
+"date": "2026-12-25T06:57:12.215Z",
+"summary": {
+"mean": {
+"median": 4.45,
+"worst": 4.45,
+"best": 4.45
+},
+"p50": {
+"median": 1.59,
+"worst": 1.59,
+"best": 1.59
+},
+"p95": {
+"median": 14.87,
+"worst": 14.87,
+"best": 14.87
+},
+"p99": {
+"median": 20.88,
+"worst": 20.88,
+"best": 20.88
+},
+"max": {
+"median": 61.31,
+"worst": 61.31,
+"best": 61.31
+},
+"over8": {
+"median": 25.56,
+"worst": 25.56,
+"best": 25.56
+},
+"over16": {
+"median": 2.35,
+"worst": 2.35,
+"best": 2.35
+},
+"cpuPerStep": {
+"median": 6.78,
+"worst": 6.78,
+"best": 6.78
+},
+"threadPerStep": {
+"median": 4.45,
+"worst": 4.45,
+"best": 4.45
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.45,
+"p95": 14.87,
+"p99": 20.88,
+"max": 61.31
+},
+"seg": {
+"命令": 0.11,
+"结构和力场": 0.1,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.41,
+"引擎解算": 3.33,
+"读回和限速": 0.13,
+"撞击断裂停稳录制": 0.22,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+297,
+1517
+],
+"hash": [
+"49d541ec"
+]
+},
+"mt-full-collapse-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "collapse",
+"reps": "5",
+"json": "out/mt-full-collapse-c16.json"
+},
+"date": "2026-12-25T06:48:37.385Z",
+"summary": {
+"mean": {
+"median": 2.98,
+"worst": 3.22,
+"best": 2.94
+},
+"p50": {
+"median": 3.02,
+"worst": 3.14,
+"best": 2.92
+},
+"p95": {
+"median": 4.89,
+"worst": 7.61,
+"best": 4.78
+},
+"p99": {
+"median": 10.35,
+"worst": 12.31,
+"best": 9.17
+},
+"max": {
+"median": 17.47,
+"worst": 25.09,
+"best": 14.37
+},
+"over8": {
+"median": 1.73,
+"worst": 3.58,
+"best": 1.11
+},
+"over16": {
+"median": 0.12,
+"worst": 0.25,
+"best": 0
+},
+"cpuPerStep": {
+"median": 39.55,
+"worst": 42.5,
+"best": 38.41
+},
+"threadPerStep": {
+"median": 2.85,
+"worst": 2.94,
+"best": 2.83
+},
+"others": {
+"median": 0,
+"worst": 0.09,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.9,
+"p95": 4.65,
+"p99": 6.79,
+"max": 17.47
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.06,
+"引擎解算": 2.58,
+"读回和限速": 0.05,
+"撞击断裂停稳录制": 0.12,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"mt-full-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "collapse",
+"reps": "5",
+"json": "out/mt-full-collapse-c2.json"
+},
+"date": "2026-12-25T06:44:00.179Z",
+"summary": {
+"mean": {
+"median": 2.67,
+"worst": 2.8,
+"best": 2.6
+},
+"p50": {
+"median": 2.74,
+"worst": 2.89,
+"best": 2.62
+},
+"p95": {
+"median": 5.06,
+"worst": 5.42,
+"best": 4.92
+},
+"p99": {
+"median": 7.17,
+"worst": 9.67,
+"best": 6.43
+},
+"max": {
+"median": 17.09,
+"worst": 20.54,
+"best": 14.11
+},
+"over8": {
+"median": 0.86,
+"worst": 1.36,
+"best": 0.37
+},
+"over16": {
+"median": 0.12,
+"worst": 0.25,
+"best": 0
+},
+"cpuPerStep": {
+"median": 4.59,
+"worst": 4.85,
+"best": 4.5
+},
+"threadPerStep": {
+"median": 2.64,
+"worst": 2.74,
+"best": 2.59
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.63,
+"p95": 4.98,
+"p99": 6.41,
+"max": 16.15
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.05,
+"引擎解算": 2.27,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.02
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"mt-full-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "collapse",
+"reps": "5",
+"json": "out/mt-full-collapse-c8.json"
+},
+"date": "2026-12-25T06:39:25.120Z",
+"summary": {
+"mean": {
+"median": 2.78,
+"worst": 3,
+"best": 2.67
+},
+"p50": {
+"median": 3.04,
+"worst": 3.2,
+"best": 2.47
+},
+"p95": {
+"median": 4.91,
+"worst": 5.36,
+"best": 4.54
+},
+"p99": {
+"median": 7.02,
+"worst": 7.78,
+"best": 5.74
+},
+"max": {
+"median": 15.65,
+"worst": 20.32,
+"best": 14.5
+},
+"over8": {
+"median": 0.49,
+"worst": 0.62,
+"best": 0.25
+},
+"over16": {
+"median": 0,
+"worst": 0.37,
+"best": 0
+},
+"cpuPerStep": {
+"median": 17.16,
+"worst": 18.52,
+"best": 16.85
+},
+"threadPerStep": {
+"median": 2.71,
+"worst": 2.85,
+"best": 2.61
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.8,
+"p95": 4.65,
+"p99": 6.5,
+"max": 15.65
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.05,
+"引擎解算": 2.31,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.02
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"mt-full-gravity-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "gravity",
+"reps": "5",
+"json": "out/mt-full-gravity-c16.json"
+},
+"date": "2026-12-25T06:49:19.974Z",
+"summary": {
+"mean": {
+"median": 3.37,
+"worst": 3.57,
+"best": 3.06
+},
+"p50": {
+"median": 3.57,
+"worst": 3.76,
+"best": 3.32
+},
+"p95": {
+"median": 5.21,
+"worst": 5.5,
+"best": 4.57
+},
+"p99": {
+"median": 8.86,
+"worst": 11.51,
+"best": 7.46
+},
+"max": {
+"median": 13.52,
+"worst": 15.81,
+"best": 11.74
+},
+"over8": {
+"median": 1.06,
+"worst": 2.73,
+"best": 0.76
+},
+"over16": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"cpuPerStep": {
+"median": 43.11,
+"worst": 45.42,
+"best": 38.72
+},
+"threadPerStep": {
+"median": 3.28,
+"worst": 3.4,
+"best": 3
+},
+"others": {
+"median": 0.03,
+"worst": 0.12,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.27,
+"p95": 4.98,
+"p99": 5.7,
+"max": 11.14
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.07,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.08,
+"引擎解算": 2.87,
+"读回和限速": 0.05,
+"撞击断裂停稳录制": 0.13,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+292,
+589
+],
+"hash": [
+"9dd4f587"
+]
+},
+"mt-full-gravity-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "gravity",
+"reps": "5",
+"json": "out/mt-full-gravity-c2.json"
+},
+"date": "2026-12-25T06:44:42.324Z",
+"summary": {
+"mean": {
+"median": 3.13,
+"worst": 3.24,
+"best": 3.08
+},
+"p50": {
+"median": 3.48,
+"worst": 3.6,
+"best": 3.38
+},
+"p95": {
+"median": 4.88,
+"worst": 5.17,
+"best": 4.82
+},
+"p99": {
+"median": 6.61,
+"worst": 9.04,
+"best": 6.26
+},
+"max": {
+"median": 10.68,
+"worst": 12.66,
+"best": 8.14
+},
+"over8": {
+"median": 0.61,
+"worst": 1.36,
+"best": 0
+},
+"over16": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"cpuPerStep": {
+"median": 5.3,
+"worst": 5.5,
+"best": 5.22
+},
+"threadPerStep": {
+"median": 3.12,
+"worst": 3.2,
+"best": 3.08
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.06,
+"p95": 4.78,
+"p99": 5.98,
+"max": 8.74
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.07,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.07,
+"引擎解算": 2.63,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.12,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+292,
+589
+],
+"hash": [
+"9dd4f587"
+]
+},
+"mt-full-gravity-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "gravity",
+"reps": "5",
+"json": "out/mt-full-gravity-c8.json"
+},
+"date": "2026-12-25T06:40:06.057Z",
+"summary": {
+"mean": {
+"median": 3.26,
+"worst": 3.5,
+"best": 2.98
+},
+"p50": {
+"median": 3.55,
+"worst": 3.81,
+"best": 3.21
+},
+"p95": {
+"median": 5.3,
+"worst": 5.51,
+"best": 4.7
+},
+"p99": {
+"median": 8.29,
+"worst": 9.22,
+"best": 6.43
+},
+"max": {
+"median": 10.19,
+"worst": 12.05,
+"best": 8.88
+},
+"over8": {
+"median": 0.91,
+"worst": 1.21,
+"best": 0.45
+},
+"over16": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"cpuPerStep": {
+"median": 19.55,
+"worst": 20.95,
+"best": 18.08
+},
+"threadPerStep": {
+"median": 3.18,
+"worst": 3.45,
+"best": 2.91
+},
+"others": {
+"median": 0,
+"worst": 0.07,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.23,
+"p95": 5.02,
+"p99": 7.4,
+"max": 9.93
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.08,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.08,
+"引擎解算": 2.97,
+"读回和限速": 0.05,
+"撞击断裂停稳录制": 0.14,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+292,
+589
+],
+"hash": [
+"9dd4f587"
+]
+},
+"mt-full-meteor-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "meteor",
+"reps": "5",
+"json": "out/mt-full-meteor-c16.json"
+},
+"date": "2026-12-25T06:48:51.098Z",
+"summary": {
+"mean": {
+"median": 2.41,
+"worst": 2.53,
+"best": 2.31
+},
+"p50": {
+"median": 1.46,
+"worst": 1.58,
+"best": 1.44
+},
+"p95": {
+"median": 6.81,
+"worst": 7.28,
+"best": 6.3
+},
+"p99": {
+"median": 12.31,
+"worst": 13.27,
+"best": 10.63
+},
+"max": {
+"median": 18.11,
+"worst": 25.46,
+"best": 14.77
+},
+"over8": {
+"median": 2.59,
+"worst": 3.95,
+"best": 1.6
+},
+"over16": {
+"median": 0.12,
+"worst": 0.25,
+"best": 0
+},
+"cpuPerStep": {
+"median": 29.72,
+"worst": 31.12,
+"best": 28.63
+},
+"threadPerStep": {
+"median": 2.3,
+"worst": 2.38,
+"best": 2.22
+},
+"others": {
+"median": 0.01,
+"worst": 0.1,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.3,
+"p95": 6.42,
+"p99": 8.75,
+"max": 16.46
+},
+"seg": {
+"命令": 0.05,
+"结构和力场": 0.04,
+"分体和唤醒": 0.07,
+"同步给引擎": 0.06,
+"引擎解算": 1.89,
+"读回和限速": 0.05,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.02
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"mt-full-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "meteor",
+"reps": "5",
+"json": "out/mt-full-meteor-c2.json"
+},
+"date": "2026-12-25T06:44:14.701Z",
+"summary": {
+"mean": {
+"median": 2.58,
+"worst": 2.72,
+"best": 2.53
+},
+"p50": {
+"median": 1.17,
+"worst": 1.19,
+"best": 1.13
+},
+"p95": {
+"median": 7.97,
+"worst": 8.39,
+"best": 7.86
+},
+"p99": {
+"median": 10.83,
+"worst": 12.42,
+"best": 9.51
+},
+"max": {
+"median": 17.79,
+"worst": 30.62,
+"best": 15.99
+},
+"over8": {
+"median": 4.2,
+"worst": 5.19,
+"best": 3.09
+},
+"over16": {
+"median": 0.12,
+"worst": 0.49,
+"best": 0
+},
+"cpuPerStep": {
+"median": 4.44,
+"worst": 4.75,
+"best": 4.35
+},
+"threadPerStep": {
+"median": 2.51,
+"worst": 2.59,
+"best": 2.49
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.53,
+"p95": 7.71,
+"p99": 9.54,
+"max": 17.35
+},
+"seg": {
+"命令": 0.08,
+"结构和力场": 0.05,
+"分体和唤醒": 0.06,
+"同步给引擎": 0.04,
+"引擎解算": 2.13,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.02
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"mt-full-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "meteor",
+"reps": "5",
+"json": "out/mt-full-meteor-c8.json"
+},
+"date": "2026-12-25T06:39:38.347Z",
+"summary": {
+"mean": {
+"median": 2.39,
+"worst": 2.45,
+"best": 2.17
+},
+"p50": {
+"median": 1.48,
+"worst": 1.5,
+"best": 1.18
+},
+"p95": {
+"median": 6.96,
+"worst": 7.41,
+"best": 6.34
+},
+"p99": {
+"median": 8.99,
+"worst": 10.52,
+"best": 8.77
+},
+"max": {
+"median": 17.78,
+"worst": 20.52,
+"best": 13.57
+},
+"over8": {
+"median": 1.98,
+"worst": 3.33,
+"best": 1.23
+},
+"over16": {
+"median": 0.12,
+"worst": 0.12,
+"best": 0
+},
+"cpuPerStep": {
+"median": 14.54,
+"worst": 14.89,
+"best": 13.47
+},
+"threadPerStep": {
+"median": 2.31,
+"worst": 2.38,
+"best": 2.08
+},
+"others": {
+"median": 0,
+"worst": 0.05,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.33,
+"p95": 6.63,
+"p99": 8.66,
+"max": 17.78
+},
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.04,
+"分体和唤醒": 0.06,
+"同步给引擎": 0.07,
+"引擎解算": 1.79,
+"读回和限速": 0.03,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.02
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"mt-full-rubble-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "rubble",
+"reps": "5",
+"json": "out/mt-full-rubble-c16.json"
+},
+"date": "2026-12-25T06:49:50.959Z",
+"summary": {
+"mean": {
+"median": 2.82,
+"worst": 3.11,
+"best": 2.74
+},
+"p50": {
+"median": 2.08,
+"worst": 2.32,
+"best": 2.01
+},
+"p95": {
+"median": 6.18,
+"worst": 7.17,
+"best": 5.76
+},
+"p99": {
+"median": 7.75,
+"worst": 8.94,
+"best": 7.3
+},
+"max": {
+"median": 8.42,
+"worst": 11.04,
+"best": 8.1
+},
+"over8": {
+"median": 0.17,
+"worst": 1.83,
+"best": 0
+},
+"over16": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"cpuPerStep": {
+"median": 31.73,
+"worst": 34.5,
+"best": 30.62
+},
+"threadPerStep": {
+"median": 2.81,
+"worst": 3.07,
+"best": 2.71
+},
+"others": {
+"median": 0,
+"worst": 0.03,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.84,
+"p95": 6.16,
+"p99": 7.56,
+"max": 8.42
+},
+"seg": {
+"命令": 0.32,
+"结构和力场": 0.05,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.07,
+"引擎解算": 2.24,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+286,
+1198
+],
+"hash": [
+"e538314"
+]
+},
+"mt-full-rubble-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "rubble",
+"reps": "5",
+"json": "out/mt-full-rubble-c2.json"
+},
+"date": "2026-12-25T06:45:21.903Z",
+"summary": {
+"mean": {
+"median": 3.98,
+"worst": 4.02,
+"best": 3.92
+},
+"p50": {
+"median": 2.95,
+"worst": 3,
+"best": 2.93
+},
+"p95": {
+"median": 9.55,
+"worst": 9.98,
+"best": 9.28
+},
+"p99": {
+"median": 10.55,
+"worst": 11.3,
+"best": 10.41
+},
+"max": {
+"median": 12.47,
+"worst": 13.68,
+"best": 12.04
+},
+"over8": {
+"median": 10.67,
+"worst": 11.33,
+"best": 9.83
+},
+"over16": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"cpuPerStep": {
+"median": 6.79,
+"worst": 6.81,
+"best": 6.65
+},
+"threadPerStep": {
+"median": 3.98,
+"worst": 4.02,
+"best": 3.92
+},
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.92,
+"p95": 9.31,
+"p99": 10.5,
+"max": 12.31
+},
+"seg": {
+"命令": 0.32,
+"结构和力场": 0.05,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.06,
+"引擎解算": 3.29,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+286,
+1198
+],
+"hash": [
+"e538314"
+]
+},
+"mt-full-rubble-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "rubble",
+"reps": "5",
+"json": "out/mt-full-rubble-c8.json"
+},
+"date": "2026-12-25T06:40:34.235Z",
+"summary": {
+"mean": {
+"median": 2.76,
+"worst": 3.17,
+"best": 2.75
+},
+"p50": {
+"median": 2.23,
+"worst": 2.37,
+"best": 1.88
+},
+"p95": {
+"median": 6.14,
+"worst": 6.9,
+"best": 5.74
+},
+"p99": {
+"median": 8.57,
+"worst": 8.95,
+"best": 7.33
+},
+"max": {
+"median": 13.09,
+"worst": 17.24,
+"best": 8.55
+},
+"over8": {
+"median": 1.17,
+"worst": 1.5,
+"best": 0.33
+},
+"over16": {
+"median": 0,
+"worst": 0.17,
+"best": 0
+},
+"cpuPerStep": {
+"median": 15.22,
+"worst": 17.55,
+"best": 15.07
+},
+"threadPerStep": {
+"median": 2.72,
+"worst": 3.13,
+"best": 2.7
+},
+"others": {
+"median": 0,
+"worst": 0.31,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.84,
+"p95": 6.15,
+"p99": 8.14,
+"max": 9.32
+},
+"seg": {
+"命令": 0.34,
+"结构和力场": 0.05,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.07,
+"引擎解算": 2.03,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+286,
+1198
+],
+"hash": [
+"e538314"
+]
+},
+"mt-nocut-collapse-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-collapse-c16.json"
+},
+"date": "2026-12-25T06:46:49.762Z",
+"summary": {
+"mean": {
+"median": 4.08,
+"worst": 4.55,
+"best": 3.98
+},
+"p50": {
+"median": 3.86,
+"worst": 4.25,
+"best": 3.77
+},
+"p95": {
+"median": 9.62,
+"worst": 10.51,
+"best": 9.45
+},
+"p99": {
+"median": 12.17,
+"worst": 15.08,
+"best": 11.89
+},
+"max": {
+"median": 17.36,
+"worst": 21.07,
+"best": 16.77
+},
+"over8": {
+"median": 10,
+"worst": 13.95,
+"best": 9.14
+},
+"over16": {
+"median": 0.25,
+"worst": 0.37,
+"best": 0.12
+},
+"cpuPerStep": {
+"median": 51.88,
+"worst": 57.35,
+"best": 50.33
+},
+"threadPerStep": {
+"median": 3.97,
+"worst": 4.17,
+"best": 3.89
+},
+"others": {
+"median": 0,
+"worst": 0.02,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.03,
+"p95": 9.35,
+"p99": 11.49,
+"max": 15.2
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.07,
+"引擎解算": 3.52,
+"读回和限速": 0.08,
+"撞击断裂停稳录制": 0.21,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+429,
+1802
+],
+"hash": [
+"f3ae714d"
+]
+},
+"mt-nocut-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-collapse-c2.json"
+},
+"date": "2026-12-25T06:41:44.807Z",
+"summary": {
+"mean": {
+"median": 6.04,
+"worst": 6.23,
+"best": 5.9
+},
+"p50": {
+"median": 6.11,
+"worst": 6.25,
+"best": 6.09
+},
+"p95": {
+"median": 15.25,
+"worst": 15.86,
+"best": 14.83
+},
+"p99": {
+"median": 19.14,
+"worst": 19.83,
+"best": 18.12
+},
+"max": {
+"median": 23.25,
+"worst": 26.86,
+"best": 21.49
+},
+"over8": {
+"median": 22.59,
+"worst": 26.54,
+"best": 20.86
+},
+"over16": {
+"median": 2.72,
+"worst": 3.83,
+"best": 1.98
+},
+"cpuPerStep": {
+"median": 10.72,
+"worst": 11.05,
+"best": 10.5
+},
+"threadPerStep": {
+"median": 6,
+"worst": 6.11,
+"best": 5.84
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.93,
+"p95": 15.17,
+"p99": 18.97,
+"max": 22.69
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.08,
+"引擎解算": 5.41,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.2,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+429,
+1802
+],
+"hash": [
+"f3ae714d"
+]
+},
+"mt-nocut-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-collapse-c8.json"
+},
+"date": "2026-12-25T06:37:38.261Z",
+"summary": {
+"mean": {
+"median": 3.63,
+"worst": 4.2,
+"best": 3.48
+},
+"p50": {
+"median": 3.59,
+"worst": 3.79,
+"best": 3.27
+},
+"p95": {
+"median": 8.42,
+"worst": 9.86,
+"best": 8.11
+},
+"p99": {
+"median": 11.23,
+"worst": 13.13,
+"best": 10.42
+},
+"max": {
+"median": 18.01,
+"worst": 19,
+"best": 14.7
+},
+"over8": {
+"median": 5.56,
+"worst": 12.22,
+"best": 4.44
+},
+"over16": {
+"median": 0.12,
+"worst": 0.25,
+"best": 0
+},
+"cpuPerStep": {
+"median": 22.51,
+"worst": 25.01,
+"best": 21.75
+},
+"threadPerStep": {
+"median": 3.52,
+"worst": 4.02,
+"best": 3.36
+},
+"others": {
+"median": 1.01,
+"worst": 1.02,
+"best": 0.95
+}
+},
+"denoised": {
+"mean": 3.6,
+"p95": 8.42,
+"p99": 10.71,
+"max": 15.22
+},
+"seg": {
+"命令": 0.02,
+"结构和力场": 0.03,
+"分体和唤醒": 0.13,
+"同步给引擎": 0.07,
+"引擎解算": 3.09,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.2,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+429,
+1802
+],
+"hash": [
+"f3ae714d"
+]
+},
+"mt-nocut-meteor-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-meteor-c16.json"
+},
+"date": "2026-12-25T06:47:14.637Z",
+"summary": {
+"mean": {
+"median": 4.66,
+"worst": 5.02,
+"best": 4.5
+},
+"p50": {
+"median": 2.96,
+"worst": 3.08,
+"best": 2.65
+},
+"p95": {
+"median": 13.79,
+"worst": 14.57,
+"best": 12.88
+},
+"p99": {
+"median": 16.73,
+"worst": 18.63,
+"best": 15.05
+},
+"max": {
+"median": 23.97,
+"worst": 28.71,
+"best": 22.05
+},
+"over8": {
+"median": 25.93,
+"worst": 26.91,
+"best": 25.31
+},
+"over16": {
+"median": 1.11,
+"worst": 2.1,
+"best": 0.49
+},
+"cpuPerStep": {
+"median": 56.2,
+"worst": 59.84,
+"best": 53.98
+},
+"threadPerStep": {
+"median": 4.43,
+"worst": 4.76,
+"best": 4.32
+},
+"others": {
+"median": 0,
+"worst": 0.04,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.61,
+"p95": 13.3,
+"p99": 15.41,
+"max": 17.8
+},
+"seg": {
+"命令": 0.05,
+"结构和力场": 0.06,
+"分体和唤醒": 0.16,
+"同步给引擎": 0.12,
+"引擎解算": 3.97,
+"读回和限速": 0.1,
+"撞击断裂停稳录制": 0.29,
+"事件": 0.01,
+"打包快照": 0.05
+},
+"act": [
+713,
+3967
+],
+"hash": [
+"44ba17de"
+]
+},
+"mt-nocut-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-meteor-c2.json"
+},
+"date": "2026-12-25T06:42:18.620Z",
+"summary": {
+"mean": {
+"median": 6.57,
+"worst": 6.7,
+"best": 6.43
+},
+"p50": {
+"median": 2.9,
+"worst": 2.94,
+"best": 2.87
+},
+"p95": {
+"median": 21.48,
+"worst": 21.76,
+"best": 21.21
+},
+"p99": {
+"median": 24.55,
+"worst": 25.13,
+"best": 23.98
+},
+"max": {
+"median": 36.63,
+"worst": 43.63,
+"best": 28.55
+},
+"over8": {
+"median": 29.26,
+"worst": 30,
+"best": 28.89
+},
+"over16": {
+"median": 17.78,
+"worst": 18.64,
+"best": 16.54
+},
+"cpuPerStep": {
+"median": 11.48,
+"worst": 11.68,
+"best": 11.22
+},
+"threadPerStep": {
+"median": 6.51,
+"worst": 6.55,
+"best": 6.4
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 6.45,
+"p95": 21.2,
+"p99": 23.89,
+"max": 27.92
+},
+"seg": {
+"命令": 0.05,
+"结构和力场": 0.06,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.11,
+"引擎解算": 5.6,
+"读回和限速": 0.12,
+"撞击断裂停稳录制": 0.31,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+713,
+3967
+],
+"hash": [
+"44ba17de"
+]
+},
+"mt-nocut-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-meteor-c8.json"
+},
+"date": "2026-12-25T06:38:04.394Z",
+"summary": {
+"mean": {
+"median": 5.07,
+"worst": 5.22,
+"best": 4.92
+},
+"p50": {
+"median": 2.76,
+"worst": 3.23,
+"best": 2.55
+},
+"p95": {
+"median": 15.11,
+"worst": 15.77,
+"best": 14.69
+},
+"p99": {
+"median": 17.5,
+"worst": 18.26,
+"best": 16.06
+},
+"max": {
+"median": 23.82,
+"worst": 29.25,
+"best": 19.93
+},
+"over8": {
+"median": 26.79,
+"worst": 27.78,
+"best": 26.3
+},
+"over16": {
+"median": 1.48,
+"worst": 2.47,
+"best": 0.62
+},
+"cpuPerStep": {
+"median": 29.99,
+"worst": 31.29,
+"best": 29.28
+},
+"threadPerStep": {
+"median": 4.87,
+"worst": 5.07,
+"best": 4.72
+},
+"others": {
+"median": 1.01,
+"worst": 1.2,
+"best": 0.96
+}
+},
+"denoised": {
+"mean": 4.99,
+"p95": 15.05,
+"p99": 16.53,
+"max": 20.33
+},
+"seg": {
+"命令": 0.05,
+"结构和力场": 0.05,
+"分体和唤醒": 0.14,
+"同步给引擎": 0.13,
+"引擎解算": 4.17,
+"读回和限速": 0.1,
+"撞击断裂停稳录制": 0.29,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+713,
+3967
+],
+"hash": [
+"44ba17de"
+]
+},
+"mt-nocut-rubble-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-rubble-c16.json"
+},
+"date": "2026-12-25T06:48:20.633Z",
+"summary": {
+"mean": {
+"median": 7.98,
+"worst": 8.52,
+"best": 7.83
+},
+"p50": {
+"median": 5.38,
+"worst": 5.65,
+"best": 4.9
+},
+"p95": {
+"median": 18.06,
+"worst": 19.72,
+"best": 17.19
+},
+"p99": {
+"median": 22.29,
+"worst": 23.84,
+"best": 22.01
+},
+"max": {
+"median": 26.03,
+"worst": 26.18,
+"best": 24.48
+},
+"over8": {
+"median": 43.5,
+"worst": 43.83,
+"best": 43.17
+},
+"over16": {
+"median": 8.17,
+"worst": 10.5,
+"best": 5.83
+},
+"cpuPerStep": {
+"median": 86.47,
+"worst": 92,
+"best": 83.62
+},
+"threadPerStep": {
+"median": 7.76,
+"worst": 8.33,
+"best": 7.56
+},
+"others": {
+"median": 0,
+"worst": 0.03,
+"best": 0
+}
+},
+"denoised": {
+"mean": 8.01,
+"p95": 17.67,
+"p99": 22.67,
+"max": 24.48
+},
+"seg": {
+"命令": 0.62,
+"结构和力场": 0.06,
+"分体和唤醒": 0.43,
+"同步给引擎": 0.17,
+"引擎解算": 5.98,
+"读回和限速": 0.22,
+"撞击断裂停稳录制": 0.45,
+"事件": 0,
+"打包快照": 0.06
+},
+"act": [
+1017,
+3325
+],
+"hash": [
+"3b74597a"
+]
+},
+"mt-nocut-rubble-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-rubble-c2.json"
+},
+"date": "2026-12-25T06:43:45.303Z",
+"summary": {
+"mean": {
+"median": 10.89,
+"worst": 10.97,
+"best": 10.78
+},
+"p50": {
+"median": 6.77,
+"worst": 7.01,
+"best": 6.63
+},
+"p95": {
+"median": 26.54,
+"worst": 26.68,
+"best": 26.17
+},
+"p99": {
+"median": 31.69,
+"worst": 32.65,
+"best": 31.17
+},
+"max": {
+"median": 35.61,
+"worst": 36.85,
+"best": 34.13
+},
+"over8": {
+"median": 45.83,
+"worst": 47.5,
+"best": 45.67
+},
+"over16": {
+"median": 33.17,
+"worst": 33.67,
+"best": 32.33
+},
+"cpuPerStep": {
+"median": 18.26,
+"worst": 18.28,
+"best": 18.03
+},
+"threadPerStep": {
+"median": 10.86,
+"worst": 10.96,
+"best": 10.78
+},
+"others": {
+"median": 0,
+"worst": 0.08,
+"best": 0
+}
+},
+"denoised": {
+"mean": 10.77,
+"p95": 26.25,
+"p99": 31.16,
+"max": 34.28
+},
+"seg": {
+"命令": 0.66,
+"结构和力场": 0.06,
+"分体和唤醒": 0.44,
+"同步给引擎": 0.18,
+"引擎解算": 8.75,
+"读回和限速": 0.26,
+"撞击断裂停稳录制": 0.5,
+"事件": 0,
+"打包快照": 0.07
+},
+"act": [
+1017,
+3325
+],
+"hash": [
+"3b74597a"
+]
+},
+"mt-nocut-rubble-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/mt-nocut-rubble-c8.json"
+},
+"date": "2026-12-25T06:39:09.901Z",
+"summary": {
+"mean": {
+"median": 8.08,
+"worst": 8.84,
+"best": 7.93
+},
+"p50": {
+"median": 5.06,
+"worst": 6.17,
+"best": 4.96
+},
+"p95": {
+"median": 19.31,
+"worst": 20.34,
+"best": 18.2
+},
+"p99": {
+"median": 22.88,
+"worst": 24.94,
+"best": 22.75
+},
+"max": {
+"median": 27.22,
+"worst": 35.37,
+"best": 25.1
+},
+"over8": {
+"median": 43.33,
+"worst": 44,
+"best": 43
+},
+"over16": {
+"median": 10,
+"worst": 12.33,
+"best": 7.5
+},
+"cpuPerStep": {
+"median": 43.41,
+"worst": 47.32,
+"best": 41.91
+},
+"threadPerStep": {
+"median": 7.77,
+"worst": 8.62,
+"best": 7.69
+},
+"others": {
+"median": 0,
+"worst": 1.01,
+"best": 0
+}
+},
+"denoised": {
+"mean": 8.11,
+"p95": 18.91,
+"p99": 22.62,
+"max": 25.87
+},
+"seg": {
+"命令": 0.65,
+"结构和力场": 0.06,
+"分体和唤醒": 0.45,
+"同步给引擎": 0.18,
+"引擎解算": 6.76,
+"读回和限速": 0.2,
+"撞击断裂停稳录制": 0.47,
+"事件": 0,
+"打包快照": 0.07
+},
+"act": [
+1017,
+3325
+],
+"hash": [
+"3b74597a"
+]
+},
+"mt-snap-clump-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "data/snap/clump.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-clump-c16.json"
+},
+"date": "2026-12-25T06:50:13.932Z",
+"summary": {
+"mean": {
+"median": 6.43,
+"worst": 6.54,
+"best": 6.04
+},
+"p50": {
+"median": 5.99,
+"worst": 6.34,
+"best": 5.67
+},
+"p95": {
+"median": 7.71,
+"worst": 9.72,
+"best": 7.41
+},
+"p99": {
+"median": 11.32,
+"worst": 13.26,
+"best": 9.94
+},
+"max": {
+"median": 32.41,
+"worst": 39.94,
+"best": 31.86
+},
+"over8": {
+"median": 2,
+"worst": 8,
+"best": 1
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 83.81,
+"worst": 85.25,
+"best": 80.18
+},
+"threadPerStep": {
+"median": 5.85,
+"worst": 6.05,
+"best": 5.67
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 6.2,
+"p95": 7.31,
+"p99": 8.02,
+"max": 32.41
+},
+"seg": null,
+"act": null,
+"hash": [
+"d6be892"
+]
+},
+"mt-snap-clump-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "data/snap/clump.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-clump-c2.json"
+},
+"date": "2026-12-25T06:45:57.983Z",
+"summary": {
+"mean": {
+"median": 10.75,
+"worst": 10.97,
+"best": 10.69
+},
+"p50": {
+"median": 10.16,
+"worst": 10.64,
+"best": 10.06
+},
+"p95": {
+"median": 13.26,
+"worst": 13.62,
+"best": 12.99
+},
+"p99": {
+"median": 14.81,
+"worst": 16.87,
+"best": 14.21
+},
+"max": {
+"median": 42.99,
+"worst": 49.27,
+"best": 42.3
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 0.67,
+"worst": 1,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 19.89,
+"worst": 20.32,
+"best": 19.8
+},
+"threadPerStep": {
+"median": 10.29,
+"worst": 10.5,
+"best": 10.23
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 10.66,
+"p95": 12.94,
+"p99": 13.8,
+"max": 42.99
+},
+"seg": null,
+"act": null,
+"hash": [
+"d6be892"
+]
+},
+"mt-snap-clump-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "data/snap/clump.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-clump-c8.json"
+},
+"date": "2026-12-25T06:40:55.229Z",
+"summary": {
+"mean": {
+"median": 6.39,
+"worst": 6.51,
+"best": 6.12
+},
+"p50": {
+"median": 6.32,
+"worst": 6.47,
+"best": 5.81
+},
+"p95": {
+"median": 7.71,
+"worst": 8.1,
+"best": 7.27
+},
+"p99": {
+"median": 8.66,
+"worst": 10.98,
+"best": 7.96
+},
+"max": {
+"median": 31.71,
+"worst": 33.54,
+"best": 29.39
+},
+"over8": {
+"median": 1.67,
+"worst": 2.33,
+"best": 0.67
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 41.66,
+"worst": 42.82,
+"best": 40.33
+},
+"threadPerStep": {
+"median": 6.03,
+"worst": 6.34,
+"best": 5.59
+},
+"others": {
+"median": 0,
+"worst": 0.06,
+"best": 0
+}
+},
+"denoised": {
+"mean": 6.36,
+"p95": 7.45,
+"p99": 7.96,
+"max": 31.71
+},
+"seg": null,
+"act": null,
+"hash": [
+"d6be892"
+]
+},
+"mt-snap-collapse-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "data/snap/collapse.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-collapse-c16.json"
+},
+"date": "2026-12-25T06:49:56.494Z",
+"summary": {
+"mean": {
+"median": 2.74,
+"worst": 3.02,
+"best": 2.69
+},
+"p50": {
+"median": 2.49,
+"worst": 2.57,
+"best": 2.46
+},
+"p95": {
+"median": 3.38,
+"worst": 6.98,
+"best": 3.21
+},
+"p99": {
+"median": 8.18,
+"worst": 11.13,
+"best": 4.54
+},
+"max": {
+"median": 22.23,
+"worst": 22.76,
+"best": 15.38
+},
+"over8": {
+"median": 0.67,
+"worst": 3.67,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0
+},
+"cpuPerStep": {
+"median": 39.15,
+"worst": 44.47,
+"best": 38.18
+},
+"threadPerStep": {
+"median": 2.66,
+"worst": 2.77,
+"best": 2.62
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.66,
+"p95": 3.24,
+"p99": 4.35,
+"max": 22.23
+},
+"seg": null,
+"act": null,
+"hash": [
+"c15bfad7"
+]
+},
+"mt-snap-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "data/snap/collapse.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-collapse-c2.json"
+},
+"date": "2026-12-25T06:45:28.899Z",
+"summary": {
+"mean": {
+"median": 3.76,
+"worst": 3.79,
+"best": 3.71
+},
+"p50": {
+"median": 3.44,
+"worst": 3.46,
+"best": 3.39
+},
+"p95": {
+"median": 5.28,
+"worst": 5.56,
+"best": 5
+},
+"p99": {
+"median": 6.59,
+"worst": 7.04,
+"best": 5.86
+},
+"max": {
+"median": 19.02,
+"worst": 20.06,
+"best": 17.25
+},
+"over8": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 7.05,
+"worst": 7.07,
+"best": 6.9
+},
+"threadPerStep": {
+"median": 3.71,
+"worst": 3.73,
+"best": 3.69
+},
+"others": {
+"median": 0,
+"worst": 0.38,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.68,
+"p95": 5.09,
+"p99": 5.88,
+"max": 19.02
+},
+"seg": null,
+"act": null,
+"hash": [
+"c15bfad7"
+]
+},
+"mt-snap-collapse-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "data/snap/collapse.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-collapse-c8.json"
+},
+"date": "2026-12-25T06:40:38.630Z",
+"summary": {
+"mean": {
+"median": 2.35,
+"worst": 2.4,
+"best": 2.26
+},
+"p50": {
+"median": 2.18,
+"worst": 2.21,
+"best": 2.08
+},
+"p95": {
+"median": 3.09,
+"worst": 3.37,
+"best": 2.86
+},
+"p99": {
+"median": 3.87,
+"worst": 5.61,
+"best": 3.55
+},
+"max": {
+"median": 15.92,
+"worst": 17.6,
+"best": 13.05
+},
+"over8": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"over16": {
+"median": 0,
+"worst": 0.33,
+"best": 0
+},
+"cpuPerStep": {
+"median": 16.84,
+"worst": 17.03,
+"best": 15.91
+},
+"threadPerStep": {
+"median": 2.28,
+"worst": 2.3,
+"best": 2.18
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.31,
+"p95": 2.83,
+"p99": 3.6,
+"max": 15.92
+},
+"seg": null,
+"act": null,
+"hash": [
+"c15bfad7"
+]
+},
+"mt-snap-meteor-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "data/snap/meteor.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-meteor-c16.json"
+},
+"date": "2026-12-25T06:50:02.753Z",
+"summary": {
+"mean": {
+"median": 3.07,
+"worst": 3.65,
+"best": 3
+},
+"p50": {
+"median": 2.99,
+"worst": 3.07,
+"best": 2.92
+},
+"p95": {
+"median": 3.86,
+"worst": 8.46,
+"best": 3.63
+},
+"p99": {
+"median": 10.87,
+"worst": 12.61,
+"best": 4.54
+},
+"max": {
+"median": 18.14,
+"worst": 22.36,
+"best": 16.9
+},
+"over8": {
+"median": 1,
+"worst": 5.33,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 45.13,
+"worst": 52.21,
+"best": 44.14
+},
+"threadPerStep": {
+"median": 2.99,
+"worst": 3.07,
+"best": 2.88
+},
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.01,
+"p95": 3.68,
+"p99": 4.56,
+"max": 18.14
+},
+"seg": null,
+"act": null,
+"hash": [
+"a5adcaf7"
+]
+},
+"mt-snap-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "data/snap/meteor.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-meteor-c2.json"
+},
+"date": "2026-12-25T06:45:39.474Z",
+"summary": {
+"mean": {
+"median": 5.95,
+"worst": 5.99,
+"best": 5.87
+},
+"p50": {
+"median": 5.8,
+"worst": 5.89,
+"best": 5.73
+},
+"p95": {
+"median": 7.57,
+"worst": 7.84,
+"best": 7.34
+},
+"p99": {
+"median": 8.48,
+"worst": 10.24,
+"best": 7.73
+},
+"max": {
+"median": 20.96,
+"worst": 21.75,
+"best": 20.59
+},
+"over8": {
+"median": 1.33,
+"worst": 1.67,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 11.33,
+"worst": 11.45,
+"best": 11.18
+},
+"threadPerStep": {
+"median": 5.87,
+"worst": 5.89,
+"best": 5.8
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.84,
+"p95": 7.27,
+"p99": 7.6,
+"max": 20.96
+},
+"seg": null,
+"act": null,
+"hash": [
+"a5adcaf7"
+]
+},
+"mt-snap-meteor-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "data/snap/meteor.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-meteor-c8.json"
+},
+"date": "2026-12-25T06:40:44.152Z",
+"summary": {
+"mean": {
+"median": 2.93,
+"worst": 3.22,
+"best": 2.84
+},
+"p50": {
+"median": 2.89,
+"worst": 3.12,
+"best": 2.76
+},
+"p95": {
+"median": 3.72,
+"worst": 4.18,
+"best": 3.36
+},
+"p99": {
+"median": 4.91,
+"worst": 5.01,
+"best": 3.68
+},
+"max": {
+"median": 16.19,
+"worst": 18.69,
+"best": 14.9
+},
+"over8": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"over16": {
+"median": 0,
+"worst": 0.33,
+"best": 0
+},
+"cpuPerStep": {
+"median": 21.08,
+"worst": 22.9,
+"best": 20.48
+},
+"threadPerStep": {
+"median": 2.76,
+"worst": 2.99,
+"best": 2.68
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 2.97,
+"p95": 3.63,
+"p99": 4.07,
+"max": 16.19
+},
+"seg": null,
+"act": null,
+"hash": [
+"a5adcaf7"
+]
+},
+"mt-snap-meteor-nocut-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "data/snap/meteor-nocut.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-meteor-nocut-c16.json"
+},
+"date": "2026-12-25T06:50:31.315Z",
+"summary": {
+"mean": {
+"median": 5.99,
+"worst": 6.34,
+"best": 5.48
+},
+"p50": {
+"median": 5.66,
+"worst": 5.93,
+"best": 5.01
+},
+"p95": {
+"median": 7.45,
+"worst": 10.69,
+"best": 7.17
+},
+"p99": {
+"median": 11.18,
+"worst": 15.86,
+"best": 9.62
+},
+"max": {
+"median": 38.49,
+"worst": 40.78,
+"best": 35.09
+},
+"over8": {
+"median": 2.33,
+"worst": 6.33,
+"best": 1
+},
+"over16": {
+"median": 0.33,
+"worst": 0.67,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 79.84,
+"worst": 83.72,
+"best": 74.11
+},
+"threadPerStep": {
+"median": 5.48,
+"worst": 5.56,
+"best": 4.93
+},
+"others": {
+"median": 0,
+"worst": 0.02,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.86,
+"p95": 7.27,
+"p99": 8.72,
+"max": 38.49
+},
+"seg": null,
+"act": null,
+"hash": [
+"b7e7c20f"
+]
+},
+"mt-snap-meteor-nocut-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "data/snap/meteor-nocut.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-meteor-nocut-c2.json"
+},
+"date": "2026-12-25T06:46:27.576Z",
+"summary": {
+"mean": {
+"median": 10.99,
+"worst": 11.23,
+"best": 10.94
+},
+"p50": {
+"median": 9.88,
+"worst": 10.19,
+"best": 9.79
+},
+"p95": {
+"median": 15.73,
+"worst": 16.1,
+"best": 15.65
+},
+"p99": {
+"median": 16.97,
+"worst": 18.68,
+"best": 16.51
+},
+"max": {
+"median": 46.03,
+"worst": 47.77,
+"best": 45.87
+},
+"over8": {
+"median": 96.33,
+"worst": 97.33,
+"best": 94.67
+},
+"over16": {
+"median": 1,
+"worst": 2,
+"best": 0.67
+},
+"cpuPerStep": {
+"median": 21.08,
+"worst": 21.52,
+"best": 20.97
+},
+"threadPerStep": {
+"median": 10.89,
+"worst": 11.09,
+"best": 10.86
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 10.96,
+"p95": 15.72,
+"p99": 16.57,
+"max": 46.03
+},
+"seg": null,
+"act": null,
+"hash": [
+"b7e7c20f"
+]
+},
+"mt-snap-meteor-nocut-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "data/snap/meteor-nocut.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-meteor-nocut-c8.json"
+},
+"date": "2026-12-25T06:41:13.606Z",
+"summary": {
+"mean": {
+"median": 6.87,
+"worst": 6.96,
+"best": 6.5
+},
+"p50": {
+"median": 6.56,
+"worst": 6.81,
+"best": 6.15
+},
+"p95": {
+"median": 8.64,
+"worst": 8.78,
+"best": 8.15
+},
+"p99": {
+"median": 9.45,
+"worst": 10.24,
+"best": 9.18
+},
+"max": {
+"median": 35.21,
+"worst": 36.37,
+"best": 34.07
+},
+"over8": {
+"median": 12.67,
+"worst": 14,
+"best": 4.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 47.2,
+"worst": 47.69,
+"best": 45.27
+},
+"threadPerStep": {
+"median": 6.44,
+"worst": 6.53,
+"best": 5.89
+},
+"others": {
+"median": 0,
+"worst": 0.02,
+"best": 0
+}
+},
+"denoised": {
+"mean": 6.76,
+"p95": 8.46,
+"p99": 9.25,
+"max": 35.21
+},
+"seg": null,
+"act": null,
+"hash": [
+"b7e7c20f"
+]
+},
+"mt-snap-rubble-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "16",
+"scene": "data/snap/rubble.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-rubble-c16.json"
+},
+"date": "2026-12-25T06:50:20.540Z",
+"summary": {
+"mean": {
+"median": 3.39,
+"worst": 3.75,
+"best": 3.26
+},
+"p50": {
+"median": 3.06,
+"worst": 3.36,
+"best": 3
+},
+"p95": {
+"median": 4.28,
+"worst": 6.11,
+"best": 4.13
+},
+"p99": {
+"median": 7.71,
+"worst": 13.09,
+"best": 5.08
+},
+"max": {
+"median": 23.36,
+"worst": 26.76,
+"best": 21.9
+},
+"over8": {
+"median": 0.67,
+"worst": 2,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 45.09,
+"worst": 48.96,
+"best": 43
+},
+"threadPerStep": {
+"median": 3.25,
+"worst": 3.47,
+"best": 3.17
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.36,
+"p95": 4.2,
+"p99": 4.86,
+"max": 23.36
+},
+"seg": null,
+"act": null,
+"hash": [
+"62297474"
+]
+},
+"mt-snap-rubble-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "2",
+"scene": "data/snap/rubble.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-rubble-c2.json"
+},
+"date": "2026-12-25T06:46:08.376Z",
+"summary": {
+"mean": {
+"median": 5.87,
+"worst": 6,
+"best": 5.84
+},
+"p50": {
+"median": 5.55,
+"worst": 5.6,
+"best": 5.47
+},
+"p95": {
+"median": 7.39,
+"worst": 7.58,
+"best": 7.37
+},
+"p99": {
+"median": 8.2,
+"worst": 10,
+"best": 7.68
+},
+"max": {
+"median": 28.06,
+"worst": 28.64,
+"best": 27.04
+},
+"over8": {
+"median": 0.67,
+"worst": 2.33,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 11.13,
+"worst": 11.32,
+"best": 11.1
+},
+"threadPerStep": {
+"median": 5.78,
+"worst": 5.85,
+"best": 5.75
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 5.83,
+"p95": 7.35,
+"p99": 8.2,
+"max": 28.06
+},
+"seg": null,
+"act": null,
+"hash": [
+"62297474"
+]
+},
+"mt-snap-rubble-c8": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "8",
+"scene": "data/snap/rubble.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/mt-snap-rubble-c8.json"
+},
+"date": "2026-12-25T06:41:01.776Z",
+"summary": {
+"mean": {
+"median": 3.52,
+"worst": 3.96,
+"best": 3.38
+},
+"p50": {
+"median": 3.33,
+"worst": 3.78,
+"best": 3.19
+},
+"p95": {
+"median": 4.39,
+"worst": 5.24,
+"best": 4.29
+},
+"p99": {
+"median": 5.54,
+"worst": 6.49,
+"best": 4.7
+},
+"max": {
+"median": 21.61,
+"worst": 25.48,
+"best": 21.27
+},
+"over8": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 24.58,
+"worst": 26.63,
+"best": 23.69
+},
+"threadPerStep": {
+"median": 3.29,
+"worst": 3.78,
+"best": 3.21
+},
+"others": {
+"median": 0,
+"worst": 0.05,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.48,
+"p95": 4.33,
+"p99": 4.82,
+"max": 21.61
+},
+"seg": null,
+"act": null,
+"hash": [
+"62297474"
+]
+},
+"mt-t12-nocut-rubble-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "12",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/mt-t12-nocut-rubble-c16.json"
+},
+"date": "2026-12-25T06:51:54.331Z",
+"summary": {
+"mean": {
+"median": 7.38,
+"worst": 7.45,
+"best": 7.2
+},
+"p50": {
+"median": 4.52,
+"worst": 4.74,
+"best": 4.45
+},
+"p95": {
+"median": 16.79,
+"worst": 17.39,
+"best": 16.74
+},
+"p99": {
+"median": 21.13,
+"worst": 21.91,
+"best": 20.38
+},
+"max": {
+"median": 23.08,
+"worst": 24.13,
+"best": 21.89
+},
+"over8": {
+"median": 42.33,
+"worst": 42.67,
+"best": 42.17
+},
+"over16": {
+"median": 5.17,
+"worst": 6.83,
+"best": 5
+},
+"cpuPerStep": {
+"median": 58.52,
+"worst": 58.76,
+"best": 56.98
+},
+"threadPerStep": {
+"median": 7.15,
+"worst": 7.2,
+"best": 6.95
+},
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+}
+},
+"denoised": {
+"mean": 7.27,
+"p95": 16.74,
+"p99": 20.94,
+"max": 22.27
+},
+"seg": {
+"命令": 0.64,
+"结构和力场": 0.06,
+"分体和唤醒": 0.44,
+"同步给引擎": 0.16,
+"引擎解算": 5.21,
+"读回和限速": 0.19,
+"撞击断裂停稳录制": 0.44,
+"事件": 0,
+"打包快照": 0.06
+},
+"act": [
+1017,
+3325
+],
+"hash": [
+"3b74597a"
+]
+},
+"mt-t6-nocut-rubble-c16": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "6",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "3",
+"json": "out/mt-t6-nocut-rubble-c16.json"
+},
+"date": "2026-12-25T06:51:14.919Z",
+"summary": {
+"mean": {
+"median": 8.16,
+"worst": 8.55,
+"best": 7.93
+},
+"p50": {
+"median": 5.56,
+"worst": 5.8,
+"best": 5.26
+},
+"p95": {
+"median": 18.69,
+"worst": 19.77,
+"best": 18.31
+},
+"p99": {
+"median": 23.27,
+"worst": 23.65,
+"best": 22.65
+},
+"max": {
+"median": 25.68,
+"worst": 27.64,
+"best": 24.71
+},
+"over8": {
+"median": 43.5,
+"worst": 43.67,
+"best": 43.5
+},
+"over16": {
+"median": 9.83,
+"worst": 11.33,
+"best": 8.5
+},
+"cpuPerStep": {
+"median": 34.6,
+"worst": 36.03,
+"best": 32.97
+},
+"threadPerStep": {
+"median": 7.99,
+"worst": 8.32,
+"best": 7.77
+},
+"others": {
+"median": 0,
+"worst": 0.01,
+"best": 0
+}
+},
+"denoised": {
+"mean": 8.18,
+"p95": 18.87,
+"p99": 23.65,
+"max": 24.85
+},
+"seg": {
+"命令": 0.6,
+"结构和力场": 0.05,
+"分体和唤醒": 0.41,
+"同步给引擎": 0.16,
+"引擎解算": 6.3,
+"读回和限速": 0.15,
+"撞击断裂停稳录制": 0.42,
+"事件": 0,
+"打包快照": 0.06
+},
+"act": [
+1017,
+3325
+],
+"hash": [
+"3b74597a"
+]
+},
+"old-nocut-meteor-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/old-nocut-meteor-c8.json"
+},
+"date": "2026-12-25T06:52:55.817Z",
+"summary": {
+"mean": {
+"median": 12.27,
+"worst": 12.29,
+"best": 12.08
+},
+"p50": {
+"median": 4.15,
+"worst": 4.17,
+"best": 4.1
+},
+"p95": {
+"median": 39.59,
+"worst": 40.28,
+"best": 39.14
+},
+"p99": {
+"median": 43.97,
+"worst": 44.62,
+"best": 43.58
+},
+"max": {
+"median": 53.36,
+"worst": 55.13,
+"best": 52.27
+},
+"over8": {
+"median": 38.27,
+"worst": 38.4,
+"best": 38.02
+},
+"over16": {
+"median": 29.14,
+"worst": 29.38,
+"best": 28.89
+},
+"cpuPerStep": {
+"median": 12.56,
+"worst": 13.02,
+"best": 12.4
+},
+"threadPerStep": {
+"median": 12.26,
+"worst": 12.3,
+"best": 12.09
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 12.09,
+"p95": 39.2,
+"p99": 43.36,
+"max": 53.36
+},
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.07,
+"分体和唤醒": 0.16,
+"同步给引擎": 1.06,
+"引擎解算": 9.93,
+"读回和限速": 0.38,
+"撞击断裂停稳录制": 0.56,
+"事件": 0,
+"打包快照": 0.05
+},
+"act": [
+710,
+3938
+],
+"hash": [
+"475139a2"
+]
+},
+"old-nocut-rubble-c8": {
+"engine": "rapier",
+"args": {
+"engine": "rapier",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/old-nocut-rubble-c8.json"
+},
+"date": "2026-12-25T06:55:30.666Z",
+"summary": {
+"mean": {
+"median": 19.22,
+"worst": 19.59,
+"best": 19.08
+},
+"p50": {
+"median": 13.02,
+"worst": 13.53,
+"best": 12.91
+},
+"p95": {
+"median": 47.08,
+"worst": 49.54,
+"best": 46.86
+},
+"p99": {
+"median": 57.62,
+"worst": 58.91,
+"best": 57.47
+},
+"max": {
+"median": 83.26,
+"worst": 86.23,
+"best": 78.61
+},
+"over8": {
+"median": 59.67,
+"worst": 60.33,
+"best": 59.33
+},
+"over16": {
+"median": 46,
+"worst": 46.5,
+"best": 45.33
+},
+"cpuPerStep": {
+"median": 19.45,
+"worst": 19.64,
+"best": 19.11
+},
+"threadPerStep": {
+"median": 19.24,
+"worst": 19.6,
+"best": 19.1
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 19.19,
+"p95": 47.08,
+"p99": 57.47,
+"max": 83.26
+},
+"seg": {
+"命令": 0.7,
+"结构和力场": 0.07,
+"分体和唤醒": 0.43,
+"同步给引擎": 1.69,
+"引擎解算": 14.7,
+"读回和限速": 0.53,
+"撞击断裂停稳录制": 0.88,
+"事件": 0,
+"打包快照": 0.08
+},
+"act": [
+924,
+3062
+],
+"hash": [
+"a2c88790"
+]
+},
+"old-snap-meteor-nocut-c8": {
+"engine": "rapier-flat",
+"args": {
+"engine": "rapier-flat",
+"scene": "data/snap/meteor-nocut.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/old-snap-meteor-nocut-c8.json"
+},
+"date": "2026-12-25T06:56:01.362Z",
+"summary": {
+"mean": {
+"median": 17.88,
+"worst": 18.1,
+"best": 17.8
+},
+"p50": {
+"median": 15.71,
+"worst": 16.35,
+"best": 15.6
+},
+"p95": {
+"median": 28.01,
+"worst": 28.63,
+"best": 27.85
+},
+"p99": {
+"median": 30.23,
+"worst": 31.66,
+"best": 29.18
+},
+"max": {
+"median": 54.5,
+"worst": 59.4,
+"best": 53.48
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 43.33,
+"worst": 44.33,
+"best": 43
+},
+"cpuPerStep": {
+"median": 18.27,
+"worst": 18.65,
+"best": 18.14
+},
+"threadPerStep": {
+"median": 17.88,
+"worst": 18.1,
+"best": 17.79
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 17.83,
+"p95": 27.96,
+"p99": 29.16,
+"max": 54.5
+},
+"seg": null,
+"act": null,
+"hash": [
+"5ed3b598"
+]
+},
+"st-full-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "collapse",
+"reps": "5",
+"json": "out/st-full-collapse-c2.json"
+},
+"date": "2026-12-25T07:00:54.457Z",
+"summary": {
+"mean": {
+"median": 3.76,
+"worst": 3.83,
+"best": 3.68
+},
+"p50": {
+"median": 3.74,
+"worst": 3.82,
+"best": 3.68
+},
+"p95": {
+"median": 7.54,
+"worst": 8.02,
+"best": 7.37
+},
+"p99": {
+"median": 8.74,
+"worst": 9.69,
+"best": 8.38
+},
+"max": {
+"median": 19.81,
+"worst": 24.62,
+"best": 15.49
+},
+"over8": {
+"median": 2.22,
+"worst": 3.58,
+"best": 1.36
+},
+"over16": {
+"median": 0.12,
+"worst": 0.25,
+"best": 0
+},
+"cpuPerStep": {
+"median": 3.89,
+"worst": 4.25,
+"best": 3.74
+},
+"threadPerStep": {
+"median": 3.77,
+"worst": 3.83,
+"best": 3.69
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.71,
+"p95": 7.45,
+"p99": 8.63,
+"max": 17.34
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.1,
+"同步给引擎": 0.05,
+"引擎解算": 3.37,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.02
+},
+"act": [
+259,
+699
+],
+"hash": [
+"f168d82"
+]
+},
+"st-full-gravity-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "gravity",
+"reps": "5",
+"json": "out/st-full-gravity-c2.json"
+},
+"date": "2026-12-25T07:01:50.371Z",
+"summary": {
+"mean": {
+"median": 4.22,
+"worst": 4.25,
+"best": 4.16
+},
+"p50": {
+"median": 4.76,
+"worst": 4.86,
+"best": 4.72
+},
+"p95": {
+"median": 6.65,
+"worst": 6.76,
+"best": 6.56
+},
+"p99": {
+"median": 7.87,
+"worst": 8.19,
+"best": 7.69
+},
+"max": {
+"median": 10.92,
+"worst": 14.14,
+"best": 10.45
+},
+"over8": {
+"median": 0.91,
+"worst": 0.91,
+"best": 0.45
+},
+"over16": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"cpuPerStep": {
+"median": 4.3,
+"worst": 4.44,
+"best": 4.19
+},
+"threadPerStep": {
+"median": 4.24,
+"worst": 4.27,
+"best": 4.17
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.17,
+"p95": 6.49,
+"p99": 7.69,
+"max": 10.49
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.08,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.07,
+"引擎解算": 3.78,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.11,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+292,
+589
+],
+"hash": [
+"9dd4f587"
+]
+},
+"st-full-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "meteor",
+"reps": "5",
+"json": "out/st-full-meteor-c2.json"
+},
+"date": "2026-12-25T07:01:13.792Z",
+"summary": {
+"mean": {
+"median": 3.61,
+"worst": 3.8,
+"best": 3.55
+},
+"p50": {
+"median": 1.49,
+"worst": 1.55,
+"best": 1.49
+},
+"p95": {
+"median": 11.13,
+"worst": 11.81,
+"best": 10.82
+},
+"p99": {
+"median": 13.04,
+"worst": 14.26,
+"best": 12.63
+},
+"max": {
+"median": 19.48,
+"worst": 23.31,
+"best": 15.37
+},
+"over8": {
+"median": 23.83,
+"worst": 25.19,
+"best": 23.33
+},
+"over16": {
+"median": 0.12,
+"worst": 0.12,
+"best": 0
+},
+"cpuPerStep": {
+"median": 3.75,
+"worst": 4.23,
+"best": 3.56
+},
+"threadPerStep": {
+"median": 3.62,
+"worst": 3.8,
+"best": 3.56
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.57,
+"p95": 10.83,
+"p99": 12.84,
+"max": 19.48
+},
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.05,
+"分体和唤醒": 0.06,
+"同步给引擎": 0.04,
+"引擎解算": 3.19,
+"读回和限速": 0.04,
+"撞击断裂停稳录制": 0.09,
+"事件": 0,
+"打包快照": 0.02
+},
+"act": [
+306,
+1521
+],
+"hash": [
+"f45be450"
+]
+},
+"st-full-rubble-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "rubble",
+"reps": "5",
+"json": "out/st-full-rubble-c2.json"
+},
+"date": "2026-12-25T07:02:30.981Z",
+"summary": {
+"mean": {
+"median": 4.04,
+"worst": 4.08,
+"best": 3.95
+},
+"p50": {
+"median": 2.67,
+"worst": 2.73,
+"best": 2.62
+},
+"p95": {
+"median": 10.6,
+"worst": 11.17,
+"best": 10.41
+},
+"p99": {
+"median": 13.08,
+"worst": 13.27,
+"best": 12.19
+},
+"max": {
+"median": 14.65,
+"worst": 15.57,
+"best": 13.82
+},
+"over8": {
+"median": 13.17,
+"worst": 14.33,
+"best": 12.67
+},
+"over16": {
+"median": 0,
+"worst": 0,
+"best": 0
+},
+"cpuPerStep": {
+"median": 4.05,
+"worst": 4.09,
+"best": 3.97
+},
+"threadPerStep": {
+"median": 4.05,
+"worst": 4.09,
+"best": 3.96
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 3.99,
+"p95": 10.61,
+"p99": 13.02,
+"max": 14.65
+},
+"seg": {
+"命令": 0.35,
+"结构和力场": 0.06,
+"分体和唤醒": 0.09,
+"同步给引擎": 0.06,
+"引擎解算": 3.34,
+"读回和限速": 0.05,
+"撞击断裂停稳录制": 0.1,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+286,
+1198
+],
+"hash": [
+"e538314"
+]
+},
+"st-nocut-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "collapse",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/st-nocut-collapse-c2.json"
+},
+"date": "2026-12-25T06:57:46.392Z",
+"summary": {
+"mean": {
+"median": 6.17,
+"worst": 6.22,
+"best": 6.1
+},
+"p50": {
+"median": 5.92,
+"worst": 5.95,
+"best": 5.9
+},
+"p95": {
+"median": 17.42,
+"worst": 17.64,
+"best": 17.22
+},
+"p99": {
+"median": 21.9,
+"worst": 22.39,
+"best": 21.82
+},
+"max": {
+"median": 26.74,
+"worst": 29.17,
+"best": 25.69
+},
+"over8": {
+"median": 22.22,
+"worst": 24.07,
+"best": 21.73
+},
+"over16": {
+"median": 6.42,
+"worst": 6.91,
+"best": 6.17
+},
+"cpuPerStep": {
+"median": 6.28,
+"worst": 6.67,
+"best": 6.17
+},
+"threadPerStep": {
+"median": 6.18,
+"worst": 6.22,
+"best": 6.1
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 6.12,
+"p95": 17.26,
+"p99": 21.86,
+"max": 26.74
+},
+"seg": {
+"命令": 0.01,
+"结构和力场": 0.02,
+"分体和唤醒": 0.12,
+"同步给引擎": 0.06,
+"引擎解算": 5.6,
+"读回和限速": 0.06,
+"撞击断裂停稳录制": 0.19,
+"事件": 0,
+"打包快照": 0.03
+},
+"act": [
+429,
+1802
+],
+"hash": [
+"f3ae714d"
+]
+},
+"st-nocut-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "meteor",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/st-nocut-meteor-c2.json"
+},
+"date": "2026-12-25T06:58:32.743Z",
+"summary": {
+"mean": {
+"median": 9.2,
+"worst": 9.35,
+"best": 9.12
+},
+"p50": {
+"median": 3.81,
+"worst": 3.83,
+"best": 3.8
+},
+"p95": {
+"median": 31.57,
+"worst": 32.25,
+"best": 30.95
+},
+"p99": {
+"median": 35.04,
+"worst": 35.58,
+"best": 34.3
+},
+"max": {
+"median": 40.94,
+"worst": 49.15,
+"best": 39.49
+},
+"over8": {
+"median": 33.58,
+"worst": 33.7,
+"best": 33.58
+},
+"over16": {
+"median": 25.06,
+"worst": 25.19,
+"best": 24.81
+},
+"cpuPerStep": {
+"median": 9.42,
+"worst": 9.86,
+"best": 9.27
+},
+"threadPerStep": {
+"median": 9.21,
+"worst": 9.35,
+"best": 9.12
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 9.15,
+"p95": 31.14,
+"p99": 34.82,
+"max": 39.63
+},
+"seg": {
+"命令": 0.06,
+"结构和力场": 0.06,
+"分体和唤醒": 0.15,
+"同步给引擎": 0.11,
+"引擎解算": 8.44,
+"读回和限速": 0.09,
+"撞击断裂停稳录制": 0.28,
+"事件": 0,
+"打包快照": 0.04
+},
+"act": [
+713,
+3967
+],
+"hash": [
+"44ba17de"
+]
+},
+"st-nocut-rubble-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "rubble",
+"max": "6000",
+"budget": "1e9",
+"reps": "5",
+"json": "out/st-nocut-rubble-c2.json"
+},
+"date": "2026-12-25T07:00:34.665Z",
+"summary": {
+"mean": {
+"median": 15.3,
+"worst": 15.79,
+"best": 14.88
+},
+"p50": {
+"median": 9.19,
+"worst": 9.24,
+"best": 9.17
+},
+"p95": {
+"median": 39.69,
+"worst": 41.65,
+"best": 38.33
+},
+"p99": {
+"median": 47.13,
+"worst": 49.29,
+"best": 45.47
+},
+"max": {
+"median": 52.18,
+"worst": 55.64,
+"best": 50.94
+},
+"over8": {
+"median": 52.17,
+"worst": 53,
+"best": 51.83
+},
+"over16": {
+"median": 41.33,
+"worst": 41.83,
+"best": 40.17
+},
+"cpuPerStep": {
+"median": 15.49,
+"worst": 15.91,
+"best": 15.01
+},
+"threadPerStep": {
+"median": 15.32,
+"worst": 15.81,
+"best": 14.9
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 15.1,
+"p95": 39.26,
+"p99": 45.6,
+"max": 50.73
+},
+"seg": {
+"命令": 0.72,
+"结构和力场": 0.07,
+"分体和唤醒": 0.46,
+"同步给引擎": 0.17,
+"引擎解算": 13.62,
+"读回和限速": 0.21,
+"撞击断裂停稳录制": 0.47,
+"事件": 0,
+"打包快照": 0.07
+},
+"act": [
+1017,
+3325
+],
+"hash": [
+"3b74597a"
+]
+},
+"st-snap-clump-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "data/snap/clump.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/st-snap-clump-c2.json"
+},
+"date": "2026-12-25T07:03:12.861Z",
+"summary": {
+"mean": {
+"median": 12.62,
+"worst": 13.13,
+"best": 12.44
+},
+"p50": {
+"median": 11.85,
+"worst": 12.27,
+"best": 11.5
+},
+"p95": {
+"median": 15.97,
+"worst": 16.76,
+"best": 15.5
+},
+"p99": {
+"median": 17.84,
+"worst": 18.16,
+"best": 17.02
+},
+"max": {
+"median": 53.95,
+"worst": 56.31,
+"best": 50.74
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 1.33,
+"worst": 5.67,
+"best": 1
+},
+"cpuPerStep": {
+"median": 12.84,
+"worst": 13.52,
+"best": 12.59
+},
+"threadPerStep": {
+"median": 12.62,
+"worst": 13.13,
+"best": 12.44
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 12.54,
+"p95": 15.81,
+"p99": 17.37,
+"max": 53.95
+},
+"seg": null,
+"act": null,
+"hash": [
+"d6be892"
+]
+},
+"st-snap-collapse-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "data/snap/collapse.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/st-snap-collapse-c2.json"
+},
+"date": "2026-12-25T07:02:38.639Z",
+"summary": {
+"mean": {
+"median": 4.32,
+"worst": 4.38,
+"best": 4.21
+},
+"p50": {
+"median": 3.78,
+"worst": 3.86,
+"best": 3.7
+},
+"p95": {
+"median": 6.6,
+"worst": 6.8,
+"best": 6.44
+},
+"p99": {
+"median": 7.62,
+"worst": 8.02,
+"best": 7.21
+},
+"max": {
+"median": 19.07,
+"worst": 21.14,
+"best": 18.22
+},
+"over8": {
+"median": 0.33,
+"worst": 0.67,
+"best": 0.33
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 4.37,
+"worst": 4.51,
+"best": 4.32
+},
+"threadPerStep": {
+"median": 4.32,
+"worst": 4.38,
+"best": 4.21
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 4.28,
+"p95": 6.57,
+"p99": 7.5,
+"max": 19.07
+},
+"seg": null,
+"act": null,
+"hash": [
+"c15bfad7"
+]
+},
+"st-snap-meteor-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "data/snap/meteor.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/st-snap-meteor-c2.json"
+},
+"date": "2026-12-25T07:02:51.325Z",
+"summary": {
+"mean": {
+"median": 7.27,
+"worst": 7.35,
+"best": 7.16
+},
+"p50": {
+"median": 7.02,
+"worst": 7.18,
+"best": 6.7
+},
+"p95": {
+"median": 9.61,
+"worst": 9.66,
+"best": 9.25
+},
+"p99": {
+"median": 10.12,
+"worst": 10.5,
+"best": 9.79
+},
+"max": {
+"median": 22.7,
+"worst": 23.75,
+"best": 22.1
+},
+"over8": {
+"median": 35.33,
+"worst": 39.67,
+"best": 34.67
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 7.4,
+"worst": 7.59,
+"best": 7.31
+},
+"threadPerStep": {
+"median": 7.27,
+"worst": 7.35,
+"best": 7.16
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 7.19,
+"p95": 9.27,
+"p99": 9.74,
+"max": 22.7
+},
+"seg": null,
+"act": null,
+"hash": [
+"a5adcaf7"
+]
+},
+"st-snap-meteor-nocut-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "data/snap/meteor-nocut.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/st-snap-meteor-nocut-c2.json"
+},
+"date": "2026-12-25T07:03:52.402Z",
+"summary": {
+"mean": {
+"median": 16.43,
+"worst": 16.75,
+"best": 16.22
+},
+"p50": {
+"median": 14.71,
+"worst": 15.24,
+"best": 14.4
+},
+"p95": {
+"median": 24.69,
+"worst": 25.27,
+"best": 24.28
+},
+"p99": {
+"median": 27.55,
+"worst": 29.21,
+"best": 25.79
+},
+"max": {
+"median": 57.67,
+"worst": 58.16,
+"best": 55.45
+},
+"over8": {
+"median": 100,
+"worst": 100,
+"best": 100
+},
+"over16": {
+"median": 36,
+"worst": 39,
+"best": 35
+},
+"cpuPerStep": {
+"median": 16.69,
+"worst": 16.99,
+"best": 16.4
+},
+"threadPerStep": {
+"median": 16.43,
+"worst": 16.75,
+"best": 16.23
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 16.44,
+"p95": 24.84,
+"p99": 26.17,
+"max": 57.67
+},
+"seg": null,
+"act": null,
+"hash": [
+"b7e7c20f"
+]
+},
+"st-snap-rubble-c2": {
+"engine": "rapier-src",
+"args": {
+"engine": "rapier-src",
+"threads": "1",
+"scene": "data/snap/rubble.scene",
+"secs": "5",
+"reps": "5",
+"json": "out/st-snap-rubble-c2.json"
+},
+"date": "2026-12-25T07:03:24.443Z",
+"summary": {
+"mean": {
+"median": 6.61,
+"worst": 6.8,
+"best": 6.57
+},
+"p50": {
+"median": 6.1,
+"worst": 6.11,
+"best": 6.08
+},
+"p95": {
+"median": 8.87,
+"worst": 9.36,
+"best": 8.83
+},
+"p99": {
+"median": 9.19,
+"worst": 9.98,
+"best": 9.13
+},
+"max": {
+"median": 28.88,
+"worst": 33.23,
+"best": 28.13
+},
+"over8": {
+"median": 17,
+"worst": 18,
+"best": 16.67
+},
+"over16": {
+"median": 0.33,
+"worst": 0.33,
+"best": 0.33
+},
+"cpuPerStep": {
+"median": 6.73,
+"worst": 6.94,
+"best": 6.67
+},
+"threadPerStep": {
+"median": 6.61,
+"worst": 6.8,
+"best": 6.57
+},
+"others": {
+"median": 0,
+"worst": 0,
+"best": 0
+}
+},
+"denoised": {
+"mean": 6.58,
+"p95": 8.87,
+"p99": 9.15,
+"max": 28.88
+},
+"seg": null,
+"act": null,
+"hash": [
+"62297474"
+]
+}
+}
