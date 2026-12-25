@@ -1,0 +1,758 @@
+diff --git src/character/index.ts src/character/index.ts
+index e87eef2..7ce648c 100644
+--- src/character/index.ts
++++ src/character/index.ts
+@@ -1,6 +1,7 @@
+ // 角色：读模型和动作，移动、混合、施法手势、对爆炸和风的反应、雨衣下摆、镜头和准星。模型和动作由 assets-src/character 生成。
+ // 分工：move*.ts 移动和身法，cast*.ts 施法，feel*.ts 受力和闲置，三层在 relay() 里接力（act.ts 是接口）；legs.ts 双脚贴地，gesture.ts 手势时钟，react.ts 气浪和风，skirt.ts cape.ts 下摆和挡雨片，camera.ts 镜头，look.ts 材质。
+ import * as THREE from 'three';
++import { grab, texOf } from '../load/tex';
+ import type { Ctx, Hit, Player, V3 } from '../core/contracts';
+ import { Inert, SLOT, Tape, loadPack, type Body, type Cast, type Feel, type Kit, type Move, type Out, type PackJson, type Sense } from './act';
+ import { CameraRig } from './camera';
+@@ -38,7 +39,7 @@ export function create(ctx: Ctx): P2 {
+   const mvP: V3 = [0, 0, 0], mvD: V3 = [0, 0, 0], wind = { x: 1.0, y: 0, z: .45 };
+ 
+   async function init() {
+-    const u = new URL('assets/character/', document.baseURI).href, get = (f: string) => fetch(u + f); const L = new THREE.TextureLoader(), tex = (f: string, srgb = false) => L.loadAsync(u + f).then(x => { x.flipY = false; x.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = 8; x.needsUpdate = true; return x; });
++    const u = new URL('assets/character/', document.baseURI).href, get = (f: string) => fetch(u + f); const tex = (f: string, srgb = false) => grab(u + f).then(p => { const x = texOf(p); x.flipY = false; x.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = 8; x.needsUpdate = true; return x; });
+     const pack = (n: string) => Promise.all([get(n + '.json').then(r => r.json() as Promise<PackJson>), get(n + '.bin').then(r => r.arrayBuffer())]);
+     const [mj, mb, cj, cb, nrm, orm, fold, skin, ...packs] = await Promise.all([get('model.json').then(r => r.json() as Promise<ModelJson>), get('model.bin').then(r => r.arrayBuffer()), get('clips.json').then(r => r.json() as Promise<ClipsJson>), get('clips.bin').then(r => r.arrayBuffer()), tex('coat_n.webp'), tex('coat_orm.webp'), tex('coat_f.webp'), tex('skin.webp', true), pack('move'), pack('cast'), pack('feel')]);
+     rig = new Rig(mj, cj, cb); iHood = rig.nB; iYoke = iHood + 1; skirt = new Skirt(mj, rig, iHood + 2); hoodPv = mj.hoodPivot; yokePv = mj.yokePivot;
+@@ -165,7 +166,7 @@ export function create(ctx: Ctx): P2 {
+     if (c.time.rewinding !== wasRewind) { wasRewind = c.time.rewinding; if (wasRewind) { gest.wait = false; gest.set('rewind'); back0 = ready && (c.tuning['倒流.主角跟着倒']?.value ?? 1) > .5; if (!back0 && ready) ct.reset(); } else { if (back0) { back0 = false; resume(); } if (gest.name === 'rewind') gest.set('idle'); } }
+     if (back0 && (i.down('KeyW') || i.down('KeyA') || i.down('KeyS') || i.down('KeyD') || i.pressed('Space'))) leave(true); // 倒流时自己迈步，就脱开录带
+     if (!ready) { cam.update(real, pos, me.yaw, me.pitch, { speed: 0, cast: 0, air: 0, crouch: 0, moved: false, enabled: true }); return; }
+-    if (!warmed) rehearse(); let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; };
++    if (!warmed && !api.later) rehearse(); let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; };
+     const n = dt > .034 ? Math.ceil(dt / .034) : 1, h = dt / n; for (let k = 0; k < n; k++) { clock += h; if (back0) { gest.update(h); if (replay(h)) { lap('pose'); continue; } leave(false); } sense(me.enabled); if (k) S.jump = false; beat(h, lap); } if (!c.time.rewinding && dt > 0) record(); // 掉帧时分段算，动作不跳
+     skirt.low = c.quality?.level === 'low'; rig.write(mats); slim(); cloth(dt); creases(); lap('cloth'); const g = group.position; mvD[0] = pos.x - g.x; mvD[1] = visY - g.y; mvD[2] = pos.z - g.z; if (Math.abs(mvD[0]) + Math.abs(mvD[1]) + Math.abs(mvD[2]) > 3) mvD[0] = mvD[1] = mvD[2] = 0; g.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); mvP[0] = pos.x; mvP[1] = visY; mvP[2] = pos.z; c.render.mover?.(mvP, mvD, .8, 2.35);
+     gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = B.grounded; gait.hover = B.hovering; gait.energy = B.energy; gait.slam = slamT;
+@@ -178,12 +179,14 @@ export function create(ctx: Ctx): P2 {
+     drive(h); lap?.('move'); if (B.hovering && gest.name === 'idle') gest.set('hover'); else if (!B.hovering && gest.name === 'hover') gest.set('idle'); gest.update(h); visY = B.grounded ? damp(visY, pos.y, 17, h) : pos.y; if (Math.abs(visY - pos.y) > .6) visY = pos.y; pose(h); lap?.('pose');
+   }
+   /** 头一帧（还在加载画面后面）把跑跳滚、九种手势、掀翻踉跄、倒带都空跑一遍：不然第一次用到时脚本引擎现场编译，一帧卡三五十毫秒。跑完回到原样 */
+-  let warmed = false; function rehearse() {
+-    warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); rig.write(mats); slim(); cloth(h); creases(); } }, back = () => api.warp(at, yw, pt);
++  let warmed = false; const rehearse = () => { for (const _ of drill()); };
++  /** 分段空跑：每停一下人都已经站回原位，中间可以照常走帧。排练塌楼时主线程总在等物理，正好塞在那里 */
++  function* drill(): Generator<void> {
++    if (warmed) return; warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); rig.write(mats); slim(); cloth(h); creases(); } }, back = () => api.warp(at, yw, pt), rest = () => { gest.set('idle'); muted = false; };
+     for (let r = 0; r < 2; r++) {
+       for (const n of ['cast', 'hold', 'slam', 'raise', 'rewind', 'idle'] as PoseName[]) { gest.set(n, .7); go(14, r, 0); }
+-      back(); go(25, 1, 0, 's'); go(14, -1, 0, 's'); go(14, 0, 1, 's'); go(10); go(16, 1, 0, 'js'); back(); go(8, 0, 1); go(8, 0, 0, 'c'); go(14, 0, 0, 'e'); go(8, 1, 0, 'e'); pos.y = at[1] + 4; vel.y = -9; go(34, 1, 0, 's'); back(); pos.y = at[1] + 2.4; vel.y = -7; go(20); back();
+-      for (const [dv, x] of [[7, 1], [7, -1], [3, 1], [1, -1]]) { fe.shove(S, B, x * Math.sin(B.heading), x * Math.cos(B.heading), dv, 1); go(dv > 6 ? 70 : 24, 0, 0, ''); back(); }
++      back(); rest(); yield; muted = true; go(25, 1, 0, 's'); go(14, -1, 0, 's'); go(14, 0, 1, 's'); go(10); go(16, 1, 0, 'js'); back(); rest(); yield; muted = true; go(8, 0, 1); go(8, 0, 0, 'c'); go(14, 0, 0, 'e'); go(8, 1, 0, 'e'); pos.y = at[1] + 4; vel.y = -9; go(34, 1, 0, 's'); back(); pos.y = at[1] + 2.4; vel.y = -7; go(20); back(); rest(); yield; muted = true;
++      for (const [dv, x] of [[7, 1], [7, -1], [3, 1], [1, -1]]) { fe.shove(S, B, x * Math.sin(B.heading), x * Math.cos(B.heading), dv, 1); go(dv > 6 ? 70 : 24, 0, 0, ''); back(); rest(); yield; muted = true; }
+     }
+     for (let k = 0; k < 40; k++) { record(); gest.set('rewind'); replay(h); } tape.clear(); inert.see(C, h); gest.wait = false; gest.set('idle'); back(); go(60); for (const l of [mv, ct, fe]) l.reset(); back(); go(1); oldOk = false; broke = true; muted = false;
+   }
+@@ -191,6 +194,7 @@ export function create(ctx: Ctx): P2 {
+   // ---------------------------------------------------------------- 准星
+   const o = new THREE.Vector3(), d = new THREE.Vector3(), aimO = { point: new THREE.Vector3(), normal: new THREE.Vector3(), hit: null as Hit | null };
+   const api = {
++    /** 载入时另外安排空跑（main.ts 塞在排练塌楼的空档里） */ later: false, drill,
+     name: 'player', pos, yaw: 0, pitch: -.06, enabled: true, gait,
+     /** 从镜头射线求点，但起点挪到角色身前：镜头和角色之间的东西（电线杆、护栏）不会挡住准星。返回的对象是复用的，要留着就自己拷贝 */
+     aim(max = 200) { const c = ctx.render.camera; c.getWorldDirection(d); const s = Math.max(0, (pos.x - c.position.x) * d.x + (pos.y + 1.2 - c.position.y) * d.y + (pos.z - c.position.z) * d.z) + .45; o.copy(c.position).addScaledVector(d, s); const h: Hit | null = D().raycast(o, d, max); if (h) { aimO.point.copy(h.point); aimO.normal.copy(h.normal); } else { aimO.point.copy(o).addScaledVector(d, max); aimO.normal.set(0, 1, 0); } aimO.hit = h; return aimO; },
+diff --git src/city/far.ts src/city/far.ts
+index 8d6df3e..8af20bf 100644
+--- src/city/far.ts
++++ src/city/far.ts
+@@ -1,7 +1,8 @@
+ // 远景天际线：真实楼体 + 程序化立面。窗格用解析积分抗锯齿，远处自然化成平均亮度，不闪
+ import * as THREE from 'three';
+ import type { Ctx } from '../core/contracts';
+-import { BASE, bin, json } from './load';
++import { BASE, json } from './load';
++import { pool } from '../load/pool';
+ import { powerGLSL, sharedUniforms } from './power';
+ import { patchStandard } from '../render/material';
+ import { NOISE } from './glsl';
+@@ -80,17 +81,10 @@ void main() {`)
+ }
+ export interface Far { group: THREE.Group; tris: number; material: THREE.MeshStandardMaterial }
+ export async function buildFar(ctx: Ctx): Promise<Far> {
+-  const [buf, meta] = await Promise.all([bin('far.bin.gz'), json<Meta>(BASE + 'far.json')]); const group = new THREE.Group(), material = farMaterial(); let tris = 0; group.name = 'far';
+-  // 顶点合成一份，三角形按绕路口的方位分成九瓣：人总在中间，镜头只看得见其中三四瓣，剩下的整瓣剔掉
+-  const N = meta.chunks.reduce((s, c) => s + c.n, 0), SEC = 9, sec: number[][] = Array.from({ length: SEC }, () => []), pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), at = new Uint8Array(N * 4), nor = new Int8Array(N * 4); let o = 0;
+-  for (const c of meta.chunks) {
+-    const n = c.n, p = new Int16Array(buf, c.off, n * 3), u = new Int16Array(buf, c.off + n * 6, n * 2), a = new Uint8Array(buf, c.off + n * 10, n * 4), r = new Int8Array(buf, c.off + n * 14, n * 3), d = new Int32Array(buf, c.ioff, c.i), idx = new Uint32Array(c.i);
+-    for (let i = 0, k = o; i < n; i++, k++) { for (let q = 0; q < 3; q++) { pos[k * 3 + q] = p[q * n + i] * meta.scale; nor[k * 4 + q] = r[q * n + i]; } uv[k * 2] = u[i] * meta.uvScale; uv[k * 2 + 1] = u[n + i] * meta.uvScale; for (let q = 0; q < 4; q++) at[k * 4 + q] = a[q * n + i]; }
+-    for (let i = 0, v = o; i < c.i; i++) idx[i] = v += d[i];
+-    for (let i = 0; i < c.i; i += 3) { let x = 0, z = 0; for (let q = 0; q < 3; q++) { x += pos[idx[i + q] * 3]; z += pos[idx[i + q] * 3 + 2]; } sec[Math.min(SEC - 1, Math.floor((Math.atan2(z, x) / 6.28319 + 0.5) * SEC))].push(idx[i], idx[i + 1], idx[i + 2]); } o += n; tris += c.i / 3;
+-  }
+-  const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), fuv: new THREE.BufferAttribute(uv, 2), fat: new THREE.BufferAttribute(at, 4) }, v = new THREE.Vector3();
+-  for (const l of sec) { if (!l.length) continue; const g = new THREE.BufferGeometry(), box = new THREE.Box3(); for (const [k, a] of Object.entries(A)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(new Uint32Array(l), 1)); for (const i of l) box.expandByPoint(v.fromArray(pos, i * 3)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; m.renderOrder = 5; group.add(m); }
++  const meta = await json<Meta>(BASE + 'far.json'), o = await pool().run<'far'>({ k: 'far', url: BASE + 'far.bin.gz', meta: { chunks: meta.chunks.map(({ n, i, off, ioff }) => ({ n, i, off, ioff })), scale: meta.scale, uvScale: meta.uvScale } }), group = new THREE.Group(), material = farMaterial(), tris = o.tris; group.name = 'far';
++  // 顶点合成一份，三角形按绕路口的方位分成九瓣（在载入线程里分，见 src/load/geo.ts）：人总在中间，镜头只看得见其中三四瓣，剩下的整瓣剔掉
++  const A = { position: new THREE.BufferAttribute(o.pos, 3), normal: new THREE.BufferAttribute(o.nor, 4, true), fuv: new THREE.BufferAttribute(o.uv, 2), fat: new THREE.BufferAttribute(o.at, 4) };
++  for (const l of o.sec) { if (!l.idx.length) continue; const g = new THREE.BufferGeometry(), box = new THREE.Box3(new THREE.Vector3(...l.box.slice(0, 3)), new THREE.Vector3(...l.box.slice(3))); for (const [k, a] of Object.entries(A)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(l.idx, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, material); m.name = 'far'; m.matrixAutoUpdate = false; m.renderOrder = 5; group.add(m); }
+   if (meta.beacons?.length) group.add(beacons(meta.beacons));
+   ctx.render.scene.add(group); return { group, tris, material };
+ }
+diff --git src/city/ground.ts src/city/ground.ts
+index 6042825..1ef8d94 100644
+--- src/city/ground.ts
++++ src/city/ground.ts
+@@ -2,7 +2,8 @@
+ import * as THREE from 'three';
+ import type { Ctx } from '../core/contracts';
+ import { mulberry } from '../core/bus';
+-import { BASE, bin, bitmap, json } from './load';
++import { BASE, bin, json } from './load';
++import { grab, texOf, type Grab } from '../load/tex';
+ import { NOISE } from './glsl';
+ import { MIST, MISTC } from './far';
+ export interface GroundMeta { verts: number; tris: number; R: number; heightStep: number; heightN: number; glow: number; covers: number[][]; /** x y z 颜色 强度 顶替楼的地块名 */ signs: [number, number, number, number, number, number, number, string][]; islands: [number, number][][] }
+@@ -18,8 +19,8 @@ export function groundY(x: number, z: number): number { if (!H) return 0; const
+ let hTex: THREE.DataTexture | null = null;
+ export function heightTexture(): THREE.DataTexture { if (hTex) return hTex; const f = new Float32Array(HN * HN); for (let i = 0; i < f.length; i++) f[i] = H![i] / 1000; hTex = new THREE.DataTexture(f, HN, HN, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true; return hTex; }
+ /** 车灯照在地上的光由灯光模块画；这里只留招牌、店面映在地上的烘焙光 */
+-function tex(img: TexImageSource & { width: number; height: number }, o: { srgb?: boolean; repeat?: boolean; mips?: boolean; aniso?: number } = {}) {
+-  const t = new THREE.Texture(img as ImageBitmap); t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.flipY = false; t.premultiplyAlpha = false;
++function tex(img: Grab, o: { srgb?: boolean; repeat?: boolean; mips?: boolean; aniso?: number } = {}) {
++  const t = texOf(img); t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.flipY = false; t.premultiplyAlpha = false;
+   t.generateMipmaps = o.mips !== false; t.minFilter = o.mips === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = o.aniso ?? 4; t.needsUpdate = true; return t;
+ }
+ type Sh = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
+@@ -37,7 +38,7 @@ const GLOW = /* glsl */`uniform sampler2D uGlow; uniform float uGlowK; vec3 glow
+ `;
+ export async function buildGround(ctx: Ctx) {
+   const high = ctx.quality.level !== 'low', an = high ? 6 : 4;
+-  const [buf, hb, meta, mark, field, glow, cover] = await Promise.all([bin('ground.bin'), loadHeight(), json<GroundMeta>(BASE + 'ground.json'), bitmap(BASE + 'mark.png'), bitmap(BASE + 'field.png'), bitmap(BASE + 'glow.png'), bitmap(BASE + 'cover.png')]);
++  const [buf, hb, meta, mark, field, glow, cover] = await Promise.all([bin('ground.bin'), loadHeight(), json<GroundMeta>(BASE + 'ground.json'), grab(BASE + 'mark.png'), grab(BASE + 'field.png'), grab(BASE + 'glow.png'), grab(BASE + 'cover.png')]);
+   void hb; HN = meta.heightN; HR = meta.R; ctx.destruction.setGround?.({ x0: -HR + meta.heightStep / 2, z0: -HR + meta.heightStep / 2, step: meta.heightStep, nx: HN, nz: HN, y: H!, scale: 0.001 });
+   const uni = { uMark: { value: tex(mark, { aniso: an }) }, uField: { value: tex(field) }, uGlow: { value: tex(glow, { mips: false }) }, uGlowK: { value: meta.glow * 13 } };
+   const n = meta.verts, g = new THREE.BufferGeometry(), nz = new Int8Array(buf, n * 12, n * 4), zone = new Float32Array(n); for (let i = 0; i < n; i++) zone[i] = nz[i * 4 + 3] / 127 * 2;
+@@ -154,7 +155,7 @@ function tiles(g: THREE.BufferGeometry, size: number): THREE.BufferGeometry[] {
+ }
+ /** 路口网格以外到地平线的地面：同一套湿路面，路形和标线来自 PLATEAU 道路遮罩，坡度是真实地形 */
+ async function buildFarGround(ctx: Ctx, pars: string, uni: Record<string, THREE.IUniform>): Promise<number> {
+-  const [buf, info, mask, line] = await Promise.all([bin('farground.bin'), json<{ ground: { verts: number; tris: number } }>(BASE + 'far.json'), bitmap(BASE + 'farmask.png'), bitmap(BASE + 'farline.png')]);
++  const [buf, info, mask, line] = await Promise.all([bin('farground.bin'), json<{ ground: { verts: number; tris: number } }>(BASE + 'far.json'), grab(BASE + 'farmask.png'), grab(BASE + 'farline.png', true)]);
+   const n = info.ground.verts, t = info.ground.tris, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(buf, n * 12, n * 3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, n * 24, t * 3), 1)); g.computeBoundingSphere();
+   const lt = tex(line, { aniso: 8 }); lt.format = THREE.RGFormat;
+   const m = onCity(ctx, 'farground', pars.replace('uniform sampler2D uMark', 'uniform sampler2D uFarM,uFarL,uMark'), ['out float vZ; out vec3 vWN;', 'vZ=0.; vWN=normal;'], 'groundShade(wP,gW,dist,diffuseColor.rgb);', { ...uni, uFarM: { value: tex(mask, { aniso: 4 }) }, uFarL: { value: lt } }); m.defines = { ...m.defines, FARG: 1 };
+diff --git src/city/index.ts src/city/index.ts
+index 954e4df..cac2d2e 100644
+--- src/city/index.ts
++++ src/city/index.ts
+@@ -2,6 +2,7 @@
+ import * as THREE from 'three';
+ import type { Ctx, System, V3 } from '../core/contracts';
+ import { BASE, json } from './load';
++import { hint } from '../load/tex';
+ import { buildGround } from './ground';
+ import { buildNear, type Near } from './near';
+ import { buildFar } from './far';
+@@ -23,6 +24,7 @@ interface Lamp { h: { pos: V3; intensity: number; dir?: V3 | null }; k: number;
+ /** 盯着一件会被掀翻的东西。deadAt 是它没了的时刻，倒流回那之前又亮 */
+ interface Watch { id: number; home: THREE.Vector3; hq: THREE.Quaternion; pos: THREE.Vector3; quat: THREE.Quaternion; moved: boolean; wired: boolean; deadAt: number; seed: number; lamps: Lamp[] }
+ export function create(_: Ctx): System {
++  for (const f of ['mark.png', 'field.png', 'glow.png', 'cover.png', 'farmask.png', 'leaf_c.webp', 'leaf_n.webp', 'bark.webp']) hint(BASE + f); hint(BASE + 'farline.png', true);
+   let near: Near | null = null, tris = 0, placed: Placed[] = [], signals: ReturnType<typeof createSignals> | null = null, tick = 0, life: Awaited<ReturnType<typeof buildTrees>>['life'] | null = null, wires: ReturnType<typeof buildWires> = null, walls: ReturnType<typeof buildPartyWalls> | null = null, litter: ReturnType<typeof buildLitter> | null = null; const st = { trees: 0, near: 0, far: 0, ground: 0 }, P = new THREE.Vector3(), Q = new THREE.Quaternion(), D = new THREE.Vector3();
+   /** 常亮灯：交给灯光模块的格子灯。这里管供电、跟着物件走、断线前闪几下 */
+   const lamps: Lamp[] = [], watch: Watch[] = [], hash = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+diff --git src/city/near.ts src/city/near.ts
+index 7ee076b..cd70018 100644
+--- src/city/near.ts
++++ src/city/near.ts
+@@ -1,25 +1,17 @@
+ // 近圈不可拆的楼：四边形流 → 城市统一材质
+ import * as THREE from 'three';
+ import type { Ctx, V3 } from '../core/contracts';
+-import { BASE, bin, json } from './load';
++import { BASE, json } from './load';
++import { pool } from '../load/pool';
+ import { windowMaterial } from './window';
+ interface Chunk { key: string; kind: 'opaque' | 'glass'; n: number; off: number; /** 坐标量化：一米几格 */ k: number; min: V3 }
+ /** 紧挨着可拆楼的侧墙：楼的地块名、贴着那一段的中点 x z、朝外的法线 x z、贴了多长、墙高 */
+ export type PartyWall = [string, number, number, number, number, number, number];
+ export interface Near { group: THREE.Group; slots: Map<string, THREE.Mesh[]>; tris: number; walls: PartyWall[]; /** 地块名 → 楼塌时在侧墙上蹭出来的伤，四边形从上往下排 */ scars: Map<string, THREE.Mesh> }
+ export async function buildNear(ctx: Ctx): Promise<Near> {
+-  const [buf, meta] = await Promise.all([bin('near.bin.gz'), json<{ chunks: Chunk[]; walls: PartyWall[] }>(BASE + 'near.json')]); const group = new THREE.Group(), slots = new Map<string, THREE.Mesh[]>(), scars = new Map<string, THREE.Mesh>(), win = windowMaterial(ctx); let tris = 0; group.name = 'near';
+-  for (const c of meta.chunks) {
+-    const n = c.n, q = new Uint16Array(buf, c.off, n * 3), f = new Float32Array(buf.slice(c.off + n * 6, c.off + n * 14)), b = new Uint8Array(buf, c.off + n * 14, n * 6);
+-    const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Float32Array(n * 2), uv1 = new Float32Array(n * 2), col = new Uint8Array(n * 4), idx = new Uint32Array(n / 4 * 6);
+-    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = q[k * n + i] / c.k + c.min[k]; uv[i * 2] = f[i]; uv[i * 2 + 1] = f[n + i]; uv1[i * 2] = b[i]; uv1[i * 2 + 1] = b[n + i] / 255; for (let k = 0; k < 4; k++) col[i * 4 + k] = b[(2 + k) * n + i]; }
+-    for (let i = 0, j = 0; i < n; i += 4) {
+-      // 对角线叉乘，三角形退化成的四边形也算得出
+-      const a = i * 3, ax = pos[a + 6] - pos[a], ay = pos[a + 7] - pos[a + 1], az = pos[a + 8] - pos[a + 2], bx = pos[a + 9] - pos[a + 3], by = pos[a + 10] - pos[a + 4], bz = pos[a + 11] - pos[a + 5];
+-      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = 127 / (Math.hypot(x, y, z) || 1); for (let k = 0; k < 4; k++) { nor[(i + k) * 4] = x * l; nor[(i + k) * 4 + 1] = y * l; nor[(i + k) * 4 + 2] = z * l; }
+-      idx[j++] = i; idx[j++] = i + 1; idx[j++] = i + 2; idx[j++] = i; idx[j++] = i + 2; idx[j++] = i + 3;
+-    }
+-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); g.computeBoundingBox();
++  const meta = await json<{ chunks: Chunk[]; walls: PartyWall[] }>(BASE + 'near.json'), made = await pool().run<'near'>({ k: 'near', url: BASE + 'near.bin.gz', chunks: meta.chunks.map(({ n, off, k, min }) => ({ n, off, k, min })) }); const group = new THREE.Group(), slots = new Map<string, THREE.Mesh[]>(), scars = new Map<string, THREE.Mesh>(), win = windowMaterial(ctx); let tris = 0; group.name = 'near';
++  for (const [i, c] of meta.chunks.entries()) {
++    const o = made[i], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(o.nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(o.uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(o.uv1, 2)); g.setAttribute('color', new THREE.BufferAttribute(o.col, 4, true)); g.setIndex(new THREE.BufferAttribute(o.idx, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...o.ball.slice(0, 3)), o.ball[3]); g.boundingBox = new THREE.Box3(new THREE.Vector3(...o.box.slice(0, 3)), new THREE.Vector3(...o.box.slice(3))); const n = c.n;
+     const m = new THREE.Mesh(g, c.kind === 'glass' ? win : ctx.render.cityMaterial('opaque')); m.name = c.key + '/' + c.kind; m.renderOrder = 1; m.matrixAutoUpdate = false; m.castShadow = c.kind === 'opaque'; m.receiveShadow = true; if (c.key.startsWith('scar_')) { m.name = c.key; m.castShadow = m.visible = false; m.userData.reflect = false; scars.set(c.key.slice(5), m); ctx.render.scene.add(m); continue; } group.add(m); tris += n / 2;
+     if (/^(slot|rest)_/.test(c.key)) { const k = c.key.slice(5); (slots.get(k) ?? slots.set(k, []).get(k)!).push(m); }
+   }
+diff --git src/city/props.ts src/city/props.ts
+index 2348763..1ae76d7 100644
+--- src/city/props.ts
++++ src/city/props.ts
+@@ -2,6 +2,7 @@
+ import type { BuildingAsset, Ctx, V3 } from '../core/contracts';
+ import layoutJson from './layout.json';
+ import { groundY, loadHeight } from './ground';
++import { heads } from '../load/heads';
+ export interface Item { a: string; p: V3; yaw: number; lights?: number; door?: number; wire?: number; phase?: number }
+ export interface Slot { a: string; slot: string; front: [number, number]; yaw: number; want: V3 }
+ export interface View { pos: V3; look: V3; fov?: number; note?: string }
+@@ -10,11 +11,11 @@ export const layout = layoutJson as unknown as Layout;
+ const cache = new Map<string, Promise<BuildingAsset | null>>();
+ /** 资产说明；没有就返回 null 并警告一次 */
+ export function asset(name: string): Promise<BuildingAsset | null> {
+-  let p = cache.get(name); if (!p) cache.set(name, p = fetch(`${import.meta.env.BASE_URL}assets/city/${name}.json`).then(async r => { if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw 0; return await r.json() as BuildingAsset; }).catch(() => { console.warn('街区：缺资产 ' + name + '，先跳过'); return null; }));
++  let p = cache.get(name); if (!p) cache.set(name, p = heads().then(h => h?.assets[name]?.json ?? fetch(`${import.meta.env.BASE_URL}assets/city/${name}.json`).then(async r => { if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw 0; return await r.json() as BuildingAsset; })).catch(() => { console.warn('街区：缺资产 ' + name + '，先跳过'); return null; }));
+   return p;
+ }
+ /** 有开门的版本就用，没有就用普通的（探测失败不警告） */
+-async function openVariant(a: string): Promise<string> { try { const r = await fetch(`${import.meta.env.BASE_URL}assets/city/${a}_open.json`, { method: 'HEAD' }); return r.ok && /json/.test(r.headers.get('content-type') ?? '') ? a + '_open' : a; } catch { return a; } }
++async function openVariant(a: string): Promise<string> { const h = await heads(); if (h) return h.assets[a + '_open'] ? a + '_open' : a; try { const r = await fetch(`${import.meta.env.BASE_URL}assets/city/${a}_open.json`, { method: 'HEAD' }); return r.ok && /json/.test(r.headers.get('content-type') ?? '') ? a + '_open' : a; } catch { return a; } }
+ /** 灯箱、布旗各有几家店的面：按摆放次序挑，二十五米内尽量不重样 */
+ const FACES: Record<string, string[]> = { stand_sign: ['', '_b', '_c', '_d', '_e'], nobori: ['', '_b', '_c', '_d', '_e', '_f'], bicycle: ['', '_b', '_c', ''] };
+ export function faces(items: Item[]): Map<Item, string> {
+diff --git src/city/trees.ts src/city/trees.ts
+index 0d24841..46b4979 100644
+--- src/city/trees.ts
++++ src/city/trees.ts
+@@ -3,7 +3,8 @@
+ import * as THREE from 'three';
+ import type { Ctx, V3 } from '../core/contracts';
+ import { mulberry } from '../core/bus';
+-import { BASE, bitmap } from './load';
++import { BASE } from './load';
++import { grab, texOf } from '../load/tex';
+ import { groundY } from './ground';
+ import { sharedUniforms } from './power';
+ import { patchStandard } from '../render/material';
+@@ -78,7 +79,7 @@ const GONE = /* glsl */`
+  vec4 lfN=texture(uLeafN,vMapUv); float rid=lfN.b; { float lo=smoothstep(.007,.016,length(fwidth(vMapUv))); rid=rid>.985?1.:mix(rid,fract(vTB.z*7.31+floor(vMapUv.x*9.)*.37+floor(vMapUv.y*9.)*.61),lo*.8); } float bAge=vTS.y-fract(rid*5.7)*1.1;
+  if(rid<vTS.x) discard; if(bAge>.75&&rid<.985&&fract(rid*13.7)>.10) discard;`;
+ export async function buildTrees(ctx: Ctx, list: [number, number, number][], shrubs: { pos: V3; s: number }[]) {
+-  const load = async (f: string, srgb: boolean, rep = false) => { const t = new THREE.Texture(await bitmap(BASE + f)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
++  const load = async (f: string, srgb: boolean, rep = false) => { const t = texOf(await grab(BASE + f)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
+   const [map, nrm, bark] = await Promise.all([load('leaf_c.webp', true), load('leaf_n.webp', false), load('bark.webp', true, true)]), uni = { uNow: sharedUniforms.uNow, uLeafN: { value: nrm }, uBark: { value: bark } };
+   const wood = new THREE.MeshStandardMaterial({ roughness: 0.75 }), leaf = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.55, envMapIntensity: 0.55 }); wood.name = 'bark'; leaf.name = 'leaves';
+   const VAR = 'varying vec3 vW,vTB,vTO; varying vec4 vTS; uniform sampler2D uLeafN,uBark;', EDGE = '{ vec3 fx=dFdx(vViewPosition), fy=dFdy(vViewPosition), fc=cross(fx,fy); float ed=abs(dot(fc,vViewPosition))/max(length(fc)*length(vViewPosition),1e-9); diffuseColor.a*=smoothstep(.02,.15,ed); }' /* 正好侧对镜头的叶枝收掉，不然是一条硬边的薄片 */, COVER = 'diffuseColor.a*=1.+max(0.,length(fwidth(vMapUv))*2048./3.-1.)*.3; if(diffuseColor.a<.4) discard;';
+diff --git src/core/contracts.ts src/core/contracts.ts
+index 97927f3..20e7482 100644
+--- src/core/contracts.ts
++++ src/core/contracts.ts
+@@ -93,6 +93,8 @@ export interface Destruction extends System {
+   reset(): void;
+   /** 可以倒流的秒数 */
+   readonly rewindDepth: number;
++  /** 载入：几何都填好了，可以画第一帧 */ filled?(): Promise<void>;
++  /** 载入：物理线程自己跑热了，可以排练塌楼 */ hot?(): Promise<void>;
+   /** 让一个没有地基的整件按时刻表沿直线滑行（电车）。rows 每行 [起始时刻, 起始路程, 速度, 加速度]，位置 = 摆放位置 + dir * 路程；period 为 0 时用绝对时间。
+    *  没人碰时不占物理；被打、被撞、被力场拉到，或传 null，当步变成普通动体，带着此刻的速度。hide：路程超出就不画、不碰撞。倒流到脱轨之前自动变回按表走 */
+   drive?(id: number, o: { dir: V3; rows: Float64Array; period: number; hide: [number, number] } | null): void;
+diff --git src/destruction/asset.ts src/destruction/asset.ts
+index 50d8fa0..b3fb244 100644
+--- src/destruction/asset.ts
++++ src/destruction/asset.ts
+@@ -4,19 +4,24 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+ import type { BuildingAsset } from '../core/contracts';
+ import { KINDS, MATS, type AssetDef } from './defs';
+ import { testBuilding, testCar } from './testAsset';
++import { CITY, heads, sumOf, type Shape } from '../load/heads';
++import { cellsOf, type Cells } from '../load/cells';
+ 
+-export interface Loaded { json: BuildingAsset; def: AssetDef; geo: Map<string, THREE.BufferGeometry> }
++/** pack：打包时算好的（形状目录、包围球、分层），有它就不读 GLB，geo 是空的 */
++export interface Pack { url: string; nv: number; ni: number; shapes: Record<string, Shape>; balls: Record<string, number[]>; cells: Cells }
++export interface Loaded { json: BuildingAsset; def: AssetDef; geo: Map<string, THREE.BufferGeometry>; pack?: Pack }
+ const cache = new Map<string, Promise<Loaded>>();
+-export function loadAsset(name: string): Promise<Loaded> { let p = cache.get(name); if (!p) cache.set(name, p = read(name)); return p; }
++/** packed：几何由载入线程填（整个街区用）；调试场景照旧读 GLB */
++export function loadAsset(name: string, packed = false): Promise<Loaded> { const k = packed ? name + '#' : name; let p = cache.get(k); if (!p) cache.set(k, p = read(name, packed)); return p; }
+ 
+-async function read(name: string): Promise<Loaded> {
++async function read(name: string, packed: boolean): Promise<Loaded> {
++  const H = packed ? await heads() : null, h = H?.assets[name]; if (H && h) { const def = toDef(h.json, undefined, h.hull), cells = cellsOf(h.json, def), f = H.files[h.geo]; if (sumOf(cells.floors) === h.sum) return { json: h.json, def, geo: new Map(), pack: { url: CITY + h.geo, nv: f.nv, ni: f.ni, shapes: f.shapes, balls: h.cells, cells } }; console.warn(`${name}: 分层办法和打包时不一样了，照旧读 GLB。重新跑一次打包`); }
+   let made: { asset: BuildingAsset; meshes: Map<string, THREE.BufferGeometry> } | null = name === 'testbuilding' ? testBuilding() : name === 'testcar' ? testCar() : null;
+   if (!made) {
+     try {
+-      const base = `${import.meta.env.BASE_URL}assets/city/`, r = await fetch(`${base}${name}.json`); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw new Error('没有这个资产'); const asset = await r.json() as BuildingAsset, meshes = new Map<string, THREE.BufferGeometry>();
+-      const g = await new GLTFLoader().loadAsync(base + (asset.glb || `${name}.glb`).split('/').pop()!); g.scene.updateMatrixWorld(true);
+-      g.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const q = m.matrixWorld.elements.every((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) < 1e-6) ? m.geometry : m.geometry.clone().applyMatrix4(m.matrixWorld); meshes.set(m.name, q); if (m.parent && m.parent !== g.scene && !meshes.has(m.parent.name)) meshes.set(m.parent.name, q); });
+-      made = { asset, meshes };
++      const base = `${import.meta.env.BASE_URL}assets/city/`, r = await fetch(`${base}${name}.json`); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw new Error('没有这个资产'); const asset = await r.json() as BuildingAsset;
++      const g = await new GLTFLoader().loadAsync(base + (asset.glb || `${name}.glb`).split('/').pop()!);
++      made = { asset, meshes: collect(g) };
+     } catch (e) { console.warn(`资产 ${name} 读不到，先用测试件顶上：${String(e)}`); made = /car|taxi|bus|truck|van|vend|rail|sign|light|pole|bag|bin/.test(name) ? testCar() : testBuilding(); }
+   }
+   const { asset, meshes } = made, geo = new Map<string, THREE.BufferGeometry>(), get = (n: string) => meshes.get(n) ?? meshes.get(THREE.PropertyBinding.sanitizeNodeName(n));
+@@ -24,6 +29,11 @@ async function read(name: string): Promise<Loaded> {
+   return { json: asset, def: toDef(asset, geo), geo };
+ }
+ 
++/** GLB 里按名字取的几何 */
++export function collect(g: { scene: THREE.Group }) {
++  const meshes = new Map<string, THREE.BufferGeometry>(); g.scene.updateMatrixWorld(true);
++  g.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const q = m.matrixWorld.elements.every((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) < 1e-6) ? m.geometry : m.geometry.clone().applyMatrix4(m.matrixWorld); meshes.set(m.name, q); if (m.parent && m.parent !== g.scene && !meshes.has(m.parent.name)) meshes.set(m.parent.name, q); }); return meshes;
++}
+ /** 统一顶点格式：同一个 BatchedMesh 里属性必须一样 */
+ export function normalize(g: THREE.BufferGeometry) {
+   const n = g.attributes.position.count, o = new THREE.BufferGeometry(), f = (name: string, w: number, d: number[]) => { const a = g.attributes[name] as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined; if (a && !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && a.itemSize === w && a.array instanceof Float32Array && a.array.length === n * w) return a.array; /* 格式本来就对，直接用，不抄 */ const r = new Float32Array(n * w); if (!a) { for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) r[i * w + k] = d[k]; return r; }
+@@ -45,10 +55,10 @@ export function merge(L: { g: THREE.BufferGeometry; t: ArrayLike<number> }[]) {
+   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); o.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2)); o.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); o.setIndex(new THREE.BufferAttribute(idx, 1)); return o;
+ }
+ 
+-export function toDef(a: BuildingAsset, meshes?: Map<string, THREE.BufferGeometry>): AssetDef {
++export function toDef(a: BuildingAsset, meshes?: Map<string, THREE.BufferGeometry>, hulls?: Record<string, number[]>): AssetDef {
+   const names = Object.keys(a.protos), id = new Map(names.map((n, i) => [n, i])), pieces = new Float32Array(a.pieces.length * 9), anchored = new Uint8Array(a.pieces.length), links = new Float32Array(a.links.length * 3);
+   a.pieces.forEach((p, i) => { const k = id.get(p.p); if (k === undefined) throw new Error(`${a.name}: 没有原型 ${p.p}`); pieces.set([k, ...p.t, ...(p.q ?? [0, 0, 0, 1]), p.floor], i * 9); anchored[i] = p.anchored ? 1 : 0; }); a.links.forEach((l, i) => links.set(l, i * 3));
+-  return { name: a.name, size: a.size, pieces, anchored, links, protos: names.map(n => { const p = a.protos[n]; return { kind: KINDS.indexOf(p.kind as never), mat: MATS.indexOf(p.mat), half: p.half, mass: p.mass, toughness: p.toughness, collider: p.collider === 'box' ? 0 : p.collider === 'hull' ? 1 : 2, hull: p.collider === 'hull' && meshes?.get(p.mesh) ? hullPoints(meshes.get(p.mesh)!) : undefined, chunks: p.chunks.map(c => ({ pos: c.pos, half: c.half, mass: c.mass })) }; }) };
++  return { name: a.name, size: a.size, pieces, anchored, links, protos: names.map(n => { const p = a.protos[n]; return { kind: KINDS.indexOf(p.kind as never), mat: MATS.indexOf(p.mat), half: p.half, mass: p.mass, toughness: p.toughness, collider: p.collider === 'box' ? 0 : p.collider === 'hull' ? 1 : 2, hull: hulls?.[n] ? new Float32Array(hulls[n]) : p.collider === 'hull' && meshes?.get(p.mesh) ? hullPoints(meshes.get(p.mesh)!) : undefined, chunks: p.chunks.map(c => ({ pos: c.pos, half: c.half, mass: c.mass })) }; }) };
+ }
+ /** 凸包用的点：各方向最远的若干个就够了 */
+ function hullPoints(g: THREE.BufferGeometry): Float32Array {
+diff --git src/destruction/batch.ts src/destruction/batch.ts
+index 858b1e6..79009a5 100644
+--- src/destruction/batch.ts
++++ src/destruction/batch.ts
+@@ -2,6 +2,7 @@
+ // 这里用自己的扁平数组重写剔除，并把看不清的小块从阴影和远处剔掉。只依赖 0.188 的几个内部字段，升级 three 时要核对。
+ import * as THREE from 'three';
+ import { Rows, sendRows } from './texup';
++import type { Dst, Shared } from '../load/geo';
+ 
+ /** 包围盒、包围球：直接扫数组。three 自己按索引逐点取，全城要三四秒 */
+ function bounds(g: THREE.BufferGeometry) {
+@@ -42,8 +43,26 @@ export class PartBatch extends THREE.BatchedMesh {
+     const i = this.inner, nv = i._nextVertexStart + g.attributes.position.count, ni = i._nextIndexStart + g.index!.count;
+     if (nv > i._maxVertexCount || ni > i._maxIndexCount) this.setGeometrySize(Math.max(nv, Math.ceil(i._maxVertexCount * 1.5)), Math.max(ni, Math.ceil(i._maxIndexCount * 1.5)));
+     if (!g.boundingSphere) bounds(g); const id = this.addGeometry(g); this.getBoundingSphereAt(id, S); this.gs[id * 4] = S.center.x; this.gs[id * 4 + 1] = S.center.y; this.gs[id * 4 + 2] = S.center.z; this.gs[id * 4 + 3] = S.radius;
+-    if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos', 'list'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = i._geometryInfo[id].start; this.gn[id] = g.index!.count; this.far[id] = lod ? this.put(lod) : id; return id;
++    this.known(id, i._geometryInfo[id].start, g.index!.count); const l = lod ? this.put(lod) : id; this.far[id] = l; /* 先放完再写：放的时候可能换了更大的表，写到旧表上就丢了 */ return id;
+   }
++  /** 几何归载入线程填（src/load）：先把总缓冲按上限开好，有共享内存就开在共享内存上，线程直接往里写 */
++  adopt(shared: boolean): Shared {
++    const i = this.inner as unknown as Inner & { _geometryInitialized: boolean }, V = i._maxVertexCount, I = i._maxIndexCount, B = (n: number) => (shared ? new SharedArrayBuffer(n) : new ArrayBuffer(n)) as ArrayBuffer, g = this.geometry, A = <T extends THREE.TypedArray>(n: string, a: T, w: number, norm = false) => { g.setAttribute(n, new THREE.BufferAttribute(a, w, norm)); return a; };
++    if (i._geometryInitialized) throw new Error('总缓冲已经开过了'); const o = { pos: A('position', new Float32Array(B(V * 12)), 3), nor: A('normal', new Int16Array(B(V * 8)), 4, true), uv: A('uv', new Float32Array(B(V * 8)), 2), uv1: A('uv1', new Float32Array(B(V * 8)), 2), col: A('color', new Uint8Array(B(V * 4)), 4, true), idx: new Uint32Array(B(I * 4)) }; g.setIndex(new THREE.BufferAttribute(o.idx, 1)); i._geometryInitialized = true; return o;
++  }
++  /** 只占位置不填内容：给一个形状留 nv 个顶点、ni 个索引。包围球是打包时算好的 */
++  room(nv: number, ni: number, s: ArrayLike<number>, at = 0) {
++    const i = this.inner as unknown as Inner & { _geometryCount: number; _visibilityChanged: boolean }, id = i._geometryCount++, v = i._nextVertexStart, x = i._nextIndexStart; if (v + nv > i._maxVertexCount || x + ni > i._maxIndexCount) throw new Error('总缓冲不够放');
++    (i._geometryInfo as unknown[]).push({ vertexStart: v, vertexCount: nv, reservedVertexCount: nv, indexStart: x, indexCount: ni, reservedIndexCount: ni, start: x, count: ni, boundingBox: null, boundingSphere: new THREE.Sphere(new THREE.Vector3(s[at], s[at + 1], s[at + 2]), s[at + 3]), active: true }); i._nextVertexStart = v + nv; i._nextIndexStart = x + ni; i._visibilityChanged = true;
++    for (let k = 0; k < 4; k++) this.gs[id * 4 + k] = s[at + k]; this.known(id, x, ni); this.far[id] = id; return id;
++  }
++  /** 远处用哪个形状顶替 */ stand(id: number, lod: number) { this.far[id] = lod; }
++  /** 够不够再放这么多 */ fits(nv: number, ni: number) { const i = this.inner; return i._nextVertexStart + nv <= i._maxVertexCount && i._nextIndexStart + ni <= i._maxIndexCount; }
++  /** 没有共享内存：线程算好一整段，搬进来 */
++  fill(d: Dst) { const g = this.geometry, S = (n: string, a: THREE.TypedArray, w: number) => (g.attributes[n].array as Float32Array).set(a as Float32Array, d.v0 * w); S('position', d.pos, 3); S('normal', d.nor, 4); S('uv', d.uv, 2); S('uv1', d.uv1, 2); S('color', d.col, 4); (g.index!.array as Uint32Array).set(d.idx, d.i0); }
++  /** 都填完了、还没上传：没用到的尾巴不传显卡 */
++  trim() { const i = this.inner, g = this.geometry, V = i._maxVertexCount = i._nextVertexStart, I = i._maxIndexCount = i._nextIndexStart; if (!V) return; for (const [n, a] of Object.entries(g.attributes)) g.setAttribute(n, new THREE.BufferAttribute((a.array as Float32Array).subarray(0, V * a.itemSize), a.itemSize, a.normalized)); g.setIndex(new THREE.BufferAttribute((g.index!.array as Uint32Array).subarray(0, I), 1)); }
++  private known(id: number, start: number, n: number) { if (id >= this.g0.length) { for (const k of ['g0', 'gn', 'far', 'num', 'pos', 'list'] as const) { const a = new Int32Array(id * 2); a.set(this[k]); this[k] = a; } this.dist = new Float32Array(id * 2); } this.g0[id] = start; this.gn[id] = n; }
+   /** 借一个槽位；没有了返回 -1 */
+   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.at[s] = this.shown; this.on[this.shown++] = s; } return s; }
+   /** 原位位姿、断电时刻（没断电给 1e9）、挨过哪几下。只在换东西画、挨打、断电时写 */
+diff --git src/destruction/defs.ts src/destruction/defs.ts
+index 0b80e73..c013cb5 100644
+--- src/destruction/defs.ts
++++ src/destruction/defs.ts
+@@ -42,7 +42,7 @@ export type ToWorker =
+   | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean }
+   | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3; /** 镜头朝向 */ look?: V3 }
+   | { k: 'sync'; id: number }
+-  | { k: 'warm'; def: AssetDef }
++  | { k: 'warm'; def: AssetDef } | { k: 'hurry' }
+   | { k: 'buf'; b: ArrayBuffer };
+ 
+ /** 事件：种类和 GameEvents 同名，字段也一致 */
+diff --git src/destruction/index.ts src/destruction/index.ts
+index e9e759a..254a278 100644
+--- src/destruction/index.ts
++++ src/destruction/index.ts
+@@ -10,16 +10,19 @@ import { detail } from './skin';
+ import { View } from './view';
+ 
+ const QT = new THREE.Quaternion(), QL = new THREE.Quaternion(), PL = new THREE.Vector3(), PP = new Float64Array(7), LOOK = new THREE.Vector3();
++/** 物理线程可以比别的都早起来：它要编译，还要空塌几遍，是最长的一条线 */
++let lit: Worker | null = null; export const spark = () => (lit ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+ export function create(ctx: Ctx): Destruction {
+-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); const send = (m: ToWorker, t?: Transferable[]) => worker.postMessage(m, t ?? []);
++  const worker = spark(); const send = (m: ToWorker, t?: Transferable[]) => worker.postMessage(m, t ?? []);
+   let view!: View, grit!: ReturnType<typeof createGrit>, heap!: Rubble, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 1000000, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', syncId = 0, wasRew = false, trace: number[][] | null = null, lastStats: Record<string, number> = {}, underrun = 0, guessed = 0, mainMax = 0, mainSum = 0, mainN = 0, evSum = 0, evFrame = 0, evMax = 0, lift = 0, workMax = 0, warmed = false, asked = false, hotInfo = { per: 0, ms: 0 }; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), nearP = new Map<string, number>(), ext = new Map<number, number>();
+   /** 快照隔多久来一个（秒，平滑过）：弱机器一步要一两百毫秒，画面得多等一会儿，不然没有新位置可用就一顿一顿的 */ let gap = 0, came = 0;
+-  let ready!: () => void, hot!: () => void; const hotP = new Promise<void>(r => { hot = r; }); const up = new Promise<void>(r => { ready = r; }); const mats = MATS as MatKind[];
+-  worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') { queue.push(m); const n = performance.now(), d = m.settled ? 0 : Math.min(0.5, (n - came) / 1000); came = n; gap += (d - gap) * (d > gap ? 0.2 : 0.06); } else if (m.k === 'ready') ready(); else if (m.k === 'warm') { hotInfo = m; hot(); } else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
+-  worker.onerror = e => { err = e.message; console.error('物理线程起不来：' + e.message); ready(); hot(); for (const f of syncs.values()) f(); syncs.clear(); };
++  /** 整个街区：几何总缓冲一次开够，内容由载入线程填 */ const sc = ctx.params.get('scene'), full = !sc || /^(game|city)$/.test(sc);
++  let hot!: () => void; const hotP = new Promise<void>(r => { hot = r; }); const mats = MATS as MatKind[];
++  worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') { queue.push(m); const n = performance.now(), d = m.settled ? 0 : Math.min(0.5, (n - came) / 1000); came = n; gap += (d - gap) * (d > gap ? 0.2 : 0.06); } else if (m.k === 'warm') { hotInfo = m; hot(); } else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
++  worker.onerror = e => { err = e.message; console.error('物理线程起不来：' + e.message); hot(); for (const f of syncs.values()) f(); syncs.clear(); };
+   send({ k: 'init', maxBodies: ctx.quality.maxBodies, seed: 7, log: ctx.params.has('test') });
+   // 预热和别的模块的加载并行：先拿第一栋楼去物理线程里塌几遍，摆楼的时候等它跑完
+-  void loadAsset(ctx.params.get('b') === 'testbuilding' ? 'testbuilding' : 'zakkyo_a').then(L => send({ k: 'warm', def: L.def }), () => hot());
++  void loadAsset(ctx.params.get('b') === 'testbuilding' ? 'testbuilding' : 'zakkyo_a', full).then(L => send({ k: 'warm', def: L.def }), () => hot());
+   /** 按了重来、线程那边还没回话：在这之前的快照都是上一局的，只还缓冲，不派事件 */ let waiting = false;
+   const eat = (s: Snap) => {
+     if (waiting) { if (!s.reset) { send({ k: 'buf', b: s.buf }, [s.buf]); return; } waiting = false; }
+@@ -30,11 +33,12 @@ export function create(ctx: Ctx): Destruction {
+   const ashes = (e: GameEvents['collapse'], t: number) => { if (e.size[1] >= 4 && e.mass >= 60) view.ash(e.pos[0], e.pos[2], t + 0.8, Math.min(34, 10 + Math.max(e.size[0], e.size[2]) * 0.6 + e.size[1] * 0.5)); };
+   const D: Destruction = {
+     name: 'destruction',
+-    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass'), ctx.render.camera, ctx.render.renderer, !ctx.params.get('scene') || /^(game|city)$/.test(ctx.params.get('scene')!)); q = new Query(view); heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); await up; },
++    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass'), ctx.render.camera, ctx.render.renderer, full); q = new Query(view); heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); }, // 不等物理线程起来：发给它的话会先排着队，排练前再等
+     async spawn(name, pos, yaw = 0, opts) {
+-      const L = await loadAsset(name), id = nInst++; let a = nAsset.get(L); if (a === undefined) { nAsset.set(L, a = nAsset.size); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'asset', id: a, def: L.def }] }); }
+-      const i = view.add(L, id, pos, yaw, !!opts?.static); q.index(i); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200) { warmed = true; view.warm(i); grit.warm(); heap.warm(pos[0], pos[2]); } if (i.nP > 200) heap.ready(pos[0], pos[2], 15); if (i.nP > 200) await hotP; return id;
++      const id = nInst++, L = await loadAsset(name, full); let a = nAsset.get(L); if (a === undefined) { nAsset.set(L, a = nAsset.size); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'asset', id: a, def: L.def }] }); }
++      const i = view.add(L, id, pos, yaw, !!opts?.static); q.index(i); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200) { warmed = true; view.warm(i); grit.warm(); heap.warm(pos[0], pos[2]); } if (i.nP > 200) heap.ready(pos[0], pos[2], 15); return id;
+     },
++    /** 几何都填进总缓冲了，可以画 */ filled: () => view.filled(), /** 物理线程自己那几遍空塌跑完了，可以排练 */ hot: () => { send({ k: 'hurry' }); return hotP; },
+     damage(d: DamageQuery) { if (ctx.time.rewinding) return; view.hit(d, ctx.time.now); cmds.push({ c: 'damage', q: { ...d, pos: [...d.pos], to: d.to && [...d.to], dir: d.dir && [...d.dir] } }); },
+     addField(f) { const id = ++nField; fields.set(id, { ...f, pos: [...f.pos] }); cmds.push({ c: 'field', id, f: fields.get(id)! }); return id; },
+     updateField(id, p) { const f = fields.get(id); if (!f) return; Object.assign(f, p); if (p.pos) f.pos = [...p.pos]; cmds.push({ c: 'field', id, f: { ...f } }); },
+diff --git src/destruction/sim/warm.ts src/destruction/sim/warm.ts
+index 8970d67..28fcefb 100644
+--- src/destruction/sim/warm.ts
++++ src/destruction/sim/warm.ts
+@@ -7,7 +7,9 @@ const kerb = () => { const n = 160, y = new Int16Array(n * n); for (let j = 0; j
+ /** 第一次倒楼会撞上脚本和 wasm 的即时编译，单步要几百毫秒。加载时在另一个世界里把整栋楼真的塌完、抓一把、再倒回去，
+  *  反复到单步时间不再变快为止（最多 limit 毫秒）。返回这台机器带一个活动块要几毫秒，据此定同时在动的上限。
+  *  事件队列和正式世界共用，但两边都是一步一清，只要不夹在一步中间跑就没事 */
+-export function warmUp(R: typeof RAPIER, def: AssetDef, limit = 7000) {
++export interface Warmed { per: number; rounds: number; ms: number }
++/** 一遍一遍地塌，每塌完一遍停一下：别的都载完了、只等它时，物理线程就不再塌下一遍 */
++export function* warmRounds(R: typeof RAPIER, def: AssetDef, limit = 7000): Generator<Warmed, Warmed> {
+   const t0 = performance.now(); let last = 1e9, per = 0, rounds = 0;
+   while (rounds < 5 && performance.now() - t0 < limit * 0.7) {
+     const w = new Sim(R, 1400, 3 + rounds); w.push({ c: 'asset', id: 0, def }); w.push({ c: 'spawn', asset: 0, id: 0, base: 0, pos: [0, 0, 0], yaw: 0, fixed: false }); w.push(kerb()); w.push({ c: 'static', boxes: [[-14, 0], [14, 0.3], [0, 0.7]].map(([x, yaw], i) => ({ pos: [x, 5, i === 2 ? -16 : 0] as V3, half: [3, 5, 3] as V3, yaw })) }); w.start(0);
+@@ -15,6 +17,8 @@ export function warmUp(R: typeof RAPIER, def: AssetDef, limit = 7000) {
+     const go = (k: number, count = false) => { for (let i = 0; i < k && performance.now() - t0 < limit; i++) { const c = w.advance(1 / 60); w.give(w.snapshot().buf); if (count && w.s.act.length > 150) { sum += c; act += w.s.act.length; n++; } } };
+     hit(b.max[2]); go(4); if (rounds % 2 === 0) { hit((b.min[2] + b.max[2]) / 2); hit(b.min[2]); } go(170, true); w.push({ c: 'field', id: 1, f: { type: 'attract', pos: [0, 8, b.max[2] + 6], radius: 16, strength: 30 } }); go(16); for (let t = w.s.t; t > 0.05 && performance.now() - t0 < limit; t -= 0.1) { w.rewindTo(t); w.give(w.snapshot().buf); } go(3); w.free(); rounds++;
+     if (n) { const p = sum / act; per = p; if (p > last * 0.9) break; last = p; }
++    yield { per, rounds, ms: Math.round(performance.now() - t0) };
+   }
+   return { per, rounds, ms: Math.round(performance.now() - t0) };
+ }
++export function warmUp(R: typeof RAPIER, def: AssetDef, limit = 7000): Warmed { const g = warmRounds(R, def, limit); for (;;) { const s = g.next(); if (s.done) return s.value; } }
+diff --git src/destruction/view.ts src/destruction/view.ts
+index adbda31..bd6ed6f 100644
+--- src/destruction/view.ts
++++ src/destruction/view.ts
+@@ -3,6 +3,9 @@ import * as THREE from 'three';
+ import { K, HIDDEN, MAX_BODIES, REST, SINGLE, STRIDE, type Snap } from './defs';
+ import { merge, type Loaded } from './asset';
+ import { PartBatch } from './batch';
++import { cellsOf } from '../load/cells';
++import { dst, type Shared } from '../load/geo';
++import { pool } from '../load/pool';
+ import { obbExt, pmul, qrot, qrotInv } from './sim/math';
+ import { Marks } from './marks';
+ import { rooms, wrap, DENTS, dentData, dentTex } from './skin';
+@@ -27,19 +30,33 @@ export class View {
+ 
+   constructor(scene: THREE.Scene, opaque: THREE.Material, glass: THREE.Material, eye: THREE.Camera, gpu: THREE.WebGLRenderer | null = null, /** 整个街区：几何缓冲一次开够，省得加载时反复搬 */ full = false) {
+     const so = wrap(opaque, true), sg = wrap(glass, false); this.batch = { opaque: new PartBatch(14336, full ? 5800000 : 700000, full ? 9200000 : 1200000, so.mat), glass: new PartBatch(3072, 72000, 120000, sg.mat) }; so.use(this.batch.opaque.inst); sg.use(this.batch.glass.inst); this.batch.opaque.castShadow = this.batch.opaque.receiveShadow = true; this.batch.glass.receiveShadow = true; this.batch.opaque.eye = this.batch.glass.eye = eye; this.batch.opaque.useGpu(gpu); this.batch.glass.useGpu(gpu); this.batch.opaque.name = 'city-opaque'; this.batch.glass.name = 'city-glass'; scene.add(this.batch.opaque, this.batch.glass);
++    if (full) { const sab = pool().shared, o = [this.batch.opaque.adopt(sab), this.batch.glass.adopt(sab)] as [Shared, Shared]; if (sab) this.shared = o; this.open = true; }
+   }
+   private prep(L: Loaded): AssetGpu {
+-    let g = this.gpu.get(L); if (g) return g; const { json, geo, def } = L, names = Object.keys(json.protos), ids = new Map<string, number>(), isGlass = names.map(n => json.protos[n].mat === 'glass' || json.protos[n].kind === 'glass');
+-    const id = (n: string, gl: boolean, lod?: string) => { let i = ids.get(n); if (i === undefined) ids.set(n, i = this.batch[gl ? 'glass' : 'opaque'].put(geo.get(n)!, lod ? geo.get(lod) : null)); return i; }, far = (p: Loaded['json']['protos'][string]) => (p.lod && geo.has(p.lod) ? p.lod : p.mesh);
+-    const top = Math.max(...json.pieces.map(p => (p.floor >= 100 ? 0 : p.floor))), E = new Float64Array(3), big = json.pieces.length > 200, sx = json.size[0] / 2 - 0.3, sz = json.size[2] / 2 - 0.3;
+-    /** 屋里的件：窗是不透明的假室内，外皮完好时根本看不见。大楼资产自己标了（楼层加 100），杂居楼按离外墙多远算；一层店面看得进去，屋顶露天，都不算 */
+-    const inside = (i: number) => { const p = json.pieces[i]; if (p.floor >= 100) return true; const k = def.pieces[i * 9], h = def.protos[k].half, o = i * 9 + 1; if (!big || isGlass[k] || p.floor < 1 || p.floor >= top || def.protos[k].kind === K.slab || def.protos[k].kind === K.stair) return false; obbExt(E, def.pieces as unknown as Float64Array, o + 3, h[0], h[1], h[2]); return Math.abs(def.pieces[o]) + E[0] < sx && Math.abs(def.pieces[o + 2]) + E[2] < sz; };
+-    const nP = json.pieces.length, piece = new Int32Array(nP), pieceGlass = new Uint8Array(nP), cellOf = new Int32Array(nP).fill(-1), byFloor = new Map<number, number[]>(), chunk = names.map((n, k) => new Int32Array(json.protos[n].chunks.map(c => id(c.mesh, isGlass[k]))));
+-    for (let i = 0; i < nP; i++) { const k = def.pieces[i * 9]; piece[i] = id(json.protos[names[k]].mesh, isGlass[k], json.protos[names[k]].lod); pieceGlass[i] = isGlass[k] ? 1 : 0; { const f = json.pieces[i].floor * 4 + (inside(i) ? 2 : 0) + (isGlass[k] ? 1 : 0); // 玻璃和实体各自并，屋里的另并
+- if (!byFloor.has(f)) byFloor.set(f, []); byFloor.get(f)!.push(i); } }
+-    const cells: AssetGpu['cells'] = []; for (const [floor, list] of byFloor) { if (list.length < 2) continue; const gl = floor & 1, join = (f: (p: Loaded['json']['protos'][string]) => string) => merge(list.map(i => ({ g: geo.get(f(json.protos[json.pieces[i].p]))!, t: def.pieces.subarray(i * 9 + 1, i * 9 + 8) }))), m = join(p => p.mesh), low = list.some(i => far(json.protos[json.pieces[i].p]) !== json.protos[json.pieces[i].p].mesh) ? join(far) : null; for (const i of list) cellOf[i] = cells.length; cells.push({ geo: this.batch[gl ? 'glass' : 'opaque'].put(m, low), floor: (floor >> 2) % 100, inner: (floor & 2) > 0 }); }
++    let g = this.gpu.get(L); if (g) return g; const { json, geo, def, pack } = L, C = pack?.cells ?? cellsOf(json, def), { names, glass: isGlass } = C, ids = new Map<string, number>(), far = (p: Loaded['json']['protos'][string]) => (p.lod && (pack ? pack.shapes[p.lod] : geo.has(p.lod)) ? p.lod : p.mesh);
++    // 有包：这里只分位置，记下“哪个形状搬到哪”，填内容是载入线程的事。没有包：照旧当场拷
++    const B = (gl: boolean) => this.batch[gl ? 'glass' : 'opaque'], from = [this.batch.opaque, this.batch.glass].map(b => [b.inner._nextVertexStart, b.inner._nextIndexStart]), copies: number[] = [], lays: number[] = [], at: number[] = [];
++    const one = (n: string, gl: boolean) => { const s = pack!.shapes[n], b = B(gl), i = b.room(s[1], s[3], s, 4), f = b.inner._geometryInfo[i] as unknown as { vertexStart: number; start: number }; copies.push(gl ? 1 : 0, s[0], s[1], s[2], s[3], f.vertexStart, f.start); return i; };
++    const id = (n: string, gl: boolean, lod?: string) => { let i = ids.get(n); if (i === undefined) { if (pack) { i = one(n, gl); if (lod && pack.shapes[lod]) B(gl).stand(i, one(lod, gl)); } else i = B(gl).put(geo.get(n)!, lod ? geo.get(lod) : null); ids.set(n, i); } return i; };
++    const nP = json.pieces.length, piece = new Int32Array(nP), pieceGlass = new Uint8Array(nP), cellOf = new Int32Array(nP).fill(-1), chunk = names.map((n, k) => new Int32Array(json.protos[n].chunks.map(c => id(c.mesh, isGlass[k]))));
++    for (let i = 0; i < nP; i++) { const k = def.pieces[i * 9]; piece[i] = id(json.protos[names[k]].mesh, isGlass[k], json.protos[names[k]].lod); pieceGlass[i] = isGlass[k] ? 1 : 0; }
++    // 玻璃和实体各自并，屋里的另并
++    const cells: AssetGpu['cells'] = []; for (const [floor, list] of C.floors) {
++      if (list.length < 2) continue; const gl = (floor & 1) > 0, b = B(gl), full = (p: Loaded['json']['protos'][string]) => p.mesh, low = list.some(i => far(json.protos[json.pieces[i].p]) !== json.protos[json.pieces[i].p].mesh); let cell: number;
++      if (pack) {
++        const join = (f: typeof far, s: number) => { let nv = 0, ni = 0; for (const i of list) { const q = pack.shapes[f(json.protos[json.pieces[i].p])]; nv += q[1]; ni += q[3]; } const r = b.room(nv, ni, pack.balls[floor], s), o = b.inner._geometryInfo[r] as unknown as { vertexStart: number; start: number }; let v = o.vertexStart, x = o.start; for (const i of list) { const q = pack.shapes[f(json.protos[json.pieces[i].p])]; lays.push(gl ? 1 : 0, q[0], q[1], q[2], q[3], v, x); for (let k = 1; k < 8; k++) at.push(def.pieces[i * 9 + k]); v += q[1]; x += q[3]; } return r; };
++        cell = join(full, 0); if (low) b.stand(cell, join(far, 4));
++      } else { const join = (f: typeof far) => merge(list.map(i => ({ g: geo.get(f(json.protos[json.pieces[i].p]))!, t: def.pieces.subarray(i * 9 + 1, i * 9 + 8) }))); cell = b.put(join(full), low ? join(far) : null); }
++      for (const i of list) cellOf[i] = cells.length; cells.push({ geo: cell, floor: (floor >> 2) % 100, inner: (floor & 2) > 0 });
++    }
++    if (pack) { const span = [this.batch.opaque, this.batch.glass].map((b, i) => [from[i][0], b.inner._nextVertexStart - from[i][0], from[i][1], b.inner._nextIndexStart - from[i][1]]) as [number[], number[]], sab = this.shared;
++      this.jobs.push(pool().run<'geo'>({ k: 'geo', url: pack.url, nv: pack.nv, ni: pack.ni, copies: Int32Array.from(copies), lays: Int32Array.from(lays), at: Float32Array.from(at), span, sab }).then(own => own.forEach((o, i) => { if (o) (i ? this.batch.glass : this.batch.opaque).fill(dst(o, span[i][1], span[i][3], span[i][0], span[i][2])); }))); }
+     g = { L, piece, chunk, pieceGlass, cells, cellOf }; this.gpu.set(L, g); return g;
+   }
++  /** 载入线程还在填的几何 */ private jobs: Promise<void>[] = []; private shared: [Shared, Shared] | undefined;
++  /** 都填好了才许画第一帧 */
++  async filled() { while (this.jobs.length) await Promise.all(this.jobs.splice(0)); if (this.open) { this.open = false; this.batch.opaque.trim(); this.batch.glass.trim(); } }
++  private open = false;
+   count(L: Loaded) { let n = L.json.pieces.length; for (const p of L.json.pieces) n += L.json.protos[p.p].chunks.length; return n; }
+   private grow(n: number) {
+     if (n <= this.owner.length) return; const cap = Math.max(n, this.owner.length * 2, 8192), o = this as unknown as Record<string, Float64Array>, g = (k: string, C: new (n: number) => { set(a: never): void }, w = 1) => { const a = new C(cap * w); a.set(o[k] as never); o[k] = a as never; };
+diff --git src/destruction/worker.ts src/destruction/worker.ts
+index cc9cdc2..7c57e36 100644
+--- src/destruction/worker.ts
++++ src/destruction/worker.ts
+@@ -4,10 +4,11 @@ import RAPIER from '@dimforge/rapier3d-simd-compat';
+ import { type AssetDef, type FromWorker, type ToWorker } from './defs';
+ import { Sim } from './sim/sim';
+ import { mix } from './sim/state';
+-import { warmUp } from './sim/warm';
++import { warmRounds } from './sim/warm';
+ 
+ let sim: Sim | null = null, target = 0, rew = false, det = false, h = 1 / 60, slow = 0, fast = 0, queued = false, said = 0, /** 这台机器带一个活动块大约几毫秒 */ unit = 0.012; const syncs: number[] = []; /** 弱机器：算完一步歇一会儿，把核让给画面，忙的时候物理慢一点 */ let free = 0; /** 最近一步从开始到下一步开始隔多久（毫秒，含歇的） */ let pace = 0;
+ /** 只有两三个核的机器：物理线程和主线程、显卡进程抢核，预热时量的数字到真画面里要翻几倍 */ const weak = (navigator.hardwareConcurrency || 8) <= 4;
++/** 线程一起来就编译，不等主线程说话 */ const wasm = RAPIER.init();
+ const port = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+ const chan = new MessageChannel(); chan.port1.onmessage = () => { queued = false; pump(); };
+ const later = () => { if (!queued) { queued = true; chan.port2.postMessage(0); } };
+@@ -32,15 +33,16 @@ function pump() {
+   for (const id of syncs.splice(0)) port.postMessage({ k: 'sync', id });
+ }
+ /** 预热只为了快，出错也不能挡住正事。顺便量出这台机器带一个活动块要多久，定同时在动的上限：高峰时一步控制在 11 毫秒左右 */
+-function warm(def: AssetDef) { let r = { per: 0, ms: 0 }; try { r = warmUp(RAPIER, def); if (weak) { r.per *= 3; mix.v = 65; } if (r.per) unit = r.per * 1.3; if (r.per > 0 && sim) { sim.s.budget = sim.budget0 = Math.max(160, Math.min(sim.s.maxBodies * 0.55, 11 / r.per)); if (r.per * 300 > 14) h = 1 / 30; } } catch (e) { console.warn('物理预热没跑完：' + String(e)); } port.postMessage({ k: 'warm', per: r.per, ms: r.ms }); }
++/** 主线程别的都载完了，只等预热 */ let hurry = false; const turn = () => new Promise<void>(r => setTimeout(r, 0));
++async function warm(def: AssetDef) { let r = { per: 0, ms: 0 }; try { for (const g = warmRounds(RAPIER, def); ;) { const s = g.next(); r = s.value; if (s.done) break; await turn(); /* 让一下，收话 */ if (hurry && !weak && s.value.rounds > 1) break; } if (weak) { r.per *= 3; mix.v = 65; } if (r.per) unit = r.per * 1.3; if (r.per > 0 && sim) { sim.s.budget = sim.budget0 = Math.max(160, Math.min(sim.s.maxBodies * 0.55, 11 / r.per)); if (r.per * 300 > 14) h = 1 / 30; } } catch (e) { console.warn('物理预热没跑完：' + String(e)); } port.postMessage({ k: 'warm', per: r.per, ms: r.ms }); }
+ const wait: ToWorker[] = [];
+ function on(m: ToWorker) {
+   if (!sim) { if (m.k !== 'init') wait.push(m); return; }
+   if (m.k === 'buf') sim.give(m.b);
+   else if (m.k === 'frame') { sim.start(m.now); sim.s.eye[0] = m.eye[0]; sim.s.eye[1] = m.eye[1]; sim.s.eye[2] = m.eye[2]; if (m.look) sim.s.look = m.look; target = m.now; rew = m.rewinding; det = m.det; try { for (const c of m.cmds) sim.push(c); } catch (e) { port.postMessage({ k: 'error', msg: String((e as Error)?.stack ?? e) }); } if (det) pump(); else later(); }
+-  else if (m.k === 'warm') warm(m.def);
++  else if (m.k === 'warm') void warm(m.def); else if (m.k === 'hurry') hurry = true;
+   else if (m.k === 'sync') { syncs.push(m.id); det = true; pump(); }
+ }
+ port.onmessage = async e => {
+-  if (e.data.k === 'init') { const m = e.data; await RAPIER.init(); sim = new Sim(RAPIER, m.maxBodies, m.seed); if (m.log) sim.marks = []; port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);
++  if (e.data.k === 'init') { const m = e.data; await wasm; sim = new Sim(RAPIER, m.maxBodies, m.seed); if (m.log) sim.marks = []; port.postMessage({ k: 'ready' }); for (const w of wait.splice(0)) on(w); } else on(e.data);
+ };
+diff --git src/fx/index.ts src/fx/index.ts
+index 14250cb..43b2f39 100644
+--- src/fx/index.ts
++++ src/fx/index.ts
+@@ -3,6 +3,7 @@ import * as THREE from 'three';
+ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+ import type { Ctx, Fx, FxHandle, FxKind, FxParams, MatKind, V3 } from '../core/contracts';
+ import { Sprites, STRIDE } from './sprites';
++import { pool as loaders } from '../load/pool';
+ import { Bits, SLOTS } from './bits';
+ import { Bolts, Cracks, Crystals, Shards } from './ribbon';
+ import { U } from '../render/shared';
+@@ -107,11 +108,15 @@ export function create(ctx: Ctx): Fx {
+   /** 倒流：结束时刻又在 now 之后的，搬回来接着播 */
+   function revive(now: number, all = false) { for (let n = past.length - 1; n >= 0; n--) { const i = past[n]; if (!all && over(i) < now - 1) break; if (over(i) > now) { past.splice(n, 1); list.push(i); } } }
+ 
++  /** 下载、解压、抠通道都在载入线程里，从创建时就开始；传显卡等到 init */
++  const base = 'assets/fx/', bc7 = !!(ctx.render.renderer.getContext() as WebGL2RenderingContext).getExtension('EXT_texture_compression_bptc'), quiet = <T>(p: Promise<T>) => { p.catch(() => 0); return p; };
++  const early = { meta: fetch(base + 'atlas.json').then(r => r.json()) as Promise<{ layers: LayerMeta[] }>, atlas: bc7 ? quiet(Promise.all(['a', 'b'].map(n => loaders().run<'ktx'>({ k: 'ktx', url: `${base}${n}.bc7.ktx2` })))) : Promise.reject(new Error('显卡不认 BC7')), mv: quiet(loaders().run<'rg'>({ k: 'rg', url: base + 'mv.webp' })) }; quiet(early.atlas);
+   async function load() {
+-    const base = 'assets/fx/', meta = await (await fetch(base + 'atlas.json')).json() as { layers: LayerMeta[] }, ktx = new KTX2Loader().detectSupport(ctx.render.renderer);
+-    const [A, B, img] = await Promise.all([ktx.loadAsync(base + 'a.ktx2'), ktx.loadAsync(base + 'b.ktx2'), fetch(base + 'mv.webp').then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))]); ktx.dispose();
++    const meta = await early.meta, tex = (m: { w: number; h: number; layers: number; mips: { data: Uint8Array; width: number; height: number }[] }) => new THREE.CompressedArrayTexture(m.mips as never, m.w, m.h, m.layers, THREE.RGBA_BPTC_Format as never, THREE.UnsignedByteType);
++    // 打包时转好的 BC7；没有这份文件或显卡不认，就照旧现场转码
++    const old = async () => { const k = new KTX2Loader().detectSupport(ctx.render.renderer), r = await Promise.all([k.loadAsync(base + 'a.ktx2'), k.loadAsync(base + 'b.ktx2')]); k.dispose(); return r; }, [[A, B], mv] = await Promise.all([early.atlas.then(m => m.map(tex)).catch(e => { console.warn('特效贴图现场转码：' + e); return old(); }), early.mv]);
+     for (const t of [A, B]) { t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 1; t.needsUpdate = true; }
+-    const c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, img.width, img.height).data, n = meta.layers.length, w = img.width, h = img.height / n, rg = new Uint8Array(w * h * n * 2); for (let i = 0; i < w * h * n; i++) { rg[i * 2] = px[i * 4]; rg[i * 2 + 1] = px[i * 4 + 1]; }
++    const n = meta.layers.length, w = mv.w, h = mv.h / n, rg = mv.data;
+     const M = new THREE.DataArrayTexture(rg, w, h, n); M.format = THREE.RGFormat; M.type = THREE.UnsignedByteType; M.minFilter = M.magFilter = THREE.LinearFilter; M.unpackAlignment = 1; M.needsUpdate = true;
+     sp.u.tA.value = A; sp.u.tB.value = B; sp.u.tM.value = M; E.layers = meta.layers; meta.layers.forEach((l, i) => { E.id[l.name] = i; sp.u.uMv.value[i].set(l.mv[0], l.mv[1]); }); for (const t of [A, B, M]) ctx.render.renderer.initTexture(t);
+   }
+@@ -140,15 +145,16 @@ export function create(ctx: Ctx): Fx {
+   const self: Fx = {
+     name: 'fx',
+     async init() {
+-      const R = ctx.render; R.fxScene.add(sp.mesh, sp.haze, bits.streak, bits.oStreak); // 光点放特效层：主画面里一两个像素的亮点会被 TAA 当噪声抹掉。排序和剔除放到真正画之前做：那时机位才是最终的
++      const R = ctx.render, baked = (R as { baked?: Promise<unknown> }).baked; R.fxScene.add(sp.mesh, sp.haze, bits.streak, bits.oStreak); // 光点放特效层：主画面里一两个像素的亮点会被 TAA 当噪声抹掉。排序和剔除放到真正画之前做：那时机位才是最终的
+       R.fxScene.onBeforeRender = (_r, _s, c) => { const a = performance.now(), main = c === R.camera; sp.end(c, main ? budget : budget * .3, main); sp.haze.visible = main && sp.h.uHn.value > 0; cost.sort = cost.sort * .9 + (performance.now() - a) * .1; if (main) { cost.sprites = sp.drawn; cost.coverage = sp.coverage; cost.haze = sp.h.uHn.value; } }; R.scene.add(...solid);
+       // 几何原点都在世界原点，别让俯视高度图、环境图、水面反射把没展开的几何画进去：单独一层，只给主相机看
+       R.camera.layers.enable(2); for (const m of all) if (m !== rock.mesh && m !== sp.mesh && m !== sp.haze) { m.layers.set(2); m.userData.reflect = false; }
+       sp.mesh.onBeforeRender = sp.haze.onBeforeRender = (r, _s, _c, _g, m) => { const t = r.getRenderTarget(), w = t ? t.width : r.domElement.width, h = t ? t.height : r.domElement.height, v = sp.u.uRes.value; if (v.x !== w || v.y !== h) { v.set(w, h); (m as THREE.RawShaderMaterial).uniformsNeedUpdate = true; } };
+       // 翘起的路面板要接着斑马线：路面材质编译时顺手记下它的标线贴图（只读，不改它的着色器）
+       R.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (!m || m.name !== 'ground') return; const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f.call(m, s, r); const t = s.uniforms.uMark?.value as THREE.Texture | undefined; if (t) { cracks.u.uMark.value = t; cracks.u.uMarkOn.value = 1; } }; });
+-      try { await load(); ready = true; } catch (e) { console.error('特效图集没加载成：' + e); ready = true; } listen(); rehearse();
+-      const v = all.map(m => m.visible); all.forEach(m => m.visible = true); await Promise.all([R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]).catch(() => 0); all.forEach((m, i) => m.visible = v[i]);
++      try { await Promise.all([load(), baked]); /* 环境图先就位再编译，不然同一个着色器编两遍 */ ready = true; } catch (e) { console.error('特效图集没加载成：' + e); ready = true; } listen(); rehearse();
++      const v = all.map(m => m.visible); all.forEach(m => m.visible = true); // 真画的时候都画进缓冲，颜色空间是线性的；目标空着时编出来的是直接上屏的那一版，一个也用不上，第一帧又得停下来重编一遍
++      const at = R.renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); R.renderer.setRenderTarget(rt); const made = [R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]; R.renderer.setRenderTarget(at); rt.dispose(); await Promise.all(made).catch(() => 0); all.forEach((m, i) => m.visible = v[i]);
+     },
+     spawn(kind, p) { if (!DEFS[kind]) return { set() {}, stop() {}, alive: false }; const dup = p.seed === undefined && (kind === 'fireball' || kind === 'lightningBolt' || kind === 'dustSurge') ? near(kind, kind === 'lightningBolt' && p.to ? p.to : p.pos, Math.max(p.radius * .4, .5), .06) : null; return handle(dup ?? make(kind, p)); },
+     update() { E.now = ctx.time.now; if (!ctx.time.rewinding) flush(); },
+diff --git src/main.ts src/main.ts
+index fadc61b..5441661 100644
+--- src/main.ts
++++ src/main.ts
+@@ -3,7 +3,8 @@ import type { Ctx, System, Render, Destruction, Fx, Lights, Player, Audio3, Qual
+ import { createBus, mulberry } from './core/bus';
+ import { createInput } from './core/input';
+ import { create as createRender } from './render';
+-import { create as createDestruction, rehearse } from './destruction';
++import { create as createDestruction, rehearse, spark } from './destruction';
++import { heads } from './load/heads';
+ import { create as createLights } from './render/lights';
+ import { create as createFx } from './fx';
+ import { create as createPlayer } from './character';
+@@ -13,12 +14,15 @@ import { create as createAudio } from './audio';
+ import { create as createUi } from './ui';
+ import { createBoot } from './ui/boot';
+ import { saved } from './ui/settings';
++import { pool as loaders } from './load/pool';
+ import { createKick } from './ui/kick';
+ import { createClear } from './ui/clear';
+ 
+ const params = new URLSearchParams(location.search), app = document.getElementById('app')!;
+ // 测试（?test=1）不出加载画面、不用点击、不锁鼠标、不排练塌楼；&intro=1 走真人那套，&warm=1 只加排练
+ const test = params.has('test'), human = !test || params.has('intro'), boot = createBoot();
++// 检查显卡要停下来等半秒，先把线程都叫起来干活
++if (!params.has('scene')) spark(), loaders(), void heads();
+ if (!await boot.check()) await new Promise(() => {});
+ const level = (params.get('q') ?? (test || saved.q === 'auto' ? 'high' : saved.q)) as Quality['level'];
+ const quality: Quality = { level, auto: !params.has('q') && !test && saved.q === 'auto', scale: 1, shadows: level === 'low' ? 1024 : 2048, fxScale: level === 'high' ? 0.5 : 0.35, maxBodies: level === 'low' ? 500 : level === 'medium' ? 900 : 1400, reflections: level !== 'low', ao: level !== 'low' };
+@@ -68,6 +72,9 @@ const game = {
+ };
+ (window as unknown as { __game: typeof game }).__game = game;
+ 
++/** 排练塌多少帧（一帧三十分之一秒）。核多的机器后台编译跟得上，六十帧就够热了；核少的照旧 */ const ROLL = (navigator.hardwareConcurrency || 4) >= 8 ? 60 : 100;
++/** 排练用的步进：画这一帧的时候物理算下一帧，只等上一帧的结果。两边不再一人干活一人等 */
++let held: Promise<void> = Promise.resolve(); async function roll(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { frame(dt); const p = ctx.destruction.sync?.() ?? Promise.resolve(); drill?.next(); await held; held = p; } } let drill: Iterator<void> | undefined;
+ const scenes = import.meta.glob('./debug/scenes/*.ts'), name = params.get('scene'), sc = name && scenes[`./debug/scenes/${name}.ts`];
+ export type Game = typeof game;
+ 
+@@ -76,16 +83,21 @@ addEventListener('resize', () => { redraw = true; });
+ ctx.render.renderer.domElement.addEventListener('webglcontextlost', () => { dead = true; if (document.pointerLockElement) document.exitPointerLock(); boot.fail('显卡重置了画面', '多半是显卡驱动重启、电脑刚睡醒，或者显存不够了。重新载入就好，这一局从头来。'); });
+ 
+ try {
+-  // 材质烘焙和特效着色器的后台编译互不相干，叠着做。两核机器上平均快三秒左右，和每次的波动差不多大
+-  let baking: unknown; for (const s of systems) { if (s === ctx.fx) { boot.stage('render'); baking = ctx.render.init?.(ctx); } if (s === ctx.render) continue; boot.stage(s.name); await s.init?.(ctx); } await baking;
++  // 谁也不等谁的一起开始：材质烘焙、角色、声音清单和街区叠着做，下载和解包都在载入线程里。特效要等街区进了场景、环境图就位再编译着色器
++  const R = ctx.render as Render & { baked?: Promise<unknown> }, go = (s: System) => Promise.resolve(s.init?.(ctx)), side: Promise<unknown>[] = [], late = new Set<System>([ctx.fx, R]), own = new Set<System>([ctx.destruction]);
++  boot.stage('player'); R.baked = go(R); R.baked.catch(() => 0); for (const s of systems) if (own.has(s)) { boot.stage(s.name); await go(s); }
++  for (const s of systems) if (!late.has(s) && !own.has(s) && s.name !== 'city') side.push(go(s)); for (const p of side) p.catch(() => 0);
++  for (const s of systems) if (s.name === 'city') { boot.stage('city'); await go(s); } boot.stage('fx'); await go(ctx.fx); await Promise.all([...side, R.baked]); boot.stage('ui'); await ctx.destruction.filled?.();
+   // 调试场景：src/debug/scenes/<名字>.ts，默认导出 async (ctx, game) => void，在各系统 init 之后执行
+   if (name && name !== 'game' && !sc) console.error('没有这个调试场景：' + name);
+   if (sc) await ((await sc()) as { default: (c: Ctx, g: typeof game) => Promise<void> }).default(ctx, game);
+   else clear.survey(), (ctx.player as Player & { warp?(p: V3, yaw: number, pitch: number): void }).warp?.(START.pos, START.yaw, START.pitch);
+   const auto = quality.auto; quality.auto = false;
++  const roll1 = !sc && (human || params.has('warm')) && !params.has('cold'), P = ctx.player as Player & { later?: boolean; drill?(): Iterator<void> }; if (roll1) P.later = true;
+   boot.stage('first'); if (human && !sc) { await breath(); for (let i = 0; i < 4; i++) { frame(1 / 60); await breath(); } } else frame(1 / 60);
+   // 在加载画面后面真塌一次楼再复原，第一次塌楼就不会一顿一顿的
+-  if (!sc && (human || params.has('warm')) && !params.has('cold')) { boot.stage('rehearse'); await rehearse(ctx, game.step); }
++  if (roll1) { boot.stage('rehearse'); await ctx.destruction.hot?.(); drill = P.drill?.(); await rehearse(ctx, roll, +(params.get('roll') ?? ROLL)); await held; while (drill && !drill.next().done); drill = undefined; } else await ctx.destruction.hot?.();
++  loaders().close();
+   // 加载和排练时的帧时间不算数，进了游戏再让自动画质看表，不然一开局就被降到低档
+   setTimeout(() => { quality.auto = auto && saved.q === 'auto'; }, 1500);
+   boot.ready(); if (test) console.log('@载入 ' + JSON.stringify(boot.times));
+diff --git src/render/index.ts src/render/index.ts
+index 3bf3178..297ff1e 100644
+--- src/render/index.ts
++++ src/render/index.ts
+@@ -9,7 +9,7 @@
+ import * as THREE from 'three';
+ import type { Ctx, Render, V3 } from '../core/contracts';
+ import { U, GRID, CELL, MAXD, OCT, OCOLS, OROWS, decalData, gridData, decalTex, gridTex, SKY } from './shared';
+-import { Baker, loadCity, image, type LayerInfo } from './texload';
++import { Baker, loadCity, pixels, type LayerInfo } from './texload';
+ import { installStandardPatch, makeCityMaterial } from './material';
+ import { buildLights, clearLights, gridDirty, hero, glow, cube, slotPos, rowDirty, rowDone } from './lights';
+ import { shareUniforms, touch } from './shareu';
+@@ -27,7 +27,7 @@ type Cam = { pos: V3; look: V3; fov?: number } | null;
+ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[]; tune: Record<string, number>; refreshSkyVis(): void; resetLights(): void } {
+   installStandardPatch();
+   // 下载和解码从创建时就开始，和别的模块的加载并行
+-  const infoP = fetch('assets/mat/layers.json').then(r => r.json()) as Promise<LayerInfo[]>, early = Promise.all([image('assets/env/sky.avif'), fetch('assets/env/sky.json').then(r => r.json()), image('assets/mat/decals.avif')]), cityP = loadCity(infoP);
++  const infoP = fetch('assets/mat/layers.json').then(r => r.json()) as Promise<LayerInfo[]>, early = Promise.all([pixels('assets/env/sky.avif'), fetch('assets/env/sky.json').then(r => r.json()), pixels('assets/mat/decals.avif')]), cityP = loadCity(infoP);
+   const Q = ctx.quality, renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false }), scene = new THREE.Scene(), fxScene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .1, 1500);
+   const gl = renderer.getContext() as WebGL2RenderingContext, _t = Raw.track(gl), gpu = new GpuTimer(gl), auto = new AutoQuality(Q), prof = ctx.params.has('prof');
+   renderer.info.autoReset = false; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; scene.matrixWorldAutoUpdate = false; renderer.setPixelRatio(1);
+diff --git src/render/texload.ts src/render/texload.ts
+index 72a72b4..971e07b 100644
+--- src/render/texload.ts
++++ src/render/texload.ts
+@@ -1,6 +1,7 @@
+ // 贴图加载：下载的是小体积的 AVIF/PNG，加载时在显卡上压成 BC7 / BC5 / BC4（省 4 到 8 倍显存），所以下载小、显存也省。
+ // 没有 BPTC/RGTC 扩展的机器退回未压缩格式。
+ import * as THREE from 'three';
++import { pool } from '../load/pool';
+ 
+ const VS = `#version 300 es
+ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }`;
+@@ -37,22 +38,26 @@ export type Kind = 'bc7srgb' | 'bc7' | 'bc5' | 'bc4';
+ export class Baker {
+   gl: WebGL2RenderingContext; bptc: { COMPRESSED_RGBA_BPTC_UNORM_EXT: number; COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT: number } | null; rgtc: unknown; aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null; bytes = 0;
+   private prog = new Map<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }>(); private fbo: WebGLFramebuffer; private vao: WebGLVertexArrayObject; private rt = new Map<number, WebGLTexture>(); private buf = new Uint32Array(0);
++  private two = false; private pbo: WebGLBuffer; /** 网址加 ?cpubc 走老路（读回处理器再传），核对用 */ direct = !new URLSearchParams(location.search).has('cpubc');
+   constructor(private r: THREE.WebGLRenderer) {
+     const g = this.gl = r.getContext() as WebGL2RenderingContext; this.bptc = g.getExtension('EXT_texture_compression_bptc') as never; this.rgtc = g.getExtension('EXT_texture_compression_rgtc'); if (new URLSearchParams(location.search).has('nobc')) this.bptc = this.rgtc = null; // 测试退路用
+     this.aniso = g.getExtension('EXT_texture_filter_anisotropic') as never;
+-    g.getExtension('EXT_color_buffer_float'); this.fbo = g.createFramebuffer()!; this.vao = g.createVertexArray()!;
++    g.getExtension('EXT_color_buffer_float'); this.fbo = g.createFramebuffer()!; this.vao = g.createVertexArray()!; this.pbo = g.createBuffer()!; { /* 两通道的画布能不能按两通道拷出来：问一次就要停下来等一次显卡进程，趁现在它闲着先问好 */ const t = g.createTexture()!; g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.RG32UI, 4, 4); g.bindFramebuffer(g.FRAMEBUFFER, this.fbo); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); this.two = g.getParameter(g.IMPLEMENTATION_COLOR_READ_FORMAT) === g.RG_INTEGER && g.getParameter(g.IMPLEMENTATION_COLOR_READ_TYPE) === g.UNSIGNED_INT; g.bindFramebuffer(g.FRAMEBUFFER, null); g.bindTexture(g.TEXTURE_2D, null); g.deleteTexture(t); } this.start('prep', PREP); if (this.bptc) this.start('bc7', BC7); if (this.rgtc) this.start('bc5', BC5);
+   }
++  /** 先交出去编，用的时候才问结果：一问就得停下来等 */
++  private early = new Map<string, WebGLProgram>();
++  start(name: string, fs: string) { const g = this.gl, p = g.createProgram()!; for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, fs]] as [number, string][]) { const sh = g.createShader(t)!; g.shaderSource(sh, s); g.compileShader(sh); g.attachShader(p, sh); } g.linkProgram(p); this.early.set(name, p); return p; }
+   private use(name: string, fs: string) {
+     const g = this.gl; let e = this.prog.get(name);
+-    if (!e) { const p = g.createProgram()!; for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, fs]] as [number, string][]) { const sh = g.createShader(t)!; g.shaderSource(sh, s); g.compileShader(sh); g.attachShader(p, sh); } g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(name + ' ' + g.getAttachedShaders(p)!.map(s => g.getShaderInfoLog(s)).join(' ')); const c = new Map<string, WebGLUniformLocation | null>(); e = { p, u: n => { if (!c.has(n)) c.set(n, g.getUniformLocation(p, n)); return c.get(n)!; } }; this.prog.set(name, e); }
++    if (!e) { const p = this.early.get(name) ?? this.start(name, fs); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(name + ' ' + g.getAttachedShaders(p)!.map(s => g.getShaderInfoLog(s)).join(' ')); const c = new Map<string, WebGLUniformLocation | null>(); e = { p, u: n => { if (!c.has(n)) c.set(n, g.getUniformLocation(p, n)); return c.get(n)!; } }; this.prog.set(name, e); }
+     g.useProgram(e.p); g.uniform1i(e.u('s'), 0); return e;
+   }
+   /** 直接动 GL 之前调用，之后调 end() 还给 three */
+   begin() { const g = this.gl; g.bindVertexArray(this.vao); for (const c of [g.BLEND, g.DEPTH_TEST, g.CULL_FACE, g.SCISSOR_TEST, g.STENCIL_TEST]) g.disable(c); g.colorMask(true, true, true, true); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL, g.NONE); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.bindBuffer(g.PIXEL_UNPACK_BUFFER, null); g.activeTexture(g.TEXTURE0); }
+   end() { this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null); this.gl.bindVertexArray(null); this.r.resetState(); }
+-  temp(img: TexImageSource | null, w: number, h: number, fmt: number, mips: boolean) {
++  temp(img: Img | null, w: number, h: number, fmt: number, mips: boolean) {
+     const g = this.gl, t = g.createTexture()!; g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, fmt, w, h);
+-    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, mips ? g.LINEAR_MIPMAP_LINEAR : g.NEAREST); if (img) g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, img); return t;
++    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, mips ? g.LINEAR_MIPMAP_LINEAR : g.NEAREST); if (img?.data) g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, img.data); else if (img) g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, img as ImageBitmap); return t;
+   }
+   /** 建一张数组贴图或二维贴图的空壳 */
+   alloc(kind: Kind, w: number, h: number, layers: number, wrap = true) {
+@@ -68,11 +73,15 @@ export class Baker {
+     const g = this.gl; g.bindFramebuffer(g.FRAMEBUFFER, this.fbo);
+     if (!dst.ok) { for (let l = 0; l < dst.n; l++) { const w = Math.max(1, dst.w >> l), h = Math.max(1, dst.h >> l); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, src, l); g.bindTexture(dst.T, dst.t); if (dst.layers) g.copyTexSubImage3D(dst.T, l, 0, 0, layer, 0, 0, w, h); else g.copyTexSubImage2D(dst.T, l, 0, 0, 0, 0, w, h); } return; }
+     const e = this.use(dst.kind.slice(0, 3) === 'bc7' ? 'bc7' : 'bc5', dst.kind.slice(0, 3) === 'bc7' ? BC7 : BC5), bw = Math.max(1, dst.w >> 2), bh = Math.max(1, dst.h >> 2), CH = bh * 2;
+-    let rt = this.rt.get(bw * 65536 + CH); if (!rt) { rt = g.createTexture()!; g.bindTexture(g.TEXTURE_2D, rt); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32UI, bw, CH); this.rt.set(bw * 65536 + CH, rt); }
++    // 压好的块不经过处理器：从画布拷进显存里的缓冲，再从那儿装进贴图。一格 128 位正好是一块；BC4 一块只有 64 位，用两通道的画布
++    const half = dst.kind === 'bc4', key = (bw * 65536 + CH) * (half ? -1 : 1); let rt = this.rt.get(key); if (!rt) { rt = g.createTexture()!; g.bindTexture(g.TEXTURE_2D, rt); g.texStorage2D(g.TEXTURE_2D, 1, half ? g.RG32UI : g.RGBA32UI, bw, CH); this.rt.set(key, rt); }
+     g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, rt, 0); g.bindTexture(g.TEXTURE_2D, src); g.uniform1i(e.u('mode'), srgb ? 1 : 0);
+     let y = 0; const at: number[] = []; for (let l = 0; l < dst.n; l++) { const w = Math.max(1, Math.ceil((dst.w >> l) / 4)), h = Math.max(1, Math.ceil((dst.h >> l) / 4)); at.push(y); g.viewport(0, y, w, h); g.uniform1i(e.u('lod'), l); g.uniform2i(e.u('org'), 0, y); g.drawArrays(g.TRIANGLES, 0, 3); y += h; }
++    const fmt = half ? g.RG_INTEGER : g.RGBA_INTEGER, bs = half ? 8 : 16; if (this.direct && (!half || this.two)) {
++      let n = 0; const off: number[] = []; for (let l = 0; l < dst.n; l++) { off.push(n); n += Math.max(1, Math.ceil((dst.w >> l) / 4)) * Math.max(1, Math.ceil((dst.h >> l) / 4)) * bs; } g.bindBuffer(g.PIXEL_PACK_BUFFER, this.pbo); g.bufferData(g.PIXEL_PACK_BUFFER, n, g.STREAM_COPY); for (let l = 0; l < dst.n; l++) g.readPixels(0, at[l], Math.max(1, Math.ceil((dst.w >> l) / 4)), Math.max(1, Math.ceil((dst.h >> l) / 4)), fmt, g.UNSIGNED_INT, off[l]); g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
++      g.bindBuffer(g.PIXEL_UNPACK_BUFFER, this.pbo); g.bindTexture(dst.T, dst.t); for (let l = 0; l < dst.n; l++) { const fw = Math.max(1, dst.w >> l), fh = Math.max(1, dst.h >> l), z = Math.max(1, Math.ceil(fw / 4)) * Math.max(1, Math.ceil(fh / 4)) * bs; if (dst.layers) g.compressedTexSubImage3D(dst.T, l, 0, 0, layer, fw, fh, 1, dst.f, z, off[l]); else g.compressedTexSubImage2D(dst.T, l, 0, 0, fw, fh, dst.f, z, off[l]); } g.bindBuffer(g.PIXEL_UNPACK_BUFFER, null); return;
++    }
+     if (this.buf.length < bw * y * 4) this.buf = new Uint32Array(bw * y * 4); g.readPixels(0, 0, bw, y, g.RGBA_INTEGER, g.UNSIGNED_INT, this.buf); g.bindTexture(dst.T, dst.t);
+-    const half = dst.kind === 'bc4';
+     for (let l = 0; l < dst.n; l++) {
+       const fw = Math.max(1, dst.w >> l), fh = Math.max(1, dst.h >> l), w = Math.max(1, Math.ceil(fw / 4)), h = Math.max(1, Math.ceil(fh / 4)), k = half ? 2 : 4, o = new Uint32Array(w * h * k);
+       for (let r = 0; r < h; r++) { const s = ((at[l] + r) * bw) * 4; if (half) for (let x = 0; x < w; x++) { o[(r * w + x) * 2] = this.buf[s + x * 4]; o[(r * w + x) * 2 + 1] = this.buf[s + x * 4 + 1]; } else o.set(this.buf.subarray(s, s + w * 4), r * w * 4); }
+@@ -87,20 +96,23 @@ export class Baker {
+   free(...t: WebGLTexture[]) { for (const x of t) this.gl.deleteTexture(x); }
+   wrapTex(d: { t: WebGLTexture; layers: number }) { const x = new THREE.ExternalTexture(d.t) as THREE.ExternalTexture & { isDataArrayTexture?: boolean }; if (d.layers) x.isDataArrayTexture = true; return x; }
+   /** 整张二维图（招牌、大屏、室内、天空） */
+-  flat(img: ImageBitmap, kind: Kind, srgb: boolean, wrap = false) { this.begin(); const g = this.gl, s = this.temp(img, img.width, img.height, g.RGBA8, false), p = this.prep(s, img.width, img.height, srgb ? 4 : 5, 0, 0), d = this.alloc(kind, img.width, img.height, 0, wrap); this.encode(p, d, 0, srgb); this.free(s, p); this.end(); return this.wrapTex(d); }
++  flat(img: Img, kind: Kind, srgb: boolean, wrap = false) { this.begin(); const g = this.gl, s = this.temp(img, img.width, img.height, g.RGBA8, false), p = this.prep(s, img.width, img.height, srgb ? 4 : 5, 0, 0), d = this.alloc(kind, img.width, img.height, 0, wrap); this.encode(p, d, 0, srgb); this.free(s, p); this.end(); return this.wrapTex(d); }
+ }
++/** 载入线程解好的像素；线程不肯接（有半透明、出错）就退回位图 */
++export interface Img { width: number; height: number; data?: Uint8Array; close(): void }
++export async function pixels(url: string): Promise<Img | null> { try { const p = await pool().run<'px'>({ k: 'px', url }); return p.bitmap ?? { width: p.w, height: p.h, data: p.data, close() {} }; } catch { return image(url); } }
+ export async function image(url: string): Promise<ImageBitmap | null> { try { const r = await fetch(url); if (!r.ok) return null; return await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch { return null; } }
+ 
+ export interface CityTextures { albedo: THREE.Texture; normal: THREE.Texture; height: THREE.Texture; signage: THREE.Texture | null; screen: THREE.Texture | null; interior: THREE.Texture | null }
+ export interface LayerInfo { name: string; file: string; metres: number; mat: string; metal: number; rough: number; palette: string[]; cells?: { id: number; kind: string; aspect: number; u0: number; v0: number; u1: number; v1: number }[] }
+ /** 全城材质：32 层。layers.json 决定顺序。调用时就开始下载解码，返回的函数拿到显卡后再压缩上传 */
+ export function loadCity(info: Promise<LayerInfo[]>, size = 1024) {
+-  const base = 'assets/mat/', src = info.then(layers => ({ N: layers.length, ims: layers.map(l => l.name === 'signage' || l.name === 'screen' || l.name === 'window_interior' ? Promise.resolve(null) : image(`${base}${l.file}.avif`)), hi: image(base + 'height.avif'), atl: ['signage', 'screen', 'window_interior'].map(n => image(base + n + '.avif').then(i => i ?? image(base + n + '.png'))) /* 解不了 AVIF 的退回 PNG */ }));
++  const base = 'assets/mat/', src = info.then(layers => ({ N: layers.length, ims: layers.map(l => l.name === 'signage' || l.name === 'screen' || l.name === 'window_interior' ? Promise.resolve(null) : pixels(`${base}${l.file}.avif`)), hi: pixels(base + 'height.avif'), atl: ['signage', 'screen', 'window_interior'].map(n => pixels(base + n + '.avif').then(i => i ?? image(base + n + '.png'))) /* 解不了 AVIF 的退回 PNG */ }));
+   return async (b: Baker, mark: (n: string) => void = () => {}): Promise<CityTextures> => {
+-  const g = b.gl, { N, ims, hi, atl } = await src;   await Promise.all(ims); mark('解码'); b.begin(); const A = b.alloc('bc7srgb', size, size, N), M = b.alloc('bc5', size, size, N), H = b.alloc('bc4', 512, 512, N); b.end();
++  const g = b.gl, { N, ims, hi, atl } = await src; b.begin(); const A = b.alloc('bc7srgb', size, size, N), M = b.alloc('bc5', size, size, N), H = b.alloc('bc4', 512, 512, N); b.end();
+   for (let i = 0; i < N; i++) { const im = await ims[i]; if (!im) continue; b.begin(); const s = b.temp(im, im.width, im.height, g.RGBA8, false), a = b.prep(s, im.height, im.height, 0, im.height, 0), n = b.prep(s, im.height, im.height, 1, im.height, 0); b.encode(a, A, i, true); b.encode(n, M, i, false); b.free(s, a, n); b.end(); im.close(); }
+   mark('层'); const h = await hi; if (h) { b.begin(); const s = b.temp(h, h.width, h.height, g.RGBA8, false); for (let i = 0; i < N; i++) { const t = b.prep(s, 512, 512, 3, i % 8 * 512, (i >> 3) * 512); b.encode(t, H, i, false); b.free(t); } b.free(s); b.end(); h.close(); }
+-  b.gl.finish(); mark('32 层'); const at: (THREE.Texture | null)[] = []; for (const p of atl) { const im = await p; at.push(im ? b.flat(im, 'bc7srgb', true) : null); im?.close(); }
+-  b.gl.finish(); mark('图集'); return { albedo: b.wrapTex(A), normal: b.wrapTex(M), height: b.wrapTex(H), signage: at[0], screen: at[1], interior: at[2] };
++  mark('32 层'); const at: (THREE.Texture | null)[] = []; for (const p of atl) { const im = await p; at.push(im ? b.flat(im, 'bc7srgb', true) : null); im?.close(); }
++  mark('图集'); return { albedo: b.wrapTex(A), normal: b.wrapTex(M), height: b.wrapTex(H), signage: at[0], screen: at[1], interior: at[2] };
+ };
+ }

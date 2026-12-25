@@ -1,0 +1,2 @@
+// 画图命令换成空操作（照抄 tools/perf.py 的 NOP）：软件显卡上只看处理器那边
+(()=>{const P=WebGL2RenderingContext.prototype,n=()=>{};for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','drawRangeElements','clear','clearBufferfv','clearBufferfi','clearBufferiv','clearBufferuiv','blitFramebuffer','generateMipmap'])P[k]=n;const G=P.getExtension;P.getExtension=function(x){const e=G.call(this,x);if(e&&x==='WEBGL_multi_draw'){const Q=Object.getPrototypeOf(e);for(const k of Object.getOwnPropertyNames(Q))if(/^multiDraw/.test(k))Q[k]=n}return e}})()
