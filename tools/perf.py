@@ -56,7 +56,7 @@ NAME={'DedicatedWorker':'物理','ThreadPoolForeg':'垃圾回收等后台','VizC
 try: os.nice(-12) # 同一台机器上常有别人在拼图、传文件，让测试优先
 except OSError: pass
 
-JS=r"""()=>{ const g=__game, zz=s=>new Promise(r=>setTimeout(r,s*1000)); const P=g.ctx.player; window.__sync=function perfSyncMark(){ const t=performance.now(); while(performance.now()-t<30); return t; };
+JS=r"""()=>{ { const P=__game.ctx.player; window.__home=[P.pos.x,P.pos.y,P.pos.z,P.yaw,P.pitch]; } const g=__game, zz=s=>new Promise(r=>setTimeout(r,s*1000)); const P=g.ctx.player; window.__sync=function perfSyncMark(){ const t=performance.now(); while(performance.now()-t<30); return t; };
  const at=(x,z,yaw,pitch=0)=>{ P.pos.set(x,g.ctx.destruction.groundHeight(x,z),z); P.yaw=yaw; P.pitch=pitch; }, face=(tx,ty,tz)=>{ const dx=tx-P.pos.x,dz=tz-P.pos.z; P.yaw=Math.atan2(-dx,-dz); P.pitch=Math.atan2(ty-P.pos.y-1.6,Math.hypot(dx,dz)); };
  const key=async(c,h=.08)=>{ g.key(c,true); await zz(h); g.key(c,false); };
  // 断一栋楼靠路口一侧的底柱：不经过法术，只为每次都有两栋楼真塌
@@ -144,18 +144,29 @@ def page(b,extra=''):
     t=time.time(); g.goto(f'http://127.0.0.1:{port}/index.html?test=1&{base}{extra}'); g.wait_for_function('window.__game&&window.__game.ready',timeout=900000 if soft else 240000)
     if spec.get('tiny',True): g.add_style_tag(content='canvas{width:32px!important;height:18px!important}') # 照样按 1080p 画，只是贴到页面上时缩成邮票：无界面 Chrome 每帧要把整屏读回内存，白占 4 毫秒处理器，真机没有这一步
     res.setdefault('ready_s',round(time.time()-t,1)); g.wait_for_timeout(2500); g.evaluate(JS); return g
+def shot(g,label): # 停住循环再截，截不成也别毁了整轮
+    g.evaluate("()=>{const s=document.createElement('style');s.id='big';s.textContent='canvas{width:100vw!important;height:100vh!important;position:fixed;left:0;top:0;z-index:9}';document.head.append(s)}"); g.wait_for_timeout(200); g.evaluate('__game.stepMode(true)')
+    try: g.evaluate('__game.step(1)'); g.screenshot(path=f'{out}/{label}.jpg',type='jpeg',quality=88,timeout=20000)
+    except Exception as e: res['console'].append('截图没截成：'+str(e)[:80])
+    g.evaluate("()=>{document.getElementById('big').remove();__game.stepMode(false)}"); g.wait_for_timeout(300)
 def one(g,sec,go):
     t0=time.time(); c0=cpu(); r=g.evaluate('([s,n])=>__bench(s,n?__S[n].go:null)',[sec,go]); c1=cpu(); t1=time.time(); r['clock']=clock(t0,t1); n=max(1,len(r['d'])); w=(t1-t0)*1000
     x={k:c1[k]-c0.get(k,0) for k in c1}; r['cpu']={next((v for a,v in NAME.items() if k.startswith(a)),k):round(v/n,2) for k,v in sorted(x.items(),key=lambda z:-z[1]) if v/n>.15 and k[0]!='_'}; r['host']=[round(x['_偷']/w*50,1),round(max(0,x['_别人'])/w*50,1)]; return r
 try:
     with sync_playwright() as p:
         b=p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,ignore_default_args=['--disable-gpu'],args=['--no-sandbox','--ignore-gpu-blocklist','--enable-gpu',*(['--use-angle=swiftshader','--enable-unsafe-swiftshader'] if soft else ['--use-gl=angle','--use-angle=gl-egl']),'--mute-audio','--autoplay-policy=no-user-gesture-required','--enable-precise-memory-info','--disable-frame-rate-limit','--disable-gpu-vsync'])
+        g=None; have=''
         for mode in spec.get('modes',['clean','prof','flame']): # 干净的数、分趟显卡计时、火焰图各开一次新页面，互不影响
             if mode=='draws': # 开局机位连走四帧，列出每一笔绘制：画到多宽的缓冲、谁、什么材质、多少三角形、主线程多少毫秒
-                g=page(b); F=g.evaluate(DRAWS); g.close(); L=[]
+                if g: g.close()
+                g=page(b); F=g.evaluate(DRAWS); g.close(); g=None; L=[]
                 for i,f in enumerate(F): L.append(f'== 第 {i} 帧 {len(f)} 笔 {round(sum(x[5] for x in f),2)} ms'); L+=['%6d %-40s %-28s #%-5d %8d 三角 %.3f ms'%tuple(x) for x in f]
                 open(f'{out}/draws.txt','w').write('\n'.join(L)); continue
-            tag=mode; mode,_,more=mode.partition(':'); g=page(b,('&prof' if mode=='prof' else '')+('&'+more if more else '')); cdp=g.context.new_cdp_session(g)
+            tag=mode; mode,_,more=mode.partition(':'); need=('&prof' if mode=='prof' else '')+('&'+more if more else '') # 要的网址参数一样就接着用上一页，省一次一分钟的加载；先重置场面
+            if g and have==need: g.evaluate("async()=>{const w=s=>new Promise(r=>setTimeout(r,s*1000));__game.key('Backspace',true);await w(.1);__game.key('Backspace',false);const P=__game.ctx.player,h=__home;P.pos.set(h[0],h[1],h[2]);P.yaw=h[3];P.pitch=h[4];await w(2)}")
+            else:
+                if g: g.close()
+                g=page(b,need); have=need; cdp=g.context.new_cdp_session(g)
             if 'nodisp' in more: g.evaluate("()=>{window.__hide=1;const s=document.createElement('style');s.textContent='canvas{display:none!important}';document.head.append(s)}"); g.wait_for_timeout(500)
             for s in (names if not more else names[:1]): # 带附加参数的（如 prof:off=ALL）只跑第一个场景
                 jobs=[(f'view-{k}',2.5,None,v) for k,v in views.items()] if s=='views' else [(s,g.evaluate('n=>__S[n].s',s),s if s!='idle' else None,None)]
@@ -176,9 +187,9 @@ try:
                         if mode=='clean':
                             S=r['stats']; o['ms']=S['ms']; o['gl']=S['gl']; o['cpu']=S['render'].get('cpu'); o['scale']=S['render'].get('scale'); o['heap']=g.evaluate('Math.round(performance.memory.usedJSHeapSize/1e6)')
                             json.dump({'d':[round(x,2) for x in r['d']],'b':[round(x,2) for x in r['b']],'at':[round(x-r['mark']) for x in r['at']]},open(f'{out}/frames-{label}-{k}.json','w'))
-                            if k==0 and not soft: g.evaluate("()=>{const s=document.createElement('style');s.id='big';s.textContent='canvas{width:100vw!important;height:100vh!important;position:fixed;left:0;top:0;z-index:9}';document.head.append(s)}"); g.wait_for_timeout(150); g.screenshot(path=f'{out}/{label}.jpg',type='jpeg',quality=88); g.evaluate("()=>document.getElementById('big').remove()")
+                            if k==0 and not soft: shot(g,label)
                         res['runs'].append(o)
-            g.close()
+        if g: g.close()
         b.close()
 except Exception as e: code=1; res['error']=str(e)[:800]
 stop=True; smi('-rgc'); json.dump(res,open(f'{out}/result.json','w'),ensure_ascii=False,indent=1)
