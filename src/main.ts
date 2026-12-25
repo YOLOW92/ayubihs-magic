@@ -39,11 +39,9 @@ const START = ((): { pos: V3; yaw: number; pitch: number } => {
 const breath = () => new Promise<void>(r => requestAnimationFrame(() => setTimeout(r, 0)));
 // 顺序即 update 顺序；render 最后
 const ui = createUi(ctx), systems: System[] = [ctx.player, createSpells(ctx), ctx.destruction, createCity(ctx), ctx.fx, ctx.lights, ctx.audio, ui, ctx.render];
-// 几大件缺省都开，网址写 dummies=0、station=0、fx2=0、ruin=0、music=0 关掉（见 core/flags.ts）。fx2 在 fx/index.ts 里接，ruin 在 destruction 里接
+// 几大件缺省都开，网址写 dummies=0、station=0、fx2=0、ruin=0、music=0 关掉（见 core/flags.ts）。fx2 在 fx/index.ts 里接，ruin 在 destruction 里接，music 在 audio 里接
 if (on('dummies')) systems.splice(4, 0, (await import('./mannequin')).create(ctx));
 if (on('station')) systems.splice(4, 0, (await import('./station')).create(ctx)); // 街区里的让位也看这个参数
-// 配乐：src/music/index.ts 有了就自动接上，导出 create(ctx): System。接在声音后面，没有就跳过
-const music = import.meta.glob<{ create(c: Ctx): System }>('./music/index.ts')['./music/index.ts']; if (music && on('music')) systems.splice(systems.indexOf(ctx.audio) + 1, 0, (await music()).create(ctx));
 const cost: Record<string, number> = {}; const kick = createKick(ctx), clear = createClear(ctx); let stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
 
 function frame(realDt: number) {
