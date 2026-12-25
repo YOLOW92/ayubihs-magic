@@ -5,6 +5,8 @@ from recipes import pose
 def posed(b, p):
     L, up, T, H = pose(p); L = dict(L); w = b.w[:b.nb]; foot = {s: w[:, [IDX['foot' + s], IDX['toe' + s]]].sum(1) > .6 for s in 'LR'}
     sub = np.where(foot['L'] | foot['R'])[0]; fl = {s: foot[s][sub] for s in 'LR'}; v, ws = b.v[sub], b.w[sub]
+    for s in 'LR':                                         # 手指并拢：量出底模里每根手指岔开的角度，掰回来
+        for k, a in enumerate(F[1:]): d = b.G0[IDX['hand' + s]].T @ (b.J[IDX[a + '3' + s]] - b.J[IDX[a + '1' + s]]); L[a + '1' + s] = L[a + '1' + s] @ rot([0, 1, 0], np.degrees(np.arctan(d[2] / d[0])) * .92)
     def set_foot(s):
         # 脚底俯仰：小腿世界俯仰 + 脚踝 = 目标；脚跟抬起时脚趾放平
         P, R = fk(b.J, b.G0, L); A = R[IDX['calf' + s]]; f = A @ [0, 0, 1]; cur = -np.degrees(np.arctan2(f[1], np.hypot(f[0], f[2]))); t = T['pitch'][s]; L['foot' + s] = rot([1, 0, 0], t - cur); L['toe' + s] = rot([1, 0, 0], -max(0, t) * .85 if t > 14 else 0)
