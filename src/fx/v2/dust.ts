@@ -78,12 +78,12 @@ void main() {
     float fine = clamp(1.35 - dt * .55, 0., 1.); vec4 n2 = textureLod(tN3, P * vec3(.19, .22, .19) - vec3(v.x, .5, v.y) * .012 * uNow * 0. + vec3(drift * 2.3, -uNow * .05, .2), 0.); float n = n1.r * .74 + (n2.r * .6 + n2.g * .4) * .26 * mix(.6, 1., fine) + .13 * (1. - mix(.6, 1., fine));
     n = mix(n, n2.r * .55 + n2.g * .45, smoothstep(2.6, .7, h) * mix(.35, 1., fine)); n = clamp((n - .5) * 1.75 + .5, 0., 1.); // 矮的、小的一团，包也要小
     // 轮廓：前沿半腰往前拱、顶上往后倒，顶面和前沿都被大包啃成菜花边
-    float nose = .055 * (1. - pow(abs(yh - .32) * 1.5, 2.)), ed = smoothstep(.27, .345, e + nose + (n - .5) * .50), tp = smoothstep(1.06, .84, yh + (.5 - n) * 1.5);
+    float nose = .055 * (1. - pow(abs(yh - .32) * 1.5, 2.)), ed = smoothstep(.27, .345, e + nose + (n - .5) * .62), tp = smoothstep(1.06, .84, yh + (.5 - n) * 1.5);
     float in_ = smoothstep(.45, .95, e), gap = mix(1., .06 + 2.3 * smoothstep(.42, .80, n1.a * .62 + n * .42), in_); float dens = rho * ed * tp * gap;
     dens += .028 * min(1., rho * 9.) * smoothstep(.40, .8, e) * exp(-P.y / (h * 2.4 + 1.2)) * (.45 + 1.1 * n1.a); // 沉下去以后还飘着的那层薄的
     float dl = s * len; { float cap = mix(uEye.z, uEye.y, smoothstep(3.5, 10., dl)); dens *= mix(1., min(1., cap * 1.7 / max(rho, .05)), uEye.x); } /* 按比例压，不是削平：压完仍然一团一团有浓淡 */ { vec3 w = P - uPl.xyz; w.y *= .5; dens *= 1. - uPl.w * exp(-dot(w, w) * .16); } if (dens < .0015) continue;
     float al = 1. - exp(-dens * dt), open = exp(-max(h * (1.02 + (n - .5) * 1.1) - P.y, 0.) * min(rho, 1.) * .33), sh = mix(.30, 1.55, mix(n1.b, n2.b, .3 * fine)); sh = mix(sh, 1., in_ * .35);
-    vec4 li = litAt(q, P.y); li.a = pow(li.a, .55); /* 水泥灰反照率高，光在里面来回散射好多次，比只算一次亮得多，背阴处也不黑 */ vec3 L = sky * li.a * (.20 + .88 * open) * sh + vMid * .15 * li.a; if (uFlash.w > .01) L += vec3(.72, .82, 1.) * uFlash.w * 1.7 * li.a * (.25 + .75 * open) * sh;
+    vec4 li = litAt(q, P.y); vec3 L = sky * li.a * (.13 + .52 * open) * sh + vMid * .07 * li.a; if (uFlash.w > .01) L += vec3(.72, .82, 1.) * uFlash.w * 1.7 * li.a * (.25 + .75 * open) * sh;
     vec3 g = li.rgb * uEye.w; g /= 1. + max(g.r, max(g.g, g.b)) * .17; float gl = dl < 16. ? smoothstep(.70, .92, n2.g) * 2.2 * (1. - dl / 16.) : 0.; L += g * (mix(.45, 1.35, mix(n1.b, n2.b, .35)) + gl);
     Lo += Tr * al * B.rgb * L; W += Tr * al; Z += Tr * al * s; Tr *= 1. - al; if (Tr < .012) break; }
   if (W < .003) discard; o = fogged(Lo, 1. - Tr, O + D * (Z / W)); }`;
@@ -158,8 +158,7 @@ export class Dust implements DustField {
   /** 把两张小图画出来。画面渲染之前调一次 */
   paint() {
     this.frame++; const lit = this.live || this.wantLit && this.frame % 4 === 1; if (!lit) return; const r = this.S.ctx.render.renderer, was = r.getRenderTarget(), au = r.autoClear, a = r.getClearAlpha(); r.getClearColor(COL); r.setClearColor(0, 0); r.autoClear = true;
-    const G = this.S.ctx.params.has('prof') ? (this.S.ctx.render as unknown as { gpu?: { begin(n: string): void; end(): void } }).gpu : undefined; G?.begin('dustmap');
-    r.setRenderTarget(this.map); r.render(this.scA, this.cam); r.setRenderTarget(this.lit); r.render(this.scB, this.cam); r.setRenderTarget(was); G?.end(); r.setClearColor(COL, a); r.autoClear = au;
+    r.setRenderTarget(this.map); r.render(this.scA, this.cam); r.setRenderTarget(this.lit); r.render(this.scB, this.cam); r.setRenderTarget(was); r.setClearColor(COL, a); r.autoClear = au;
   }
   cut(now: number) {
     for (let i = this.surges.length - 1; i >= 0; i--) { const s = this.surges[i]; if (s.created > now + 1e-6) this.surges.splice(i, 1); else if (s.dead > now) s.dead = Infinity; } for (let i = this.bolts.length - 1; i >= 0; i--) if (this.bolts[i].created > now + 1e-6) this.bolts.splice(i, 1);
