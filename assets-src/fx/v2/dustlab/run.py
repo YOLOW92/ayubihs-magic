@@ -11,7 +11,7 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(H, dir
 with sync_playwright() as p:
     ex = [q for q in ('/usr/bin/google-chrome',) if os.path.exists(q)]
     b = p.chromium.launch(**(dict(executable_path=ex[0]) if ex else {}), headless=True, args=['--no-sandbox', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio']); g = b.new_page(); g.set_default_timeout(400000)
-    g.on('console', lambda m: log.append(f'[{m.type}] {m.text[:1500]}') if m.type in ('error', 'warning') or m.text.startswith('@') else None); g.on('pageerror', lambda e: log.append('[pageerror] ' + str(e)[:800]))
+    g.on('console', lambda m: log.append(f'[{m.type}] {(m.text if len(m.text) < 900 else m.text[:900])}') if m.type in ('error', 'warning') or m.text.startswith('@') else None); g.on('pageerror', lambda e: log.append('[pageerror] ' + str(e)[:800]))
     try:
         g.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?{spec.get('query', '')}"); g.wait_for_function('window.__game&&window.__game.ready', timeout=240000); print('载入', round(time.time() - t0, 1))
         for s in spec['steps']:

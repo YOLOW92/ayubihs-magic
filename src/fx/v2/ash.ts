@@ -26,6 +26,7 @@ export class Ash {
     this.mesh = new THREE.Mesh(unit(), new THREE.RawShaderMaterial({ ...OVER, vertexShader: vert, fragmentShader: frag, uniforms: this.u })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.mesh.visible = false; this.mesh.layers.set(2); this.mesh.name = 'fx2.ash'; // 第 2 层只有主相机看得见，倒影那一趟不画
     this.mesh.onBeforeRender = (r, _s, _c, _g, q) => { const t = r.getRenderTarget(); (D.u.uRes.value as THREE.Vector2).set(t ? t.width : r.domElement.width, t ? t.height : r.domElement.height); (q as THREE.RawShaderMaterial).uniformsNeedUpdate = true; };
   }
+  warm() { const r = this.S.ctx.render.renderer, w = r.getRenderTarget(); r.setRenderTarget(this.map); r.render(this.sc, this.cam); r.setRenderTarget(w); }
   /** 尘潮还在走的时候隔四帧重画一次；停了就不动 */
   late(now: number, frame: number) { let act = 0; this.on = false; for (const s of this.D.surges) if (s.field && now > s.born + .3 && now < s.dead) { this.on = true; act = Math.max(act, s.born + 24 - now); } this.mesh.visible = this.on && this.cover; if (!this.on || (Math.abs(now - this.was) < .06 && this.was >= 0) || (frame % 4 && Math.abs(now - this.was) < .5) || (act <= 0 && Math.abs(now - this.was) < 6 && this.was >= 0 && now >= this.was)) return; this.was = now; const r = this.S.ctx.render.renderer, w = r.getRenderTarget(); r.setRenderTarget(this.map); r.render(this.sc, this.cam); r.setRenderTarget(w); }
 }
