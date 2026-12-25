@@ -9,7 +9,7 @@ struct alignas(16) Shape { f4 h, lp, lq; float mu, e, rep, m, I[3]; u32 groups; 
 struct alignas(16) Box { f4 lo, hi; };
 /** 一步里解算用的体：速度、角速度、这一步里挪了多少、转了多少。0 号是不动的世界，恒为零 */ struct alignas(64) SB { f4 v, w, dp, dt; };
 struct alignas(16) SX { f4 v0, w0; f4 c; float im, I[6], lk, ak; };
-struct Pair { u64 key; int a, b, m; float ax[3]; u16 sa, sb; };
+struct Pair { u64 key; int a, b, m; float ax[3]; u16 sa, sb; int deep; };
 struct alignas(16) MPt { float la[3], lam, lb[3], sep; };
 /** 一片接触，跨步留着：两边各自坐标里的点、法线、上一步的冲量 */ struct alignas(16) Mani { f4 n; float na[3], nb[3], f[3], tw, tot; int np, a, b; MPt p[4]; };
 static Body B[MB]; static Shape Sh[MS]; static XF X[MS]; static Box Bx[MS]; static SB sb[MB + 1]; static SX sx[MB + 1]; static int si[MB];

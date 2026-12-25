@@ -6,7 +6,7 @@ type X = Record<string, (...a: number[]) => number> & { __stack_pointer: WebAsse
 interface Pool { x: X; mem: WebAssembly.Memory; threads: number; workers: { terminate(): void }[] }
 const bytes = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0)), PAGES = 2560;
 const HELP = `const go = (q, tell) => { const i = new WebAssembly.Instance(q.mod, { env: { memory: q.mem, now: () => 0 } }); i.exports.__stack_pointer.value = q.sp; tell('up'); i.exports.helper(q.id); };`;
-const pools = new Map<string, Promise<Pool>>();
+export let last: Pool | null = null; const pools = new Map<string, Promise<Pool>>();
 export async function pool(threads: number, st: boolean): Promise<Pool> {
   const share = !st && threads > 1 && typeof SharedArrayBuffer !== 'undefined' && ((globalThis as any).crossOriginIsolated ?? true), T = share ? Math.min(16, threads) : 1, mod = await WebAssembly.compile(bytes(share ? MT : ST)), mem = new WebAssembly.Memory({ initial: PAGES, maximum: PAGES, shared: share }), x = (await WebAssembly.instantiate(mod, { env: { memory: mem, now: () => performance.now() } })).exports as unknown as X, workers: Pool['workers'] = [], up: Promise<void>[] = [], nodeW = (globalThis as any).process?.getBuiltinModule?.('worker_threads');
   for (let id = 1; id < T; id++) {
@@ -32,4 +32,4 @@ class Custom implements Flat {
   stats(): Record<string, number> { if (!this.o.extra.timers) return {}; const t = new Float64Array(this.p.mem.buffer, this.x.tmPtr(), 12), r: Record<string, number> = {}; TM.forEach((k, i) => { r[k] = t[i] - this.last[i]; }); ['对', '接触片', '接触点', '组', '零头组', '动体', '超界', '凸包种', '最大份0', '最大份1', '最大份2', '最大份3', '层0', '层1', '层2', '层3', '份'].forEach((k, i) => { r[k] = this.x.info(i); }); if (this.x.count) ['盒盒毫秒', '凸包毫秒', '球毫秒', '查树毫秒', '盒盒', '凸包', '球', '查树', '盒盒碰', '凸包碰', '球碰', '', '沿用', 'D0', 'D1', 'D2', 'P0', 'P1', 'P2', 'S0', 'S1', 'S2'].forEach((k, i) => { if (k) r[k] = this.x.count(i); }); return r; }
   free() { this.x.reset(); }
 }
-export const custom: Engine = { name: 'custom', note: '自写：小步长软接触，图着色并行，SIMD，多线程；没有 SharedArrayBuffer 时退到单线程', async make(o) { const st = o.extra.st === '1', k = `${o.threads}${st}`; let p = pools.get(k); if (!p) pools.set(k, p = pool(o.threads, st)); const q = await p; return () => new Custom(q, o); } };
+export const custom: Engine = { name: 'custom', note: '自写：小步长软接触，图着色并行，SIMD，多线程；没有 SharedArrayBuffer 时退到单线程', async make(o) { const st = o.extra.st === '1', k = `${o.threads}${st}`; let p = pools.get(k); if (!p) pools.set(k, p = pool(o.threads, st)); const q = last = await p; return () => new Custom(q, o); } };
