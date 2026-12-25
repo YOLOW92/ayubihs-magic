@@ -5,7 +5,7 @@ A = Asset('zakkyo_' + VAR); TS = sd(0) if C_ else sd(1); PS = sd(7) if C_ else s
 if C_: TILE_W = TILE_BE
 XS = [-5.2, -.7, 3.8]; ZS = [-6.75, -2.25, 2.25, 6.75]; SX = [-5.5, -3.1, -.7, 1.7, 4.1]; SZ = [-7.05, -2.35, 2.35, 7.05]
 H1F = 3.8
-F = rcframe(A, xs=XS, zs=ZS, sx=SX, sz=SZ, n=n); H = 3.2; ZF = 7.05
+F = rcframe(A, xs=XS, zs=ZS, sx=SX, sz=SZ, n=n, one=not C_); H = 3.2; ZF = 7.05
 if C_:  # 便利店地面用浅色
     for c in A.protos['slab_g'].comps:
         for f_ in c.f:
@@ -87,16 +87,16 @@ HS = 3.14; y0 = F[0]
 if C_:
     W2 = 6.8 / 3; q = dict(lay=PAINT, seed=sd(0), bev=.004); z = FR - .06
     sf_ = [box(0, .05, 0, 2.6, z - .05, z, **q), box(W2 - .05, W2, 0, 2.6, z - .05, z, **q), box(W2 / 2 - .03, W2 / 2 + .03, .1, 2.5, z - .05, z, **q), box(.05, W2 - .05, 0, .1, z - .05, z, **q), box(.05, W2 - .05, 2.5, 2.6, z - .05, z, **q), box(0, W2, 2.6, HS, z - .06, z + .02, PANEL, .006, seed=sd(6)), box(.05, W2 - .05, 1.02, 1.10, z + .001, z + .003, PLASTIC, 0, seed=sd(6))]
-    sg = [k for a, b in ((.05, W2 / 2 - .03), (W2 / 2 + .03, W2 - .05)) for k in pane(a, b, .1, 2.5, z - .025)]
+    sg = [k for a, b in ((.05, W2 / 2 - .03), (W2 / 2 + .03, W2 - .05)) for k in pane(a, b, .1, 2.5, z - .025, see=.965)]
     A.proto('shopfront', 'wall', 'steel', sf_, .5, 'box', 0, mass=88); A.proto('glass_shop', 'glass', 'glass', sg, .1, 'none')
 else:
     W2 = 2.25; wd = sd(4); z = FR - .1; sf_, sg = [], []  # 木格子推拉门一扇半
     for x0 in (0, W2 / 2):
         a, b = x0 + .02, x0 + W2 / 2 - .02; q = dict(lay=WOOD, seed=wd, bev=.005)
         sf_ += [box(a, a + .07, .06, 2.2, z - .04, z, **q), box(b - .07, b, .06, 2.2, z - .04, z, **q), box(a + .07, b - .07, .06, .5, z - .04, z, **q), box(a + .07, b - .07, 2.1, 2.2, z - .04, z, **q)] + [box(x, x + .022, .5, 2.1, z - .03, z - .005, WOOD, 0, seed=wd) for x in np.linspace(a + .2, b - .22, 4)]
-        sg += pane(a + .07, b - .07, .5, 2.1, z - .02)
+        sg += pane(a + .07, b - .07, .5, 2.1, z - .02, see=.965)
     q = dict(lay=WOOD, seed=wd, bev=.008); sf_ += [box(0, W2, 0, .06, z - .048, z + .06, **q), box(0, W2, 2.2, 2.32, z - .048, z + .06, **q), box(0, .02, .06, HS, z - .048, z + .06, **q), box(W2 - .02, W2, .06, HS, z - .048, z + .06, **q), box(0, W2, HS - .1, HS, z - .048, z + .06, **q)] + [box(x, x + .03, 2.32, HS - .1, z - .05, z, WOOD, 0, seed=wd) for x in np.linspace(.2, W2 - .2, 9)]
-    sg += pane(.02, W2 - .02, 2.32, HS - .1, z - .06)
+    sg += pane(.02, W2 - .02, 2.32, HS - .1, z - .06, see=.965)
     A.proto('shopfront', 'wall', 'wood', sf_, .5, 'box', 0, mass=95); A.proto('glass_shop', 'glass', 'glass', sg, .1, 'none')
 SW = 1.85; sh = [box(0, SW, 0, 2.7, FR - .14, FR - .11, SHUTTER, 0, {'-z': GALV}, seed=sd(0)).split('x', [.9]).split('y', [.5, 1.5]), box(0, .07, 0, 2.7, FR - .17, FR - .06, GALV, .005), box(SW - .07, SW, 0, 2.7, FR - .17, FR - .06, GALV, .005), box(0, SW, 2.7, HS, FR - .3, FR - .03, PAINT, .015, seed=sd(7)), box(0, SW, 0, .05, FR - .15, FR - .09, GALV, .005), box(.3, 1.3, 1.2, 1.45, FR - .11, FR - .106, PLASTIC, 0, {'+z': S('h_forrent', .0)}, seed=sd(0))]
 0 if C_ else A.proto('shutter', 'wall', 'steel', drip(sh, 0, SW, 2.7, 1.6, .3) + [q.xf(t=(-.225, 1.55, FR + .05)) for q in signbox(.4, .8, .09, 'p_highball', .9, seed=sd(7))], .7, 'box', 0, mass=78)
