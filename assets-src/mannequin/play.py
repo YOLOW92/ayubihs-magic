@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """真鼠标真键盘把人偶从头玩一遍（不走 __game 注入，只借它读数）：开局、走进人群、撞倒一个、九个法术各打一次人群、每次按 R 倒回、倒流五秒、重置。
-由 play.sh 在云上调用：python3 play.py <目录> <出图目录> [网址参数]。环境变量 SOFT=1 走软件渲染（小画面，只看流程通不通）。"""
+由 play.sh 在云上调用：python3 play.py <目录> <出图目录> [网址参数]。环境变量 SOFT=1 走软件渲染：按键鼠标照样是真的，时间改成一步步推，不拍的帧不画，所以没有显卡也能看清每一下；帧时间没有意义。"""
 import http.server, functools, threading, time, json, sys, os, math
 from collections import Counter
 from playwright.sync_api import sync_playwright
 R, O = sys.argv[1:3]; Q = sys.argv[3] if len(sys.argv) > 3 else 'dummies=1'; os.makedirs(O, exist_ok=True)
-SOFT = os.environ.get('SOFT'); W, H = (640, 360) if SOFT else (1920, 1080); PUB = os.environ.get('PUB', '/content/public')
+SOFT = os.environ.get('SOFT'); W, H = (960, 540) if SOFT else (1920, 1080); PUB = os.environ.get('PUB', '/content/public')
 class S(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
     def translate_path(self, q):
         f = super().translate_path(q); alt = PUB + f[len(os.path.abspath(R)):]; return f if os.path.exists(f) or not os.path.exists(alt) else alt
 S.extensions_map.update({'.js': 'text/javascript', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.json': 'application/json'})
 s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(S, directory=os.path.abspath(R))); threading.Thread(target=s.serve_forever, daemon=True).start()
-log, reqs = [], []; T0 = time.time(); P = lambda *a: print(f'{time.time() - T0:6.1f}', *a, flush=True); slow = 4 if SOFT else 1
+log, reqs = [], []; T0 = time.time(); P = lambda *a: print(f'{time.time() - T0:6.1f}', *a, flush=True); n_ = [0]
 HOLD = {'gravity': 2.4, 'wind': 2.6, 'frost': .6, 'firestorm': 2.4, 'meteor': 1.4, 'shatter': .6}; TAIL = {'meteor': 5, 'shatter': 4, 'gravity': 3, 'wind': 3, 'firestorm': 4}
 PROBE = """()=>{ const F=window.__fr={d:[]}; let p=0; const f=t=>{ if(p) F.d.push(t-p); p=t; requestAnimationFrame(f) }; requestAnimationFrame(f);
  const V=()=>__mq.link, P=new Float64Array(8);
@@ -27,61 +27,75 @@ with sync_playwright() as p:
     b = p.chromium.launch(headless=True, executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), ignore_default_args=['--disable-gpu'], args=args); g = b.new_page(viewport={'width': W, 'height': H})
     g.on('console', lambda c: log.append(f'[{c.type}] {c.text[:260]}') if c.type in ('error', 'warning') or c.text.startswith('@') else None); g.on('pageerror', lambda e: log.append('[PAGEERR] ' + str(e)[:400]))
     g.on('requestfailed', lambda r: log.append('[FAIL] ' + r.url[-90:])); g.on('response', lambda r: log.append(f'[{r.status}] {r.url[-90:]}') if r.status >= 400 else None); g.on('request', lambda r: reqs.append(r.url))
-    shot = lambda n: g.screenshot(path=f'{O}/{n}.jpg', type='jpeg', quality=88, timeout=120000); ev = g.evaluate; st = lambda: json.dumps(ev('__st()'), ensure_ascii=False); z = lambda t: time.sleep(t * slow)
+    snap = lambda n: g.screenshot(path=f'{O}/{n}.jpg', type='jpeg', quality=88, timeout=120000); ev = g.evaluate; st = lambda: json.dumps(ev('__st()'), ensure_ascii=False); 
+    def z(t): # 等这么多秒。软件渲染时推进这么多游戏秒，不画
+        if not SOFT: time.sleep(t); return
+        k = max(1, round(t * 60)); n_[0] += k; ev('k=>__game.step(k)', k)
+    def shot(n):
+        if SOFT and n_[0]: ev('async()=>{ const r=__game.ctx.render; r.render=window.__rr; await __game.step(6); r.render=()=>{} }'); n_[0] += 6
+        snap(n)
+    clock = lambda: n_[0] / 60 if SOFT else time.time()
     pos = [W / 2, H / 2]
     def turn(dx, dy): # 锁着鼠标时只看位移
         n = max(1, int(max(abs(dx), abs(dy)) / 160))
-        for i in range(n): pos[0] += dx / n; pos[1] += dy / n; g.mouse.move(*pos); time.sleep(.012)
+        for i in range(n): pos[0] += dx / n; pos[1] += dy / n; g.mouse.move(*pos); None if SOFT else time.sleep(.012)
     def look(x, y, zz):
         for _ in range(5):
             c = ev('__cam()'); d = [x - c['p'][0], y - c['p'][1], zz - c['p'][2]]; q = .0021 * c['fov'] / 60
             wy = wrap(math.atan2(-d[0], -d[2]) - math.atan2(-c['f'][0], -c['f'][2])); wp = math.atan2(d[1], math.hypot(d[0], d[2])) - math.asin(max(-1, min(1, c['f'][1])))
             if abs(wy) < .012 and abs(wp) < .012: break
-            turn(-wy / q, -wp / q); z(.22)
+            turn(-wy / q, -wp / q); z(.12 if SOFT else .22)
     def walk(x, zz, stop, most=14, run=False): # 按住 W，边走边修方向；顶住了往旁边让半秒
-        t = time.time(); g.keyboard.down('w'); stuck = 0; last = 1e9; h = 0
+        t = clock(); g.keyboard.down('w'); stuck = 0; last = 1e9; h = 0
         if run: g.keyboard.down('Shift')
-        while time.time() - t < most * slow:
+        while clock() - t < most:
             c = ev('__cam()'); dx, dz = x - c['me'][0], zz - c['me'][2]; h = math.hypot(dx, dz)
             if h < stop: break
             stuck = stuck + 1 if h > last - .02 else 0; last = h
             if stuck > 8: g.keyboard.down('d'); z(.5); g.keyboard.up('d'); stuck = 0
-            turn(-wrap(math.atan2(-dx, -dz) - c['yaw']) / (.0021 * c['fov'] / 60), 0); time.sleep(.09)
+            turn(-wrap(math.atan2(-dx, -dz) - c['yaw']) / (.0021 * c['fov'] / 60), 0); z(.09)
         g.keyboard.up('w')
         if run: g.keyboard.up('Shift')
         return round(h, 1)
     def fr(tag):
-        d = sorted(ev('()=>{const d=__fr.d;__fr.d=[];return d}'))
+        d = [] if SOFT else sorted(ev('()=>{const d=__fr.d;__fr.d=[];return d}'))
         if d: P(f'   帧 {tag}：{len(d)} 帧 中位 {d[len(d) // 2]:.1f} 99% {d[int(len(d) * .99)]:.1f} 最长 {d[-1]:.1f} 超33：{sum(x > 33.4 for x in d)}')
     def back(most=16): # 按住 R，直到人偶全部回到原样
-        g.keyboard.down('r'); t = time.time()
-        while time.time() - t < most * slow:
-            q = ev('__st()'); time.sleep(.1)
+        g.keyboard.down('r'); t = clock()
+        while clock() - t < most:
+            q = ev('__st()'); z(.1)
             if q['倒或挪'] + q['散'] + q['痕'] == 0: break
-        g.keyboard.up('r'); return round(time.time() - t, 1)
-    def cast(hold=.12): g.mouse.down(); time.sleep(hold); g.mouse.up()
+        g.keyboard.up('r'); return round(clock() - t, 1)
+    def press(k): g.keyboard.down(k); z(.05); g.keyboard.up(k)
+    def cast(hold=.12): g.mouse.down(); z(hold); g.mouse.up(); z(.02)
     def play():
-        g.goto(f'http://127.0.0.1:{s.server_address[1]}/?{Q}'); (g.get_by_text('仍然进入').click(timeout=60000) if SOFT else None); g.wait_for_function('window.__game&&window.__game.ready', timeout=1500000 if SOFT else 300000); P('载入好；人偶的请求', sum('mannequin' in u for u in reqs), '全部请求', len(reqs)); time.sleep(1.5); shot('00_load'); g.mouse.click(W / 2, H / 2); z(4)
+        g.goto(f'http://127.0.0.1:{s.server_address[1]}/?{Q}'); (g.get_by_text('仍然进入').click(timeout=60000) if SOFT else None); g.wait_for_function('window.__game&&window.__game.ready', timeout=1500000 if SOFT else 300000); P('载入好；人偶的请求', sum('mannequin' in u for u in reqs), '全部请求', len(reqs)); only = os.environ.get('ONLY') or 'p123456789e'; time.sleep(1.5); snap('00_load') if 'p' in only else None; g.mouse.click(W / 2, H / 2); time.sleep(2 if SOFT else 4)
+        if SOFT: ev('()=>{__game.stepMode(true);const r=__game.ctx.render;window.__rr=r.render;r.render=()=>{}}'); z(.2)
         if 'dummies=1' not in Q: shot('01_start'); P('没有人偶：__mq', ev('typeof window.__mq'), '系统', ev("Object.keys(__game.stats()).join(' ')")); return
-        ev(PROBE); P('锁鼠标', ev('!!document.pointerLockElement'), st()); shot('01_start'); fr('开局')
+        ev(PROBE); P('锁鼠标', ev('!!document.pointerLockElement'), st()); shot('01_start') if 'p' in only else None; fr('开局')
         # 走进人群，撞倒一个
+        if 'p' in only: push()
+        spells(only)
+    def push():
         L = ev('__near(40,4)'); c = next((q for q in L if q[2] < .1), L[0]); P('去撞', c, '走到离它', walk(c[1], c[3], 3.2, run=True)); look(c[1], c[2] + 1, c[3]); shot('10_before'); g.keyboard.down('w'); z(.25)
-        for i in range(8): z(.12); shot(f'11_push{i}')
+        for i in range(5 if SOFT else 8): z(.2 if SOFT else .12); shot(f'11_push{i}')
         g.keyboard.up('w'); z(1.2); shot('12_down'); P('撞完', st()); fr('走、撞'); P('倒回用了', back(8), '秒', st()); shot('13_back')
-        # 找个能看见一堆人的地方
+    def spells(only): # 找个能看见一堆人的地方
+        if only == 'p': return
         k = ev('__crowd(8,45)'); P('人堆', k, '走到离它', walk(k[0], k[2], 11, run=True)); z(.5); k = ev('__crowd(8,16)') or k; P('对准', k)
         for i, n in enumerate(['blast', 'quake', 'gravity', 'lightning', 'wind', 'frost', 'firestorm', 'shatter', 'meteor'], 1):
-            if os.environ.get('ONLY') and str(i) not in os.environ['ONLY']: continue
-            look(k[0], k[1] + .5, k[2]); g.keyboard.press(str(i)); z(.3); fr('空'); shot(f'2{i}_{n}_0'); g.mouse.down(); z(HOLD.get(n, .12))
+            if str(i) not in only: continue
+            look(k[0], k[1] + .5, k[2]); press(str(i)); z(.3); fr('空'); shot(f'2{i}_{n}_0'); g.mouse.down(); z(HOLD.get(n, .12))
             if n in ('gravity', 'wind', 'firestorm'): shot(f'2{i}_{n}_1')
-            g.mouse.up()
+            g.mouse.up(); z(.02)
             for j, w in enumerate((.35, .6, TAIL.get(n, 2.2)), 2): z(w); shot(f'2{i}_{n}_{j}')
             P(i, n, st()); fr(n)
-            if n == 'frost': g.keyboard.press('1'); z(.3); cast(); z(.5); shot('26_frost_5'); z(1.5); shot('26_frost_6'); P('冻了再炸', st()) # 冻透了再来一发爆炎
-            if n != 'meteor': t = back(); shot(f'2{i}_{n}_9'); P('   倒回用了', t, '秒', st()); fr('倒流'); z(1)
+            if n == 'frost': press('1'); z(.3); cast(); z(.5); shot('26_frost_5'); z(1.5); shot('26_frost_6'); P('冻了再炸', st()) # 冻透了再来一发爆炎
+            if n != 'meteor' and not (SOFT and len(only) < 3 and i % 2 == 0): t = back(); shot(f'2{i}_{n}_9'); P('   倒回用了', t, '秒', st()); fr('倒流'); z(1)
         # 陨石以后：整整倒流五秒，松手看它接着往下走，再炸，再重置
+        if 'e' not in only: return
         shot('40_r0'); g.keyboard.down('r'); z(2.5); shot('41_r1'); z(2.5); shot('42_r2'); g.keyboard.up('r'); P('倒流五秒', st()); fr('倒流五秒'); z(1.5); shot('43_go'); P('松手以后', st())
-        g.keyboard.press('1'); z(.2); cast(); z(1.5); shot('44_again'); P('再炸一发', st()); g.keyboard.press('Backspace'); z(1.2); shot('45_reset'); P('重置', st(), ev('__game.stats().ui'))
+        press('1'); z(.2); cast(); z(1.5); shot('44_again'); P('再炸一发', st()); press('Backspace'); z(1.2); shot('45_reset'); P('重置', st(), ev('__game.stats().ui'))
         walk(k[0], k[2], 9, run=True); look(k[0], k[1] + .8, k[2]); shot('46_after'); fr('重置后')
     CAMS = '''()=>{ const L=__mq.link, P=new Float64Array(8), V=__views; __game.stepMode(true); const by=f=>{ for(let d=0;d<L.count;d++) if(f(L.recipe(d),L.spot(d))) return d; return -1; };
      /* 对着第 d 个人偶：离它 r 米、绕它转 a 弧度、镜头高 h、看 y 高处 */
