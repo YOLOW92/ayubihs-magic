@@ -118,4 +118,9 @@ def train_st():
     # 车身各件各占一个楼层号，不让破坏模块再并一份整块：每件只用一次，并了等于整车几何多存一遍（六万个顶点）
     for i, q in enumerate(q for q in A.pieces if q['floor'] == 0): q['floor'] = 30 + i
     A.extra = dict(slide=.62); return A
-if __name__ == '__main__': save(train_st(), 6, tuple(range(10, 100)))
+if __name__ == '__main__':
+    save(train_st(), 6, tuple(range(10, 100)))
+    # 两头车顶的碰撞盒把空调风道也算进去，车里净高只剩 1.66 米，1.70 的主角过不去：盒子上下各收 8 厘米，和中间两段一样高
+    p = os.path.join(OUT, 'train_st.json'); J = json.load(open(p))
+    for k in ('roof0', 'roof3'): J['protos'][k]['half'][1] = .32
+    json.dump(J, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))

@@ -470,3 +470,8 @@ if __name__ == '__main__':
             elif p.name in ('gondola', 'cooler', 'mag'): p.lowf = goodslow
             elif p.name == 'clock': p.lowf = lambda p: [f.copy() for c in p.comps[:2] for f in c.f if not f.hide]  # 减面会把圆盘啃成月牙
         save(A, floors=(0, 1, 20, 21) if n == 'st_shed' else (0, 1))
+        if n in ('st_hall_n', 'st_hall_s'):  # 南北两半之间是伸缩缝：碰撞盒沿 Z 两头各缩 5 厘米（画面不变），不缩的话北半一塌，屋面磨着把南半 159 件里的 140 件也拖倒【node 测，缩后 10 件】
+            f = os.path.join(OUT, n + '.json'); J = json.load(open(f))
+            for k, ax in dict(roof=2, para=0, cpan=2, cedge=2, sb41=2, hd_c=0, hd_a=0, gw=0).items():
+                if k in J['protos']: J['protos'][k]['half'][ax] = round(J['protos'][k]['half'][ax] - .05, 4)
+            json.dump(J, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))

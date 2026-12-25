@@ -8,10 +8,10 @@ import { sharedUniforms } from './power';
 import { patchStandard } from '../render/material';
 type Kind = 0 | 1 | 2 | 3 | 4 | 5; // 落叶 烟头 收据 传单 瓶盖 踩扁的纸杯
 const SIZE: Record<Kind, [number, number]> = { 0: [0.026, 0.048], 1: [0.004, 0.015], 2: [0.026, 0.06], 3: [0.074, 0.105], 4: [0.014, 0.014], 5: [0.045, 0.07] };
-export function buildLitter(ctx: Ctx, trees: [number, number, number][], spots: { a: string; x: number; z: number }[]) {
+export function buildLitter(ctx: Ctx, trees: [number, number, number][], spots: { a: string; x: number; z: number }[], /** 这里头不落东西（车站屋里） */ skip?: (x: number, z: number) => boolean) {
   const r = mulberry(5), P: number[] = [], Q: number[] = [], C: number[] = [], D: number[] = [];
-  const put = (x: number, z: number, k: Kind) => { const y = groundY(x, z); if (Math.abs(x) > 118 || Math.abs(z) > 118) return; const s = SIZE[k], f = 0.75 + r() * 0.6; P.push(x, y + 0.004 + r() * 0.004, z, r() * 6.283); Q.push(s[0] * f, s[1] * f, k, r()); };
-  const bin = (x: number, z: number) => { if (r() < 0.5) { C.push(x, groundY(x, z), z, r() * 6.283); D.push(r() < 0.6 ? 0 : 1, r()); } };
+  const put = (x: number, z: number, k: Kind) => { const y = groundY(x, z); if (Math.abs(x) > 118 || Math.abs(z) > 118 || skip?.(x, z)) return; const s = SIZE[k], f = 0.75 + r() * 0.6; P.push(x, y + 0.004 + r() * 0.004, z, r() * 6.283); Q.push(s[0] * f, s[1] * f, k, r()); };
+  const bin = (x: number, z: number) => { if (r() < 0.5 && !skip?.(x, z)) { C.push(x, groundY(x, z), z, r() * 6.283); D.push(r() < 0.6 ? 0 : 1, r()); } };
   const pick = (leaf: number): Kind => { const k = r(); return k < leaf ? 0 : k < leaf + (1 - leaf) * 0.55 ? 1 : k < leaf + (1 - leaf) * 0.8 ? 2 : k < leaf + (1 - leaf) * 0.88 ? 4 : k < leaf + (1 - leaf) * 0.95 ? 5 : 3; };
   for (const [x, z] of trees) for (let i = 0; i < 130; i++) { const a = r() * 6.283, d = 0.35 + r() ** 0.75 * 6; put(x + Math.cos(a) * d, z + Math.sin(a) * d, r() < 0.96 ? 0 : 1); }
   // 街渠：水把东西冲到路沿根下。找比旁边人行道低的点，成段成段地积

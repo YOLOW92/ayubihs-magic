@@ -39,6 +39,7 @@ const breath = () => new Promise<void>(r => requestAnimationFrame(() => setTimeo
 // 顺序即 update 顺序；render 最后
 const ui = createUi(ctx), systems: System[] = [ctx.player, createSpells(ctx), ctx.destruction, createCity(ctx), ctx.fx, ctx.lights, ctx.audio, ui, ctx.render];
 if (params.get('dummies') === '1') systems.splice(4, 0, (await import('./mannequin')).create(ctx)); // 人偶：没验收，网址带 dummies=1 才读
+if (params.get('station') === '1') systems.splice(4, 0, (await import('./station')).create(ctx)); // 车站：没验收，网址带 station=1 才读；街区里的让位也看这个参数
 const cost: Record<string, number> = {}; const kick = createKick(ctx), clear = createClear(ctx); let stepMode = false, last = 0, rewindFor = 0, dead = false, redraw = false;
 
 function frame(realDt: number) {

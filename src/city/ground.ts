@@ -8,6 +8,8 @@ import { MIST, MISTC } from './far';
 export interface GroundMeta { verts: number; tris: number; R: number; heightStep: number; heightN: number; glow: number; covers: number[][]; /** x y z 颜色 强度 顶替楼的地块名 */ signs: [number, number, number, number, number, number, number, string][]; islands: [number, number][][] }
 /** 远处道路遮罩的半宽（米），和 build_far.py 的 FR 一致 */
 const FAR = 420;
+/** 车站的让位开关，网址带 station=1 才有 */
+export type Clear = typeof import('../station/clear') | null;
 let H: Int16Array | null = null, HN = 960, HR = 120;
 /** 高度表先于其他东西到位，摆放物件要用 */
 let hp: Promise<ArrayBuffer> | null = null;
@@ -35,13 +37,13 @@ function onCity(ctx: Ctx, name: string, pars: string, vert: [string, string], ma
 }
 const GLOW = /* glsl */`uniform sampler2D uGlow; uniform float uGlowK; vec3 glowAt(vec3 w){ vec3 g=texture(uGlow,w.xz/240.+.5).rgb; return g*g*uGlowK*powerAt(w); }
 `;
-export async function buildGround(ctx: Ctx) {
+export async function buildGround(ctx: Ctx, C: Clear = null) {
   const high = ctx.quality.level !== 'low', an = high ? 6 : 4;
-  const [buf, hb, meta, mark, field, glow, cover] = await Promise.all([bin('ground.bin'), loadHeight(), json<GroundMeta>(BASE + 'ground.json'), bitmap(BASE + 'mark.png'), bitmap(BASE + 'field.png'), bitmap(BASE + 'glow.png'), bitmap(BASE + 'cover.png')]);
-  void hb; HN = meta.heightN; HR = meta.R; ctx.destruction.setGround?.({ x0: -HR + meta.heightStep / 2, z0: -HR + meta.heightStep / 2, step: meta.heightStep, nx: HN, nz: HN, y: H!, scale: 0.001 });
+  let [buf, hb, meta, mark, field, glow, cover] = await Promise.all([bin('ground.bin'), loadHeight(), json<GroundMeta>(BASE + 'ground.json'), bitmap(BASE + 'mark.png'), bitmap(BASE + 'field.png'), bitmap(BASE + 'glow.png'), bitmap(BASE + 'cover.png')]);
+  void hb; if (C) { [mark, field, glow] = await Promise.all([C.patchMap('mark', mark), C.patchMap('field', field), C.patchMap('glow', glow)]); C.dig(H!); } HN = meta.heightN; HR = meta.R; ctx.destruction.setGround?.({ x0: -HR + meta.heightStep / 2, z0: -HR + meta.heightStep / 2, step: meta.heightStep, nx: HN, nz: HN, y: H!, scale: 0.001 });
   const uni = { uMark: { value: tex(mark, { aniso: an }) }, uField: { value: tex(field) }, uGlow: { value: tex(glow, { mips: false }) }, uGlowK: { value: meta.glow * 13 } };
-  const n = meta.verts, g = new THREE.BufferGeometry(), nz = new Int8Array(buf, n * 12, n * 4), zone = new Float32Array(n); for (let i = 0; i < n; i++) zone[i] = nz[i * 4 + 3] / 127 * 2;
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 0, n * 3), 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nz, 4), 3, 0, true)); g.setAttribute('zone', new THREE.BufferAttribute(zone, 1)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, n * 16, meta.tris * 3), 1)); g.computeBoundingSphere();
+  const n = meta.verts, nz = new Int8Array(buf, n * 12, n * 4), zone = new Float32Array(n); for (let i = 0; i < n; i++) zone[i] = nz[i * 4 + 3] / 127 * 2; let g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 0, n * 3), 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nz, 4), 3, 0, true)); g.setAttribute('zone', new THREE.BufferAttribute(zone, 1)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, n * 16, meta.tris * 3), 1)); g.computeBoundingSphere(); if (C) g = C.hole(g);
   const pars = `
 in float vZ; in vec3 vWN; uniform sampler2D uMark,uField;
 ${NOISE}${GLOW}
@@ -130,7 +132,7 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
   const mesh = new THREE.Group(); mesh.name = 'ground'; for (const t of tiles(g, 1000)) { const q = new THREE.Mesh(t, m); q.name = 'ground'; q.receiveShadow = true; q.matrixAutoUpdate = false; q.userData.reflect = false; q.renderOrder = 3; mesh.add(q); } ctx.render.scene.add(mesh);
   const farTris = await buildFarGround(ctx, pars, uni);
   // —— 井盖、雨水篦：贴在路面上的薄片，共用光照函数
-  const cv = [...meta.covers, ...moreCovers(meta.covers)], pos: number[] = [], uv: number[] = [], ix: number[] = [], cy: number[] = [];
+  const cv = [...meta.covers, ...moreCovers(meta.covers)].filter(q => !C?.indoor(q[0], q[1])), pos: number[] = [], uv: number[] = [], ix: number[] = [], cy: number[] = [];
   for (const [x, z, yaw, k, a, b] of cv) { const o = pos.length / 3, c = Math.cos(yaw), s = Math.sin(yaw), y = Math.max(...[[0, 0], [a, 0], [-a, 0], [0, b], [0, -b]].map(([p, q]) => groundY(x + p * 0.8, z + q * 0.8))) + 0.007; for (const [i, j] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const lx = i * a, lz = j * b; pos.push(x + lx * c + lz * s, y, z - lx * s + lz * c); uv.push(((k % 2) + (i * 0.49 + 0.5)) / 2, (Math.floor(k / 2) + (j * 0.49 + 0.5)) / 2); cy.push(yaw); } ix.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); cg.setAttribute('cuv', new THREE.Float32BufferAttribute(uv, 2)); cg.setAttribute('cyaw', new THREE.Float32BufferAttribute(cy, 1)); cg.setIndex(ix);
   const cm = onCity(ctx, 'covers', `in vec2 vCu; in float vYw; uniform sampler2D uCov;${GLOW}`, ['in vec2 cuv; in float cyaw; out vec2 vCu; out float vYw;', 'vCu=cuv; vYw=cyaw;'],

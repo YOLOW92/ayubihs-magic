@@ -50,23 +50,23 @@ export function create(_: Ctx): System {
   return {
     name: 'city',
     async init(ctx) {
-      initPower(ctx); const B = ctx.bus;
+      initPower(ctx); const B = ctx.bus, C = ctx.params.get('station') === '1' ? await import('../station/clear') : null; C?.prune(layout); // 车站：没验收，网址带 station=1 才让位
       B.on('reset', () => { for (const w of watch) w.deadAt = Infinity; for (const l of lamps) if (l.on) l.on.dead = Infinity; });
-      const [g, n, f, place, boxes] = await Promise.all([buildGround(ctx), buildNear(ctx), buildFar(ctx), placeAll(ctx), json<{ boxes: number[][]; slots: Record<string, number[][]>; rest: Record<string, number[][]> }>(BASE + 'colliders.json')]);
+      const [g, n, f, place, boxes] = await Promise.all([buildGround(ctx, C), buildNear(ctx, C), buildFar(ctx), placeAll(ctx), json<{ boxes: number[][]; slots: Record<string, number[][]>; rest: Record<string, number[][]> }>(BASE + 'colliders.json')]);
       near = n; placed = all = place.placed; st.ground = g.tris; st.near = n.tris; st.far = f.tris;
       // 有正式资产的地块，把顶替的实楼藏掉
       const on = (s: string) => place.filled.has(s), full: Record<string, boolean> = { N: on('N'), SW: on('SW'), NE: on('NE'), NW: on('NW1') || on('NW2') }; for (const [k, ms] of n.slots) for (const m of ms) m.visible = m.name.startsWith('rest') ? !!full[k] : !full[k];
       // 静态楼的盒子；顶替楼露面的地块，它的盒子也要加上
-      const solid = [...boxes.boxes, ...Object.entries(boxes.slots).filter(([k]) => !full[k]).flatMap(([, b]) => b), ...Object.entries(boxes.rest).filter(([k]) => full[k]).flatMap(([, b]) => b)];
+      const solid = [...(C ? boxes.boxes.filter(b => !C.skip(b[0], b[2])) : boxes.boxes), ...Object.entries(boxes.slots).filter(([k]) => !full[k]).flatMap(([, b]) => b), ...Object.entries(boxes.rest).filter(([k]) => full[k]).flatMap(([, b]) => b)];
       ctx.destruction.addStatic?.(solid.map(b => ({ pos: [b[0], b[1], b[2]] as V3, half: [b[3], b[4], b[5]] as V3, yaw: b[6], mat: 'concrete' as const })));
-      const T = layout.trees, shrubs = buildIslands(ctx, g.meta.islands, T), tr = await buildTrees(ctx, T, shrubs); st.trees = tr.tris; life = tr.life; litter = buildLitter(ctx, T, layout.items.filter(q => !/^(car_|bus$|lamp|signal|cone)/.test(q.a)).map(q => ({ a: q.a, x: q.p[0], z: q.p[2] }))); st.ground += litter.tris;
+      const T = layout.trees, shrubs = [...buildIslands(ctx, g.meta.islands, T), ...(C ? C.shrubs() : [])], tr = await buildTrees(ctx, T, shrubs); st.trees = tr.tris; life = tr.life; litter = buildLitter(ctx, T, layout.items.filter(q => !/^(car_|bus$|lamp|signal|cone)/.test(q.a)).map(q => ({ a: q.a, x: q.p[0], z: q.p[2] })), C?.indoor); st.ground += litter.tris;
       // 路灯：有资产就用资产标的光源，没有就按 7.4 米高、伸出 1.4 米估
       const at = (p: V3, yaw: number, l: V3): V3 => { const c = Math.cos(yaw), s = Math.sin(yaw); return [p[0] + l[0] * c + l[2] * s, p[1] + l[1], p[2] - l[0] * s + l[2] * c]; }; let i = 0;
       for (const it of layout.items) if (it.a === 'lamp') { const p = placed.find(q => q.item === it), L = p?.asset.lights?.[0]; lamp(ctx, at(it.p, it.yaw, L?.pos ?? [0, 7.4, 1.4]), L?.color ?? (i++ % 5 === 3 ? [0.93, 0.97, 1] : [1, 0.8, 0.56]), 190, 26, p ? watching(p) : null, { dir: [0, -1, 0], angle: 1.32 }); }
       // 资产自带的光源：楼上的招牌、贩卖机、落地灯箱
       for (const p of placed) if (!/^(lamp|signal|car_|bus|train)/.test(p.item.a)) { if (!p.asset.lights?.length || p.item.a === 'stand_sign' && Math.hypot(p.item.p[0] + 10, p.item.p[2] + 10) > 42) continue; const big = /^(zakkyo|tower|rail)/.test(p.item.a), w = big ? null : watching(p); for (const l of p.asset.lights ?? []) lamp(ctx, at(p.item.p, p.item.yaw, l.pos), l.color, l.intensity, l.range, w, { on: big && ctx.destruction.standing ? { id: p.id, at: l.pos, dead: Infinity } : null }); }
       // 近圈静态楼的竖招牌
-      for (const q of g.meta.signs) if (!q[7] || !full[q[7]]) lamp(ctx, [q[0], q[1], q[2]], [q[3], q[4], q[5]], q[6], Math.min(16, 6 + Math.sqrt(q[6]) * 1.6), null);
+      for (const q of g.meta.signs) if (!C?.skip(q[0], q[2])) if (!q[7] || !full[q[7]]) lamp(ctx, [q[0], q[1], q[2]], [q[3], q[4], q[5]], q[6], Math.min(16, 6 + Math.sqrt(q[6]) * 1.6), null);
       // 车：点着火的车大灯是朝前的一束，尾灯一小团红；公交和电车的车厢灯常亮
       for (const p of placed) if (/^(car_|bus$|train)/.test(p.item.a)) {
         const w = watching(p), y = p.item.yaw, car = !p.item.a.startsWith('train'); if (car && !p.item.lights) continue;

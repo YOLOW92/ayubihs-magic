@@ -143,7 +143,8 @@ def st_via(name='st_via', stair=False):
         # 楼梯和东墙之间的窄条盖板，不留空
         for nm, a_, b_ in (('slab_x', -1.99, 1.99), ('slab_z', 4.01, 5.79)): P(nm, 'slab', 'concrete', [box(6.60, XE, PY - .20, PY, a_, b_, CON, 0, {'+y': PAVE}, o=(0, 0, 0))], 2., 'box', 3, [((x, PY - .1, a_ + .05), (x, PY - .1, b_ - .05)) for x in (6.75, 7.15)], amp=.04, bar_r=.008)
         # 门洞这一段西墙：4 到 5.9 留墙，门洞两侧不锈钢框，过梁，跨缝盖板
-        P('jamb', 'wall', 'steel', [box(-7.49, -7.34, PY - .02, PY + 2.62, z - .06, z + .06, CAR, .006, seed=SILV) for z in (5.94, 7.93)] + [box(-7.49, -7.34, PY + 2.30, PY + 2.68, 5.88, 7.99, PANEL, .006, seed=sd(6)), box(-7.335, -7.33, PY + 2.36, PY + 2.62, 6.1, 7.8, PLASTIC, 0, {'+x': sub('h_led', 0, 0, .49, .5, 0)} and {}, seed=GREEN), text('西口', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 6.6)), text('↓', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 7.3))], 1., 'box', 3, mass=190)
+        P('jamb', 'wall', 'steel', [box(-7.49, -7.34, PY - .02, PY + 2.30, -.06, .06, CAR, .006, seed=SILV)], 1., 'box', 2, mass=42)  # 左右各一根：做成一件的话碰撞盒会把门洞封死
+        P('jamb_h', 'wall', 'steel', [box(-7.49, -7.34, PY + 2.30, PY + 2.68, 5.88, 7.99, PANEL, .006, seed=sd(6)), box(-7.335, -7.33, PY + 2.36, PY + 2.62, 6.1, 7.8, PLASTIC, 0, {'+x': sub('h_led', 0, 0, .49, .5, 0)} and {}, seed=GREEN), text('西口', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 6.6)), text('↓', .2, 0, 0, 0, seed=WHT, em=.35).xf(rot('y', 90), (-7.327, PY + 2.49, 7.3))], 1., 'box', 2, mass=106)
         P('sill', 'prop', 'steel', [box(-7.62, -7.34, PY - .25, PY + .006, 6.0, 7.87, CAR, .003, seed=SILV)], 1., 'box', 0, mass=60)
         a = 1.88; y0, y1, y2 = PY - .8, PY + WY, PY + 2.62
         P('wall_s', 'wall', 'tile', [box(-7.47, -7.36, y0, y1, 4.01, 4.01 + a, PANEL, .008, {'+x': TILE_W, '+y': GALV}, flat='+z -z', seed=sd(6), o=(0, y1, 4.)).split('y', [y0 + .3, y1 - .35]), box(-7.485, -7.345, y1, y1 + .05, 4.01, 4.01 + a, CAR, .008, seed=SILV), box(-7.482, -7.47, y1 - .34, y1 - .20, 4.01, 4.01 + a, PAINT, 0, seed=GREENP, hide='+x'), box(-7.46, -7.37, PY + 1.08, PY + 1.13, 4.01, 4.01 + a, CAR, .008, seed=SILV), box(-7.45, -7.38, y2, y2 + .06, 4.01, 4.01 + a, PAINT, 0, seed=DARK_)] + [box(-7.45, -7.38, y1 + .05, y2, z - .025, z + .025, PAINT, 0, seed=DARK_) for z in (4.04, 4.01 + a - .03)], 1.1, 'box', 4, mass=390)
@@ -154,7 +155,7 @@ def st_via(name='st_via', stair=False):
         P('para', 'wall', 'steel', lo(3.26), .9, 'box', 2, mass=120, bend=20); P('g_para', 'glass', 'glass', lg(3.26), .1, 'none'); P('para_n', 'wall', 'steel', lo(2.28), .9, 'box', 2, mass=90, bend=20); P('g_para_n', 'glass', 'glass', lg(2.28), .1, 'none')
     platform(A, stair)
     if stair:
-        A.put('wall_s', (0, 0, 0), 0, 1); A.put('g_s', (0, 0, 0), 0, 1); A.put('jamb', (0, 0, 0), 0, 1); A.put('slab_l', (0, 0, 0), 0, 1); A.put('slab_x', (0, 0, -2), 0, 1); A.put('slab_x', (0, 0, 2), 0, 1); A.put('slab_z', (0, 0, 0), 0, 1); A.put('sill', (0, 0, 0), 0, 1)
+        A.put('wall_s', (0, 0, 0), 0, 1); A.put('g_s', (0, 0, 0), 0, 1); A.put('jamb', (0, 0, 5.94), 0, 1); A.put('jamb', (0, 0, 7.93), 0, 1); A.put('jamb_h', (0, 0, 0), 0, 1); A.put('slab_l', (0, 0, 0), 0, 1); A.put('slab_x', (0, 0, -2), 0, 1); A.put('slab_x', (0, 0, 2), 0, 1); A.put('slab_z', (0, 0, 0), 0, 1); A.put('sill', (0, 0, 0), 0, 1)
         for z in (-2.3, .97, 4.24): A.put('para', (4.94, 0, z), 0, 1); A.put('g_para', (4.94, 0, z), 0, 1)
         A.put('para_n', (6.03, 0, -4.06), 90, 1); A.put('g_para_n', (6.03, 0, -4.06), 90, 1)
     A.size = [14.8, 12.95, 16.0]; A.lights = []; return A

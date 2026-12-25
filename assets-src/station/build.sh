@@ -10,5 +10,6 @@ shot) shift; J=""; cur=""; L=""; for a in "$@" --; do if [ "$a" = -- ]; then set
   S ". /content/bin/env.sh; cd $W; $J wait"; mkdir -p .run/out/st-shot; for n in $L; do rsync -e "ssh -F $C" -a art16:$W/shots/$n.jpg .run/out/st-shot/ && echo .run/out/st-shot/$n.jpg; done;;
 *) t=$1; shift; S "cd $W && if [ -n \"$*\" ]; then for n in $*; do (nice -n $N python3 assets-src/station/$t.py \$n 2>&1 | tail -20) & done; wait; else nice -n $N python3 assets-src/station/$t.py 2>&1 | tail -60; fi" | tee .run/st-$t.log
   L=$(grep -oE '^(st|train)_[a-z_]+:' .run/st-$t.log | tr -d : | tr '\n' ' '); S "cd $W && python3 assets-src/station/check.py $L 2>&1 | tail -${TAIL:-60}"
-  for n in $L; do rsync -e "ssh -F $C" -a art16:$W/public/assets/station/$n.* public/assets/station/; done;;
+  for n in $L; do rsync -e "ssh -F $C" -a art16:$W/public/assets/station/$n.* public/assets/station/; done
+  uv run --no-project --with numpy --with meshoptimizer python assets-src/station/slim.py;;  # 减碎块的面、并重复顶点：下载和全城批次的容量都靠它，减过的会跳过
 esac
