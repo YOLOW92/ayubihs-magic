@@ -193,7 +193,7 @@ def slim(A):
     """省顶点：全城一批的容量只剩约五十万，三种高架的碎块原来就要占二十万。块数、格数、露出来的钢筋减到看得过去为止"""
     for p in A.protos.values():
         if p.brk != 'vor': continue
-        p.cells = 2; p.nchunk = {9: 6, 8: 6, 7: 5, 6: 4, 5: 4}.get(p.nchunk, p.nchunk); p.amp *= .9
+        p.cells = 2; p.nchunk = {9: 5, 8: 5, 7: 4, 6: 4, 5: 3, 4: 3}.get(p.nchunk, p.nchunk); p.amp *= .9
         if len(p.bars) > 6: p.bars = p.bars[::3 if len(p.bars) > 12 else 2]
 def group():
     L_ = [st_via(), st_via('st_via_s', True), st_end()]; [(keep_text(A), slim(A)) for A in L_]; save_group(L_)

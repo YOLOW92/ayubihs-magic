@@ -105,5 +105,7 @@ def train_st():
     for i, dc in enumerate(DZ):
         for j, nm in enumerate('ab'):
             a = A.put('door_' + nm, (0, 0, dc), 0, 10 + i * 2 + j); g = A.put('g_door_' + nm, (0, 0, dc), 0, 20 + i * 2 + j); A.link(ids[f'floor{i}'], a, 6); A.link(ids[f'roof{i}'], a, 4); A.link(a, g, 1.)
+    # 车身各件各占一个楼层号，不让破坏模块再并一份整块：每件只用一次，并了等于整车几何多存一遍（六万个顶点）
+    for i, q in enumerate(q for q in A.pieces if q['floor'] == 0): q['floor'] = 30 + i
     A.extra = dict(slide=.62); return A
-if __name__ == '__main__': save(train_st(), 6, tuple([0, *range(10, 28)]))
+if __name__ == '__main__': save(train_st(), 6, tuple(range(10, 100)))

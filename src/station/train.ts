@@ -70,7 +70,7 @@ export function create(ctx: Ctx, plan: Plan): Train {
     async init() {
       for (const q of plan.place) if (q.g === 'train') { const id = await ctx.destruction.spawn('../station/' + q.a, q.p as V3, q.yaw); ids.push(id); cars.push({ id, z: q.p[2], leaves: [], hide: hide(plan, q.car ?? 0), u: 0, off: Infinity, pos: new THREE.Vector3(...q.p as V3), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), q.yaw), lz: q.p[2], seen: false }); }
       view = (window as unknown as { __destr?: { view: View } }).__destr?.view ?? null; if (!view) return; const V = view, L: number[] = [];
-      for (const c of cars) { const n = V.insts[c.id]; n.L.json.pieces.forEach((q, i) => { if (q.floor < 10) return; const p = n.base + i; c.leaves.push({ p, x: V.loc[p * 7], z: V.loc[p * 7 + 2], sg: q.floor % 2 ? 1 : -1 }); }); }
+      for (const c of cars) { const n = V.insts[c.id]; n.L.json.pieces.forEach((q, i) => { if (q.floor < 10 || q.floor > 27) return; const p = n.base + i; c.leaves.push({ p, x: V.loc[p * 7], z: V.loc[p * 7 + 2], sg: q.floor % 2 ? 1 : -1 }); }); }
       for (const n of V.insts) if (n && /^(rail_segment|st_via|st_end)/.test(n.name)) n.L.json.pieces.forEach((q, i) => { const p = n.base + i; if (q.p === 'track' && Math.abs(V.rest[p * 7] - R.x) < 0.6) L.push(p, V.rest[p * 7 + 2]); });
       const k = Array.from({ length: L.length / 2 }, (_, i) => i).sort((a, b) => L[a * 2 + 1] - L[b * 2 + 1]); rails = new Float64Array(k.flatMap(i => [L[i * 2], L[i * 2 + 1]])); st.live = !!D.drive; issue();
       ctx.bus.on('reset', () => { const q = timetable(plan, ctx.time.now); log.length = 0; log.push(q); for (const c of cars) { c.off = Infinity; c.seen = false; c.u = -1; } st.wreck = st.dark = false; darkAt = Infinity; issue(); });
