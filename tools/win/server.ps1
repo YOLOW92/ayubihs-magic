@@ -89,7 +89,7 @@ $serve = {
 # 端口：先用固定的（浏览器按网址记设置，换了端口设置就从头来），被占就往后找，都不行让系统挑一个
 $listener = $null
 foreach ($n in @($Port..($Port + 9)) + @(28250..28254) + @(18250..18254) + 0) {
-  $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $n; $l.ExclusiveAddressUse = $true
+  $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $n  # 不要设独占：设了的话，关掉马上再开，旧连接没散尽就会被迫换端口
   try { $l.Start(256); $listener = $l; break } catch { try { $l.Stop() } catch { } }
 }
 if (-not $listener) { Write-Host '没能在本机开出端口，可能被安全软件拦住了。' -ForegroundColor Yellow; exit 3 }
