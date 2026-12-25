@@ -23,6 +23,8 @@ import { createClear } from './ui/clear';
 const app = document.getElementById('app')!;
 // 测试（?test=1）不出加载画面、不用点击、不锁鼠标、不排练塌楼；&intro=1 走真人那套，&warm=1 只加排练
 const test = params.has('test'), human = !test || params.has('intro'), boot = createBoot();
+// 网页版第一次来要装补头的 sw.js 再刷新一次（见 index.html），在那之前什么都别下。其余时候这里是空的
+await (window as unknown as { __iso?: Promise<void> }).__iso;
 // 检查显卡要停下来等半秒，先把线程都叫起来干活
 if (!params.has('scene')) spark(), loaders(), void heads();
 if (!await boot.check()) await new Promise(() => {});
