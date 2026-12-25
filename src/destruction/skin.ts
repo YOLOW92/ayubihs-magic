@@ -34,14 +34,14 @@ vec4 scarHere(){
 /** 掉下来的混凝土、砖、抹灰面：沿边崩掉一圈露出骨料，板面裂开，朝上的面落着碎渣。只对离开原位的件，按断电时刻渐入，倒流自动复原。
  *  vLoc 是件自己的坐标，vBox.xyz 是半边长（整层合并画的给 0，只有裂纹） */
 const WRECK = /* glsl */`
-in vec3 vLoc; flat in vec4 vBox;
+in vec3 vLoc; flat in vec4 vBox; uniform float uDetail;
 vec2 crackAt(vec2 p){ vec2 n=floor(p), f=fract(p), mr=vec2(0.); float md=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,5.)).xy-f; float d=dot(r,r); if(d<md){ md=d; mr=r; } } float m2=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,5.)).xy-f; vec2 q=r-mr; if(dot(q,q)>1e-4) m2=min(m2,dot(.5*(mr+r),normalize(q))); } return vec2(m2,h33(vec3(n+floor(f+mr),9.)).x); }
 /** 散着的小石子：每格一颗，多边形轮廓，向光面亮、背面和底下暗 */
 void grains(vec2 q, float dens, float px, float k, inout vec3 al, inout vec3 nw){
  if(px>.6) return; vec2 c=floor(q); for(int j=0;j<=1;j++) for(int i=0;i<=1;i++){ vec2 g=c+vec2(i,j)-step(fract(q),vec2(.5)); vec3 h=h33(vec3(g,2.7)); if(h.x>dens) continue; vec2 d=q-g-.5-(h.yz-.5)*.7; float r=.13+.27*fract(h.z*7.3)*fract(h.y*5.1), a=h.y*6.28, l=max(max(abs(d.x*cos(a)+d.y*sin(a)),abs(d.y*cos(a)-d.x*sin(a))*1.25),abs(d.x*cos(a+.8)+d.y*sin(a+.8))*1.1)/r;
   float m=smoothstep(1.,1.-max(.12,px/r),l)*k, sh=smoothstep(1.5,1.,l)*(1.-m)*k; al*=1.-.55*sh; vec3 t=vec3(.33,.32,.30)*(.45+.9*fract(h.x*91.)); al=mix(al,t,m); vec2 e=vec2(cos(a),sin(a)); float s=dot(d,e)>0.?1.:-1.; nw=normalize(mix(nw,normalize(nw+vec3(e.x*s,0.,e.y*s)*.55),m)); } }
 void wreck(int li, float fr, vec3 gW, vec3 P, inout vec3 al, inout vec3 nw, inout float ro, inout vec3 em, inout float met){
- vec2 gx=dFdx(vM), gy=dFdy(vM); if(vBox.w<.01||!(li<8||li==17||li==22||li==23||li==24)) return; float k=vBox.w, hard=li==17||li==23?0.:1.;
+ vec2 gx=dFdx(vM), gy=dFdy(vM); if(uDetail<.5||vBox.w<.01||!(li<8||li==17||li==22||li==23||li==24)) return; float k=vBox.w, hard=li==17||li==23?0.:1.;
  if(li==2){ al=mix(al,vec3(dot(al,vec3(.36)))*vec3(1.42,1.36,1.27),.75*k); } // 断面：新露出来的水泥是灰白的，不是土黄
  float px=max(length(gx),length(gy));
  vec4 a1=textureGrad(tNoise,vM*.62+fr*3.,gx*.62,gy*.62), a2=textureGrad(tNoise,vM*.17+fr*5.,gx*.17,gy*.17), a3=textureGrad(tNoise,vM*2.7+fr,gx*2.7,gy*2.7);
@@ -62,6 +62,7 @@ uniform vec4 uRoomA[6], uRoomB[6]; uniform int uRoomN;
 // 还立着、还有电的楼里面：掉下来的碎块、断口本来没有烘好的灯光，会黑成剪影，这里补上一点屋里的散射光。靠外墙两米内渐弱
 float inRoom(vec3 p){ float s=0.; for(int i=0;i<uRoomN;i++){ vec4 a=uRoomA[i], b=uRoomB[i]; vec2 d=p.xz-a.xy, q=abs(vec2(d.x*a.z-d.y*a.w,d.x*a.w+d.y*a.z)); float e=min(b.x-q.x,b.y-q.y); if(e<=-.4||p.y>b.z||p.y<.1) continue; s=max(s,smoothstep(-.4,2.2,e)*b.w); } return s; }
 `;
+/** 断口、裂纹、碎石的细节开关（量显卡花多少用；0 关） */ export const detail = { value: 1 };
 /** 附近还亮着灯的楼：中心和朝向、半宽半深、多高、亮度。view.ts 每帧填 */
 export const rooms = { A: Array.from({ length: 6 }, () => new THREE.Vector4()), B: Array.from({ length: 6 }, () => new THREE.Vector4()), n: { value: 0 } };
 /** 渲染那边如果改了 vScar 的写法，这里对不上就退回原来的每件一个数，并打一条警告 */
@@ -71,17 +72,18 @@ export function wrap(base: THREE.Material, lamp: boolean): { mat: THREE.Material
     base.onBeforeCompile(s, r); const sh = s as unknown as Shader; s.uniforms.tInst = u; s.uniforms.tHits = { value: hitTex }; const V0 = 'flat out vec4 vScar;', F0 = 'flat in vec4 vScar;', okV = sh.vertexShader.includes(V0) && sh.vertexShader.includes('#include <begin_vertex>'), okF = sh.fragmentShader.includes(F0) && /void main\(\)\s*\{/.test(sh.fragmentShader) && sh.fragmentShader.includes('sampler2D') && sh.fragmentShader.includes('tNoise');
     if (!okV || !okF) { console.warn('破坏：城市材质的写法变了，伤痕渐变没接上'); return; }
     let v = sh.vertexShader.replace(V0, 'vec4 vScar;' + VERT.replace('uniform float uNow;', sh.vertexShader.includes('uniform float uNow') ? '' : 'uniform float uNow;')); if (lamp) v = '#define DESTR_LAMP\n' + v; if (/out vec3 vShift;/.test(v)) v = '#define DESTR_SHIFT\n' + v; sh.vertexShader = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n vScar0=vScar;\n${VMAIN}`);
-    sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();'); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, WRECK + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }
+    sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();'); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, WRECK + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uDetail = detail; s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }
   }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-destr'; return { mat: m, use(t) { u.value = t; } };
 }
 /** 碎石堆的面：在城市材质上把"一片起伏的泥"改成一颗颗石头。每颗有自己的明暗和朝向，缝里发黑 */
 export function pileMaterial(base: THREE.Material) {
   const m = (base as THREE.MeshStandardMaterial).clone(); m.name = base.name; const F = /* glsl */`
+uniform float uDetail;
 vec4 cobble(vec2 p){ vec2 n=floor(p), f=fract(p), mr=vec2(0.), mc=vec2(0.); float md=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,8.)).xy-f; float d=dot(r,r); if(d<md){ md=d; mr=r; mc=n+g; } } float m2=8.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), r=g+h33(vec3(n+g,8.)).xy-f; vec2 q=r-mr; if(dot(q,q)>1e-4) m2=min(m2,dot(.5*(mr+r),normalize(q))); } return vec4(-mr,m2,h33(vec3(mc,4.)).x); }
-void stones(vec3 P, float px, inout vec3 al, inout vec3 nw, inout float ro){
+void stones(vec3 P, float px, inout vec3 al, inout vec3 nw, inout float ro){ if(uDetail<.5) return;
  // 从小到大叠：细渣、拳头大、枕头大。大的盖住小的，边缘有一圈黑缝，顶面鼓起
  vec4 z=texture(tNoise,P.xz*.19), y=texture(tNoise,P.xz*1.3); vec2 w=(y.rg-.5)*.22; al*=.62; for(int k=0;k<3;k++){ float s=k==0?15.:k==1?5.6:2.1; float q=px*s; if(q>.6) continue; vec4 c=cobble((P.xz+w*(k==2?1.:.4))*s+float(k)*17.3); vec3 h=h33(vec3(c.w*97.,float(k)+.5,3.)); float on=k==0?1.:step(k==1?.40:.62,h.y*.6+(k==1?z.g:z.r)*.55), sz=k==0?.03:.03+.16*h.x*h.x;
   float m=smoothstep(sz,sz+.05+q,c.z)*on*smoothstep(.6,.3,q), gap=smoothstep(sz-.07,sz,c.z)*on; if(k>0) al*=mix(1.,.45,gap*(1.-m)*smoothstep(.6,.3,q)); vec3 t=mix(vec3(.30,.29,.27),vec3(.42,.36,.30),step(.86,h.x))*(.45+.95*h.z)*(.8+.4*y.b);
   al=mix(al,t,m*(k==0?.6:.94)); vec2 dome=c.xy*(k==0?.7:1.5)+(h.xy-.5)*.8; nw=normalize(mix(nw,normalize(nw+vec3(dome.x,0.,dome.y)),m*.85)); } ro=mix(ro,.95,.8); }
-`; m.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); const sh = s as unknown as Shader, S0 = ' // 伤痕\n'; if (!sh.fragmentShader.includes(S0)) { console.warn('破坏：城市材质的写法变了，碎石堆的石头没接上'); return; } const D0 = 'decals(wP,gW,px,al,ro,nw,wet,em);'; /* 灰的贴花铺上来会把石头糊成一片泥，留住大半石头本色 */ sh.fragmentShader = sh.fragmentShader.replace(S0, ' if(li==2) stones(wP,px,al,nw,ro);\n' + S0).replace(D0, `{ vec3 a0=al; ${D0} al=mix(al,a0*.95,.68); }`).replace(/void main\(\)\s*\{/, F + 'void main() {'); }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-pile'; return m;
+`; m.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uDetail = detail; const sh = s as unknown as Shader, S0 = ' // 伤痕\n'; if (!sh.fragmentShader.includes(S0)) { console.warn('破坏：城市材质的写法变了，碎石堆的石头没接上'); return; } const D0 = 'decals(wP,gW,px,al,ro,nw,wet,em);'; /* 灰的贴花铺上来会把石头糊成一片泥，留住大半石头本色 */ sh.fragmentShader = sh.fragmentShader.replace(S0, ' if(li==2) stones(wP,px,al,nw,ro);\n' + S0).replace(D0, `{ vec3 a0=al; ${D0} al=mix(al,a0*.95,.68); }`).replace(/void main\(\)\s*\{/, F + 'void main() {'); }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-pile'; return m;
 }

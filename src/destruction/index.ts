@@ -6,6 +6,7 @@ import { HIDDEN, MATS, REST, type Cmd, type FromWorker, type Snap, type ToWorker
 import { createGrit } from './grit';
 import { createRubble, type Rubble } from './rubble';
 import { Query } from './query';
+import { detail } from './skin';
 import { View } from './view';
 
 const QT = new THREE.Quaternion(), QL = new THREE.Quaternion(), PL = new THREE.Vector3(), PP = new Float64Array(7), LOOK = new THREE.Vector3();
@@ -77,7 +78,7 @@ export function create(ctx: Ctx): Destruction {
     if (log && mk[5] - mk[0] - evFrame > 12 && t.frame > 60 && said++ < 20) console.log(`@慢帧 ${t.now.toFixed(2)} 伤痕 石堆 碎石 收快照(${n}，其中事件 ${evFrame.toFixed(0)}) 摆放 = ${[1, 2, 3, 4, 5].map(k => (mk[k] - mk[k - 1]).toFixed(0)).join(' ')}`);
   }
   // 自动检查要看里面：每块离原位多远、归谁
-  (window as unknown as Record<string, unknown>).__destr = { rehearse, get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, get last() { return lastStats; }, set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
+  (window as unknown as Record<string, unknown>).__destr = { rehearse, detail, get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, get last() { return lastStats; }, set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
   return D;
 }
 /** 加载收尾时把第一栋楼真塌一遍再重来：脚本、特效、声音、画面一起跑热。不做这个，低核数的机器上第一次塌楼会一顿一顿的。
