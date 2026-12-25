@@ -3,7 +3,7 @@ rec = dict(height, parts={件号: [L0, L1, L2 网格]}, frags=[(件号, 第几�
 import numpy as np, json, pickle, os, sys, struct, glob
 from recipes import RECIPES, SURF, ZONE, PART
 from palettes import rows_for, ALL, SURFS
-W = '/content/mqb/work/'; PUB = '/content/mqb/pub/'; SC = 2.2 / 32767; LIM = (14000, 2200, 380)
+W = '/content/mqb/work/'; PUB = '/content/mqb/pub/'; SC = 2.2 / 32767; LIM = (14000, 2400, 600)
 V, N, U, Z, I = [], [], [], [], []; nv = ni = 0; out = []; warn = []; err = []
 def put(m, mir):
     """放一段，返回索引区间"""

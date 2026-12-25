@@ -10,22 +10,30 @@ def area(v, t): return np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2
 def far(v, t, nr, n):
     """减到几十个面很容易塌：换几种步子各减一遍，挑离原外壳最近、没有翻面、没缩短的那个"""
     import fast_simplification as fs; rng = np.random.RandomState(0); best = None; s0 = v[rng.permutation(len(v))[:1500]]; kd = KD(v); ext = np.ptp(v, axis=0)
-    for sch in ((1, 2, 3, 4, 5, 6, 7, 8), (2, 3, 4, 5, 6, 7), (3, 4, 5, 6, 7, 8), (4, 5, 6, 7), (5, 6, 7, 8), (7, 8, 9)):
-        for step in (.6, .35, .15):
+    for sch in ((1, 2, 3, 4, 5, 6, 7, 8), (2, 3, 4, 5, 6, 7), (3, 4, 5, 6, 7, 8), (5, 6, 7, 8)):
+        for step in (.6, .3):
             a, b = v.astype(np.float32), t.astype(np.int32)
             for g in sch:
                 for _ in range(3):
                     if len(b) > n + 2: a, b = fs.simplify(a, b, target_count=int(min(max(n, len(b) * step), len(b) - 1)), agg=g)
             if len(b) < 8 or len(b) > n * 1.12 + 2: continue
-            A = np.asarray(a, float)[b]; w = rng.dirichlet((1, 1, 1), (len(b), 40)); q = np.einsum('fkc,fcd->fkd', w, A).reshape(-1, 3); gn = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]); ar = np.linalg.norm(gn, axis=1) / 2; gn /= 2 * ar[:, None] + 1e-12; d1 = KD(q).query(s0)[0]; d2, i2 = kd.query(A.mean(1)); fl = (ar * ((gn * nr[i2]).sum(1) < -.1)).sum() / ar.sum(); e = d1.mean() + .3 * np.percentile(d1, 97) + (d2 * ar).sum() / ar.sum() + .3 * fl + .4 * np.abs(np.ptp(A.reshape(-1, 3), axis=0) - ext).max()
+            A = np.asarray(a, float)[b]; w = rng.dirichlet((1, 1, 1), (len(b), 40)); q = np.einsum('fkc,fcd->fkd', w, A).reshape(-1, 3); gn = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]); ar = np.linalg.norm(gn, axis=1) / 2; gn /= 2 * ar[:, None] + 1e-12; d1 = KD(q).query(s0)[0]; d2, i2 = kd.query(A.mean(1)); fl = (ar * ((gn * nr[i2]).sum(1) < -.1)).sum() / ar.sum(); e = d1.mean() + .3 * np.percentile(d1, 97) + (d2 * ar).sum() / ar.sum() + 3. * fl + .4 * np.abs(np.ptp(A.reshape(-1, 3), axis=0) - ext).max()
             if best is None or e < best[0]: best = (e, np.asarray(a, float), np.asarray(b, int), fl)
     if best is None: return simp(mk(v, t, 0, n=nr), n)
     return mk(best[1], best[2], 0)
 def hull2(m, n, h=.011, off=.013):
     """最远一级：把一件里所有层并成一个外壳再减面，不会破、不会翻"""
-    from skimage.measure import marching_cubes; from trimesh import Trimesh; p = m['v'][np.unique(m['t'])]; q = [m['v'][m['t']].mean(1), p] + [(m['v'][m['t'][:, a]] + m['v'][m['t'][:, (a + 1) % 3]]) / 2 for a in range(3)]; q = np.vstack(q); lo = p.min(0) - off * 2 - h; nn = np.ceil((p.max(0) + off * 2 + h - lo) / h).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[a] + np.arange(nn[a]) * h for a in range(3)], indexing='ij'), -1).reshape(-1, 3); d = KD(q).query(g, workers=4)[0].reshape(nn); oc = np.pad(d < off, 6); from scipy.ndimage import distance_transform_edt as EDT, binary_fill_holes as BF, gaussian_filter as GF; fw = lambda a, ax: np.maximum.accumulate(a, ax); bw = lambda a, ax: np.flip(np.maximum.accumulate(np.flip(a, ax), ax), ax); ins = fw(oc, 0).astype(int) + bw(oc, 0) + fw(oc, 2) + bw(oc, 2) >= 4; oc = oc | ins; sd = GF(np.where(oc, -EDT(oc) + .5, EDT(~oc) - .5), .7); v, t, _, _ = marching_cubes(sd, 0, spacing=(h,) * 3); v += lo - 6 * h; c = Trimesh(v, t, process=False).split(only_watertight=False); c = max(c, key=lambda z: len(z.faces)); v, t = np.array(c.vertices), np.array(c.faces); nr = vnormals(v, t)
+    from skimage.measure import marching_cubes; from trimesh import Trimesh; p = m['v'][np.unique(m['t'])]; Tt = m['v'][m['t']]; aa = np.linalg.norm(np.cross(Tt[:, 1] - Tt[:, 0], Tt[:, 2] - Tt[:, 0]), axis=1); rg_ = np.random.RandomState(1); pk = rg_.choice(len(aa), 90000, p=aa / aa.sum()); q = np.vstack([p, np.einsum('kc,kcd->kd', rg_.dirichlet((1, 1, 1), 90000), Tt[pk])]); lo = p.min(0) - off * 2 - h; nn = np.ceil((p.max(0) + off * 2 + h - lo) / h).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[a] + np.arange(nn[a]) * h for a in range(3)], indexing='ij'), -1).reshape(-1, 3); d = KD(q).query(g, workers=4)[0].reshape(nn); oc = np.pad(d < off, 6); from scipy.ndimage import distance_transform_edt as EDT, binary_fill_holes as BF, gaussian_filter as GF; fw = lambda a, ax: np.maximum.accumulate(a, ax); bw = lambda a, ax: np.flip(np.maximum.accumulate(np.flip(a, ax), ax), ax); ins = fw(oc, 0).astype(int) + bw(oc, 0) + fw(oc, 2) + bw(oc, 2) >= 4; oc = oc | ins; sd = GF(np.where(oc, -EDT(oc) + .5, EDT(~oc) - .5), 1.15); v, t, _, _ = marching_cubes(sd, 0, spacing=(h,) * 3); v += lo - 6 * h; c = Trimesh(v, t, process=False).split(only_watertight=False); c = max(c, key=lambda z: len(z.faces)); v, t = np.array(c.vertices), np.array(c.faces); nr = vnormals(v, t)
     if ((v - v.mean(0)) * nr).sum() < 0: t = t[:, ::-1]; nr = -nr
-    v = v - nr * off * .85; r = far(v, t, nr, n); fn = vnormals(r['v'], r['t']); fc = r['v'][r['t']].mean(1); gn = np.cross(r['v'][r['t'][:, 1]] - r['v'][r['t'][:, 0]], r['v'][r['t'][:, 2]] - r['v'][r['t'][:, 0]]); gn = norm(gn); C = m['v'][m['t']].mean(1); CN = m['n'][m['t']].mean(1); dd, ii = KD(C).query(fc, k=12); cost = dd + .03 * (1 - (CN[ii] * gn[:, None]).sum(2)); f = ii[np.arange(len(fc)), cost.argmin(1)]; zf = m['z'][m['t'][f, 0], 0]; V = r['v'][r['t']].reshape(-1, 3); N = fn[r['t']].reshape(-1, 3); o = mk(V, np.arange(len(V)).reshape(-1, 3), 0, m['uv'][m['t'][f]].reshape(-1, 2), N); o['z'][:, 0] = np.repeat(zf, 3); return o
+    v = v - nr * off * .85; r = far(v, t, nr, n); fn = vnormals(r['v'], r['t']); fc = r['v'][r['t']].mean(1); gn = np.cross(r['v'][r['t'][:, 1]] - r['v'][r['t'][:, 0]], r['v'][r['t'][:, 2]] - r['v'][r['t'][:, 0]]); gn = norm(gn); C = m['v'][m['t']].mean(1); CN = m['n'][m['t']].mean(1); dd, ii = KD(C).query(fc, k=12); cost = dd + .03 * (1 - (CN[ii] * gn[:, None]).sum(2)); f = ii[np.arange(len(fc)), cost.argmin(1)]
+    # 颜色看最外面那层：每个三角形从外往里打七条射线，投票
+    T3 = r['v'][r['t']]; w = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [1, 3, 3], [3, 1, 3]], float); w /= w.sum(1, keepdims=True); rm = RayMeshIntersector(trimesh.Trimesh(m['v'], m['t'], process=False)); HT = np.full((len(fc), len(w)), -1)
+    for q_, ww in enumerate(w): _, ri, ti = rm.intersects_location(np.einsum('fcd,c->fd', T3, ww) + gn * .045, -gn, multiple_hits=False); HT[ri, q_] = ti
+    zz = np.where(HT >= 0, m['z'][m['t'][HT, 0], 0], -1)
+    for i in range(len(fc)):
+        k = HT[i][HT[i] >= 0]
+        if len(k): c_ = np.bincount(zz[i][HT[i] >= 0].astype(int)); f[i] = k[zz[i][HT[i] >= 0] == c_.argmax()][0]
+    zf = m['z'][m['t'][f, 0], 0]; V = r['v'][r['t']].reshape(-1, 3); N = fn[r['t']].reshape(-1, 3); o = mk(V, np.arange(len(V)).reshape(-1, 3), 0, m['uv'][m['t'][f]].reshape(-1, 2), N); o['z'][:, 0] = np.repeat(zf, 3); return o, f
 def tuck(a, b):
     """里层布料露到外层外面的地方，按回外层里面"""
     from garment import boundary; edge = np.zeros(len(b.x), bool); [edge.__setitem__(l, True) for l in boundary(b.t)]; kd = KD(b.x); x = a.x.copy(); tot = np.zeros(len(x))
@@ -105,12 +113,12 @@ def make(R, log=True):
             n -= (got - lim) * 1.12
     for k in caps:
         if k in L0: L0[k] += caps[k]
-    dense = {}; K.over = True
+    dense = {}
     for fn, w, _, _g in G:
         for k, m in fn(9000, 1): dense.setdefault(k, []).append(tomesh(m) if k != 3 else sub(tomesh(m), m['z'][m['t'][:, 0], 0] != 0))
-    K.over = False
-    B2 = {4: 74, 3: 88, 5: 38, 6: 38, UP: 46, O: 40}; av = 372 - pr[2] - 5; sc_ = av / sum(B2.values())
-    for k, v in dense.items(): L2[k] = [hull2(cat(v), B2[k] * sc_)]
+    # 最远一级：整个人并成一个外壳一起减，再按最近的件把三角形分出去。整着看没有缝；散开后断口是开的，26 米外看不出
+    ks_ = sorted(dense); hs = [cat(dense[k]) for k in ks_]; own = np.concatenate([np.full(len(m['t']), k) for k, m in zip(ks_, hs)]); far_, src = hull2(cat(hs), 520 - pr[2]); po = own[src]
+    for k in ks_: L2[k] = [sub(far_, po == k)] if (po == k).any() else [simp(cat(dense[k]), 8)]
     for (c, nme), q in prs.items():
         k = q['part']
         for lv, L in enumerate((L0, L1, L2)):
