@@ -156,4 +156,4 @@
 ## 收尾清理
 
 ## 公开发布
-最终包验过后，统筹把干净的一份（不带开发历史、内部文档、机器地址）公开传到作者的 GitHub 账号 YOLOW92（不是公司账号），再开 GitHub Pages 让人点链接就能玩。协议 Apache-2.0，附 NOTICE；第三方素材按 CREDITS.md 各自的协议。游戏必须能在子目录路径下跑；Pages 发不了 COOP/COEP 头，要么退回单线程，要么用自己写的小 service worker 补头。
+最终包验过后（个人号凭据用 `GH_CONFIG_DIR=~/.config/gh-personal`），统筹把干净的一份（不带开发历史、内部文档、机器地址）公开传到作者的 GitHub 账号 YOLOW92（不是公司账号），再开 GitHub Pages 让人点链接就能玩。协议 Apache-2.0，附 NOTICE；第三方素材按 CREDITS.md 各自的协议。游戏必须能在子目录路径下跑；Pages 发不了 COOP/COEP 头，要么退回单线程，要么用自己写的小 service worker 补头。
