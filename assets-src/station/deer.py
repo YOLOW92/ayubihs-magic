@@ -52,7 +52,7 @@ def head(P, fine=True):
 NK = unit(lerp(np.array([0, .93, .40]), H0, 1) - np.array([0, .93, .40])); NO = float(NK @ (np.array([0, .93, .40]) + .60 * (H0 - np.array([0, .93, .40]))))
 def field(P):
     P = P.astype(np.float32); d = smin(torso(P), legs(P), .075); return smin(d, head(P), .045)
-CUT = dict(hind=lambda P: P[..., 2] + .10, fore=lambda P: np.maximum(-.10 - P[..., 2], P @ np.float32(NK) - NO), head=lambda P: NO - P @ np.float32(NK))
+CUT = dict(hind=lambda P: P[..., 2] + .097, fore=lambda P: np.maximum(-.103 - P[..., 2], P @ np.float32(NK) - NO - .003), head=lambda P: NO - .003 - P @ np.float32(NK))  # 接缝处互相压 6 毫米，看不出缝
 BOX = dict(hind=((-.26, -.01, -.80), (.26, 1.12, -.08), .0085), fore=((-.24, -.01, -.12), (.24, 1.30, .62), .0085), head=((-.36, 1.02, .34), (.24, 1.64, .92), .0050))
 def field2(P):
     """大块铜面上手工塑泥的起伏：几道浅刮痕，只有一两毫米"""
@@ -77,20 +77,21 @@ def surface(name, tris):
 def paint(tri, N):
     """深褐的铜；鼻尖和一侧犄角被摸亮，背上和凹处发暗"""
     c = tri.mean(0); q = R_.T @ (c - H0); lay, seed = PANEL, sd(5)
-    if q[2] > .262 and q[1] < -.012 and c[1] > 1.1: lay, seed = PAINT, sd(2)
+    rub = np.clip((q[2] - .235) / .04, 0, 1) if c[1] > 1.1 and q[1] < -.005 else np.clip(1 - np.hypot((c[1] - .30) / .13, c[2] - .37) * 1.0, 0, 1) if c[0] > .05 and .06 < c[1] < .46 and c[2] > .2 else 0  # 够得着的地方被摸亮：鼻尖、迈在前面那条小腿
+    if rub > .12: lay, seed = PAINT, sd(2)
     A = mk(tri * SC, N); a = np.abs(N.mean(0)); u = tri[:, 2] if a[0] > a[2] else tri[:, 0]; A[:, 6] = .62 + u * .5; A[:, 7] = 1.0 - tri[:, 1] * .5
-    s = np.sin(tri[:, 2] * 23 + np.sin(tri[:, 0] * 17) * 2) * np.sin(tri[:, 0] * 31 + 1) * .5 + .5; A[:, 9] = np.clip(.10 + .34 * s * (N[:, 1] > -.2) + .25 * np.clip(-N[:, 1], 0, 1), 0, .6) if lay == PANEL else .18; return Face(A, lay, seed)
+    s = np.sin(tri[:, 2] * 23 + np.sin(tri[:, 0] * 17) * 2) * np.sin(tri[:, 0] * 31 + 1) * .5 + .5; A[:, 9] = np.clip(.10 + .34 * s * (N[:, 1] > -.2) + .25 * np.clip(-N[:, 1], 0, 1), 0, .6) if lay == PANEL else .75 - .6 * min(rub * 1.4, 1); return Face(A, lay, seed)
 def antlers():
     out = {}
     for nm, s in (('antl', 1), ('antr', -1)):
         P = lambda *L: [hd(s * x, y, z) for x, y, z in L]; from street import spl
         seg = [(P((.040, .090, -.014), (.068, .165, -.055), (.118, .270, -.100), (.150, .385, -.095), (.142, .500, -.045)), (.0185, .0165, .0145, .0115, .004), 6), (P((.050, .118, -.028), (.058, .150, .045), (.054, .215, .090)), (.0125, .0095, .0032), 5), (P((.128, .300, -.102), (.150, .345, -.040), (.140, .420, .005)), (.0120, .0090, .0032), 5), (P((.150, .390, -.094), (.182, .450, -.135), (.186, .520, -.150)), (.0100, .0078, .0030), 5)]; fs = []
         for pts, rr, n in seg:
-            Q = spl(pts, 2); t = np.linspace(0, 1, len(Q)); c = tube(Q * SC, np.interp(t, np.linspace(0, 1, len(rr)), rr) * SC, n, PANEL, sd(5)); tip = s < 0
-            for f in c.f: f.A[:, 6] = .4 + f.A[:, 6] * .5; f.A[:, 7] = .4 + f.A[:, 7] * .5; f.A[:, 9] = .12; (tip and f.A[:, 1].mean() < H0[1] * SC + .30 and (f.A[:, 1].mean() > H0[1] * SC + .10)) and (setattr(f, 'lay', PAINT), setattr(f, 'seed', sd(2)), f.A.__setitem__((slice(None), 9), .25))
+            Q = spl(pts, 2); t = np.linspace(0, 1, len(Q)); c = tube(Q * SC, np.interp(t, np.linspace(0, 1, len(rr)), rr) * SC, n, PANEL, sd(5))
+            for f in c.f: f.A[:, 6] = .4 + f.A[:, 6] * .5; f.A[:, 7] = .4 + f.A[:, 7] * .5; f.A[:, 9] = .12
             fs += c.f
         ring = tube([hd(s * .040, .094, -.015) * SC, hd(s * .0425, .101, -.018) * SC], .023 * SC, 8, PANEL, sd(5)); fs += ring.f; out[nm] = fs
     return out
-def parts(tris=dict(hind=920, fore=880, head=1500)):
+def parts(tris=dict(hind=900, fore=1000, head=1400)):
     S = [surface(*t) for t in tris.items()]
     return {**{k: [paint(*t) for t in s] for k, s in zip(tris, S)}, **antlers()}

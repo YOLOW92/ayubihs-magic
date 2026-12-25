@@ -90,8 +90,8 @@ def st_kiosk():
             if f.tag == '+z':
                 for v in f.A: v[9] += .40 * max(0, 1 - (v[1] - .12) / .5)
         return c + list(extra)
-    flyers = [k.xf(None, (x, y, .016)) for x, y, s_ in ((-.22, 1.12, 'p_live'), (.22, 1.10, 'p_job'))  for k in (box(-.18, .18, 0, .52, 0, .003, PLASTIC, 0, {'+z': S(s_, .0)}, seed=WHT, hide='-z'),)]
-    P('back_a', 'wall', 'steel', skin(w3, flyers), .7, 'box', 2, mass=30, bend=16); P('back_b', 'wall', 'steel', skin(w3, [box(-.25, .25, 1.75, 2.05, 0, .05, GALV, .004)] + [box(-.22, .22, 1.78 + .045 * i, 1.80 + .045 * i, .05, .062, GALV, 0) for i in range(6)] + [box(.10, .34, 1.12, 1.50, 0, .12, PAINT, .010, seed=sd(7)), tube([(.22, 1.12, .06), (.22, .2, .06), (.22, .12, .02)], .012, 5, PLASTIC, sd(1))]), .7, 'box', 2, mass=34, bend=16); P('back_c', 'wall', 'steel', skin(w3, [q for q in ad(.62, 1.10, 'p_travel', .60, .06)] and [q.xf(t=(0, 1.08, .01)) for q in ad(.62, 1.10, 'p_travel', .60, .06)]), .7, 'box', 2, mass=38, bend=16)
+    flyers = [k.xf(None, (x, y, .016)) for x, y, s_ in ((-.22, 1.12, 'p_live'), (.22, 1.10, 'p_job'))  for k in (card([(-.18, 0, .003), (.18, 0, .003), (.18, .52, .003), (-.18, .52, .003)], S(s_, .0)),)]
+    P('back_a', 'wall', 'steel', skin(w3, flyers), .7, 'box', 2, mass=30, bend=16); P('back_b', 'wall', 'steel', skin(w3, [box(-.25, .25, 1.75, 2.05, 0, .05, GALV, .004)] + [box(-.22, .22, 1.78 + .045 * i, 1.80 + .045 * i, .05, .062, GALV, 0) for i in range(5)] + [box(.10, .34, 1.12, 1.50, 0, .12, PAINT, 0, seed=sd(7)), tube([(.22, 1.12, .06), (.22, .2, .06), (.22, .12, .02)], .012, 5, PLASTIC, sd(1))]), .7, 'box', 2, mass=34, bend=16); P('back_c', 'wall', 'steel', skin(w3, [q for q in ad(.62, 1.10, 'p_travel', .60, .06)] and [q.xf(t=(0, 1.08, .01)) for q in ad(.62, 1.10, 'p_travel', .60, .06)]), .7, 'box', 2, mass=38, bend=16)
     for n, x in (('back_a', w3), ('back_b', 0), ('back_c', -w3)): A.put(n, (x, 0, zb), 180)
     ws = zf - zb - .16; P('side_a', 'wall', 'steel', skin(ws, [q.xf(t=(0, 1.10, .01)) for q in ad(.74, 1.06, 'p_movie', .62, .07)]), .7, 'box', 2, mass=36, bend=16); P('side_b', 'wall', 'steel', skin(ws, [q.xf(t=(-.30, 1.12, .012)) for q in [box(-.25, .25, 0, .74, 0, .004, PLASTIC, 0, {'+z': S('p_highball', 0.)}, seed=WHT, hide='-z')]] + [q.xf(t=(.30, 1.10, .012)) for q in [box(-.25, .25, 0, .74, 0, .004, PLASTIC, 0, {'+z': S('p_estate', 0.)}, seed=WHT, hide='-z')]]), .7, 'box', 2, mass=33, bend=16)
     zm = (zb + zf) / 2; A.put('side_a', (-bx, 0, zm), -90); A.put('side_b', (bx, 0, zm), 90)
@@ -111,7 +111,7 @@ def st_kiosk():
     A.link  # 架子和柜台只搭着
     cs = [box(-.55, -.18, .90, 1.10, zf - .38, zf - .16, PLASTIC, .012, seed=sd(2)), box(-.52, -.21, 1.10, 1.24, zf - .30, zf - .27, PLASTIC, .006, seed=sd(1)), box(.10, .46, .90, .93, zf - .30, zf - .08, PLASTIC, .006, seed=sd(4))] + goods(r, .55, 1.40, .90, zf - .30, zf - .06, .16, 1, .06, (.05, .11)); P('till', 'prop', 'plastic', cs, .3, 'box', 2, mass=14); A.put('till')
     sh = [box(-bx + .10, bx - .10, y - .02, y, zb + .04, zb + .30, WOOD, 0, seed=sd(4)) for y in (1.06, 1.42, 1.78)]
-    for y in (1.06, 1.42, 1.78): sh += goods(r, -bx + .12, bx - .12, y, zb + .06, zb + .28, .26, 1, .10, (.09, .20))
+    for y in (1.06, 1.42, 1.78): sh += goods(r, -bx + .12, bx - .12, y, zb + .06, zb + .28, .26, 1, .10, (.13, .24))
     P('shelf', 'prop', 'wood', sh, .4, 'box', 3, mass=70); A.put('shelf')
     P('roof', 'slab', 'steel', [box(-bx - .20, bx + .20, H + .08, H + .16, zb - .18, zf + .42, PAINT, .012, {'-y': ICEIL, '+y': ROOF}, seed=GR).split('x', [0]), box(-bx - .20, bx + .20, H + .16, H + .19, zb - .18, zb - .14, GALV, 0), box(-.35, .35, H + .16, H + .40, zb + .2, zb + .75, GALV, .01)], .9, 'box', 3, mass=180, bend=12); A.put('roof', floor=1)
     P('lamp', 'prop', 'plastic', [q.xf(t=(0, H + .075, -.05)) for q in battens(2.3, .16, 'x')], .2, 'box', 1, mass=5); A.put('lamp', floor=1)
@@ -177,7 +177,7 @@ def st_shelter():
     A.proto('tube', 'prop', 'plastic', [q.xf(t=(0, H + .12, 0)) for q in battens(1.9, .12, 'x')], .2, 'box', 1, mass=4); A.put('tube', floor=1); A.lamps = [((x, H, 0), .8) for x in (-1., .0, 1.)]; A.cap = .3; return A
 
 def hedge(r, w, d, h, leaves=150):
-    """一丛青木（アオキ）：里面一团暗的底，外面大叶子一片压一片，叶面油亮，个别带黄斑。底朝下不画"""
+    """灌木丛的实体：一团暗的枝叶底，零星几片叶子。外面真正的叶子由 plaza.ts 借街区绿篱的实例画（会摇、会烧枯），这一件被掀走时跟着收掉"""
     nu, nv = 7, 4; g = lambda u, v: (lambda b: np.array([w / 2 * u, h * (1 - abs(u) ** 4) ** .5 * (1 - abs(v) ** 4) ** .5 * b, d / 2 * v]))(.78 + .36 * noise(np.array([u * 3.3 + 5 + w, v * 2.6, 1.]), 1.7)); us, vs = np.sin(np.linspace(-1, 1, nu + 1) * math.pi / 2), np.sin(np.linspace(-1, 1, nv + 1) * math.pi / 2); P = [[g(u, v) for v in vs] for u in us]; fs = []; N = lambda p: unit(np.array([p[0] / (w / 2) ** 2, max(.0, p[1]) / h ** 2 * .8 + .05, p[2] / (d / 2) ** 2]))
     for i in range(nu):
         for j in range(nv): q = np.array([P[i][j], P[i][j + 1], P[i + 1][j + 1], P[i + 1][j]]) * (.90, .86, .90); A = mk(q, np.array([N(p) for p in q])); A[:, 6:8] = q[:, [0, 2]] * .8; A[:, 9] = .8; fs.append(Face(A, FABRIC, sd(1, .5)))
@@ -185,7 +185,7 @@ def hedge(r, w, d, h, leaves=150):
     for k in range(leaves):  # 黄金角铺满，叶尖朝外下垂
         a, q_ = k * 2.399963, math.sqrt((k + .5) / leaves); u, v = q_ * math.cos(a), q_ * math.sin(a); u, v = math.copysign(abs(u) ** .8, u), math.copysign(abs(v) ** .8, v); u, v = np.clip([u, v], -.98, .98); p = g(u, v) * (.94, .96, .94); n = N(p); o = unit(np.array([p[0], -.10, p[2]]) + r.normal(size=3) * .22); t = unit(o - n * (o @ n) + n * r.uniform(.15, .75)); s_ = unit(np.cross(t, n)); L_, W_ = r.uniform(.13, .20), r.uniform(.030, .044); q = p - t * L_ * .25; m = q + t * L_ * .45 + n * .014; P4 = [q, m + s_ * W_, q + t * L_ - n * .02, m - s_ * W_]; A = mk(P4); nn = A[0, 3:6]
         if nn @ n < 0: P4 = P4[::-1]; A = mk(P4)
-        A[:, 3:6] = unit(n * .45 + A[0, 3:6] * .6 + np.array([0, .2, 0])); A[:, 6:8] = [[0, 0], [.03, 0], [.03, .03], [0, .03]]; ly, se = G_[int(r.integers(len(G_)))] if r.random() > .05 else (PLASTIC, sd(5)); lf.append(Face(A, ly, se, 'dry'))
+        A[:, 3:6] = unit(n * .45 + A[0, 3:6] * .6 + np.array([0, .2, 0])); A[:, 6:8] = [[0, 0], [.03, 0], [.03, .03], [0, .03]]; ly, se = G_[int(r.integers(len(G_)))] if r.random() > .05 else (FABRIC, sd(6, .5)); lf.append(Face(A, ly, se, 'dry'))
     half = lambda q, sg: Comp([f for f in q if (f.A[:, 0].mean() >= 0) == sg], False, True); return [[half(fs, k), Comp([f for f in lf if (f.A[:, 0].mean() >= 0) == k], False, False)] for k in (False, True)]  # 左右两半，断开时各成一块
 def st_bed():
     """矮花坛：花岗石边能坐，里面修剪过的杜鹃，前沿一排三色堇"""
@@ -199,7 +199,7 @@ def st_bed():
         x, z = -2.1 + 4.2 * (i + r.uniform(-.3, .3)) / 19, .64 + r.uniform(-.07, .07); y = .345 + r.uniform(.05, .09); a = r.uniform(0, 6.28); c_ = [(PLASTIC, sd(5)), (CAR, sd(0)), (FABRIC, sd(3)), (CAR, sd(5))][int(r.integers(4))]; t = r.uniform(.030, .040); up_ = unit(np.array([r.normal() * .3, 1, .5])); e1 = unit(np.cross(up_, (1, 0, .2))); e2 = np.cross(up_, e1); fl.append(Face(mk([np.array([x, y, z]) + t * (e1 * math.cos(a + q) + e2 * math.sin(a + q)) for q in np.arange(5) * 1.2566]), c_[0], c_[1], 'dry')) if True else 0
         for q in (0, 3.0): d_ = np.array([math.cos(a + q), .25, math.sin(a + q)]); p = np.array([x, .345, z]); s_ = unit(np.cross(d_, (0, 1, 0))) * .018; A_ = mk([p, p + d_ * .035 + s_, p + d_ * .075, p + d_ * .035 - s_]); A_ = A_ if A_[0, 4] > 0 else mk([p, p + d_ * .035 - s_, p + d_ * .075, p + d_ * .035 + s_]); A_[:, 6:8] = 0; fl.append(Face(A_, PLASTIC, sd(6, .3), 'dry'))
     A.proto('flowers', 'prop', 'soil', [box(-2.2, 2.2, .33, .342, .56, .74, SOIL, 0), Comp(fl, False, False)], .1, 'box', 2, mass=6, cap=SOIL); A.put('flowers')
-    hg = [[c.xf(t=(0, .30, -.12)) for c in q] for q in hedge(r, 1.62, 1.30, .60)]; A.proto('hedge', 'prop', 'soil', hg, .25, 'box', 2, mass=48, cap=SOIL, groups=hg)
+    hg = [[c.xf(t=(0, .30, -.12)) for c in q] for q in hedge(r, 1.50, 1.15, .40, 34)]; A.proto('hedge', 'prop', 'soil', hg, .25, 'box', 2, mass=48, cap=SOIL, groups=hg)
     for k, x in enumerate((-1.48, 0, 1.48)): A.put('hedge', (x, 0, 0), 0)
     return A
 
