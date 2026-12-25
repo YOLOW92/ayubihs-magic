@@ -3,11 +3,11 @@ import type { Act, Make } from './core';
 import type { FxHandle, V3 } from '../core/contracts';
 import { clamp, groundAt, mix, ss, walls } from './ult';
 
-const IGNITE = .75, LEAST = 3.0, LONGEST = 10, FADE = 2.3, BIG = 5.2;
+const IGNITE = .75, LEAST = 3.0, LONGEST = 10, FADE = 3.0, BIG = 5.2;
 interface Storm { a: Act; /** 收尾开始的年龄 */ out: number; pos: V3; /** 走过的路：年龄,x,y,z,已走米数 */ log: number[]; vx: number; vz: number; field: number; wind: FxHandle | null; fire: FxHandle | null; beat: number; seed: number }
 export const firestorm: Make = (ctx, core) => {
-  let cur: Storm | null = null; const all: Storm[] = [], D = () => ctx.destruction;
-  const size = (s: Storm, t: number) => { const g = 1.5 + (BIG - 1.5) * ss(IGNITE, IGNITE + 2.6, t), u = clamp((t - s.out) / FADE); return mix(g, .75, u * u * (3 - 2 * u)); };
+  core.knob('火龙卷粗细', 1, .5, 1.6); let cur: Storm | null = null; const all: Storm[] = [], D = () => ctx.destruction;
+  const size = (s: Storm, t: number) => { const g = 1.5 + (BIG * core.tune('火龙卷粗细') - 1.5) * ss(IGNITE, IGNITE + 2.6, t), u = clamp((t - s.out) / FADE); return mix(g, .75, u * u * (3 - 2 * u)); };
   /** 每隔一段路留下的东西 */
   function mark(s: Storm, n: number, R: number) {
     const p: V3 = [s.pos[0], D().groundHeight(s.pos[0], s.pos[2]) || 0, s.pos[2]]; ctx.render.decal({ pos: p, normal: [0, 1, 0], radius: R * .95, kind: 'scorch', birth: ctx.time.now, grow: .8, seed: (s.seed + n * .137) % 1 });
@@ -34,7 +34,7 @@ export const firestorm: Make = (ctx, core) => {
           let wx = 0, wz = 0; if (held) { const { point, normal } = core.aim(110), g = groundAt(ctx, point, normal, R * .9, 62, 12), dx = g[0] - s.pos[0], dz = g[2] - s.pos[2], l = Math.hypot(dx, dz) || 1, v = Math.min(19, l * 2.2); wx = dx / l * v; wz = dz / l * v; } const k = 1 - Math.exp(-dt * 3.2); s.vx += (wx - s.vx) * k; s.vz += (wz - s.vz) * k;
           for (const w of walls(ctx, s.pos, 2.4, 6, R * .8 + 1, t * 7 % 1)) { const into = s.vx * w.n[0] + s.vz * w.n[2]; if (into < 0) { s.vx -= w.n[0] * into; s.vz -= w.n[2] * into; } }
           s.pos[0] += s.vx * dt; s.pos[2] += s.vz * dt; s.pos[1] = mix(s.pos[1], D().groundHeight(s.pos[0], s.pos[2]) || 0, 1 - Math.exp(-dt * 6));
-        } else s.pos[1] += dt * 22 * u * u; // 拔地
+        } else s.pos[1] += dt * 26 * u * u * u; // 先拧细，再拔地
         const L = s.log, n = L.length, went = n ? L[n - 1] + Math.hypot(s.pos[0] - L[n - 4], s.pos[2] - L[n - 2]) : 0; if (!n || t - L[n - 5] > 1 / 40) L.push(t, s.pos[0], s.pos[1], s.pos[2], went);
         if (t > IGNITE + .4 && t < s.out && n && Math.floor(went / 3.4) !== Math.floor(L[n - 1] / 3.4) || (n && t > IGNITE + .5 && L[n - 5] <= IGNITE + .5)) mark(s, Math.floor(went / 3.4), R);
         s.wind?.set({ pos: s.pos }); s.fire?.set({ pos: s.pos, radius: R, intensity: 1 + 2.6 * u });
