@@ -19,8 +19,8 @@ export const MQ_TABLE: Record<string, Meta> = {
 const AT: Record<string, number> = { mq_fall: 60, mq_body: 40, mq_limb: 10, mq_chip: 2, mq_shatter: 60, mq_crowd: 1500, metal_hit: 4000 };
 /** 各变体是哪一件的声音，和 build.py 里的次序对应 */
 const LIMB: Record<number, number[]> = { [PART.armL]: [0, 1, 4, 5], [PART.armR]: [0, 1, 4, 5], [PART.leg]: [2, 6], [PART.head]: [3, 7] }, ROLL: Record<number, number[]> = { [PART.armL]: [0, 5], [PART.armR]: [0, 5], [PART.leg]: [1, 4], [PART.head]: [2], [PART.torso]: [3], [PART.hips]: [3] };
-/** 同时在响的上限；一帧最多起几声；多密算"一大片"（0.35 秒内的磕碰数），一大片时用一条合成好的群声顶替 */
-const CAP = 12, PER_FRAME = 3, DENSE = 14, FAR = 70, KEYS = 1 + PARTS + FRAGS, ROLLS = 16;
+/** 同时在响的上限；一帧最多起几声；多密算"一大片"（0.35 秒内的磕碰数），而且至少牵涉几个人偶，一大片时用一条合成好的群声顶替 */
+const CAP = 12, PER_FRAME = 3, DENSE = 14, MANY = 6, FAR = 70, KEYS = 1 + PARTS + FRAGS, ROLLS = 16;
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
 /** 声音模块将来可以给一个正式入口；没有就用它给测试台留的 lab.bank，按同样的格式把素材塞进去 */
@@ -41,7 +41,7 @@ async function register(audio: Reg): Promise<Record<string, Info>> {
 export async function createSound(ctx: Ctx, link: Link): Promise<Sound> {
   const audio = ctx.audio as Reg, rnd = mulberry(90210), O: { pos: V3; gain: number; rate: number } = { pos: [0, 0, 0], gain: 1, rate: 1 }, Q = new Float64Array(8), ears = ctx.render.camera.matrixWorld.elements;
   let info: Record<string, Info> | null = null; register(audio).then(x => { info = x; }, e => console.warn('人偶没有声音', String(e))); // 不拖慢载入，好了才响
-  const ends = new Float64Array(CAP).fill(-1), last = new Float64Array(link.count * KEYS).fill(-1e9), lastE = new Float64Array(link.count * KEYS), pops = new Float64Array(link.count).fill(-1e9), popN = new Uint8Array(link.count);
+  const ends = new Float64Array(CAP).fill(-1), last = new Float64Array(link.count * KEYS).fill(-1e9), lastE = new Float64Array(link.count * KEYS), pops = new Float64Array(link.count).fill(-1e9), heard = new Float64Array(link.count).fill(-1e9), popN = new Uint8Array(link.count);
   const umb = new Int8Array(link.count).fill(-1), uP = new Float64Array(link.count * 4), uF = new Float64Array(link.count).fill(-1e9); for (let d = 0; d < link.count; d++) { const u = link.recipe(d).parts.find(p => p.i >= PART.propL && p.c[1] > 1.2); /* 举在头边的只有伞，和 push.ts 同一个判断 */ if (u) umb[d] = u.i; uP[d * 4 + 3] = -1e9; }
   /** 整个在动的人偶：一米高处那一点上次的位置、时刻，和最近的最快速度。倒地是底座边、手、肩前后几帧陆续着地，单看一帧的速度变化会把它当成轻磕 */
   const wP = new Float64Array(link.count * 4).fill(-1e9), fast = new Float64Array(link.count);
@@ -69,7 +69,7 @@ export async function createSound(ctx: Ctx, link: Link): Promise<Sound> {
   }
   function knock(d: number, k: number, x: number, y: number, z: number, dv: number, mass: number, now: number) {
     if (k < 0) dv = Math.max(dv, 0.8 * fast[d]); const E = 0.5 * mass * dv * dv, man = link.recipe(d).body === 'm' ? 0.95 : 1.04; if (!(E > 0.12)) return; if (k >= 0) watch(d, k, now);
-    const i = d * KEYS + k + 1, soon = now - last[i]; if (soon >= 0 && soon < 0.09 && E < 2 * lastE[i]) { merged++; return; } /* 一次撞击的速度变化常被拆在相邻两帧，后一半更重就补一声 */ last[i] = now; lastE[i] = E; dens++; pool += E; const f = E / pool; px += (x - px) * f; py += (y - py) * f; pz += (z - pz) * f;
+    const i = d * KEYS + k + 1, soon = now - last[i]; if (soon >= 0 && soon < 0.09 && E < 2 * lastE[i]) { merged++; return; } /* 一次撞击的速度变化常被拆在相邻两帧，后一半更重就补一声 */ last[i] = now; lastE[i] = E; heard[d] = now; dens++; pool += E; const f = E / pool; px += (x - px) * f; py += (y - py) * f; pz += (z - pz) * f;
     if (dist(x, y, z) > FAR) { dropped++; return; }
     const j = 0.95 + rnd() * 0.1;
     if (k < 0) { const n = E > 22 ? 'mq_fall' : 'mq_body'; want(n, -1, clamp(lev(E, n), 0.15, 1.5), man * j * clamp(Math.pow(AT[n] / E, 0.03), 0.9, 1.12), x, y, z); }
@@ -108,18 +108,20 @@ export async function createSound(ctx: Ctx, link: Link): Promise<Sound> {
       r[2] = now; r[3] = Q[0]; r[4] = Q[1]; r[5] = Q[2]; r[6] = Q[3]; r[7] = Q[4]; r[8] = Q[5]; r[9] = Q[6];
     }
   }
+  /** 半秒里有几个不同的人偶在磕碰 */
+  const crowded = (now: number) => { let n = 0; for (let d = 0; d < link.count; d++) if (now >= heard[d] && now - heard[d] < 0.5) n++; return n >= MANY; };
   function clear() { for (const r of R) r[0] = -1; dens = pool = 0; nC = 0; lastCrowd = -1e9; was = -1; }
   let ms = 0, worst = 0; const S: Sound & { tick(now: number, rewinding: boolean): void } = {
     update(now, rewinding) { const t = performance.now(); S.tick(now, rewinding); const c = performance.now() - t; ms += (c - ms) * 0.02; worst = Math.max(worst, c); },
     tick(now, rewinding) {
       if (rewinding || !info) { if (was >= 0) clear(); return; } const dt = was < 0 ? 0 : Math.max(0, now - was); if (now === was) return; was = now; nC = 0; const k0 = Math.exp(-dt / 0.35); dens *= k0; pool *= k0;
       if (link.nDirty) bodies(now); const e = link.ev; for (let i = 0, j = 0; i < link.nEv; i++, j += EV) { const d = e[j + 1], k = e[j + 2]; if (e[j] === 0) knock(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], e[j + 7], now); else if (e[j] === 1) pop(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], now); else burst(d, k, e[j + 3], e[j + 4], e[j + 5], e[j + 6], e[j + 7]); }
-      if (link.nDirty) umbrellas(now); rolls(now); const real = ctx.time.real, thick = dens > DENSE;
+      if (link.nDirty) umbrellas(now); rolls(now); const real = ctx.time.real, thick = dens > DENSE && crowded(now);
       if (thick && now - lastCrowd > 0.9) { lastCrowd = now; crowds++; fire('mq_crowd', -1, clamp(lev(pool, 'mq_crowd', 6), 0.4, 1.4), 0.92 + rnd() * 0.16, px, py, pz); }
       if (!nC) return; // 群声盖着的时候，单独的磕碰只挑最响的，隔开一点放
       for (let n = thick ? (real - lastAny > 0.1 ? 1 : 0) : PER_FRAME; n > 0 && nC > 0; n--) { let b = 0; for (let i = 1; i < nC; i++) if (cV[i * 7] > cV[b * 7]) b = i; const j = b * 7; if (cV[j] < -1e8) break; fire(cName[b], cV[j + 6], cV[j + 1], cV[j + 2], cV[j + 3], cV[j + 4], cV[j + 5]); cV[j] = -1e9; }
     },
-    reset() { clear(); last.fill(-1e9); pops.fill(-1e9); uF.fill(-1e9); },
+    reset() { clear(); last.fill(-1e9); pops.fill(-1e9); heard.fill(-1e9); uF.fill(-1e9); },
     stats: () => ({ 声: played, 群声: crowds, 并掉: merged, 略过: dropped, 最多同时: most, 毫秒: +ms.toFixed(4), 最慢毫秒: +worst.toFixed(2) }),
   }; (window as unknown as Record<string, unknown>).__mqSound = S; return S;
 }
