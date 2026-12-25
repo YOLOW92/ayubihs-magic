@@ -28,3 +28,5 @@ if (MODE === 'frame') {
     console.log(`俯仰${pit} ${q.padEnd(10)} 头 ${Math.min(...hd).toFixed(0)}–${Math.max(...hd).toFixed(0)}  胯最低 ${Math.max(...hp).toFixed(0)}  低的那只手 中位 ${pct(ha, .5).toFixed(0)} 95% ${pct(ha, .95).toFixed(0)}  头出屏 ${(hb * 100).toFixed(0)}% 手出屏 ${(out * 100).toFixed(0)}%  离镜头 ${Math.min(...ds).toFixed(2)}  外框占屏 最大 ${Math.max(...ar).toFixed(0)}%${m}`); }
   process.exit();
 }
+if (MODE === 'hips') { // hips 法术 起 止：边跑边放，胯高和速度逐帧（查收势接回跑步时胯掉不掉）
+  settle('跑'); const g = act(process.argv[3] as Id); let k = 0, y0 = 0; const [a, b] = [+process.argv[4], +process.argv[5]]; run(b, () => { const y = at('hips').y; if (k * hz >= a) console.log((k * hz).toFixed(2), '胯', (y * 100).toFixed(1), '每秒', ((y - y0) * 60).toFixed(1), '速度', p.gait.speed.toFixed(2), JSON.stringify(p.stats!().move), JSON.stringify(p.stats!().spell)); y0 = y; g(k++); }); process.exit(); }

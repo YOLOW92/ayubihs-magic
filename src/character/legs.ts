@@ -69,7 +69,7 @@ export class Legs {
       const A = f.a * 3, mx = (rig.len[f.b] + rig.len[f.c]) * .997, hx = ax - P[A], hz = az - P[A + 2], hh = mx * mx - hx * hx - hz * hz, dn = P[A + 1] - ty - Math.sqrt(Math.max(.02, hh)); f.dn = f.cw > .5 ? dn : 0; if (f.cw > .5 && dn > need) need = dn;
       rig.leg(f.a, f.b, f.c, ax, ty, az, Math.sin(yaw), Math.cos(yaw)); rig.setG(f.c, t, 16); rig.setG(f.toe, t, 32); rig.fkP(f.toe); f.rx = P[c] - q0; f.ry = P[c + 1] - q1; f.rz = P[c + 2] - q2;
     }
-    const goal = gr ? Math.min(clamp(low, -.34, 0), need > -9 ? this.pelvis - need : 0) : 0; this.pelvis = damp(this.pelvis, Math.max(goal, -.40), goal < this.pelvis ? 30 : gr ? 2.5 : 9, dt);
+    const goal = gr ? Math.min(clamp(low, -.34, 0), need > -9 ? this.pelvis - need : 0) : 0; const q0 = this.pelvis; this.pelvis = damp(this.pelvis, Math.max(goal, -.40), goal < this.pelvis ? 30 : gr ? 2.5 : 9, dt); /* 跑着提速时一只脚够不着，不许两帧里把胯拽下去十厘米：宁可那只脚早离地 */ if (M === 0 && e.sp > 2.5 && this.pelvis < q0) this.pelvis = Math.max(this.pelvis, q0 - .9 * dt);
   }
   /** 落脚：靴子压在鞋尖、脚掌、鞋跟里最高的那一点上；骑在台阶沿上就往前挪一点踩实，别插进踢面 */
   private settle(f: Foot, e: LegEnv, yaw: number, ux: number, uz: number) {
