@@ -165,8 +165,19 @@ c = C(512, 512, '1c57b8'); c.t('6F', (.05, .05, .25, .2), 'ffffff', 'gh'); c.t('
 c = C(512, 512, '14100f'); c.t('B1', (.05, .05, .22, .18), 'c89a4a', 't'); c.ntext('Bar', (.18, .2, .82, .58), 'ff9a50', 't'); c.t('冬虫', (.36, .66, .64, .8), 'e8d8b8', 's', sp=.2); c.t('OPEN 19:00', (.3, .85, .7, .92), 'c89a4a', 't'); reg('square', 5, 's_bar', c, '袖看板单层：酒吧')
 c = C(512, 512, 'f3e6c8'); c.rect((0, .76, 1, 1), '6e8a3a'); c.t('整体', (.06, .06, .5, .32), '6e8a3a', 'gh'); c.t('ほぐし庵', (.06, .38, .94, .7), '4a3320', 'sh'); c.t('7F 当日予約OK', (.1, .81, .9, .94), 'ffffff'); c.light(2, warm=.4); reg('square', 6, 's_seitai', c, '袖看板单层：整体')
 c = C(512, 512, 'b3231c'); c.t('居酒屋', (.08, .05, .92, .3), 'fff2dc', 'sh'); c.t('よいどれ', (.08, .35, .66, .62), 'fff2dc', 'sh'); c.t('蛙', (.62, .4, .95, .8), 'ffd75a', 'sh'); c.t('2F  17時〜翌3時', (.08, .84, .92, .95), 'fff2dc'); c.light(2, warm=.3); reg('square', 7, 's_izakaya', c, '袖看板单层：居酒屋')
-c = C(1024, 512, '16100e'); c.grad('3a120c', '120a08'); bowl(c, .73, .55, .235); c.t('濃厚', (.04, .07, .2, .24), 'e8b04a', 'sh'); c.t('くろがね丸', (.04, .28, .5, .6), 'fff4e0', 'sh'); c.t('黒醤油らーめん', (.04, .66, .46, .78), 'e8b04a', 's'); c.t('このビル1F', (.04, .84, .26, .94), 'fff4e0'); c.light(4, edge=.2)
-sheets[('square', 8)] = c.im.crop((0, 0, 1024, 1024)); sheets[('square', 9)] = c.im.crop((1024, 0, 2048, 1024)); cells[('square', 8)] = ('s_bill_l', '屋顶大广告左半，和 s_bill_r 拼成 2:1', False); cells[('square', 9)] = ('s_bill_r', '屋顶大广告右半', False)
+# 屋顶大广告：作者的招牌。黄底灯箱、黑色粗字、下面一条黑带；三道拼缝、边框、雨水冲出来的锈痕和灰，和别的灯箱一样旧。随机数用自己的，不动 NR，别的格子才不变
+c = C(1024, 512, 'f6bd1c'); c.grad('fac828', 'eeb014'); c.rect((0, .74, 1, 1), '17130f'); c.rect((0, .725, 1, .74), 'fff3d2')
+c.t('YOLOW92', (.055, .15, .945, .65), '17130f', 'gh', sp=.03, fit=1.5); c.t('Ayubihs Magic', (.06, .79, .5, .92), 'fff3d2', 'g', al='l', sp=.04); c.t('魔法、はじめました。', (.56, .79, .94, .92), 'fac828', 'gh', al='r')
+c.frame((.004, .008, .996, .992), '2a241c', 7); c.light(4, edge=.2)
+def grime(c, seed, seams=()):
+    """灯箱面的旧：上沿往下淌的锈水、贴边的灰、面板拼缝和螺钉"""
+    r = random.Random(seed); w, h = c.im.size; M = Image.new('L', (w, h)); d = ImageDraw.Draw(M)
+    for _ in range(46): x = r.random() * w; q = r.uniform(.05, .34) * h; a = r.uniform(25, 95); [d.line([(x, h * .012 + q * j / 24), (x, h * .012 + q * (j + 1) / 24)], int(a * (1 - j / 24)), r.choice((2, 3, 5))) for j in range(24)]
+    k = np.asarray(M.filter(ImageFilter.GaussianBlur(1.6)), np.float32)[..., None] / 255; a = np.asarray(c.im, np.float32); a = a * (1 - k) + np.array([92, 58, 30], np.float32) * k
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32); e = np.minimum(np.minimum(x, w - x), np.minimum(y, h - y)) / h; a *= (1 - .3 * np.exp(-e / .03))[..., None]; c.im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)); c.d = ImageDraw.Draw(c.im)
+    for u in seams: c.d.line([(u * w, 0), (u * w, h)], (70, 54, 26), 3); c.d.line([(u * w + 3, 0), (u * w + 3, h)], (255, 226, 140), 1); [c.circ(u + o, v, .006, '4a3c22') for o in (-.007, .008) for v in (.03, .35, .68, .97)]
+grime(c, 92, (.25, .5, .75))
+sheets[('square', 8)] = c.im.crop((0, 0, 1024, 1024)); sheets[('square', 9)] = c.im.crop((1024, 0, 2048, 1024)); cells[('square', 8)] = ('s_bill_l', '屋顶大广告 YOLOW92 左半，和 s_bill_r 拼成 2:1', False); cells[('square', 9)] = ('s_bill_r', '屋顶大广告右半', False)
 c = C(512, 512, '26282b')
 for x0, nm, T in ((0, 'くろがねビル', (('6F', '英会話 ピコット', '1c57b8'), ('5F', 'しろつめ歯科', '2f9e6a'), ('4F', '麻雀 天翔堂', '0f5a3c'), ('3F', 'カラオケ ソラネコ', 'd0307c'), ('2F', '喫茶 ミルテ', '5a2d1a'), ('1F', '麺処 くろがね丸', 'a81f18'))), (.5, 'ヨルビル', (('6F', '貸会議室 ムササビ', 'e87a1c'), ('5F', 'まんが ヨムヨム亭', 'd2281e'), ('4F', '古着 ランタン', '2a2420'), ('3F', '整体 ほぐし庵', '6e8a3a'), ('2F', 'よいどれ蛙', 'b3231c'), ('1F', 'ヨルマート', '1f8a84')))):
     c.t(nm, (x0 + .06, .03, x0 + .44, .105), 'f0f0ee')
@@ -278,12 +289,12 @@ def s_movie(c):
     while x < 1: w = r.uniform(.03, .09); h = r.uniform(.15, .45); c.rect((x, 1 - h, x + w, 1), '06070c'); [c.rect((x + .008 + .012 * i, 1 - h + .03 + .035 * j, x + .013 + .012 * i, 1 - h + .045 + .035 * j), 'f0b050') for i in range(int(w / .013)) for j in range(int(h / .04)) if r.random() < .25]; x += w
     c.t('夜の底まで', (.2, .18, .8, .46), 'ffffff', 's', sp=.12); c.t('1月23日 全国公開', (.36, .54, .64, .62), 'ffd890')
 def s_abstract(c):
-    y, x = np.mgrid[0:c.h, 0:c.w].astype(np.float32); x = x / c.w * 4; y = y / c.h * 2; n = noise2(c.w, c.h, 3, 21) * 3; a = sum(np.exp(-np.abs(np.sin(x * 1.3 + k * .5 + n) * .5 + 1 - y) * 14)[..., None] * np.array(q) for k, q in enumerate(((255, 120, 60), (60, 200, 255), (255, 220, 120), (200, 80, 255)))); arr(c, a + np.array([8, 10, 22])); c.t('霞ヶ原ビジョン', (.36, .84, .64, .93), 'ffffff')
+    y, x = np.mgrid[0:c.h, 0:c.w].astype(np.float32); x = x / c.w * 4; y = y / c.h * 2; n = noise2(c.w, c.h, 3, 21) * 3; a = sum(np.exp(-np.abs(np.sin(x * 1.3 + k * .5 + n) * .5 + 1 - y) * 14)[..., None] * np.array(q) for k, q in enumerate(((255, 120, 60), (60, 200, 255), (255, 220, 120), (200, 80, 255)))); arr(c, a + np.array([8, 10, 22])); c.t('YOLOW92', (.17, .30, .83, .62), 'ffffff', 'gh', sp=.06, out='0a0c18', ow=5); c.t('Ayubihs Magic', (.33, .69, .67, .80), 'ffe9b0', 'g', sp=.08); c.t('霞ヶ原ビジョン', (.40, .90, .60, .96), 'c8ccd8')
 def s_food(c):
     c.grad('5a0f0a', '1a0806'); bowl(c, .7, .52, .24); c.t('冬季限定', (.05, .1, .26, .22), 'ffd860', 'gh'); c.t('辛味噌', (.05, .28, .44, .6), 'fff4e0', 'sh'); c.t('くろがね丸', (.05, .68, .3, .8), 'e8b04a', 's'); c.t('980円', (.34, .66, .46, .82), 'ff5a3a', 'gh')
 for f in (s_drink, s_news, s_perfume, s_sneaker, s_game, s_movie, s_abstract, s_food): scr(f)
 B = Image.new('RGB', (2048, 2048))
 for i, im in enumerate(F): B.paste(im, ((i % 2) * 1024, (i // 2) * 512))
 B.save(f'{OUT}/screen.png', compress_level=9); B.save(f'{OUT}/screen.avif', quality=85, speed=4)
-json.dump(dict(note='2 列 x 4 行，每格是一条节目的静帧（内容按 2:1 画）；整屏 uv 0..1 先乘 (0.5,0.25) 再加格子偏移。建议每 6 到 10 秒换一格，换格时横推或淡入', cols=2, rows=4, aspect=2.0, names=['茶饮', '新闻天气', '香水', '球鞋', '手游', '电影', '台标', '拉面']), open(f'{OUT}/screen.json', 'w'), ensure_ascii=False, indent=0)
+json.dump(dict(note='2 列 x 4 行，每格是一条节目的静帧（内容按 2:1 画）；整屏 uv 0..1 先乘 (0.5,0.25) 再加格子偏移。建议每 6 到 10 秒换一格，换格时横推或淡入', cols=2, rows=4, aspect=2.0, names=['茶饮', '新闻天气', '香水', '球鞋', '手游', '电影', 'YOLOW92', '拉面']), open(f'{OUT}/screen.json', 'w'), ensure_ascii=False, indent=0)
 print('图集完成', len(meta))

@@ -232,12 +232,21 @@ BW, BH = 3.6, 3.6; yb = Y + 1.45; zb_ = 6.3
 spot = [tube([(0, 0, 0), (0, -.1, .3), (0, -.12, .9)], .02, 5, PAINT, sd(5)), box(-.14, .14, -.2, -.08, .84, 1.0, PAINT, .01, {'-z': S(None, 1., BLANK, [0, 0, .2, .1])}, seed=sd(5)).detail()]
 bill = [box(s_ * BW / 2 - BW / 2, s_ * BW / 2 + BW / 2, 0, BH, -.12, 0, PAINT, .01, {'+z': S(k, .8)}, flat='+x -x', hide='-x' if s_ > 0 else '+x', seed=sd(5)) for s_, k in ((-1, 's_bill_l'), (1, 's_bill_r'))] + [box(x - .03, x + .03, 0, BH, -.18, -.12, GALV, 0) for x in (-3.4, -1.7, 0, 1.7, 3.4)] + [tube([(-3.6, y, -.24), (3.6, y, -.24)], .05, 4, PAINT, sd(7)) for y in (.05, 1.85, 3.55)] + [q.xf(t=(x, 0, 0)) for x in (-2.7, 0, 2.7) for q in spot]
 if C_: bill[:2] = [box(-3.2, 3.2, 0, 3.2, -.12, 0, PAINT, .01, {'+z': S(None, 1., SCREEN, [0, 0, 1, 1])}, seed=sd(5)), box(-3.3, 3.3, 3.2, 3.3, -.14, .08, PAINT, .01, seed=sd(5))]
-A.proto('bill', 'sign', 'steel', bill, .6, 'box', 5, mass=620); A.put('bill', (-.7, yb, zb_), 0, n)
+if not C_:  # 正面大牌：YOLOW92，8.6x4.3 米，挂在顶层窗前、压过女儿墙一截，开局一抬眼就是它
+    BK = 4.3 / 3.6; BW = BH = 4.3; yb = Y - 2.8; zb_ = FR + .42; bx = [-3.4 * BK, -1.7 * BK, 0, 1.7 * BK, 3.4 * BK]
+    bill = [box(s_ * BW / 2 - BW / 2, s_ * BW / 2 + BW / 2, 0, BH, -.12, 0, PAINT, .01, {'+z': S(k, .8)}, flat='+x -x', hide='-x' if s_ > 0 else '+x', seed=sd(5)) for s_, k in ((-1, 's_bill_l'), (1, 's_bill_r'))] + [box(x - .03, x + .03, 0, BH, -.18, -.12, GALV, 0) for x in bx] + [tube([(-BW, y, -.24), (BW, y, -.24)], .05, 4, PAINT, sd(7)) for y in (.06, BH / 2, BH - .06)]
+    bill += [box(-BW - .05, BW + .05, y, y + .07, -.13, .05, PAINT, .008, seed=sd(7)).detail() for y in (-.07, BH)] + [box(x, x + .05, 0, BH, -.13, .05, PAINT, .008, seed=sd(7)).detail() for x in (-BW - .05, BW)]  # 收边的铁框
+    bill += [tube([(x, .06, -.24), (x, .06, -.44)], .03, 4, GALV) for x in bx]  # 下沿顶在窗台墙上。灯箱自己亮，不装射灯：从街上仰看灯臂会挡住小字
+ib = A.put('bill', (-.7, yb, zb_), 0, n) if A.proto('bill', 'sign', 'steel', bill, .6, 'box', 5, mass=620 if C_ else 780) else 0
 def b_(a, b, r=.045): q = tube([a, b], r * 1.2, 4, PAINT, sd(7)); q.body = True; return q
 tr = [b_((0, 0, -.24), (0, 5.0, -.24), .055), b_((0, 0, -2.2), (0, 4.6, -.24), .05), b_((0, 2.5, -.24), (0, 2.45, -1.1)), b_((0, 2.45, -1.15), (0, .02, -.24)), box(-.2, .2, 0, .06, -.45, -.05, CON, 0), box(-.2, .2, 0, .06, -2.4, -2.0, CON, 0)]
+if not C_:  # 架子立在女儿墙里侧，两根横担跨过墙顶抓住大牌
+    tr = [b_((0, 0, 0), (0, 1.46, 0), .055), b_((0, 0, -1.7), (0, 1.32, 0), .05), b_((0, .66, 0), (0, .66, -.85)), box(-.2, .2, 0, .06, -.2, .2, CON, 0), box(-.2, .2, 0, .06, -1.9, -1.5, CON, 0)] + [tube([(0, y, -.05), (0, y, zb_ - .24 - 6.6)], .05, 4, PAINT, sd(7)) for y in (1.21, 1.4)]
 A.proto('bill_truss', 'prop', 'steel', tr, 1.2, 'box', 0, mass=150)
-for x in (-4.1, -1.9, .5, 2.7): A.put('bill_truss', (x, Y, zb_), 0, n)
+for x in (-4.1, -1.9, .5, 2.7):
+    q = A.put('bill_truss', (x, Y, zb_ if C_ else 6.6), 0, n)
+    if not C_: A.link(ib, q, 7.5)
 
 if C_: A.lights = [dict(pos=[-1.6, 2.6, 8.6], color=[.95, 1, .97], intensity=70, range=10), dict(pos=[2.6, 2.4, 7.4], color=[.95, 1, .95], intensity=20, range=6), dict(pos=[-5.1, 7, 8.4], color=[1, .85, .7], intensity=35, range=9), dict(pos=[-5.1, 14.5, 8.4], color=[1, .7, .45], intensity=25, range=9), dict(pos=[-.7, 23, 8.2], color=[.7, .85, 1], intensity=60, range=12)]
-else: A.lights = [dict(pos=[-2.65, 2.4, 8.2], color=[1, .72, .42], intensity=60, range=9), dict(pos=[2.6, 2.4, 7.4], color=[.95, 1, .95], intensity=30, range=6), dict(pos=[-5.1, 8, 8.6], color=[1, .85, .75], intensity=70, range=12), dict(pos=[-5.1, 13, 8.6], color=[1, .35, .25], intensity=45, range=10), dict(pos=[-.7, 23, 7.6], color=[1, .8, .55], intensity=50, range=10)]
+else: A.lights = [dict(pos=[-2.65, 2.4, 8.2], color=[1, .72, .42], intensity=60, range=9), dict(pos=[2.6, 2.4, 7.4], color=[.95, 1, .95], intensity=30, range=6), dict(pos=[-5.1, 8, 8.6], color=[1, .85, .75], intensity=70, range=12), dict(pos=[-5.1, 13, 8.6], color=[1, .35, .25], intensity=45, range=10), dict(pos=[-.7, 19.8, 9.2], color=[1, .8, .4], intensity=50, range=10)]
 A.size = [11.6, 25.8, 14.4]; A.finish(5)
