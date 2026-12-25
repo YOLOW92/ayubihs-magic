@@ -42,10 +42,11 @@ export interface DummyFile {
   sections: { position: [number, number]; normal: [number, number]; uv: [number, number]; zone: [number, number]; index: [number, number] };
   /** position 存 int16，乘它得米 */ scale: number;
   /** 每行 ZONES 个 [r,g,b,粗糙度]，sRGB 0..255 */ palettes: [number, number, number, number][][];
+  /** weave.webp 每一层一格盖多少米（下标 = SURF），贴图坐标 = uv 米 / tile */ tile?: number[];
   recipes: Recipe[];
 }
 /** public/assets/mannequin/place.json 的一行 */
-export interface Spot { r: string; p: V3; yaw: number; /** 0..1，决定配色、旧痕、大小 */ seed: number; /** 落脚在什么上：地面高度现取，其余用 p[1] */ on: 'ground' | 'bench' | 'window'; zone: 'cross' | 'corner' | 'walk' | 'stop' | 'window'; /** 0 露天 1 室内，室内不湿、补一点店里的光 */ indoor?: number }
+export interface Spot { r: string; /** r 这个配方还没做出来时，按姿势大类（W S C D）挑一个顶上 */ pose?: string; p: V3; yaw: number; /** 0..1，决定配色、旧痕、大小 */ seed: number; /** 落脚在什么上：地面高度现取，其余用 p[1] */ on: 'ground' | 'bench' | 'window'; zone: 'cross' | 'corner' | 'walk' | 'stop' | 'window'; /** 0 露天 1 室内，室内不湿、补一点店里的光 */ indoor?: number }
 export interface PlaceFile { version: 1; spots: Spot[] }
 
 /** 物理 → 画面。画面每帧只读它，自己不存任何位姿历史，所以倒流自动成立 */
@@ -62,7 +63,13 @@ export interface Link {
   whole(d: number, out: Float64Array): void;
   /** 单件（k 按 PART）或碎块（k = PARTS + 第几块）的位姿，out[0..7]，第 8 个数是缩放（破坏模块淡出用）。返回 false = 现在看不见 */
   part(d: number, k: number, out: Float64Array): boolean;
+  /** 这一帧的动静，给声音用：前 nEv 条有效，每条 EV 个数 [种类, 人偶号, 件号（同 part 的 k，-1 = 整个）, x, y, z, 速度变化 米每秒, 质量 千克]。
+   *  种类 0 磕碰 1 从接缝脱开 2 壳碎。由位姿差分得出；倒流、重置那一帧恒为 0 条 */
+  readonly ev: Float32Array; readonly nEv: number;
 }
+export const EV = 8;
+/** src/mannequin/sound.ts 导出 createSound(ctx, link): Promise<Sound>。文件不在就没有声音，不影响别的。index.ts 每帧在 link.sync() 之后调 update */
+export interface Sound { update(now: number, rewinding: boolean): void; reset?(): void; stats?(): Record<string, number | string> }
 /** 画面 → 物理和摆放 */
 export interface Look {
   /** 场面变了的人偶改槽位矩阵，时间推进伤痕；每帧在 link.sync() 之后调一次 */ update(now: number): void;
@@ -71,3 +78,5 @@ export interface Look {
   /** 倒流松手：晚于 now 的伤痕作废 */ prune(now: number): void; reset(): void;
   stats(): Record<string, number>;
 }
+/** 实例贴图一行放几个人偶；每个人偶四个纹素（见 look.ts） */
+export const INST = 32;
