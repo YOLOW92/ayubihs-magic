@@ -50,6 +50,10 @@ def plants(L, root, v=.75, h=.085, least=2):
             i = max(j, i + 1)
         o.append([round(x / 30, 3) for a, b in zip(q[::2], q[1::2]) if b - a + 1 >= least for x in (a, b)])
     return tuple(o)
+def ease(k, bone, amt, a, b):
+    """一段时间里把某个关节往伸直的方向放掉 amt 成（后腿踢太高会从衣摆里捅出来）"""
+    L = C[k]['L']; t = np.arange(len(L)) / 30; w = amt * np.clip((t - a) / .1, 0, 1) * np.clip((b - t) / .12, 0, 1); q = R.from_matrix(L[:, CI[bone]]).as_rotvec(); L[:, CI[bone]] = R.from_rotvec(q * (1 - w)[:, None]).as_matrix()
+ease('m_rjump', 'calfL', .45, .3, .95)
 def rest_on(L, root, k=5):
     """翻滚、跪撑：膝、手、肩、背、头按各自的厚度不许陷进地里，陷了就把整个人托起来"""
     G, P = A.fk(root, L); r = dict(hips=.11, spine2=.10, chest=.11, head=.03, uparmL=.07, uparmR=.07, loarmL=.045, loarmR=.045, handL=.03, handR=.03, calfL=.065, calfR=.065); top = P[:, CI['head']] + G[:, CI['head']] @ np.array([0, .16, .02]); lo = np.minimum(np.min([P[:, CI[b], 1] - q for b, q in r.items()], 0), top[:, 1] - .05); up = np.maximum(0, -lo); up = np.maximum(up, smooth(np.maximum(up, np.maximum(np.roll(up, 1), np.roll(up, -1))), k)); print('  托起最多 %.1f 厘米' % (up.max() * 100)); root[:, 1] += up
