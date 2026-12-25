@@ -5,7 +5,7 @@
 #include "simd.h"
 typedef void (*Fn)(int block, int tid);
 struct alignas(64) Line { u64 v; char pad[56]; };
-static Line gWord, gDone, gSleep, gSeq, gLive; static Fn gJob; static int gT = 1; static u32 gStage;
+static Line gWord, gDone, gSleep, gSeq, gLive, gPark; static Fn gJob; static int gT = 1, gMax = 1, gBase = 1; static u32 gStage;
 #define LD(x) __atomic_load_n(&(x).v, __ATOMIC_SEQ_CST)
 #define ST(x, y) __atomic_store_n(&(x).v, (u64)(y), __ATOMIC_SEQ_CST)
 #define ADD(x, y) __atomic_fetch_add(&(x).v, (u64)(y), __ATOMIC_SEQ_CST)
@@ -28,9 +28,18 @@ static void run(Fn f, int n) {
 #if defined(__wasm__) && defined(THREADS)
 extern "C" __attribute__((export_name("helper"))) void helper(int tid) {
   int spin = 0; for (;;) {
+    if (tid >= __atomic_load_n(&gT, __ATOMIC_RELAXED) && LD(gLive) != 2) { const u32 q = (u32)LD(gPark); if (tid >= __atomic_load_n(&gT, __ATOMIC_SEQ_CST)) __builtin_wasm_memory_atomic_wait32((int*)&gPark.v, (int)q, -1); continue; } // 这会儿用不着这么多人
     u64 w = LD(gWord); if (wi(w) < wn(w)) { w = ADD(gWord, 1); if (wi(w) < wn(w)) { const Fn f = gJob; u32 mine = 0; const u32 n = wn(w); do { f(wi(w), tid); mine++; w = LD(gWord); if (wi(w) >= n) break; w = ADD(gWord, 1); } while (wi(w) < n); ADD(gDone, mine); } spin = 0; continue; }
     if (++spin < (LD(gLive) ? 200000 : 2000)) continue;
     if (LD(gLive) == 2) return; u32 q = (u32)LD(gSeq); ADD(gSleep, 1); w = LD(gWord); if (wi(w) >= wn(w)) __builtin_wasm_memory_atomic_wait32((int*)&gSeq.v, (int)q, -1); ADD(gSleep, -1); spin = 0; if (LD(gLive) == 2) return;
   }
 }
 #endif
+/** 用几条线程自己试出来：核被别的程序占着时，人多反而慢（空转的帮手和主线程抢核）。每隔一秒拿人数减半或翻倍试五步，按“每份活多少毫秒”的中位数比，快百分之七以上才换。结果和人数无关，所以随时能变 */
+static void crew(double ms, int work) { static double q[5]; static int n, age, base, dir; static double was; if (work < 300) return; if (gBase != base) { base = gBase; n = age = 0; } q[n++ % 5] = ms / work; if (n < 5) return; double a[5]; for (int i = 0; i < 5; i++) { double v = q[i]; int j = i; while (j && a[j - 1] > v) { a[j] = a[j - 1]; j--; } a[j] = v; } int t = gT; 
+  if (gT != gBase) { if (a[2] < was * 0.93) { gBase = t; } t = gBase; n = 0; age = 0; } else if (++age > 60) { was = a[2]; dir ^= 1; t = dir ? (gBase + 1) / 2 : gBase * 2 < gMax ? gBase * 2 : gMax; n = 0; age = 0; }
+  if (t != gT) { __atomic_store_n(&gT, t, __ATOMIC_SEQ_CST);
+#if defined(__wasm__) && defined(THREADS)
+    ADD(gPark, 1); __builtin_wasm_memory_atomic_notify((int*)&gPark.v, 64);
+#endif
+  } }
