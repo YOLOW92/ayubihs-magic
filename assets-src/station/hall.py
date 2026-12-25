@@ -176,7 +176,8 @@ def st_hall_n():
     A.proto('para_n', 'wall', 'steel', [box(0, w - .008, 0, PAR - 4.34, -.12, 0, PANEL, 0, {'-z': GALV}, seed=LGREY), box(0, w - .008, PAR - 4.34, PAR - 4.28, -.17, .04, GALV, 0, seed=sd(6))], .8, 'box', 3, mass=190, bend=14)
     for i in range(4): A.w('para_n', 59.88 - w * i, 4.34, z0 + .002, 180, 1)
     # 东面：贴着高架，中间开口通付费通道
-    swall(A, 'ew', 3.12, 4.15, back=PANEL, s2=sd(0)); [A.w('ew', 59.78, GF, z0 + .02 + 3.12 * i, -90) for i in range(3)]; swall(A, 'ew3', 3.12, 4.15, back=PANEL, s2=sd(0)); A.w('ew3', 59.78, GF, z0 + .02 + 3.12 * 3, -90); swall(A, 'ew2', 1.96, 4.15, back=PANEL); A.w('ew2', 59.78, GF, 36.1, -90)
+    # 朝高架底下的一面用抹灰：金属板没有漫反射，桥底下照不到天，会是一片死黑
+    swall(A, 'ew', 3.12, 4.15, s2=sd(0)); [A.w('ew', 59.78, GF, z0 + .02 + 3.12 * i, -90) for i in range(3)]; swall(A, 'ew3', 3.12, 4.15, s2=sd(0)); A.w('ew3', 59.78, GF, z0 + .02 + 3.12 * 3, -90); swall(A, 'ew2', 1.96, 4.15); A.w('ew2', 59.78, GF, 36.1, -90)
     A.proto('eh', 'wall', 'steel', [box(0, 5.4, 2.95, 4.32, -.12, 0, PANEL, 0, {'+z': IWALL}, seed=LGREY).split('x', [1.8, 3.6]).split('y', [3.3])], .9, 'box', 3, mass=420, bend=10); A.w('eh', 59.78, 0, 30.68, -90, 1)
     # 售票机后墙、付费区北隔墙、玻璃栏、有人窗口
     swall(A, 'tw', 3.28, 4.02, face=PANEL, s1=sd(6), dado=2.1); [A.w('tw', 56.42, GF, 18.27 + 3.28 * i, -90) for i in range(3)]
@@ -403,7 +404,7 @@ def st_escal():
 def st_pass():
     A = H('st_pass'); x0, x1, z0, z1 = 59.92, 74.86, 30.62, 37.58; X = np.linspace(x0, x1, 5); P = [((59.9, 33.2), (73.3, 34.2)), ((73.2, 34.), (73.2, 38.))]
     for i in range(4): floor_(A, f'fl{i}', X[i] if i else 59.885, X[i + 1], z0 - .1, z1 + .1, P, 60 + i, tac=tactile(72.42, 74.04, 35.4, 36.0) if i == 3 else ())
-    w = (x1 - x0) / 5; swall(A, 'pw', w, 2.95, .1, TILE_W, IWALL, PANEL, dado=2.4); [A.w('pw', x0 + w * i, GF, z0) for i in range(5)]; [A.w('pw', x0 + w * (i + 1), GF, z1, 180) for i in range(4)]
+    w = (x1 - x0) / 5; swall(A, 'pw', w, 2.95, .1, TILE_W, IWALL, PLASTER, dado=2.4); [A.w('pw', x0 + w * i, GF, z0) for i in range(5)]; [A.w('pw', x0 + w * (i + 1), GF, z1, 180) for i in range(4)]
     swall(A, 'pe', 3.42, 2.95, .1, TILE_W, IWALL, PANEL, dado=2.4); [A.w('pe', x1 - .0, GF, z0 + .05 + 3.42 * i, -90) for i in range(2)]
     cw = (x1 - x0) / 6; A.proto('ceil', 'prop', 'steel', [box(-cw / 2 + .004, cw / 2 - .004, 0, .05, -1.79, 1.79, ICEIL, 0, {'+y': GALV}, seed=sd(0)).split('x', [0])], .4, 'box', 2, mass=70, bend=14)
     for i in range(6):

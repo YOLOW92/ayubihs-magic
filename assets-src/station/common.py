@@ -75,7 +75,7 @@ def tigerbox(hx, hz, y0=.75, y1=1.55, rows=2):
         w, z = (hx, hz) if k % 2 == 0 else (hz, hx)
         for i in range(2):
             u0, u1 = -w + i * w + (.02 if not i else 0), -w + (i + 1) * w - (.02 if i else 0)
-            for j in range(rows): out.append(card([(u0, y0 + j * dy, z + .004), (u1, y0 + j * dy, z + .004), (u1, y0 + (j + 1) * dy, z + .004), (u0, y0 + (j + 1) * dy, z + .004)], S(None, 0., SIGN, q)).xf(rot('y', yw)))
+            for j in range(rows): out.append(card([(u0, y0 + j * dy, z + .004), (u1, y0 + j * dy, z + .004), (u1, y0 + (j + 1) * dy, z + .004), (u0, y0 + (j + 1) * dy, z + .004)], S(None, .03, SIGN, q)).xf(rot('y', yw)))  # 招牌层不吃实体灯，给一点点自发光，不然桥底下是黑的
     return out
 def hsec(h, b=.25, d=.25, tw=.012, tf=.016, lay=PAINT, seed=DARK_, y0=0.):
     """H 型钢柱，翼缘朝 ±X"""
