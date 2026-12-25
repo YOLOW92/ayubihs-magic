@@ -8,7 +8,7 @@
 set -o pipefail; cd "$(dirname "$(readlink -f "$0")")/.." || exit 1; R=release; O=.run/out/release; C=.run/ssh_config
 if [ "$1" != --test ]; then
   [ -d node_modules ] || { echo '先跑 npm install'; exit 1; }
-  B=.; if [ -n "$HEAD" ]; then B=.run/release-src; rm -rf $B; mkdir -p $B; git archive HEAD src public index.html vite.config.ts package.json tsconfig.json | tar x -C $B || exit 2; ln -s "$PWD/node_modules" $B/node_modules; fi
+  B=.; if [ -n "$HEAD" ]; then B=.run/release-src; rm -rf $B; mkdir -p $B; git archive HEAD src public tools index.html vite.config.ts package.json tsconfig.json | tar x -C $B || exit 2; ln -s "$PWD/node_modules" $B/node_modules; fi
   (cd $B && npx tsc --noEmit) || { echo '类型检查没过'; exit 2; }
   N=.release-new; rm -rf $N; O2=$PWD/$N; (cd $B && NOPUBLIC=1 OUT=$O2 npx vite build --logLevel error) || { rm -rf $N; echo '构建失败'; exit 2; }
   # dist 自己也有 assets/，所以是合并不是替换。真拷一份（约 200MB）：用硬链接的话，别人原地改素材会把打好的包也改了
