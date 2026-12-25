@@ -323,3 +323,11 @@ dummies.bin 各段（元素数在 `sections` 里）：
 - 装配和接头：[Expocart](https://www.expocart.com/blog/product-guides/how-to-assemble-your-mannequins/)、[Mannakin](https://mannakin.com/assembling-the-mannequins/)（已读原文）。支撑方式分脚底、小腿侧、臀部三类：[吉忠マネキン](https://yoshichu-m.co.jp/assets/pdf/information.pdf)（已读原文）。
 - 日本的人偶多为玻璃纤维加聚酯树脂，1959 年起：[鉄道チャンネル](https://tetsudo-ch.com/12912385.html)（搜索摘要）。
 - 路口人流：[Wikipedia: Shibuya Crossing](https://en.wikipedia.org/wiki/Shibuya_Crossing)，平日约 26 万、休息日约 39 万（2014 年调查），一次绿灯 1000 到 3000 人，几处说法不一致。
+
+## 15 声音（`src/mannequin/sound.ts`、`assets-src/mannequin/audio/`）
+- 素材：按第 3 节尺寸算出来的空心壳固有频率（`shell.py`；壳厚 3.5 毫米、阻尼是估计），叠 16 段 CC0 实录（塑料桶、塑料壳、断木、拉链外套等）。九类 58 条，每类 5 到 8 个变体；手臂、腿、头、躯干各用自己尺寸的那几条。
+- 触发：只听 `link.ev`（磕碰、脱开、碎），能量 = 半个质量乘速度变化的平方；滚动和翻伞由 `sound.ts` 自己看位姿（只盯最近挨过撞的 16 件，和拿伞的那几个）。
+- 挑法：能量每涨十倍加 7 分贝，越重越低沉。整个倒地 22 焦以上用倒地声，以下用躯干声；碎片 12 焦以上按小腿声放。
+- 上限：同时 12 条，一帧最多起 3 条，同一件 0.09 秒内只响一次，一个人偶散架只响头两声"啵"。0.35 秒里超过 14 次磕碰就改放一条合成好的群声，单件每 0.1 秒最多一条。70 米外不响。优先级比爆炸、塌楼低，抢不走它们的声部。
+- 距离衰减、声速延迟、混响、慢镜头降调、倒流倒放都走声音模块现成的。
+- 重做和检查：`assets-src/mannequin/audio/run.sh build | check | soft | live`。

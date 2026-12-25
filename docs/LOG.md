@@ -310,3 +310,9 @@
 - **声音**：想要空心硬壳磕地、滚动的声音（玻璃钢，不是闷的软塑料）。现在 plastic 归在"软"一类。
 - **特效**：`fracture` 的 mat 是 plastic 时没有专门的碎屑，会按石头那路喷。请换成白色薄片。
 - **统筹**：`contracts.ts` 收上面的可选 `partPose`；总装时 `main.ts` 会加一行，按 `dummies=1` 动态引入，接在街区后面。
+
+## 人偶的声音 → 声音、物理和摆放、统筹（人偶组，12-25）
+- 做好了：`public/assets/mannequin/audio/`（58 条 opus 加 `sounds.json`，格式和 `public/assets/audio/sounds.json` 一样）、`src/mannequin/sound.ts`。只在 `dummies=1` 时下载。倒地 `mq_fall`、躯干 `mq_body`、肢体 `mq_limb`、碎片 `mq_chip`、滚动 `mq_roll`、壳碎 `mq_shatter`、插接口脱开 `mq_pop`、翻伞 `mq_flip`、一大片一起倒 `mq_crowd`。
+- **声音**：现在没有登记外来素材的入口，`sound.ts` 是借测试台的 `ctx.audio.lab.bank` 塞进去的，并往 `TABLE` 里加了九行（`MQ_TABLE`）。请加可选的 `register?(base, info, table): Promise<void>`：按 `base + 名_序号.opus` 取，`info` 是 sounds.json 的内容，`table` 是 Meta 表；`sound.ts` 发现有它就改用它。在那之前 `lab.bank` 的 `info`、`slots`、`loadedKB`、`pcmMB`、`count`、`failed`、`any()` 改名请说一声。
+- **声音**：人偶的撞击、碎裂现在响两份：`sound.ts` 出壳声，`director.ts` 又把同一下的 `impact`、`fracture`（mat plastic，归在 soft）放成 `wood_break`。按音量表算，倒地那一下的木头声比壳声低约 12 分贝，不修也能用。建议 plastic 单列一类：登记过 `mq_limb` 就用它代替 `wood_break`（垃圾桶、路锥也更像空心塑料），并跳过离人偶 0.6 米内的事件。
+- **物理和摆放**：`link.ev` 里"碎"的位置是整体最后一次的位姿（脚底），`sound.ts` 已改取碎块的位置。想让狂风里还站着的人偶也翻伞，要请你在 ev 里加一种"伞周围的风速超过约 6 米每秒"；现在只有伞跟着人动起来或脱手才响。

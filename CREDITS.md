@@ -172,3 +172,22 @@
 - 角色站立动作：100STYLE Dataset（Neutral_ID），Ian Mason、Sebastian Starke、Taku Komura，https://zenodo.org/records/8127870 ，CC BY 4.0
 - 招牌、大屏图集里的字：Noto Sans CJK JP、Noto Serif CJK JP，Google / Adobe，https://github.com/notofonts/noto-cjk ，SIL OFL 1.1（只用来画图，没有分发字体文件）
 - 加载图 public/assets/ui/cover.webp：本作出生点实拍（tools/release.sh --cover 生成）。界面图标和准星为手写 SVG。
+
+## 人偶的声音（来自 FSD50K，只取许可为 CC0 1.0 的片段；切片、变调后叠在自己合成的壳体声上。清单 assets-src/mannequin/audio/sources.json）
+- Tapping Plastic1.wav — 18hiltc — https://freesound.org/s/217390/ — CC0 1.0
+- 3.wav — adcbicycle — https://freesound.org/s/13955/ — CC0 1.0
+- 15.wav — adcbicycle — https://freesound.org/s/13967/ — CC0 1.0
+- Plastic Trash Can — zembacraftworks — https://freesound.org/s/427390/ — CC0 1.0
+- bin 1.aif — zinzan_101 — https://freesound.org/s/91040/ — CC0 1.0
+- phonedrop.mp3 — Gear-Richie — https://freesound.org/s/197472/ — CC0 1.0
+- Thrown Object — Bexhillcollege — https://freesound.org/s/272065/ — CC0 1.0
+- punch_plastic_out_2.wav — StarTowerStudio — https://freesound.org/s/431448/ — CC0 1.0
+- punch_plastic_full.wav — StarTowerStudio — https://freesound.org/s/431439/ — CC0 1.0
+- Plastic Drawers Opening.m4a — Clurky — https://freesound.org/s/426266/ — CC0 1.0
+- stick snap.wav — payattention — https://freesound.org/s/82802/ — CC0 1.0
+- Stick Snap 1.wav — worthahep88 — https://freesound.org/s/319231/ — CC0 1.0
+- Fabric Flap.wav — akennedybrewer — https://freesound.org/s/389170/ — CC0 1.0
+- jacket zipping and rustling — Ownederd — https://freesound.org/s/208689/ — CC0 1.0
+- Wood Crack 1 — corkscr3w — https://freesound.org/s/183453/ — CC0 1.0
+- Wood Crack 5 — corkscr3w — https://freesound.org/s/183450/ — CC0 1.0
+- 空心玻璃钢壳、钢底座、碎片、开裂、伞骨和伞面的声音按尺寸合成（assets-src/mannequin/audio/shell.py、build.py），自有。

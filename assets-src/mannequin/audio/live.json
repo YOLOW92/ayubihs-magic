@@ -1,0 +1,85 @@
+{
+ "query": "dummies=1&seed=7&q=high&warm=1",
+ "size": [
+  1280,
+  720
+ ],
+ "steps": [
+  {
+   "eval": "(async()=>{const A=__game.ctx.audio;A.unlock();const W=window;W.LG=[];W.EV=[];for(let i=0;i<200&&!(A.lab.engine()&&A.lab.engine().ctx.state==='running'&&A.lab.bank.any('mq_crowd')>=0);i++)await new Promise(r=>setTimeout(r,50));const e=A.lab.engine(),t=__game.ctx.time,st=e.start.bind(e);W.PK=0;e.start=(n,o={})=>{const v=st(n,o);if(v)W.LG.push([+t.real.toFixed(3),+t.now.toFixed(3),v.name+'#'+v.vi,+v.gain.toFixed(2),+v.loud.toFixed(1),v.rev?1:0,v.pos?v.pos.map(x=>+x.toFixed(1)):0]);let q=0;for(const x of e.voices)if(x.state===1&&x.name.startsWith('mq_'))q++;W.PK=Math.max(W.PK,q);return v};const L=__mq.link,sy=L.sync.bind(L);L.sync=()=>{sy();for(let i=0;i<L.nEv;i++){const j=i*8;W.EV.push([+t.now.toFixed(3),L.ev[j],L.ev[j+1],L.ev[j+2],+L.ev[j+6].toFixed(1),+L.ev[j+4].toFixed(2)])}};W.MARK=[];return JSON.stringify({state:e.ctx.state,mq:Object.keys(A.lab.bank.info).filter(n=>n.startsWith('mq_')).length,audio:A.stats(),dummies:L.count,umb:L.at.filter(q=>/^[WS]5/.test(q.recipe.pose)).length,at:L.at.slice(0,8).map(q=>[q.recipe.id,q.at.map(x=>+x.toFixed(1))])})})()"
+  },
+  {
+   "eval": "__game.cam=(()=>{const p=__mq.link.at[2].at;return{pos:[p[0]-7,1.7,p[2]+5],look:[p[0]-1.5,1,p[2]-1.5],fov:60}})();0"
+  },
+  {
+   "wait": 2
+  },
+  {
+   "eval": "MARK.push(['静',+__game.ctx.time.now.toFixed(2),+__game.ctx.time.real.toFixed(2)]);"
+  },
+  {
+   "wait": 2
+  },
+  {
+   "eval": "MARK.push(['推',+__game.ctx.time.now.toFixed(2),+__game.ctx.time.real.toFixed(2)]);(()=>{const L=__mq.link,p=L.at[0].at,y=L.at[0].spot.yaw;__game.ctx.destruction.damage({shape:'sphere',pos:[p[0]-.35,.9,p[2]],radius:.8,amount:0,kind:'wind',impulse:3.4,dir:[1,0,0]})})()"
+  },
+  {
+   "wait": 0.9
+  },
+  {
+   "shot": "push"
+  },
+  {
+   "wait": 2.5
+  },
+  {
+   "eval": "MARK.push(['爆炎',+__game.ctx.time.now.toFixed(2),+__game.ctx.time.real.toFixed(2)]);(()=>{const p=__mq.link.at[2].at,q=[p[0]-1.5,.6,p[2]-1.5];window.C=q;__game.ctx.destruction.damage({shape:'sphere',pos:q,radius:4.8,amount:3.3,kind:'blast',impulse:15,upBias:.5});__game.ctx.destruction.damage({shape:'sphere',pos:q,radius:11,amount:.32,kind:'crush',impulse:7,upBias:.3});__game.ctx.bus.emit('explosion',{pos:q,radius:9,strength:1})})()"
+  },
+  {
+   "wait": 1
+  },
+  {
+   "shot": "blast"
+  },
+  {
+   "wait": 6
+  },
+  {
+   "eval": "MARK.push(['龙卷',+__game.ctx.time.now.toFixed(2),+__game.ctx.time.real.toFixed(2)]);(()=>{const q=C;window.F=__game.ctx.destruction.addField({type:'vortex',pos:[q[0]+4,0,q[2]+3],radius:15,height:21,strength:22,hold:2.7,maxMass:5200})})()"
+  },
+  {
+   "wait": 3
+  },
+  {
+   "shot": "wind"
+  },
+  {
+   "wait": 1
+  },
+  {
+   "eval": "__game.ctx.destruction.removeField(F)"
+  },
+  {
+   "wait": 5
+  },
+  {
+   "eval": "JSON.stringify((()=>{const c={},r={};for(const l of LG){const n=l[2].split('#')[0];(l[5]?r:c)[n]=((l[5]?r:c)[n]||0)+1}const k=[0,0,0];for(const e of EV)k[e[1]]++;return{起声:c,倒放:r,动静_磕碰脱开碎:k,人偶声部最多:PK,sound:__mqSound.stats(),audio:__game.ctx.audio.stats(),mq:__mq.stats(),mark:MARK}})())"
+  },
+  {
+   "eval": "MARK.push(['倒流',+__game.ctx.time.now.toFixed(2),+__game.ctx.time.real.toFixed(2)]);"
+  },
+  {
+   "key": "KeyR",
+   "hold": 4
+  },
+  {
+   "wait": 2
+  },
+  {
+   "eval": "JSON.stringify((()=>{const c={},r={};for(const l of LG){const n=l[2].split('#')[0];(l[5]?r:c)[n]=((l[5]?r:c)[n]||0)+1}const k=[0,0,0];for(const e of EV)k[e[1]]++;return{起声:c,倒放:r,动静_磕碰脱开碎:k,人偶声部最多:PK,sound:__mqSound.stats(),audio:__game.ctx.audio.stats(),mq:__mq.stats(),mark:MARK}})())"
+  },
+  {
+   "eval": "JSON.stringify({ev:EV.slice(0,400),lg:LG.filter(l=>l[2].startsWith('mq_')).slice(0,200)})"
+  }
+ ]
+}
