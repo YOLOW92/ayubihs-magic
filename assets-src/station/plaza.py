@@ -51,12 +51,12 @@ def st_subway():
         return c if s_ > 0 else [q.xf(sc=np.array([-1., 1, 1])) for q in c]
     for k in range(3):
         for n_, s_ in (('r', 1), ('l', -1)): A.proto(f'well{k}{n_}', 'wall', 'concrete', well(k, s_), 4., 'box', 4); A.put(f'well{k}{n_}', anchored=True)
-    A.proto('kerb', 'prop', 'concrete', [box(1.05, 1.44, -.02, .17, -L_ / 2 + .003, L_ / 2 - .003, KERB, .014, hide='-y').split('z', [0])], 3., 'box', 3)
+    A.proto('kerb', 'prop', 'concrete', [box(1.05, 1.44, -.02, .17, -L_ / 2 + .003, L_ / 2 - .003, KERB, .014).split('z', [0])], 3., 'box', 3)
     for i in range(3):
         z = .2 + (i - 1) * L_
         for yw in (0, 180): A.put('kerb', (0, 0, z), yw, 0, True)
     e = panel(2 * X0, -YB + .15, .12, (.34, 1.86, 0, 2.02), CON, TILE_W, sd(0), 0); A.proto('endw', 'wall', 'concrete', [c.xf(rot('y', 180), (X0, YB, -3.0)) for c in e], 4., 'box', 5); A.put('endw', anchored=True)
-    A.proto('kerb_e', 'prop', 'concrete', [box(-1.44, 1.44, -.02, .17, -3.28, -2.86, KERB, .014, hide='-y').split('x', [0])], 3., 'box', 3); A.put('kerb_e', anchored=True)
+    A.proto('kerb_e', 'prop', 'concrete', [box(-1.44, 1.44, -.02, .17, -3.28, -2.86, KERB, .014).split('x', [0])], 3., 'box', 3); A.put('kerb_e', anchored=True)
     sh = [box(-.77, .77, YB + .01, YB + 1.98, -2.965, -2.945, SHUTTER, 0, seed=sd(2)), box(-.77, .77, YB + .01, YB + .09, -2.945, -2.925, GALV, .004), box(-.80, -.76, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(.76, .80, YB, YB + 2.02, -2.98, -2.90, GALV, 0), box(-.30, .30, YB + 1.05, YB + 1.32, -2.945, -2.938, PLASTIC, 0, seed=WHT), text('立入禁止', .105, 0, YB + 1.185, -2.937, PLASTIC, sd(3))]
     A.proto('shutter', 'prop', 'steel', sh, .7, 'box', 3, mass=70); A.put('shutter')
     A.proto('landing', 'slab', 'concrete', [box(-X0, X0, YB - .16, YB, -3.0, ZB, IFLOOR, 0, {'+y': KERB}, seed=sd(6)).split('x', [0])] + [c for c in tactile(-X0 + .1, X0 - .1, ZB - .92, ZB - .32, YB)], 4., 'box', 4); A.put('landing', anchored=True)
