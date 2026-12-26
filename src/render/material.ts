@@ -155,12 +155,20 @@ void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3
 /** fx2=1：霜先从接缝和棱边长（特效模块的 frostAt） */
 const FX2 = flag('fx2');
 const DECALS_ON = !FX2 ? DECALS : DECALS.replace('void decals(', FROST_AT + 'void decals(').replace('smoothstep(1.-age,1.13-age,m.r+(z0.b-.5)*.22+(z1.r-.5)*.10)*f, rim=', 'smoothstep(1.-age,1.24-age,m.r*.62+.16+(z0.b-.5)*.30+(z1.r-.5)*.16+frostAt(gn,nw,al))*f, rim=').replace('float cv=s*mix(mix(.64,.97,th),mix(.26,.94,th),fl);', 'th=mix(th,clamp(th*1.25-.42+.60*frostAt(gn,nw,al)+.10,0.,1.),fl); float cv=s*mix(mix(.52,.97,th),mix(.08,.93,th*sqrt(th)),fl); ro=mix(ro,.10,s*fl*(1.-th)); if(fl>.5&&px<.0075){ float k=fern(M*.62,px*2.4)*smoothstep(.0075,.004,px)*s; cv=min(.96,cv+k*.55*(1.-th*.6)); th=min(1.,th+k*.45); nw=normalize(nw+T*(k-.4)*.18*s); } /* 近处看得见冻住的水长出来的枝晶 */');
+/** 面的法线（视空间）。几何没有 normal 属性、或材质开了 flatShading 时，three 按平面着色编，不声明 vNormal：照它的办法用位置的偏导算，本来就朝着镜头，不用再按正反面翻 */
+const GEO_N = /* glsl */`
+#ifdef FLAT_SHADED
+#define GEO_N normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))
+#else
+#define GEO_N normalize(vNormal)
+#endif
+`;
 const SURF = /* glsl */`
 #ifdef OFF_ALL
  gl_FragColor=vec4(.1); return;
 #endif
-vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_FrontFacing?1.:-1.; vec3 gV=normalize(vNormal)
-#ifdef DOUBLE_SIDED
+vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_FrontFacing?1.:-1.; vec3 gV=GEO_N
+#if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
  *fD
 #endif
 ; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.;
@@ -216,7 +224,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
 `;
 const GLASS = /* glsl */`
 #define SEE_THRU
-vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normalize(vNormal); if(dot(gV,vViewPosition)<0.) gV=-gV; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
+vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=GEO_N; if(dot(gV,vViewPosition)<0.) gV=-gV; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
 {
  int li=int(vLS.x); bool bk=li==29&&!gl_FrontFacing; float pw=powerAt(wP); vec3 T=normalize(vec3(-gW.z,0.,gW.x)+vec3(1e-5,0.,0.)); vec4 n1=texture(tNoise,vM*vec2(.9,.12)+vLS.y*3.), n0=texture(tNoise,vec2(dot(wP,T),wP.y)*.013+vLS.y);
  vec3 tint=vec3(.012,.016,.017); float F0w=1.; vec3 inside=vec3(0.);
@@ -273,7 +281,7 @@ function patchCity(s: Shader, glass: boolean) {
   Object.assign(s.uniforms, U);
   s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL).replace('#include <project_vertex>', VERT_LATE); if (dbg) s.fragmentShader = `#define DBG ${DBG[dbg] ?? 'vec3(1.)'}\n` + s.fragmentShader; if (glass) { s.vertexShader = '#define CITY_GLASS\n' + s.vertexShader; s.fragmentShader = '#define CITY_GLASS\n' + s.fragmentShader; }
   s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS.replace('uniform vec4 uLay[32];', `const vec4 uLay[32]=vec4[32](${U.uLay.value.map(v => `vec4(${v.toArray().map(x => x.toFixed(5)).join(',')})`).join(',')});`) /* 层表写死进着色器：每换一次材质少传 32 个 vec4 */ + DECALS_ON).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
-    .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
+    .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <map_fragment>', GEO_N + (glass ? GLASS : SURF)).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? GLASS_LIGHTS : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
     .replace('#include <aomap_fragment>', AFTER)

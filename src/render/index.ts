@@ -180,6 +180,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const mvA = pTAA.u.uMvA.value as THREE.Vector4, mvB = pTAA.u.uMvB.value as THREE.Vector4, cpu: Record<string, number> = {}, cpuOn = ctx.params.has('cpu') || ctx.params.has('test');
   const trace = ctx.params.has('trace'); const pass = (n: string, f: () => void) => { if (prof) gpu.begin(n); const a = trace && fr < 6 ? performance.now() : 0, c = cpuOn ? performance.now() : 0; f(); if (cpuOn) cpu[n] = (cpu[n] ?? 0) + (performance.now() - c - (cpu[n] ?? 0)) * .06; if (prof) gpu.end(); if (a) { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); const t = performance.now() - a; if (t > 30) console.log(`@帧${fr} ${n} ${t.toFixed(0)}ms`); } };
 
+  /** 还没有几何、先藏着的批 */ const bare: THREE.BatchedMesh[] = [];
   const self: ReturnType<typeof create> = {
     name: 'render', renderer, scene, fxScene, camera, depth, layers, tune, bakeEnv, resetLights: clearLights, refreshSkyVis() { visAt = -1; activeVis = 4; },
     async init() {
@@ -193,7 +194,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       if (dec) { bk.begin(); const g = bk.gl, s = bk.temp(dec, dec.width, dec.height, g.RGBA8, false), d = bk.alloc('bc7', 512, 512, 5, false); for (let i = 0; i < 5; i++) { const p = bk.prep(s, 512, 512, 6, i * 512, 0); bk.encode(p, d, i, false); bk.free(p); } bk.free(s); bk.end(); U.tDecalA.value = bk.wrapTex(d); }
       { const only = new THREE.Scene(); only.add(sky); renderer.autoClear = true; envRT = pm.fromScene(only, 0, .3, 1500, { size: 256, position: new THREE.Vector3(0, 9, 0) }); renderer.autoClear = false; scene.environment = envRT.texture; scene.add(sky);
         // 大楼、玻璃这几个最重的着色器现在就交出去编：它们的网格早就在场景里，几何和贴图还没到也不碍事。目标要先设成缓冲，不然编出来的是直接上屏的那一版，用不上
-        if (!ctx.params.has('x_early')) { const at = renderer.getRenderTarget(); renderer.setRenderTarget(main); for (const o of scene.children) if ((o as THREE.BatchedMesh).isBatchedMesh) renderer.compile(o, camera, scene); renderer.setRenderTarget(at); } /* 只编这两批：地面的材质特效模块还要接一手，编早了它就接不上（翘起的路面板会没有标线） */ performance.mark('细 环境占位'); } // 先用纯天空环境图占位，尺寸和正式的一样，免得换图时重编译
+        if (!ctx.params.has('x_early')) { const at = renderer.getRenderTarget(); renderer.setRenderTarget(main); for (const o of scene.children) if ((o as THREE.BatchedMesh).isBatchedMesh) { if ((o as THREE.BatchedMesh).geometry.attributes.normal) renderer.compile(o, camera, scene); else { o.visible = false; bare.push(o as THREE.BatchedMesh); } } renderer.setRenderTarget(at); } /* 缓冲还没开的空批（测试场景才有）先藏着：没有 normal 时编出来的是平面着色那一版，几何到了 three 也不会自己换 */ /* 只编这两批：地面的材质特效模块还要接一手，编早了它就接不上（翘起的路面板会没有标线） */ performance.mark('细 环境占位'); } // 先用纯天空环境图占位，尺寸和正式的一样，免得换图时重编译
       mark('天空贴花'); const t = await cityP(bk, mark); mark('材质'); performance.mark('细 材质'); U.tAlb.value = t.albedo; U.tNrm.value = t.normal; U.tHgt.value = t.height; if (t.signage) U.tSign.value = t.signage; if (t.screen) U.tScreen.value = t.screen; if (t.interior) U.tRoom.value = t.interior;
       skyReady = true; vramTex = bk.bytes; envWait = 1; resize();
     },
@@ -204,6 +205,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
     mover(pos, delta, radius, height) { const d = Math.hypot(...delta); if (d < 1e-4 || d > 1.5) return; mvA.set(pos[0], pos[1], pos[2], radius); mvB.set(delta[0], delta[1], delta[2], height); },
     late() { const c = (window as never as { __game?: { cam: Cam } }).__game?.cam; if (c) { camera.position.set(...c.pos); camera.lookAt(...c.look); if (c.fov && c.fov !== camera.fov) { camera.fov = c.fov; camera.updateProjectionMatrix(); } } },
     render() {
+      for (let i = bare.length; i--;) if (bare[i].geometry.attributes.normal) { bare[i].visible = true; bare.splice(i, 1); }
       renderer.info.reset(); if (prof || fr % 3 === 0) gpu.poll(); const tm = ctx.time, now = tm.now, fresh = fr++; if (Q.auto && auto.tick(gpu.fast('frame'), busyMs, tm.realDt)) dirty = true; const k = `${Q.scale}|${Q.fxScale}`; if (k !== key) { key = k; dirty = true; } if (dirty) resize(); if (!prof && fresh % 3 === 0) gpu.begin('frame'); /* 三帧量一次：每次开始、结束、取结果都要催一遍显卡进程 */
       camera.updateMatrixWorld(); scene.updateMatrixWorld(); fxScene.updateMatrixWorld(); U.uNow.value = now; U.uWet.value = tune.wet; U.uFrame.value = fresh % 64; proj.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5], 0, 0); { const a = cpuOn ? performance.now() : 0; buildLights(now, camera.position); buildDecals(now); if (cpuOn) cpu.grid = (cpu.grid ?? 0) * .94 + (performance.now() - a) * .06; } placeSun(); touch(); shareUniforms(renderer);
       if (scene.children.length !== childN || fresh > scanAt) { childN = scene.children.length; scanAt = fresh + 40; tagReflect(); }
