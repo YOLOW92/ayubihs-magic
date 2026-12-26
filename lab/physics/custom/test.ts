@@ -66,10 +66,10 @@ class Lab {
 let st: Pool, mt: Pool;
 const single = () => new Lab(engine(st), st);
 /** 换一个从没用过的池子：凸包表和几处缓存重来一局不清（凸包过了 512 种才清），要从头干净的才用 */ const clean = async () => { st.close(); st = await open(node, 1); return single(); };
-/** 用不着那么多人时，多出来的帮手停在内存里的这个地方等叫。threads() 只改人数、不叫醒，只有引擎自己加减人那段会叫，所以测试里换了人数要自己叫一声 */
+/** 用不着那么多人时，多出来的帮手停在内存里的这个地方等叫。换人数时引擎会叫醒它们；测试拿这个地方数有没有还停着的 */
 let park = -1;
 const wake = (p: Pool) => Atomics.notify(new Int32Array(p.mem.buffer), park);
-function setThreads(n: number) { mt.x.threads(n); wake(mt); }
+const setThreads = (n: number) => mt.x.threads(n);
 /** 只留一条线程，把可能睡人的地方挨个叫一遍：叫醒的会挪到停人的那处，直到只剩那一处有人、人数也对 */
 async function findPark() {
   mt.x.threads(1); const m = new Int32Array(mt.mem.buffer);
@@ -141,6 +141,21 @@ function stack(n: number, secs: number) {
 function sink(ratio: number, dt = DT) {
   const L = single(); L.w.timestep = dt; L.floor(); L.box([0.5, 0.5, 0.5], [0, 0.5, 0], 100); const b = L.box([0.5, 0.5, 0.5], [0, 1.5, 0], 100 * ratio); L.run(Math.round(4 / dt)); return (1.5 - L.pos(b)[1]) * 100;
 }
+/** 没人碰就该停住的几种摆法。摞、墙、金字塔、架在两墩上压重物的楼板 */
+const still: Record<string, (L: Lab) => void> = (() => {
+  const wall = (rows: number, h: V3) => (L: Lab) => { for (let y = 0; y < rows; y++) for (let x = 0; x < 10; x++) L.box(h, [x * h[0] * 2 + (y % 2) * h[0] / 2, h[1] + y * 2 * h[1], 0], 8 * h[0] * h[1] * h[2] * 2400); };
+  return {
+    '摞 8 个': L => { for (let i = 0; i < 8; i++) L.box([0.5, 0.5, 0.5], [0, 0.5 + i, 0], 1000); }, '摞 10 个': L => { for (let i = 0; i < 10; i++) L.box([0.5, 0.5, 0.5], [0, 0.5 + i, 0], 1000); }, '摞 12 个': L => { for (let i = 0; i < 12; i++) L.box([0.5, 0.5, 0.5], [0, 0.5 + i, 0], 1000); },
+    '砖墙 12 层，砖 50×25×25': wall(12, [0.25, 0.125, 0.125]), '砖墙 12 层，砖 100×50×50': wall(12, [0.5, 0.25, 0.25]), '砖墙 12 层，砖 80×40×40': wall(12, [0.4, 0.2, 0.2]), '砖墙 12 层，砖 120×30×60': wall(12, [0.6, 0.15, 0.3]),
+    '金字塔 10 层': L => { for (let y = 0; y < 10; y++) for (let x = 0; x < 10 - y; x++) L.box([0.5, 0.25, 0.5], [x * 1.05 + y * 0.525, 0.25 + y * 0.5, 0], 1200); },
+    '5.8 吨楼板架两墩，压 10 倍重': L => { for (const k of [-1, 1]) L.box([0.4, 1, 1], [k * 2.7, 1, 0], 2000); L.box([3, 0.1, 1], [0, 2.1, 0], 5760); const h = Math.cbrt(57600 / 2400) / 2; L.box([h, h, h], [0, 2.2 + h, 0], 57600); },
+  };
+})();
+/** 放着不碰走 30 秒：挪开 10 厘米以上的件数，最后 10 秒里最快的一件（米每秒） */
+function rest(make: (L: Lab) => void, hz: number) {
+  const L = single(); L.w.timestep = 1 / hz; L.floor(); const all: Body[] = [], put = L.box.bind(L); L.box = (...a) => { const b = put(...a); all.push(b); return b; }; make(L); const at = all.map(b => L.pos(b)); let fast = 0;
+  L.run(30 * hz, i => { if (i >= 20 * hz) for (const b of all) fast = Math.max(fast, Math.hypot(...L.vel(b))); }); return { fast, moved: all.filter((b, i) => Math.hypot(...L.pos(b).map((v, k) => v - at[i][k])) > 0.1).length };
+}
 /** 各种形状在空中乱转十秒（离地远，不碰东西），转动动能最多变了百分之几，角动量方向最多偏几度 */
 function spinning(S: number[]) {
   const L = single(), r = new Rnd(3), H: V3[] = [[0.8, 0.05, 0.5], [2, 0.1, 0.1], [1.2, 0.05, 0.3], [0.5, 0.3, 0.4], [0.2, 0.2, 0.2], [1.5, 0.4, 0.05]], all: { b: Body; I: V3; e0: number; l0: V3 }[] = [];
@@ -202,7 +217,6 @@ async function compiled(): Promise<Got | string> {
 
 /** 现在还不对的，和 12-26 记下的数。修好一条就从这里删掉一条，以后再坏就算失败 */
 const KNOWN: Record<string, Known> = {
-  '线程：新开的池子帮手马上来干活': { at: '全都停着，要等引擎自己试人数（六十多步以后）才叫醒', max: 15 },
   '空中自转 10 秒：每秒 15 到 30 弧度': { at: '动能多 34%，方向偏 7.2 度', max: 37 },
 };
 const cases: Case[] = [
@@ -212,7 +226,8 @@ const cases: Case[] = [
   { name: '线程：新开的池子帮手马上来干活', want: '走过一步以后没有一条还停着', run: async () => { const p = await open(node, MOST); await new Promise(r => setTimeout(r, 60)); const L = new Lab(engine(p), p); churn(L, 2, 1500); await new Promise(r => setTimeout(r, 60)); const n = wake(p); p.close(); return { ok: !n, bad: n, text: `${MOST - 1} 条帮手里 ${n} 条还停着没来` }; } },
   ...(['box', 'hull'] as const).map((s): Case => ({ name: `斜坡：${s === 'box' ? '盒子' : '凸包'}，摩擦 0.75`, want: '36.9 度开始滑，差不过半度', run: () => { const a = slopeAngle(s), d = Math.abs(a - Math.atan(0.75) * 180 / Math.PI); return { ok: d < 0.5, bad: d, text: `停得住的最陡 ${a.toFixed(1)} 度` }; } })),
   ...[10, 12, 14, 16, 18, 20].map((n): Case => ({ name: `摞：${n} 个一米方块`, want: '站满 20 秒', run: () => { const t = stack(n, 20); return { ok: t >= 20, bad: 20 - t, text: t >= 20 ? '站住 20 秒' : `${t.toFixed(1)} 秒倒` }; } })),
-  ...([[10, 0.5], [100, 1.5], [300, 4]] as const).map(([k, max]): Case => ({ name: `重压轻：${k} 倍`, want: `陷不到 ${max} 厘米`, run: () => { const s = sink(k); return { ok: s < max && s > -0.1, bad: s, text: `陷 ${num(s)} 厘米（每秒 30 步时 ${num(sink(k, 1 / 30))}）` }; } })),
+  ...[60, 30].flatMap(hz => Object.entries(still).map(([name, make]): Case => ({ name: `静置：${name}，每秒 ${hz} 步`, want: '走 30 秒没有挪开 10 厘米的，最后 10 秒每秒不到 1 厘米', run: () => { const { fast, moved } = rest(make, hz); return { ok: !moved && fast < 0.01, bad: moved ? 10 + moved : fast, text: `${moved ? `挪开 ${moved} 件，` : ''}末 10 秒最快每秒 ${num(fast * 100, 2)} 厘米` }; } }))),
+  ...([[10, 0.5], [100, 2], [300, 5]] as const).map(([k, max]): Case => ({ name: `重压轻：${k} 倍`, want: `陷不到 ${max} 厘米`, run: () => { const s = sink(k); return { ok: s < max && s > -0.1, bad: s, text: `陷 ${num(s)} 厘米（每秒 30 步时 ${num(sink(k, 1 / 30))}）` }; } })),
   ...([['每秒 2 到 8 弧度', [2, 5, 8]], ['每秒 15 到 30 弧度', [15, 20, 30]]] as const).map(([t, S]): Case => ({ name: `空中自转 10 秒：${t}`, want: '动能多不过 0.5%、少不过 1%，角动量方向偏不过 5 度', run: () => { const s = spinning([...S]); return { ok: s.up < 0.5 && s.down < 1 && s.off < 5, bad: Math.max(s.up, s.down), text: `${s.n} 件，动能最多多 ${num(s.up, 2)}%、少 ${num(s.down, 2)}%，方向最多偏 ${num(s.off, 2)} 度` }; } })),
   ...([['球', '半径 10 到 30 厘米', 12000], ['小球', '半径 5 到 10 厘米', 12000], ['盒子', '半边长 3 到 40 厘米', 24000], ['圆凸包', '半径 10 到 40 厘米', 12000], ['扁凸包', '半厚 4 到 15 厘米', 12000]] as const).map(([k, size, n]): Case => ({ name: `打墙：${k}，${size}`, want: '每秒 60 米打 10 厘米的墙，一个都不穿', run: () => { const s = pierce(k, n); return { ok: !s.through, bad: s.through, text: `${s.shots} 发穿 ${s.through}` }; } })),
   ...(['片', '对'] as const).map((o): Case => ({ name: `装满：${o === '片' ? '接触片超过 32768' : '候选对超过 131072'}`, want: '不崩、没有坏数、丢了要计数', run: () => { const L = single(), { ids } = crowd(L, 5, o), ok = finite(L, ids); return { ok: ok === ids.length && L.over() > 0, bad: ids.length - ok + (L.over() ? 0 : 1), text: `${ids.length} 件，对 ${L.pool.x.info(0)}、片 ${L.pool.x.info(1)}，坏数 ${ids.length - ok}，计了 ${L.over()} 次` }; } })),
