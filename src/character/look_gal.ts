@@ -1,4 +1,5 @@
 // 新主角的四个材质：布（衬衫、格子裙、袜子、领结）、鞋和安全裤、皮肤、头发。底子还是 look.ts 的 base()，这里只在它改好的着色器上再接几刀。
+// 脸和头发是动漫画法，身上的皮肤和衣服跟着它走：每盏灯的明暗分成柔和的两段（tone），不是照片那种一路渐变，皮肤没有毛孔和油光，布纹很淡。
 // 每个材质自己的贴图：布 3、皮肤 2、头发 1、鞋 0，加公共补丁的 7 张，离 16 张还远。配色大多烘在贴图里，头发的粉色由根到梢的渐变给。
 import * as THREE from 'three';
 import { base, mark, type S } from './look';
@@ -6,18 +7,17 @@ import { base, mark, type S } from './look';
 /** uFace 眨眼、笑；uGaze 眼珠左右、上下（弧度）；uHairV 头发多快 0..1。face.ts 每帧写 */
 export const GU = { uFace: { value: new THREE.Vector4(0, .3, 0, 0) }, uGaze: { value: new THREE.Vector2() }, uHairV: { value: 0 } };
 const swap = (s: string, a: string | RegExp, b: string, what: string) => { const r = typeof a === 'string' ? s.replaceAll(a, b) : s.replace(a, b); if (r === s) console.warn('新主角：渲染模块的写法变了，没接上：' + what); return r; };
-interface Opt { /** 贴得太近的灯压到多亮，越大压得越狠 */ cap?: number; /** 光绕过明暗交界多少，三色不同就像皮肤透血色 */ wrap?: [number, number, number]; hair?: boolean }
-/** base 之上：投影的爆炸灯也压亮度、不拿 18 厘米内的自己挡自己；倒影里写上真距离；皮肤和头发的光绕过边 */
-function dress(s: S, o: Opt = {}) {
+interface Opt { /** 贴得太近的灯压到多亮，越大压得越狠 */ cap?: number; /** 两段明暗：[暗面留多少光（三色）, 亮面多亮, 从哪开始亮, 到哪全亮]，后两个是法线和光的夹角余弦，负的就是绕过了边 */ tone: [[number, number, number], number, number, number]; hair?: boolean }
+/** base 之上：投影的爆炸灯也压亮度、不拿 18 厘米内的自己挡自己；倒影里写上真距离；明暗分两段 */
+function dress(s: S, o: Opt) {
   base(s); Object.assign(s.uniforms, GU); let f = s.fragmentShader;
   f = swap(f, /getPointLightInfo\(([^;]*)\);/g, '$& directLight.color=chCap(directLight.color);', '爆炸灯压亮度'); if (o.cap) f = swap(f, '*.055);', `*${o.cap.toFixed(3)});`, '亮度上限');
   f = f.replace('#include <tonemapping_fragment>', 'if(uPass>.5) gl_FragColor.a=distance(cameraPosition,wP);\n#include <tonemapping_fragment>');
   f = swap(f, 'if(y>-.95&&y<.80) s*=smoothstep(R*.5,R*1.3,length(c-L.xz*t));', 's*=mix(1.,smoothstep(R*.5,R*1.3,length(c-L.xz*t)),smoothstep(-.36,-.16,y)*smoothstep(.66,.52,y));', '躯干挡光'); /* 旧的一直挡到脚，腿露出来就在膝盖上切出一道硬边 */
-  if (o.wrap) {
-    const w = `vec3(${o.wrap.map(x => x.toFixed(3)).join(',')})`, m = Math.max(...o.wrap).toFixed(3); f = swap(f, 'nl=dot(Nw,L);', `nl=dot(Nw,L)+${m}*sqrt(d2);`, '格子灯绕射');
-    f = swap(f, 'col=chCap(col)*(nl*lv)*chSelf(wP,L,len,chG);', `float cN=nl-${m}; vec3 cS=chCap(col)*(lv*chSelf(wP,L,len,chG)), cL=cS*${o.hair ? 'smoothstep(-.25,.45,cN)' : 'max(cN,0.)'}; col=cS*clamp((cN+${w})/(1.+${w}),0.,1.);`, '格子灯绕射二'); f = swap(f, 'sS+=col*sp*', 'sS+=cL*sp*', '格子灯高光'); f = swap(f, 'smoothstep(.02,.34,dot(G,L))', 'smoothstep(-.28,.20,dot(G,L))', '背光收边');
-    f = swap(f, 'directLight.direction ) > 0.0', `directLight.direction ) > -${m}`, '投影灯绕射'); f = swap(f, '#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
-void RE_Direct_Wrap(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in PhysicalMaterial m, inout ReflectedLight r){ RE_Direct_Physical(dl,gp,gn,gv,gc,m,r); float c=dot(gn,dl.direction); r.directDiffuse+=(clamp((c+${w})/(1.+${w}),0.,1.)-max(c,0.))*dl.color*BRDF_Lambert(m.diffuseContribution); }
+  {
+    const [dark, lit, from, to] = o.tone, m = Math.max(.001, -from).toFixed(3), fn = `\nvec3 chTone(float c){ return mix(vec3(${dark.map(x => x.toFixed(3)).join(',')})*smoothstep(-1.,.0,c),vec3(${lit.toFixed(3)}),smoothstep(${from.toFixed(3)},${to.toFixed(3)},c)); }\n`; f = swap(f, 'nl=dot(Nw,L);', `nl=dot(Nw,L)+${m}*sqrt(d2);`, '格子灯绕射');
+    f = swap(f, 'col=chCap(col)*(nl*lv)*chSelf(wP,L,len,chG);', `float cN=nl-${m}; vec3 cS=chCap(col)*(lv*chSelf(wP,L,len,chG)), cL=cS*${o.hair ? 'smoothstep(-.25,.45,cN)' : 'max(cN,0.)'}; col=cS*chTone(cN);`, '格子灯绕射二'); f = swap(f, 'sS+=col*sp*', 'sS+=cL*sp*', '格子灯高光'); f = swap(f, 'smoothstep(.02,.34,dot(G,L))', `smoothstep(${(from - .16).toFixed(3)},${Math.min(.34, to).toFixed(3)},dot(G,L))`, '背光收边');
+    f = swap(f, 'directLight.direction ) > 0.0', `directLight.direction ) > -${m}`, '投影灯绕射'); f = swap(f, '#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>${fn}void RE_Direct_Wrap(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in PhysicalMaterial m, inout ReflectedLight r){ RE_Direct_Physical(dl,gp,gn,gv,gc,m,r); float c=dot(gn,dl.direction); r.directDiffuse+=(chTone(c)-max(c,0.))*dl.color*BRDF_Lambert(m.diffuseContribution); }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Wrap`, '投影灯绕射二');
   }
@@ -25,20 +25,22 @@ void RE_Direct_Wrap(const in IncidentLight dl, const in vec3 gp, const in vec3 g
   s.fragmentShader = f; s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n#if defined(USE_SHADOWMAP)&&NUM_POINT_LIGHT_SHADOWS>0\n vPointShadowCoord[0].xyz*=max(0.,1.-.18/max(.001,length(vPointShadowCoord[0].xyz)));\n#endif');
 }
 const vert = (s: S, pars: string, body: string) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + pars).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + body); }, frag = (s: S, pars: string, m: Record<string, string>) => { let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + pars); for (const [k, v] of Object.entries(m)) f = f.replace(`#include <${k}>`, v); s.fragmentShader = f; };
-/** 烘好的遮蔽 a 也压直接光；天光很蓝，环境光收掉一部分饱和度 k，不然白的发青、肉色发灰 */
-const shade = (a: string, k: string) => `#include <aomap_fragment>\n{ float a=${a}, b=mix(.25,1.,smoothstep(.10,.75,a)); reflectedLight.directDiffuse*=b; reflectedLight.directSpecular*=b*b; reflectedLight.indirectDiffuse*=a; reflectedLight.indirectSpecular*=a; vec3 K=vec3(.3,.6,.1); reflectedLight.indirectDiffuse=mix(vec3(dot(reflectedLight.indirectDiffuse,K)),reflectedLight.indirectDiffuse,${k}); }`;
+/** 天光很蓝，照得白的发青、肉色发灰：环境光自己收掉一部分饱和度，留 k 成。先除掉底色再收，不然连粉色、格子也一起变灰 */
+const calm = (k: string) => `{ vec3 K=vec3(.3,.6,.1), D=max(diffuseColor.rgb,vec3(.004)), Li=reflectedLight.indirectDiffuse/D; reflectedLight.indirectDiffuse=mix(vec3(dot(Li,K)),Li,${k})*D; }`;
+/** 烘好的遮蔽 a 也压直接光 */
+const shade = (a: string, k: string) => `#include <aomap_fragment>\n{ float a=${a}, b=mix(.25,1.,smoothstep(.10,.75,a)); reflectedLight.directDiffuse*=b; reflectedLight.directSpecular*=b*b; reflectedLight.indirectDiffuse*=a; reflectedLight.indirectSpecular*=a; ${calm(k)} }`;
 
 /** aux = 受潮、绒、内面、布料号/12（0 衬衫 1 针织 2 格子裙 3 袜子 4 领结 5 腰头）。orm = 遮蔽、粗糙、绒 */
 export function clothMaterial(map: THREE.Texture, nrm: THREE.Texture, orm: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, map, normalMap: nrm, roughnessMap: orm, roughness: 1, metalness: 0, side: THREE.DoubleSide }); m.shadowSide = THREE.FrontSide;
-  m.onBeforeCompile = q => { const s = q as S; dress(s); vert(s, 'attribute vec2 metre; attribute vec4 aux; varying vec2 vMe; varying vec4 vAx; varying float vHi;', 'vMe=metre; vAx=aux; vHi=position.y;');
+  m.onBeforeCompile = q => { const s = q as S; dress(s, { tone: [[.03, .03, .04], .84, -.04, .52] }); vert(s, 'attribute vec2 metre; attribute vec4 aux; varying vec2 vMe; varying vec4 vAx; varying float vHi;', 'vMe=metre; vAx=aux; vHi=position.y;');
     frag(s, 'varying vec2 vMe; varying vec4 vAx; varying float vHi;', {
       color_fragment: /* glsl */`
       vec4 cORM=texture2D(roughnessMap,vRoughnessMapUv); float cIn=gl_FrontFacing?step(.5,vAx.z):1., cK=floor(vAx.w*12.+.5), cR=cORM.g, cWet=0.; vec2 dG=vec2(0.);
       { vec2 fp=abs(dFdx(vMe))+abs(dFdy(vMe)); float px=max(fp.x,fp.y), near=(1.-uLow)*step(uPass,.5); vec3 c=diffuseColor.rgb;
-        if(near>0.&&px<.0024){ float k=1.-smoothstep(.0007,.0022,px), n=chN(vMe*vec2(900.,310.))*.5+chN(vMe*vec2(260.,860.))*.5; c*=1.+(n-.5)*.16*k; dG+=(vec2(n,chN(vMe*620.+7.))-.5)*.22*k; // 纱线粗细不匀
-          if(cK==2.){ float t=1.-smoothstep(.0004,.0011,px); vec2 q=vMe*6.2832/.0021; dG+=vec2(sin(q.x+q.y))*.10*t; } // 裙料的斜纹
-          if(cK==3.||cK==1.){ float t=1.-smoothstep(.0007,.0020,px), r=sin(vMe.x*6.2832/.0034); dG.x+=r*.26*t; c*=1.+(sin(vMe.x*6.2832/.0034+1.57)-1.)*.05*t; } } // 袜子的竖罗纹
+        if(near>0.&&px<.0024){ float k=1.-smoothstep(.0007,.0022,px), n=chN(vMe*vec2(900.,310.))*.5+chN(vMe*vec2(260.,860.))*.5; c*=1.+(n-.5)*.07*k; dG+=(vec2(n,chN(vMe*620.+7.))-.5)*.10*k; // 纱线粗细不匀
+          if(cK==2.){ float t=1.-smoothstep(.0004,.0011,px); vec2 q=vMe*6.2832/.0021; dG+=vec2(sin(q.x+q.y))*.05*t; } // 裙料的斜纹
+          if(cK==3.||cK==1.){ float t=1.-smoothstep(.0007,.0020,px), r=sin(vMe.x*6.2832/.0034); dG.x+=r*.18*t; c*=1.+(sin(vMe.x*6.2832/.0034+1.57)-1.)*.04*t; } } // 袜子的竖罗纹
         // 雨刚停：只有袜子脚背、裙边溅湿一点
         { float n=chN(vMe*31.)*.6+chN(vMe*90.)*.4; cWet=smoothstep(.55,1.,(cK==3.?smoothstep(.20,.02,vHi):0.)*.8+n*.5)*uWet*(1.-cIn); }
         c*=1.-.30*cWet; c=mix(c,c*vec3(.62,.60,.60),cIn); diffuseColor.rgb=c; }`,
@@ -50,7 +52,7 @@ export function clothMaterial(map: THREE.Texture, nrm: THREE.Texture, orm: THREE
 /** gcol = 颜色、遮蔽；aux = 粗糙/2、料子（0 布 .5 皮 1 鞋底） */
 export function shoeMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
-  m.onBeforeCompile = q => { const s = q as S; dress(s); vert(s, 'attribute vec4 gcol; attribute vec3 metre; attribute vec2 aux; varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;', 'vGc=gcol; vMe=metre; vAx=aux; if(aux.y<.2){ transformed-=objectNormal*.009*smoothstep(.77,.84,position.y); transformed.xz*=1.-.30*smoothstep(.83,.95,position.y); } /* 安全裤被裙子整个罩住的上半截收进去，跑起来、弯腰时不从裙子里顶出来；露得着的裤脚不动 */');
+  m.onBeforeCompile = q => { const s = q as S; dress(s, { tone: [[.02, .02, .02], .9, -.02, .7] }); vert(s, 'attribute vec4 gcol; attribute vec3 metre; attribute vec2 aux; varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;', 'vGc=gcol; vMe=metre; vAx=aux; if(aux.y<.2){ transformed-=objectNormal*.009*smoothstep(.77,.84,position.y); transformed.xz*=1.-.40*smoothstep(.80,.93,position.y); transformed.y=min(position.y,.94); } /* 安全裤被裙子整个罩住的上半截收进去，跑起来、弯腰时不从裙子里顶出来；露得着的裤脚不动 */');
     frag(s, 'varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;', {
       color_fragment: 'float cL=step(.25,vAx.y)*step(vAx.y,.75), cN=chN(vMe.xz*34.+vMe.y*21.)*.6+chN(vMe.zy*110.)*.4, cD=cL*step(vMe.y,.09)*uWet*smoothstep(.62,.80,cN+smoothstep(.05,-.02,vMe.y)*.18); diffuseColor.rgb*=vGc.rgb*(.90+.20*cN);',
       roughnessmap_fragment: 'float roughnessFactor=clamp(vAx.x*2.*mix(1.,.55,cD)+(cN-.5)*.10,.12,1.);', // 鞋面沾了点水，湿的地方更亮
@@ -58,23 +60,22 @@ export function shoeMaterial() {
       aomap_fragment: shade('vGc.a', '.65') }); };
   return mark(m, 'gal-shoe');
 }
-/** aux = 遮蔽、部位（0 皮肤 .25 唇 .5 甲 .75 眼球 1 睫毛）；法线图 b 是粗糙。blink、smile 是两组位移，满程 2 厘米，没有就不动 */
+/** 动漫脸和同一画法的手、腿。贴图透明处是睫毛、眼线、眉毛片的镂空。aux = 遮蔽、部位（0 皮肤和眼白 .25 唇 .5 甲 .75 虹膜 1 睫毛）；法线图 b 是粗糙。blink、smile 是两组位移，满程 2 厘米，没有就不动 */
 export function faceMaterial(map: THREE.Texture, nrm: THREE.Texture, morph: boolean, eyes?: number[][]) {
-  const m = new THREE.MeshStandardMaterial({ map, normalMap: nrm, color: 0xffffff, roughness: 1, metalness: 0 }), E = (k: number) => `vec3(${eyes![k].map(x => x.toFixed(4)).join(',')})`;
-  m.onBeforeCompile = q => { const s = q as S; dress(s, { cap: .11, wrap: [.30, .12, .07] }); vert(s, `attribute vec2 aux; varying vec2 vAx; uniform vec4 uFace; uniform vec2 uGaze;${morph ? ' attribute vec4 blink; attribute vec4 smile;' : ''}`, `vAx=aux;${morph ? ' transformed+=(blink.xyz*uFace.x+smile.xyz*uFace.y)*.02;' : ''}${eyes ? ` if(aux.y>.66&&aux.y<.84){ vec3 e=position.x>0.?${E(0)}:${E(1)}, d=transformed-e; float a=sin(uGaze.x),b=cos(uGaze.x),c=sin(uGaze.y),g=cos(uGaze.y); d=vec3(d.x,d.y*g+d.z*c,d.z*g-d.y*c); transformed=e+vec3(d.x*b+d.z*a,d.y,d.z*b-d.x*a); }` : ''}`);
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: nrm, color: 0xffffff, roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: .45 }), E = (k: number) => `vec3(${eyes![k].map(x => x.toFixed(4)).join(',')})`;
+  m.onBeforeCompile = q => { const s = q as S; dress(s, { cap: .11, tone: [[.17, .075, .065], .80, -.16, .22] }); vert(s, `attribute vec2 aux; varying vec2 vAx; uniform vec4 uFace; uniform vec2 uGaze;${morph ? ' attribute vec4 blink; attribute vec4 smile;' : ''}`, `vAx=aux;${morph ? ' transformed+=(blink.xyz*uFace.x+smile.xyz*uFace.y)*.02;' : ''}${eyes ? ` if(aux.y>.66&&aux.y<.84){ vec3 e=position.x>0.?${E(0)}:${E(1)}, d=transformed-e; float a=sin(uGaze.x),b=cos(uGaze.x),c=sin(uGaze.y),g=cos(uGaze.y); d=vec3(d.x,d.y*g+d.z*c,d.z*g-d.y*c); transformed=e+vec3(d.x*b+d.z*a,d.y,d.z*b-d.x*a); }` : ''}`);
     frag(s, 'varying vec2 vAx;', {
-      color_fragment: 'float cLip=1.-smoothstep(.06,.12,abs(vAx.y-.25)), cNail=1.-smoothstep(.06,.12,abs(vAx.y-.5)), cEye=1.-smoothstep(.06,.12,abs(vAx.y-.75)), cR=texture2D(normalMap,vNormalMapUv).b; diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2))),diffuseColor.rgb,.92); diffuseColor.rgb=mix(diffuseColor.rgb,min(diffuseColor.rgb,vec3(.55)),cEye);', // 眼白不超过 .55，纯白会像在发光
-      roughnessmap_fragment: 'float roughnessFactor=clamp(mix(mix(mix(cR,.32,cLip),.22,cNail),.08,cEye),.06,1.);',
+      color_fragment: 'float cLip=1.-smoothstep(.06,.12,abs(vAx.y-.25)), cNail=1.-smoothstep(.06,.12,abs(vAx.y-.5)), cEye=1.-smoothstep(.06,.12,abs(vAx.y-.75)), cR=texture2D(normalMap,vNormalMapUv).b; diffuseColor.rgb=mix(diffuseColor.rgb,min(diffuseColor.rgb,vec3(.80)),1.-cEye);', // 眼白、皮肤不超过 .8，再白就像在发光；虹膜的亮斑画在贴图里，不动
+      roughnessmap_fragment: 'float roughnessFactor=clamp(mix(mix(mix(max(cR,.55),.38,cLip),.25,cNail),.22,cEye),.06,1.);',
       normal_fragment_maps: '{ vec3 n=vec3(texture2D(normalMap,vNormalMapUv).xy*2.-1.,0.); n.xy*=1.-cEye; n.z=sqrt(max(.05,1.-dot(n.xy,n.xy))); normal=normalize(tbn*n); }',
-      // 高光封顶，额头鼻尖不出白油光；直接光补一成，掌心的火从下往上照时不成鬼脸
-      aomap_fragment: '#include <aomap_fragment>\n{ float a=vAx.x; vec3 t=vec3(a,a*a*.30+a*.70,a*a*.38+a*.62), K=vec3(.3,.6,.1); reflectedLight.indirectDiffuse=mix(vec3(dot(reflectedLight.indirectDiffuse,K)),reflectedLight.indirectDiffuse,.70)*t; reflectedLight.directDiffuse*=mix(vec3(.18),vec3(1.),t)*1.02; reflectedLight.directSpecular*=mix(.10,1.,a); reflectedLight.indirectSpecular*=a; vec3 lim=mix(vec3(.6)+.4*reflectedLight.directDiffuse,vec3(20.),max(cEye,cNail)); reflectedLight.directSpecular=min(reflectedLight.directSpecular,lim); }' });
-  };
+      // 平涂：高光只留一点点；遮蔽放轻，掌心的火从下往上照也不成鬼脸；环境光收一点饱和度，天光很蓝时肉色不发灰
+      aomap_fragment: '#include <aomap_fragment>\n' + calm('.45') + '\n{ float a=mix(.45,1.,vAx.x), g=max(cNail,cEye*.6); vec3 t=vec3(a,mix(a*a,a,.6),mix(a*a,a,.65)); reflectedLight.indirectDiffuse*=t; reflectedLight.directDiffuse*=t; reflectedLight.directSpecular=min(reflectedLight.directSpecular*mix(.22,1.,g)*a,vec3(mix(.35,6.,g))); reflectedLight.indirectSpecular*=mix(.45,1.,g)*a; }' }); };
   return mark(m, `gal-skin${+morph}${eyes ? 1 : 0}`);
 }
 /** aux = 遮蔽、根到梢、这束的随机数、内外层；贴图 r 明暗 g 每丝随机 b 深度 a 覆盖。法线是整团头发外形的，双面不翻 */
 export function hairMaterial(tex: THREE.Texture, low = false) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .40, metalness: 0, side: THREE.DoubleSide }); m.shadowSide = THREE.DoubleSide; m.name = 'gal-hair';
-  m.onBeforeCompile = q => { const s = q as S; dress(s, { wrap: [.36, .30, .30], hair: true }); s.uniforms.tHair = { value: tex };
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .46, metalness: 0, side: THREE.DoubleSide }); m.shadowSide = THREE.DoubleSide; m.name = 'gal-hair';
+  m.onBeforeCompile = q => { const s = q as S; dress(s, { tone: [[.13, .075, .085], .84, -.18, .34], hair: true }); s.uniforms.tHair = { value: tex };
     vert(s, 'attribute vec4 aux; attribute vec4 tangent; varying vec4 vAx; varying vec2 vHu; varying vec3 vHt;', 'vAx=aux; vHu=uv; vHt=tangent.xyz;'); s.vertexShader = s.vertexShader.replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vec3 hT=tangent.xyz;\n#ifdef USE_SKINNING\n hT=(skinMatrix*vec4(hT,0.)).xyz;\n#endif').replace('#include <project_vertex>', '#include <project_vertex>\n vHt=(modelMatrix*vec4(hT,0.)).xyz;');
     frag(s, 'varying vec4 vAx; varying vec2 vHu; varying vec3 vHt; uniform sampler2D tHair; uniform float uHairV; vec3 cT1,cT2;\nfloat chStrand(vec3 H){ float a=dot(cT1,H), b=dot(cT2,H); return min(.9995,max(sqrt(max(0.,1.-a*a)),sqrt(max(0.,1.-b*b))-.004)); }', {
       map_fragment: `vec4 cH=texture2D(tHair,vHu); { float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFrame*5.588,vec2(.06711056,.00583715)))); if(cH.a<${low ? '.5' : 'mix(.5,mix(.12,.88,ign),step(uPass,.5)*smoothstep(.25,.6,vAx.w))'}) discard; }`, // 外层按覆盖率抖动着丢，交给抗锯齿抹平；内层和倒影里硬切
@@ -83,7 +84,7 @@ export function hairMaterial(tex: THREE.Texture, low = false) {
         vec3 c=mix(root,mid,smoothstep(.0,.22,t)); c=mix(c,tip,smoothstep(.35,1.,t+k*.25)); c*=(1.+.09*r)*(.72+.52*cH.r); c=mix(c,c*vec3(1.02,.93,.96),smoothstep(.2,.8,vAx.z)); diffuseColor.rgb=c; }`,
       normal_fragment_maps: 'normal=normalize(vNormal); { vec3 n=transformNormalByInverseViewMatrix(normal,viewMatrix), t=normalize(vHt); float j=(cH.g-.5)*.16; cT1=normalize(t+n*(j-.07)); cT2=normalize(t+n*(j+.10)); }',
       lights_physical_fragment: '#include <lights_physical_fragment>\n material.specularColorBlended=mix(vec3(.045),diffuseColor.rgb*.16,.6);',
-      aomap_fragment: shade('vAx.x*(.55+.45*cH.b)', '.62') + '\nreflectedLight.indirectSpecular*=.45;' });
+      aomap_fragment: shade('vAx.x*(.55+.45*cH.b)', '.62') + '\nreflectedLight.indirectSpecular*=.35; reflectedLight.directSpecular*=.6;' });
     s.fragmentShader = s.fragmentShader.replace('#include <tonemapping_fragment>', 'if(uPass<.5&&uHairV>.02) gl_FragColor.a=2.+.25*uHairV; /* 头发动得快：让抗锯齿少信历史，不拖影 */\n#include <tonemapping_fragment>'); };
   return mark(m, 'gal-hair' + +low);
 }
