@@ -1,6 +1,6 @@
 // 大招留在场上的实体：冰柱（长出来、站住、同一刻炸碎飞散）、陨石坑（翻起的土圈和烧裂的坑底）、烧红的陨石碎块。
 // 都是一次写入、按 uNow 求值；倒流时自动倒放，松手后晚于现在的写入作废。加载时就建好，运行中不建材质。
-import { CR, Pits } from './pit';
+import { addRise, CR, Pits } from './pit';
 import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import { Ring } from '../fx/ribbon';
@@ -94,7 +94,7 @@ float hgt(vec2 p){ float r=length(p); vec2 q=p*d1.x; vec4 a=nz(q*.031+d1.y), b=n
         ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n { vec2 g=mix(texture(tNrm,vec3(su,30.)).rg,texture(tNrm,vec3(bu,2.)).rg,br)*2.-1.; normal=normalize(normal+(viewMatrix*vec4(g.x,0.,-g.y,0.)).xyz*1.5); }`],
         ['#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n { float cr=smoothstep(.60,.84,n0.b*.55+n1.b*.50+(n2.r-.5)*.12), cold=exp(-vA*.085), h=cr*smoothstep(.95,.1,vP.z)*cold*1.15; h=max(h,exp(-vA*1.3)*smoothstep(.9,.0,vP.z)*(.5+.6*n1.r)); totalEmissiveRadiance+=vec3(1.,.20+.28*h,.022+.2*h*h)*h*h*24.; }`]);
     }), 'spell.pit');
-    ctx.destruction.setRise?.(this.pits);
+    addRise(ctx, this.pits);
     ctx.bus.on('rewind', e => { if (!e.active) this.cut(ctx.time.now); }); ctx.bus.on('reset', () => this.cut(-1e9));
   }
   private pits = new Pits(() => this.now.value, 4, 170);

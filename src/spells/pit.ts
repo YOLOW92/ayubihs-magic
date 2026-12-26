@@ -1,7 +1,7 @@
 // 陨石坑有多高：和 relics.ts 里坑的顶点着色器是同一套式子、同一张噪声图，人才踩得准翻起来的土圈，不会陷进去。
 // 坑里的大石头给几个盒子挡人。都由出现时刻决定，倒流回去就没了。
 import * as THREE from 'three';
-import type { V3 } from '../core/contracts';
+import type { Ctx, V3 } from '../core/contracts';
 import { U } from '../render/shared';
 
 export const CR = 1.9; // 坑的外沿，半径 1 = 土圈脊线
@@ -21,7 +21,15 @@ export function shape(px: number, pz: number, r0: number, seed: number) {
   const w = r + (ar - .5) * .42, rim = Math.exp(-(((w - 1) / (w < 1 ? .30 : .24)) ** 2)), out = 1 - ss(1.15, CR, r), lumps = (b - .35) * .55 + (e - .5) * .26;
   return (rim * (.70 + .9 * (ag - .35)) + lumps * ss(.15, .9, r) * (.35 + rim) + .05) * out - (1 - out) * .35;
 }
-export class Pits {
+/** 几家一起报隆起：陨石坑、地裂翘起的路面。高度取最高的，石头合在一起 */
+export interface Rise { rise(x: number, z: number, g: number): number; rocks(x: number, z: number, r: number): { p: Float64Array; h: Float32Array }[] }
+const all: Rise[] = [], both: { p: Float64Array; h: Float32Array }[] = [];
+export function addRise(ctx: Ctx, o: Rise) {
+  all.push(o); ctx.destruction.setRise?.({
+    rise(x, z, g) { let up = 0; for (const a of all) up = Math.max(up, a.rise(x, z, g)); return up; },
+    rocks(x, z, r) { both.length = 0; for (const a of all) both.push(...a.rocks(x, z, r)); return both; } });
+}
+export class Pits implements Rise {
   private pits: Pit[] = []; private stones: Rock[] = []; private near: Rock[] = []; private n = 0;
   /** maxPit、maxRock：画面上最多同时留几个，和 relics.ts 的环一样大；画的被顶掉了，这边也一起没 */
   constructor(private now: () => number, private maxPit: number, private maxRock: number) {}
