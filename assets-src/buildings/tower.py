@@ -320,7 +320,7 @@ BW_ = {'吧': ('bw_w', [box(-hw, hw, 0, 2.75, 0, .05, WOOD, 0, seed=sd(4)).split
 BW_['店'] = ('bw_c', [box(-hw, hw, 0, 2.8, 0, .04, PANEL, 0, seed=sd(0)).split('x', [-hw / 3, hw / 3]).split('y', [1.4])] + [box(-hw, hw, y, y + h_, .04, .046, PLASTIC, 0, seed=sd(c_)) for y, h_, c_ in ((2.42, .07, 6), (2.50, .07, 0), (2.58, .07, 3))] + [card([(x, 1.2, .045), (x + .4, 1.2, .045), (x + .4, 2.0, .045), (x, 2.0, .045)], S(q, .2)) for x, q in ((-hw + .08, 'p_job'), (hw - .5, 'p_recycle'))]); BW_['橱'] = BW_['衣']; BW_['沙'] = BW_['桌']
 for k in dict.fromkeys(v[0] for v in BW_.values()): c_ = next(v[1] for v in BW_.values() if v[0] == k); A.proto(k, 'prop', 'wood', slim(c_, .4, ('-y',)), .5, 'box', 4, mass=190)
 LM = {'吧': 1.3, '桌': 1.3, '店': 1.7, '衣': 1.6, '橱': 1.5, '厅': 1.2, '沙': 1.1, '仓': .5, '办公': 1.2, '空': .5}
-def deck(f, use, rng=R_):
+def deck(f, use):
     """一层的吊顶、家具。use 每一间给一种用途"""
     yc = F[f + 1] - ST_ - bm - .05; B = [(s, u, BAY) for s, u in RUN] + ([('f', W - DP, DP - GAP)] if two else [])
     for (s, u, w), k in zip(B, use):
@@ -328,9 +328,9 @@ def deck(f, use, rng=R_):
         for a in (.25, .75): t = SIDE[s][1](u + w * a, yc - .07, -GAP - CE / 2 + .1); A.lamps.append((t, LM[k] * (1. if f == 0 else .62)))
         X = lambda p, a, d, yaw=0: P(p, s, u + a, F[f], IN(f), d, yaw)
         m = w / 2
-        if k == '办公': X('cluster', m, -2.9, 90); rng.random() < .3 and X('f_shelf', m + 1.4, -DP + .22)
-        elif k == '桌': X('f_table', m - 1.0, -1.9); X('f_table', m + .9, -3.2, 90)
-        elif k == '吧': X('f_counter', m, -3.7); X('f_table', m - .9, -1.7, 90)
+        if k == '办公': X('cluster', m, -2.9, 90); R_.random() < .3 and X('f_shelf', m + (1.4 if w == BAY else .4), -DP + .22)
+        elif k == '桌': X('f_table', *((m - 1., -1.9) if BAY > 4.5 else (m - .9, -2.25))); X('f_table', m + .9, -3.2, 90)
+        elif k == '吧': X('f_counter', m, -3.7); X('f_table', m - .82, -1.75, 90)
         elif k == '衣': X('rack', m - 1.1, -1.8); X('rack', m + .9, -1.9, 12); X('display', m, -3.5)
         elif k == '店': X('gondola', m - .95, -2.8, 90); X('gondola', m + .85, -2.8, 90); T_ == 'a' and (X('cooler', m, -DP + .68) if u > BAY * 1.5 else X('f_shelf', m, -DP + .24))
         elif k == '橱': X('case', m - .7, -.95, 5); X('rack', m + .9, -2.6); X('display', m - .6, -3.0)
@@ -338,8 +338,8 @@ def deck(f, use, rng=R_):
         elif k == '沙': X('f_sofa', m - .6, -3.9); X('f_table', m, -2.2, 90)
         elif k == '仓': X('f_shelf', m + .3, -3.8)
         if f == 0 and k in BW_ or f in (1, 2) and k in ('吧', '衣'): X(BW_[k][0], m, -DP)
-        elif k != '厅' and f and rng.random() < .5:
-            v = m - 1.2 + .3 * rng.random(); X('door', v, -DP) if w == BAY else P('part', 'r', DP, F[f], IN(f), CD - CW_ / 2 - .02, 90)  # 转角那间背后没有墙，门不能凭空立着：换成带门洞的隔墙
+        elif k != '厅' and f and R_.random() < .5:
+            v = m - 1.2 + .3 * R_.random(); X('door', v, -DP) if w == BAY else P('part', 'r', DP, F[f], IN(f), CD - CW_ / 2 - .02, 90)  # 转角那间背后没有墙，门不能凭空立着：换成带门洞的隔墙
 st_ = [box(x, x + w_, y, y + h_, z, z + .38, FABRIC, 0, seed=sd(c_), hide='-y') for x, y, z, w_, h_, c_ in ((-.8, 0, -.2, .5, .34, 4), (-.26, 0, -.25, .55, .4, 6), (-.72, .34, -.2, .46, .3, 4), (.42, 0, -.1, .4, .3, 0), (-.2, .4, -.18, .42, .3, 7))] + [box(.9, 1.35, 0, 1.05, -.25, .3, PAINT, 0, seed=sd(7), hide='-y')]
 A.proto('stack', 'prop', 'wood', st_, .3, 'box', 3, mass=42, brk='g', groups=[[q] for q in st_[::2]] + [st_[1::2]])
 def udesk():
@@ -355,16 +355,11 @@ def ucab():
     return c + [box(.08, .44, 1.75, 2.02, -.36, -.04, FABRIC, 0, seed=sd(4), hide='-y'), box(.50, .84, 1.75, 1.96, -.34, -.05, FABRIC, 0, seed=sd(6), hide='-y')]
 A.proto('cab_u', 'prop', 'steel', ucab(), .4, 'box', 2, mass=95, bend=10)
 def upper():
-    """LOW 层往上：同一层七成是一家，越高空着的越多。用自己的随机数，不碰 R_"""
-    r = np.random.default_rng(ord(T_) * 13); U = ('办公', '办公', '仓', '桌', '厅', '沙')
+    """LOW 层往上是没租出去的空屋：只有柱、板、后墙和灯，每层一道隔墙、靠窗一件杂物。平时被外皮挡住，省构件、省塌落时的三角形。用自己的随机数，不碰 R_"""
+    r = np.random.default_rng(ord(T_) * 13); W_ = [q for q in RUN if q[1] > 0 and q != ('r', DP)]
     for f in range(LOW, n):
-        main = str(r.choice([u for u in U if u != '厅'])); e = .12 + .09 * (f - LOW); use = [main if r.random() < .7 else str(r.choice(U)) for _ in range(len(RUN) + two)]
-        use = ['空' if r.random() < e or k == '厅' and '厅' in use[:i] else k for i, k in enumerate(use)]; use[-1] = '桌' if two and use[-1] == '厅' else use[-1]; deck(f, use, r); parts(f, [q for i, q in enumerate(RUN) if q[1] > 0 and (i + f) % 2 == 0 and q != ('r', DP)])
-        for (s, u), k in zip(RUN, use):  # 靠窗：每跨最多一件
-            v = r.random(); x = u + BAY / 2 + r.uniform(-.5, .5)
-            if k == '办公' and v < .35: P('desk_u', s, x, F[f], 100 + f, -.66, float(r.integers(-6, 7)))
-            elif k == '空' and v < .5 or k == '仓' and v < .4: P('stack', s, x, F[f], 100 + f, -1.2)
-            elif k == '仓' and v < .7: P('cab_u', s, x, F[f], 100 + f, -1.4)
+        for s, u in RUN + [('f', W - DP)] * two: q = (u + BAY / 2, F[f + 1] - ST_ - .40); P('lampb', s, *q, 100 + f, -GAP - CE / 2); A.lamps.append((SIDE[s][1](q[0], q[1] - .06, -GAP - CE / 2), .75))
+        k = str(r.choice(['stack', 'desk_u', 'stack', 'cab_u'])); s, u = RUN[int(r.integers(len(RUN)))]; P(k, s, u + BAY / 2 + r.uniform(-.5, .5), F[f], 100 + f, -.66 if k == 'desk_u' else -1.3, float(r.integers(-6, 7))); parts(f, [W_[int(r.integers(len(W_)))]])
 def parts(f, L_):
     for i, (s, u) in enumerate(L_):
         k = 'part_w' if f == 0 else 'part' if (i + f) % 2 else 'part_s'; P(k, s, u, F[f], IN(f), CD - CW_ / 2 - .02, 90)
@@ -392,7 +387,6 @@ def ends(sides, to):
 
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), NAME + '.py')).read(), NAME + '.py', 'exec'))
 if os.environ.get('COUNT'): print(len(A.pieces), len(A.protos))
-upper()
 
 # ================= 后区的房间 =================
 def mtab():
@@ -416,12 +410,11 @@ if ZP: partition('bp_sz', LZP, False, CT[1], HB); partition('bp_dz', LZP, True, 
 PLAN = dict(a=('会廊办办办仓厕机', '办廊会办会仓厕办', '仓廊空仓仓空厕机', '仓廊仓仓机仓厕仓'), b=('办办廊会办办仓仓办会仓厕机办', '会办廊办办仓办办仓办机厕仓会', '仓仓廊空仓空仓仓空仓机厕仓仓', '仓仓廊空仓空仓仓空仓机厕仓仓'), c=('办会办办仓厕廊机办', '仓空办仓仓厕廊仓空', '', '仓仓仓仓仓厕廊机仓'))[T_]
 def plan(f): return PLAN[3] if f == 0 else ('卖卖卖卖仓厕廊仓仓' if f < 6 else PLAN[f % 2]) if T_ == 'c' else PLAN[(f - 1) % 3]
 def back():
-    """后区一层层摆：隔墙、吊顶、灯、家具。一到三楼摆得像样，往上越来越稀，顶上几层多半空着"""
+    """后区一层层摆：隔墙、吊顶、灯、家具。一到三楼摆得像样，四到六楼减半，再往上没租出去：只隔出走廊，一层两件杂物"""
     r = np.random.default_rng(ord(T_) * 29); nx, nz = len(XS) - 1, len(ZS) - 1; cs = [(i, j) for j in range(nz) for i in range(nx) if (i, j) != HOLE]
     for f in range(n):
-        q_ = 1. if f < 3 else .4 if f < LOW else .2; use = dict(zip(cs, plan(f))); y = F[f]; fl = 100 + f; par = {c: c for c in cs}
-        for c in cs:
-            if f >= LOW and use[c] not in '廊厕' and r.random() < .15 + .10 * (f - LOW): use[c] = '空'
+        q_ = 1. if f < 3 else .4; use = dict(zip(cs, plan(f))); y = F[f]; fl = 100 + f; par = {c: c for c in cs}
+        if f >= LOW: use = {c: '廊' if use[c] == '廊' else '空' for c in cs}; few_ = [c for c in cs if use[c] == '空']; few_ = [few_[k] for k in r.permutation(len(few_))[:2]]
         def root(c):
             while par[c] != c: c = par[c]
             return c
@@ -429,7 +422,7 @@ def back():
         for c, d in E_:
             if use[c] == use[d]: par[root(c)] = root(d)
         for c, d in sorted((e for e in E_ if use[e[0]] != use[e[1]]), key=lambda e: (0 if '廊' in use[e[0]] + use[e[1]] else 2 if '厕' in use[e[0]] + use[e[1]] else 1, e)):  # 挨着走廊的都开门；别处只在还走不通的时候开
-            dr = '廊' in (use[c], use[d]) or root(c) != root(d); par[root(c)] = root(d); wall[c, d] = wall[d, c] = dr; k = 'bp_d' if dr else 'bp_s'
+            dr = f < LOW and '廊' in (use[c], use[d]) or root(c) != root(d); par[root(c)] = root(d); wall[c, d] = wall[d, c] = dr; k = 'bp_d' if dr else 'bp_s'
             if c[1] == d[1]: A.put(k + ZP, (XS[d[0]], y, ZS[c[1]] - CW_ / 2), 90, fl)
             else: A.put(k, (XS[c[0]] + CW_ / 2, y, ZS[d[1]]), 0, fl)
         for c in cs:
@@ -442,16 +435,18 @@ def back():
             def against(p, dist, pr=1.): order and r.random() < pr and lean(p, order.pop(0), dist, float(r.uniform(-.5, .5)) if p == 'f_shelf' else 0.)
             mid = lambda p, x=0., z=0., yaw=0.: A.put(p, (cx + x, y, cz + z), yaw, fl)
             if u in '仓机空':
-                if u != '空' or f < LOW or r.random() < .4: A.put('lampb', (cx, F[f + 1] - ST_ - .40, cz), 0, fl); A.lamps.append(((cx, F[f + 1] - ST_ - .46, cz), .75))
+                if u != '空' or f < LOW or (i + j + f) % 2: A.put('lampb', (cx, F[f + 1] - ST_ - .40, cz), 0, fl); A.lamps.append(((cx, F[f + 1] - ST_ - .46, cz), .75))
             else: A.put('ceil_b', ((TX[i] + TX[i + 1]) / 2, y + (HB + .01), (TZ[j] + TZ[j + 1]) / 2), 0, fl); A.lamps.append((((TX[i] + TX[i + 1]) / 2, y + HB - .06, (TZ[j] + TZ[j + 1]) / 2), .75))
-            if u == '办': mid('cluster', yaw=90. if XS[1] - XS[0] < 5. else 0.); against('cab_u' if r.random() < .5 else 'f_shelf', .42, q_)
+            if f >= LOW:
+                if c in few_: k = r.random(); mid('stack', float(r.uniform(-1.2, 1.2)), float(r.uniform(-.9, .9)), float(r.integers(-30, 31))) if k < .5 else against('f_shelf' if k < .75 else 'cab_u', .19 if k < .75 else .42)
+            elif u == '办': mid('cluster', yaw=90. if XS[1] - XS[0] < 5. else 0.); against('cab_u' if r.random() < .5 else 'f_shelf', .42, q_)
             elif u == '会': mid('mtab', yaw=0. if r.random() < .6 else 90.)
             elif u == '机': against('cab_u', .42); against('cab_u', .42, q_)
             elif u == '仓': against('f_shelf', .19, .4 + .6 * q_); against('f_shelf', .19, q_); r.random() < q_ and mid('stack', float(r.uniform(-.9, .9)), float(r.uniform(-.7, .7)), float(r.integers(-20, 21)))
             elif u == '厕': s = 'b' if 'b' in order or not order else order[0]; lean('wcs', s, .01)
             elif u == '卖': mid('rack', -1.1, .5, 90.); mid('rack', 1.2, .7); f < 3 and mid('display', .2, -.9)
-            elif u == '空' and r.random() < (.5 if f < LOW else .25): mid('stack', float(r.uniform(-1.2, 1.2)), float(r.uniform(-.9, .9)), float(r.integers(-30, 31)))
-back()
+            elif u == '空' and r.random() < .5: mid('stack', float(r.uniform(-1.2, 1.2)), float(r.uniform(-.9, .9)), float(r.integers(-30, 31)))
+upper(); back()
 FO = {}; rf = np.random.default_rng(ord(T_) * 31)
 for k, hh in (('fw_a', H - ST_), ('fw_b', H - ST_), ('fw0_a', H1 - ST_)):
     for _ in range(40):  # 每种至少挂两样东西
@@ -474,7 +469,7 @@ def fronts():
                 k = 'fw_d'
             else:
                 v = ['fw0_a'] if f == 0 else ['fw_a', 'fw_b'] if rf.random() < .5 else ['fw_b', 'fw_a']; v = [x for x in v if not hit(FO[x])]
-                if v and (f < LOW or rf.random() < .6): k = v[0]
+                if v and (f < LOW or rf.random() < .2): k = v[0]
             P(k, s, u, F[f], IN(f), -DP)
 fronts()
 def front(p):
