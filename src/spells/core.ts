@@ -91,6 +91,8 @@ export class Core {
   hand() { return this.ctx.player.hand(new THREE.Vector3()); }
   /** 掌心正前方 ahead 米处，写进 out：火团贴着掌心托着，不把手吞进去 */
   palm(out: THREE.Vector3, ahead: number) { const p = this.ctx.player as unknown as { palm?(o: THREE.Vector3, a: number): THREE.Vector3; hand(o: THREE.Vector3): THREE.Vector3 }; return p.palm ? p.palm(out, ahead) : p.hand(out); }
+  /** 这一发是不是左手出的 */
+  get left() { return (this.ctx.player as unknown as { left?: boolean }).left === true; }
   /** 登记一个手感旋钮，界面会自动列出来 */
   knob(k: string, value: number, min: number, max: number, label = k) { this.ctx.tuning[k] ??= { value, min, max, label }; }
   /** 调节面板里的倍率，缺省 1。键名如 '爆炸力度' */

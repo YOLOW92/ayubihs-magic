@@ -3,7 +3,7 @@
 // 冻透那一刻有一声脆响和一下轻震：可以打了。伤害跟着霜的前沿走，构件变脆，一直脆着；冻过的地方再被打碎，多迸一把冰碴和白霜气。
 import * as THREE from 'three';
 import type { V3 } from '../core/contracts';
-import { ss, v3, type Act, type Make } from './core';
+import { Track, ss, v3, type Act, type Make } from './core';
 import { Volumes } from './volume';
 import { Icicles } from './icicles';
 
@@ -27,8 +27,8 @@ export const frost: Make = (ctx, core) => {
       /** 离中心 d 米的地方，霜几时到 */
       const when = (d: number) => T1 + tg * (1 - Math.sqrt(Math.max(0, 1 - Math.min(1, d / R))));
       // 掌前白爆：光、贴地一圈、震一下
-      let out = false; cues.push([.02, () => ctx.bus.emit('spell', { id: 'frost', phase: 'charge', pos: v3(core.hand()) })], [T0, () => {
-        /* 按下时手还垂着：寒气从哪出、朝哪去，要等掌心真推到身前这一刻才定，倒回来再放还是这一发 */ if (!out) { out = true; core.palm(hand, .12); aim.copy(point).sub(hand).normalize(); } const h = v3(hand), g = gy(P.x + ux, P.z + uz); ctx.bus.emit('spell', { id: 'frost', phase: 'release', pos: h }); ctx.lights.flash({ pos: [h[0] + ux * 1.2, h[1] + .2, h[2] + uz * 1.2], color: [.66, .84, 1], intensity: 900, range: 26, duration: .5, curve: a => Math.exp(-a * 13) }); ctx.bus.emit('shake', { pos: h, amount: .55, duration: .4 });
+      let out = false, /* 左手的气浪环往掌心外侧让，不画在头上 */ shy = 0, bx = P.x, bz = P.z; const ran = new Track(), off: V3 = [0, 0, 0]; cues.push([.02, () => ctx.bus.emit('spell', { id: 'frost', phase: 'charge', pos: v3(core.hand()) })], [T0, () => {
+        /* 按下时手还垂着：寒气从哪出、朝哪去，要等掌心真推到身前这一刻才定，倒回来再放还是这一发 */ if (!out) { out = true; core.palm(hand, .12); aim.copy(point).sub(hand).normalize(); if (core.left) shy = .12; bx = P.x; bz = P.z; } const h = v3(hand), g = gy(P.x + ux, P.z + uz); ctx.bus.emit('spell', { id: 'frost', phase: 'release', pos: h }); ctx.lights.flash({ pos: [h[0] + ux * 1.2, h[1] + .2, h[2] + uz * 1.2], color: [.66, .84, 1], intensity: 900, range: 26, duration: .5, curve: a => Math.exp(-a * 13) }); ctx.bus.emit('shake', { pos: h, amount: .55, duration: .4 });
         ctx.fx.spawn('shockwave', { pos: [P.x + ux * 1.6, Math.max(g, P.y - .5) + .3, P.z + uz * 1.6], radius: 7, intensity: .38 }); for (let i = 0; i < 3; i++) { const v = 26 - i * 5, j = () => (ctx.rand() - .5) * 3; ctx.fx.spawn('dustPuff', { pos: [h[0] + aim.x * (.2 + i * .4), h[1] + aim.y * (.2 + i * .4) - .06 * i, h[2] + aim.z * (.2 + i * .4)], dir: [aim.x, aim.y - .15, aim.z], radius: .26 + .13 * i, intensity: .24, color: MIST, vel: [ux * v + j(), Math.min(0, aim.y * v) - 5.5, uz * v + j()] }); } }]);
       // 一路铺过去：由窄到宽，首尾搭着
       const m = Math.min(8, Math.floor(L / 2.1)); for (let i = 0; i < m; i++) { const u = (i + .6) / m, d = 1.6 + (L - 3) * u, s = (ctx.rand() - .5) * 1.4 * (.4 + u), x = P.x + ux * d - uz * s, z = P.z + uz * d + ux * s, r = 1.25 + 2.4 * u + .7 * ctx.rand(), q: V3 = [x, gy(x, z), z]; cues.push([T0 + d / SPEED, () => { ctx.fx.spawn('frostSpread', { pos: q, radius: r, duration: 8, intensity: .35, vel: [CREEP, 0, 0] }); if (i % 2) hurt([q[0], q[1] + .6, q[2]], r * 1.5, amt); mark(q, r * 1.2); }]); }
@@ -44,7 +44,7 @@ export const frost: Make = (ctx, core) => {
       // 几块小玻璃冻裂掉下来：霜到了那儿，愣一下，啪
       cues.push([T0 + .08, () => { for (const [i, g] of ice.panes(p, R * .9, 5, seed).entries()) { const d = Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2]); act.cues.push([Math.max(when(d) + .16 + .07 * i, T0 + .1), () => D.damage({ shape: 'sphere', pos: g, radius: .35, amount: .12, kind: 'crush', impulse: .7, dir: n })]); } }]);
       cues.push([T1 + tg * .5, () => { for (const [q, r] of spots) mark(q, r); }], [T1 + tg + .05, () => { ctx.audio.play('ice_shatter', { pos: p, gain: .5, rate: 1.35 }); ctx.bus.emit('shake', { pos: p, amount: .42, duration: .22 }); ctx.bus.emit('spell', { id: 'frost', phase: 'end', pos: p }); }]); cues.sort((a, b) => a[0] - b[0]);
-      const act = core.play({ id: 'frost', dur: T1 + tg + 1, cues, draw: a => { const u = a - T0; if (u > 0 && u < .5) { core.eye(0, .28 * Math.exp(-u / .12), 5 * Math.exp(-u / .1)); if (u < .22) ctx.render.distort({ pos: [hand.x + aim.x * (.15 + 34 * u), hand.y + aim.y * (.15 + 34 * u) - .3 * ss(0, .1, u), hand.z + aim.z * (.15 + 34 * u)], radius: .3 + 5 * u, strength: .14 * (1 - u / .22), kind: 'ring' }); } } });
+      const act = core.play({ id: 'frost', dur: T1 + tg + 1, cues, draw: a => { const u = a - T0; if (u > 0 && u < .5) { core.eye(0, .28 * Math.exp(-u / .12), 5 * Math.exp(-u / .1)); if (u < .22) { /* 人跑着，环带着人这零点几秒挪的那段一起走 */ if (!ctx.time.rewinding) ran.put(ctx.time.now, P.x - bx, 0, P.z - bz); ran.at(ctx.time.now, off); ctx.render.distort({ pos: [hand.x + off[0] + aim.x * (.15 + 34 * u) + aim.z * shy, hand.y + aim.y * (.15 + 34 * u) - .3 * ss(0, .1, u), hand.z + off[2] + aim.z * (.15 + 34 * u) - aim.x * shy], radius: .3 + 5 * u, strength: .14 * (1 - u / .22), kind: 'ring' }); } } } });
       casts.push({ act, foot, p, n, wall: wall && low, R, t1: T1, done: T1 + tg }); if (casts.length > 30) casts.shift();
     },
     update() {

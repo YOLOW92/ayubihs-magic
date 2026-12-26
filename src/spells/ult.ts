@@ -37,10 +37,12 @@ export const sky = { dark: 0, hole: { value: new THREE.Vector4(0, 1, 0, 0) }, he
 interface Box { x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; id: number }
 let boxes: Box[] | null = null; const fixed: Box[] = [], box = (x: number, y: number, z: number, hx: number, hy: number, hz: number, yaw: number, id: number): Box => ({ x, y, z, hx, hy, hz, c: Math.cos(yaw), s: Math.sin(yaw), id });
 export async function loadBoxes() { try { const j = await json<{ boxes: number[][] }>(BASE + 'colliders.json'); for (const b of j.boxes) if (b[3] > 1 || b[5] > 1) fixed.push(box(b[0], b[1], b[2], b[3], b[4], b[5], b[6], -1)); } catch (e) { console.warn('大招：楼的盒子没读到，陨石选路时只看可拆的楼 ' + e); } }
-export interface House { id: number; p: V3; yaw: number; size: V3; tower: boolean; asset: Placed['asset'] }
+export interface House { id: number; p: V3; yaw: number; size: V3; /** 大楼 */ tall: boolean; /** 大楼，而且主体打不倒（旧资产，网址 towers=0） */ tower: boolean; asset: Placed['asset'] }
 let houses: House[] | null = null;
+/** 整栋塌得下来：小楼都行；大楼要有柱群（column），旧的那三栋是一根实心芯子，打不倒 */
+export const falls = (a: Placed['asset']) => { for (const k in a.protos) if (a.protos[k].kind === 'column') return true; return false; };
 /** 能拆的楼（含大楼） */
-export function buildings() { if (!houses?.length) houses = placedList().filter(p => /^(zakkyo|tower)/.test(p.item.a)).map(p => ({ id: p.id, p: p.item.p, yaw: p.item.yaw, size: p.asset.size, tower: /^tower/.test(p.item.a), asset: p.asset })); return houses; }
+export function buildings() { if (!houses?.length) houses = placedList().filter(p => /^(zakkyo|tower)/.test(p.item.a)).map(p => ({ id: p.id, p: p.item.p, yaw: p.item.yaw, size: p.asset.size, tall: /^tower/.test(p.item.a), tower: /^tower/.test(p.item.a) && !falls(p.asset), asset: p.asset })); return houses; }
 /** 选路之前调一次：哪些楼还立着 */
 export function scanBoxes(ctx: Ctx) { boxes = [...fixed]; for (const h of buildings()) if (ctx.destruction.standing?.(h.id, [0, h.size[1] * .6, h.size[2] * .4]) !== false) boxes.push(box(h.p[0], h.p[1] + h.size[1] / 2, h.p[2], h.size[0] / 2, h.size[1] / 2, h.size[2] / 2, h.yaw, h.id)); }
 /** 从 a 到 b 有没有楼挡着，pad 是盒子放大多少米 */
