@@ -1,0 +1,67 @@
+# Final check on real Windows runners: one build, four jobs side by side.
+name: Windows final
+on:
+  push: { branches: [windows-final] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: windows-final, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      # ktx makes the two BC7 textures that ship in the release; the game still runs without them
+      - run: curl -fsSL --retry 3 -o /tmp/ktx.deb https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.deb && sudo apt-get install -y /tmp/ktx.deb && ktx --version || echo '::warning::no ktx, the zip will not contain the BC7 textures'
+      - run: npm ci && npx tsc --noEmit && npm run build && cp -r public/. dist/ && SLIM=1 bash tools/pack.sh . dist
+      - run: ls -l dist/assets/fx/*.bc7.ktx2 || echo '::warning::BC7 textures missing'
+      - run: bash tools/win/pack.sh dist zip/ayubihs-magic-windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, compression-level: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: zip, path: zip, compression-level: 0 }
+  play:
+    name: ${{ matrix.n }}
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: play-high-chrome, b: chrome, run: 'tools/ci/windows_play.py dist out play q=high' }
+          - { n: towers-high-chrome, b: chrome, run: 'tools/ci/windows_play.py dist out towers q=high' }
+          - { n: low-edge, b: msedge, run: 'tools/ci/windows.py dist out q=low' }
+    defaults: { run: { shell: bash } }
+    env: { BROWSER: '${{ matrix.b }}', PYTHONUTF8: '1', LIMIT: '750' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: pip install -q playwright && python ${{ matrix.run }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: '${{ matrix.n }}', path: out }
+  launcher:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    env: { PYTHONUTF8: '1' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: zip, path: zip }
+      - run: mkdir -p out && set -o pipefail && python tools/ci/launcher.py zip/ayubihs-magic-windows.zip | tee out/launcher.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: launcher, path: out }
