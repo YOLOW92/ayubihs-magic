@@ -3,7 +3,7 @@
 import json, struct, sys, os, glob
 import numpy as np
 D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or [f for f in sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json')) if f not in ('tower_a0', 'tower_b0', 'tower_c0')]  # 旧楼留着做退路，不查
-BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; TOWER = {'tower_a', 'tower_b', 'tower_c'}  # 大楼：有柱群的按新规则查；还没换的旧楼（核心钉死不碎，柱按梁算）按旧规则放行
+BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; TOWER = {'tower_a', 'tower_b', 'tower_c'}  # 三栋大楼：柱、剪力墙、楼板都能碎，单独有一套规则
 DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
 def glb(f):
     r = open(f, 'rb').read(); jl = struct.unpack('<I', r[12:16])[0]; J = json.loads(r[20:20 + jl]); B = r[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8, 5120: np.int8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
@@ -62,7 +62,7 @@ def looks(nm, J, G, E, W):
         out += f' 外墙发黑 {blk:.2f} 平米'; (blk > 1.2 and W.append(f'外墙遮蔽低于 0.1 的面积 {blk:.2f} 平米：{who}'))
     return out
 for nm in names:
-    J = json.load(open(f'{D}/{nm}.json')); G = glb(f'{D}/{J["glb"]}'); E, W = [], []; P, Q, K = J['protos'], J['pieces'], J['links']; n = len(Q); new = nm in TOWER and any(d['kind'] == 'column' for d in P.values())
+    J = json.load(open(f'{D}/{nm}.json')); G = glb(f'{D}/{J["glb"]}'); E, W = [], []; P, Q, K = J['protos'], J['pieces'], J['links']; n = len(Q); new = nm in TOWER
     for k in ('name', 'glb', 'size', 'protos', 'pieces', 'links'):
         if k not in J: E.append('缺字段 ' + k)
     for m, (a, I) in G.items():
@@ -85,7 +85,7 @@ for nm in names:
         if d['kind'] != 'glass' and rho > DENS[d['mat']] * 1.15: W.append(f'{p} 按外接盒算密度 {rho:.0f}，偏重')
         C = d['chunks']
         if d['kind'] in ('column', 'beam', 'slab', 'core' if new else '') and d['mat'] == 'concrete' and not 3 <= len(C) <= 9: E.append(f'{p} 碎块数 {len(C)}')
-        if d['kind'] not in ('glass', 'core' if nm in TOWER and not new else '') and not keep(p) and not (1 if d['mat'] in ('steel', 'car', 'plastic', 'fabric', 'wood') else 2) <= len(C) <= 9: E.append(f'{p} 没有预切碎块（{d["mat"]}，{len(C)} 块）')
+        if d['kind'] != 'glass' and not keep(p) and not (1 if d['mat'] in ('steel', 'car', 'plastic', 'fabric', 'wood') else 2) <= len(C) <= 9: E.append(f'{p} 没有预切碎块（{d["mat"]}，{len(C)} 块）')
         if d.get('lod') and d['lod'] not in G: E.append(p + ' 缺远处网格')
         if len(C) > 1 and d['mat'] in ('concrete', 'tile', 'brick'):
             c0_, h_ = np.array([c['pos'] for c in C]), np.array([c['half'] for c in C]); vb = 8 * h_.prod(1); r_ = vb.sum() / max(bv, 1e-9); mx = max(np.prod(np.maximum(np.minimum(c0_[i] + h_[i], c0_[j] + h_[j]) - np.maximum(c0_[i] - h_[i], c0_[j] - h_[j]), 0)) / min(vb[i], vb[j]) for i in range(len(C)) for j in range(i)); ovc.append((p, r_, mx))
@@ -123,11 +123,10 @@ for nm in names:
         if not 300 <= n <= 700: E.append(f'构件数 {n}')
         if len(P) > 60: E.append(f'原型数 {len(P)}')
         if tri > 120000: E.append(f'三角形 {tri}')
-    if nm in TOWER:
-        far = sum(len(G[P[q['p']].get('lod', P[q['p']]['mesh'])][1]) for q in Q)
-        for k, v, m in (('构件数', n, 3000 if new else 1700), ('近处三角形', tri, 300000 if new else 120000), ('远处三角形', far, 100000)):
-            if v > m: E.append(f'{k} {v}，上限 {m}')
     if new:
+        far = sum(len(G[P[q['p']].get('lod', P[q['p']]['mesh'])][1]) for q in Q)
+        for k, v, m in (('构件数', n, 3000), ('近处三角形', tri, 300000), ('远处三角形', far, 100000)):
+            if v > m: E.append(f'{k} {v}，上限 {m}')
         S_ = {(a, b): s for a, b, s in K}; ln = lambda i, j: S_.get((i, j), S_.get((j, i), 0)); cnt = {}; weak = {}
         for i, q in enumerate(Q):
             k = P[q['p']]['kind']; fl = q['floor'] % 100
@@ -136,7 +135,7 @@ for nm in names:
             cnt[fl] = cnt.get(fl, 0) + 1; a, b = box[i]; up = sum(ln(i, j) for j in adj[i] if box[j][1][1] > b[1] + 5e-4 and box[j][0][1] > b[1] - .25); dn = sum(ln(i, j) for j in adj[i] if box[j][0][1] < a[1] - 5e-4 and box[j][1][1] < a[1] + .05)
             for w_, v in (('上', up), ('下', dn)):
                 if v < 150: weak[(q['p'], w_)] = min(v, weak.get((q['p'], w_), 1e9))
-        [E.append(f'{p} {w_}端只连着 {v:.0f} 千牛') for (p, w_), v in weak.items()]; [E.append(f'第 {f} 层柱加剪力墙只有 {cnt.get(f, 0)}') for f in range(max(cnt) + 1) if cnt.get(f, 0) < 3]
+        cnt or E.append('没有柱也没有剪力墙'); [E.append(f'{p} {w_}端只连着 {v:.0f} 千牛') for (p, w_), v in weak.items()]; [E.append(f'第 {f} 层柱加剪力墙只有 {cnt.get(f, 0)}') for f in range(max(cnt, default=-1) + 1) if cnt.get(f, 0) < 3]
         for p, d in P.items():
             if d['kind'] == 'slab' and d['mat'] == 'concrete' and not p.startswith('slab'): E.append(f'楼板 {p} 的名字要以 slab 开头')
         for p in sorted({q['p'] for q in Q if q['floor'] >= 100}):  # 塌楼时屋里全露出来，家具的远处版必须真省
@@ -148,6 +147,7 @@ for nm in names:
         for j in S[a_ + 1:]:
             d = np.minimum(hi[i], hi[j]) - np.maximum(lo[i], lo[j])
             if d.min() > .03: ov += 1; ovk.setdefault(tuple(sorted((Q[i]['p'], Q[j]['p']))), []).append(np.round(d, 2).tolist())
+    ss = {k: v for k, v in ovk.items() if new and all(P[p]['kind'] == 'slab' and P[p]['mat'] == 'concrete' for p in k)}; ss and E.append('楼板压着楼板 ' + '; '.join(f'{a}/{b} x{len(v)} {v[0]}' for (a, b), v in ss.items()))
     if ovk: W.insert(0, '盒子嵌入 ' + '; '.join(f'{a}/{b} x{len(v)} {v[0]}' for (a, b), v in list(ovk.items())[:6]))
     [W.append(f'{p} 碎块盒重叠 {m:.0%}，盒体积和 {r:.2f} 倍') for p, r, m in ovc if m > .4 or r > 1.5]; extra = looks(nm, J, G, E, W); low = sum(len(G[P[q['p']].get('lod', P[q['p']]['mesh'])][1]) for q in Q)
     mass = sum(P[q['p']]['mass'] for q in Q); print(f"{'错' if E else '好'} {nm:13s} 尺寸 {np.round(J['size'], 2)} 构件 {n} 原型 {len(P)} 连接 {len(K)} 固定 {len(anc)} 柱 {nc} 三角 {tri} 远处 {low} 总重 {mass / 1000:.2f}t 碎块体积差 {worst * 100:.2f}% 嵌入 {ov} 文件 {os.path.getsize(f'{D}/{J["glb"]}') / 1e6:.2f}MB{extra}")

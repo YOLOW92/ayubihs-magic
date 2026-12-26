@@ -332,7 +332,8 @@ def deck(f, use, rng=R_):
         elif k == '沙': X('f_sofa', m - .6, -3.9); X('f_table', m, -2.2, 90)
         elif k == '仓': X('f_shelf', m + .3, -3.8)
         if f == 0 and k in BW_ or f in (1, 2) and k in ('吧', '衣'): X(BW_[k][0], m, -DP)
-        elif k != '厅' and f and rng.random() < .5: X('door', m - 1.2 + .3 * rng.random(), -DP)
+        elif k != '厅' and f and rng.random() < .5:
+            v = m - 1.2 + .3 * rng.random(); X('door', v, -DP) if w == BAY else P('part', 'r', DP, F[f], IN(f), CD - CW_ / 2 - .02, 90)  # 转角那间背后没有墙，门不能凭空立着：换成带门洞的隔墙
 st_ = [box(x, x + w_, y, y + h_, z, z + .38, FABRIC, 0, seed=sd(c_), hide='-y') for x, y, z, w_, h_, c_ in ((-.8, 0, -.2, .5, .34, 4), (-.26, 0, -.25, .55, .4, 6), (-.72, .34, -.2, .46, .3, 4), (.42, 0, -.1, .4, .3, 0), (-.2, .4, -.18, .42, .3, 7))] + [box(.9, 1.35, 0, 1.05, -.25, .3, PAINT, 0, seed=sd(7), hide='-y')]
 A.proto('stack', 'prop', 'wood', st_, .3, 'box', 3, mass=42, brk='g', groups=[[q] for q in st_[::2]] + [st_[1::2]])
 def udesk():
@@ -352,7 +353,7 @@ def upper():
     r = np.random.default_rng(ord(T_) * 13); U = ('办公', '办公', '仓', '桌', '厅', '沙')
     for f in range(LOW, n):
         main = str(r.choice([u for u in U if u != '厅'])); e = .12 + .09 * (f - LOW); use = [main if r.random() < .7 else str(r.choice(U)) for _ in range(len(RUN) + two)]
-        use = ['空' if r.random() < e or k == '厅' and '厅' in use[:i] else k for i, k in enumerate(use)]; deck(f, use, r); parts(f, [q for i, q in enumerate(RUN) if q[1] > 0 and (i + f) % 2 == 0])
+        use = ['空' if r.random() < e or k == '厅' and '厅' in use[:i] else k for i, k in enumerate(use)]; use[-1] = '桌' if two and use[-1] == '厅' else use[-1]; deck(f, use, r); parts(f, [q for i, q in enumerate(RUN) if q[1] > 0 and (i + f) % 2 == 0 and q != ('r', DP)])
         for (s, u), k in zip(RUN, use):  # 靠窗：每跨最多一件
             v = r.random(); x = u + BAY / 2 + r.uniform(-.5, .5)
             if k == '办公' and v < .35: P('desk_u', s, x, F[f], 100 + f, -.66, float(r.integers(-6, 7)))
