@@ -13,7 +13,7 @@ const jump = (age: number) => (ss(STEP[0], STEP[0] + .07, age) + ss(STEP[1], STE
 /** 每一级刚跳上去那一下的冲劲 */
 const punch = (age: number) => { let p = 0; for (const t of STEP) if (age > t) p += Math.exp(-(age - t) * 9); return p; };
 /** 按住时掌上那团火多大：蓄满直径五十来厘米，一只手托得住 */
-const held = (age: number) => 1.25 * (.040 + .045 * grow(age) + .055 * jump(age) + .035 * punch(age)) * ss(0, .06, age);
+const held = (age: number) => 1.25 * (.050 + .035 * grow(age) + .055 * jump(age) + .035 * punch(age)) * ss(0, .06, age);
 /** 火托在指尖上方多高：镜头在背后，贴着掌心就整个让手背和小臂挡住了。刚点着时火小，再多抬一点 */
 const above = (age: number) => held(age) * .64 + .05 * ss(0, .1, age) * (1 - ss(.3, .6, age));
 export const blast: Make = (ctx, core) => {
