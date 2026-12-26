@@ -138,7 +138,11 @@ export class View {
   /** 有大楼正在整块往下坐 */ get sinking() { return this.sunk.size > 0; }
   /** 某层外皮破了或补上了：这层和上下层屋里的件重新决定画不画 */
   private peek(n: Inst, f: number) { for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) if (this.cells[c].inner && (this.cells[c].shaft || Math.abs(this.cells[c].floor - f) < 2)) this.dirtyCells.add(c); }
-  private shut(C: { inst: number; floor: number; shaft: boolean }) { const o = this.insts[C.inst].open, f = C.floor; if (C.shaft) { for (let k = 0; k < 104; k++) if (o[k]) return false; return true; } return o[f] + o[f + 1] + (f ? o[f - 1] : 0) === 0; }
+  /** 镜头、主角各在哪栋楼第几层（indoor.ts 每帧报）：那一层和上下各一层的屋里不管外皮破没破都画，楼梯井整条画 */
+  private eyes = [{ inst: -1, floor: 0 }, { inst: -1, floor: 0 }];
+  watch(k: number, inst: number, floor: number) { const e = this.eyes[k]; if (e.inst === inst && e.floor === floor) return; const n = this.insts[e.inst], m = this.insts[inst]; if (n) this.peek(n, e.floor); e.inst = inst; e.floor = floor; if (m) this.peek(m, floor); }
+  private seen1(C: { inst: number; floor: number; shaft: boolean }) { for (const e of this.eyes) if (e.inst === C.inst && (C.shaft || Math.abs(C.floor - e.floor) < 2)) return true; return false; }
+  private shut(C: { inst: number; floor: number; shaft: boolean }) { if (this.seen1(C)) return false; const o = this.insts[C.inst].open, f = C.floor; if (C.shaft) { for (let k = 0; k < 104; k++) if (o[k]) return false; return true; } return o[f] + o[f + 1] + (f ? o[f - 1] : 0) === 0; }
   /** 整块往下落、这层和上下层的外皮基本还在上面：里面照样看不见 */
   private held(C: { inst: number; floor: number; shaft: boolean }, o: number) { const F = this.insts[C.inst].frame, a = F?.by.get(o); if (!a) return false; for (let f = C.shaft ? 0 : Math.max(0, C.floor - 1), e = C.shaft ? 103 : C.floor + 1; f <= e; f++) if (a[f] < HELD * F!.skin[f]) return false; return true; }
   /** 这一格屋里是不是整格看不见。o 是整格共同归谁 */

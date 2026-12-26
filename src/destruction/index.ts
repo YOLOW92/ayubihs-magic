@@ -4,6 +4,7 @@ import type { Ctx, DamageQuery, Destruction, ForceField, GameEvents, MatKind, V3
 import { loadAsset } from './asset';
 import { HIDDEN, MATS, PHYS, REST, SINGLE, type Cmd, type FromWorker, type Snap, type ToWorker } from './defs';
 import { createGrit } from './grit';
+import { createIndoor } from './indoor';
 import { createRubble, type Rubble } from './rubble';
 import { Query } from './query';
 import { detail } from './skin';
@@ -15,7 +16,7 @@ const QT = new THREE.Quaternion(), QL = new THREE.Quaternion(), PL = new THREE.V
 let lit: Worker | null = null; export const spark = () => (lit ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
 export function create(ctx: Ctx): Destruction {
   const worker = spark(); const send = (m: ToWorker, t?: Transferable[]) => worker.postMessage(m, t ?? []);
-  let ruin: Ruin | null = null, rise: Query['rise'] = null, pooled = false, view!: View, grit!: ReturnType<typeof createGrit>, heap!: Rubble, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 1000000, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', phys = '', syncId = 0, wasRew = false, trace: number[][] | null = null, lastStats: Record<string, number> = {}, underrun = 0, guessed = 0, mainMax = 0, mainSum = 0, mainN = 0, evSum = 0, evFrame = 0, evMax = 0, lift = 0, workMax = 0, warmed = false, asked = false, hotInfo = { per: 0, ms: 0 }; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), nearP = new Map<string, number>(), ext = new Map<number, number>();
+  let ruin: Ruin | null = null, rise: Query['rise'] = null, pooled = false, view!: View, grit!: ReturnType<typeof createGrit>, indoor!: ReturnType<typeof createIndoor>, heap!: Rubble, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 1000000, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', phys = '', syncId = 0, wasRew = false, trace: number[][] | null = null, lastStats: Record<string, number> = {}, underrun = 0, guessed = 0, mainMax = 0, mainSum = 0, mainN = 0, evSum = 0, evFrame = 0, evMax = 0, lift = 0, workMax = 0, warmed = false, asked = false, hotInfo = { per: 0, ms: 0 }; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), nearP = new Map<string, number>(), ext = new Map<number, number>();
   /** 快照隔多久来一个（秒，平滑过）：弱机器一步要一两百毫秒，画面得多等一会儿，不然没有新位置可用就一顿一顿的 */ let gap = 0, came = 0;
   /** 整个街区：几何总缓冲一次开够，内容由载入线程填 */ const sc = ctx.params.get('scene'), full = !sc || /^(game|city)$/.test(sc);
   let hot!: () => void; const hotP = new Promise<void>(r => { hot = r; }); const mats = MATS as MatKind[];
@@ -34,7 +35,7 @@ export function create(ctx: Ctx): Destruction {
   const ashes = (e: GameEvents['collapse'], t: number) => { if (e.size[1] >= 4 && e.mass >= 60) view.ash(e.pos[0], e.pos[2], t + 0.8, Math.min(34, 10 + Math.max(e.size[0], e.size[2]) * 0.6 + e.size[1] * 0.5)); };
   const D: Destruction = {
     name: 'destruction',
-    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass'), ctx.render.camera, ctx.render.renderer, full); ruin = createRuin(ctx, view); q = new Query(view); q.rise = rise; heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); }, // 不等物理线程起来：发给它的话会先排着队，排练前再等
+    async init() { view = new View(ctx.render.scene, ctx.render.cityMaterial('opaque'), ctx.render.cityMaterial('glass'), ctx.render.camera, ctx.render.renderer, full); ruin = createRuin(ctx, view); q = new Query(view); q.rise = rise; heap = createRubble(ctx, (x, z) => q.land(x, z)); q.pile = (x, z) => heap.heap.fine(x, z); grit = createGrit(ctx, view, q); indoor = createIndoor(ctx, view, q); }, // 不等物理线程起来：发给它的话会先排着队，排练前再等
     async spawn(name, pos, yaw = 0, opts) {
       const id = nInst++, L = await loadAsset(name, full); let a = nAsset.get(L); if (a === undefined) { nAsset.set(L, a = nAsset.size); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'asset', id: a, def: L.def }] }); }
       const i = view.add(L, id, pos, yaw, !!opts?.static); q.index(i); ruin?.add(i); if (ruin && name !== POOL && i.nP > 200 && !pooled) { pooled = true; await D.spawn(POOL, [0, 0, 0], 0, { static: true }); } send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'spawn', asset: a, id, base: i.base, pos, yaw, fixed: !!opts?.static }] }); if (!warmed && i.nP > 200 && (!full || name === 'zakkyo_a')) { /* 街区里谁先载好不一定，拿大楼空拆太慢，固定用这栋小楼 */ warmed = true; if (log) console.log('@空拆 ' + name); view.warm(i); grit.warm(); heap.warm(pos[0], pos[2]); } if (i.nP > 200) heap.ready(pos[0], pos[2], Math.max(15, Math.hypot(L.json.size[0], L.json.size[2]) / 2 + 4)); return id;
@@ -54,6 +55,7 @@ export function create(ctx: Ctx): Destruction {
       view.partPose(p, PP); PL.fromArray(view.loc, p * 7); QL.fromArray(view.loc, p * 7 + 3); quat.set(PP[3], PP[4], PP[5], PP[6]).multiply(QL.invert()); pos.copy(PL).negate().applyQuaternion(quat); pos.x += PP[0]; pos.y += PP[1]; pos.z += PP[2]; return true;
     },
     partPose(id, k, o) { const i = view.insts[id]; if (!i || k >= i.nParts) return false; const p = i.base + k, w = view.owner[p]; if (w === HIDDEN) return false; view.partPose(p, PP); for (let j = 0; j < 7; j++) o[j] = PP[j]; o[7] = w < 0 ? 1 : view.now[(w & ~SINGLE) * 8 + 7]; return true; },
+    resting: p => view.owner[p] === REST,
     standing(id, at) {
       const n = view.insts[id]; if (!n) return false; const k = `${id}:${at[0].toFixed(1)},${at[1].toFixed(1)},${at[2].toFixed(1)}`; let p = nearP.get(k); if (p === undefined) { let bd = 1e9; p = n.base; for (let i = n.base; i < n.base + n.nP; i++) { const j = i * 7, h = i * 3, d = Math.max(0, Math.abs(view.loc[j] - at[0]) - view.half[h]) + Math.max(0, Math.abs(view.loc[j + 1] - at[1]) - view.half[h + 1]) + Math.max(0, Math.abs(view.loc[j + 2] - at[2]) - view.half[h + 2]); if (d < bd) { bd = d; p = i; } } nearP.set(k, p); } return view.owner[p] === REST;
     },
@@ -81,7 +83,7 @@ export function create(ctx: Ctx): Destruction {
   const log = ctx.params.has('test'), mk = new Float64Array(8); let said = 0; const seg = new Float64Array(6);
   function step(c: Ctx) {
     const t = c.time, e = c.render.camera.position; mk[0] = performance.now(); det = asked; asked = false; c.render.camera.getWorldDirection(LOOK); send({ k: 'frame', now: t.now, rewinding: t.rewinding, det, cmds, eye: [e.x, e.y, e.z], look: [LOOK.x, LOOK.y, LOOK.z] }); if (cmds.length) cmds = [];
-    view.age(t.now); if (t.frame % 6 === 0) view.lit(e.x, e.z); mk[1] = performance.now(); heap.at(t.now); mk[2] = performance.now();
+    view.age(t.now); if (t.frame % 6 === 0) view.lit(e.x, e.z); indoor.look(); indoor.light(t.now); mk[1] = performance.now(); heap.at(t.now); mk[2] = performance.now();
     if (!t.rewinding) grit.feed(heap.fresh); grit.at(t.now); if (heap.busy) lift = 60; if (lift > 0) { lift--; grit.seat(); } mk[3] = performance.now();
     if (t.rewinding !== wasRew) { wasRew = t.rewinding; if (wasRew) { fields.clear(); grit.stop(); } }
     if (t.rewinding) { while (queue.length) eat(queue.shift()!); view.pose(1); grit.ride(t.now); grit.upload(); return; } grit.topping(t.now);
