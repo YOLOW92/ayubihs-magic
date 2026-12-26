@@ -307,7 +307,7 @@ def plaid(q, per=.196):
     bars = [(.30, .150, WH, .62), (.30, .030, G * .82, .55), (.47, .020, WH, .80), (.13, .020, WH, .80), (.80, .012, NV, .80), (.86, .020, WH, .45)]
     for ax in (0, 1):
         x = q[:, ax] / per % 1
-        for at, w, col, k in bars: e = np.abs((x - at + .5) % 1 - .5) * per; m = np.clip((w * per / 2 - e) / fp + .5, 0, 1) * k * (.82 if ax else 1.); c = c + (col - c) * m[:, None]
+        for at, w, col, k in bars: e = np.abs((x - at + .5) % 1 - .5) * per; m = np.clip((w * per / 2 - e) / fp + .5, 0, 1) * k * (.82 if ax else .5 if col is NV else 1.); c = c + (col - c) * m[:, None]
     return c * .92
 def bake(D, res):
     """布：颜色、法线、遮蔽粗糙绒"""
@@ -322,7 +322,7 @@ def bake(D, res):
         if 'mul' in p: col = col * np.array(p['mul'])
         C[m] = col; hh = np.zeros(len(q))
         if p.get('bump'): im = np.asarray(Image.open(dd + p['bump'] + '_h.png'), np.float32) / 65535; hh = (texel(im, u, 'per' in p or p['w'] == 'leg') - .5) * .006
-        HT[m] = hh * p.get('bumpk', 1.) * d['s']; ORM[m] = np.stack([.16 + .84 * np.clip(h[:, 3], 0, 1), np.full(len(q), p['rough']), np.full(len(q), p.get('fuzz', 0) * 4)], 1); FULL |= m
+        HT[m] = hh * p.get('bumpk', 1.) * d['s']; ORM[m] = np.stack([(lambda a: a + (1 - a) * np.clip(h[:, 3], 0, 1))(p.get('aomin', .16)), np.full(len(q), p['rough']), np.full(len(q), p.get('fuzz', 0) * 4)], 1); FULL |= m
     px = res / A; hd = dilate(HT[..., None], FULL)[..., 0]; gy, gx = np.gradient(hd * px); NM[..., 0] -= gx * NM[..., 2]; NM[..., 1] -= gy * NM[..., 2]; NM = norm(dilate(norm(NM), FULL, 12)); return dilate(C, FULL, 12), NM, dilate(ORM, FULL, 12), FULL
 def save(a, name, q=90): Image.fromarray(np.uint8(np.clip(a * 255 + .5, 0, 255))).save(OUT + name + '.webp', quality=q, method=6, exact=True)
 
@@ -378,7 +378,7 @@ def strand_part():
     if p.get('card'): q = z['n'] * np.where((z['n'] * n).sum(1) < 0, -1, 1)[:, None]; n = norm(n * (1 - p['card']) + q * p['card'])
     e1, e2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; Bt = -(e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * np.sign(den)[:, None]; tg = np.zeros_like(v); [np.add.at(tg, f[:, q], Bt) for q in range(3)]; tg = norm(tg)
     v, N = settle(v, w, N, sid)
-    out = lay[sid[f[:, 0]]] > np.quantile(lay[sid[f[:, 0]]], .62); f = np.vstack([f[~out], f[out]]); u = np.unique(f); re = -np.ones(len(v), int); re[u] = np.arange(len(u)); shutil.copy(dd + p['tex'], OUT + 'h.png'); Image.open(OUT + 'h.png').save(OUT + 'gal_hair.webp', quality=88, method=6, exact=True); os.remove(OUT + 'h.png')
+    out = lay[sid[f[:, 0]]] > np.quantile(lay[sid[f[:, 0]]], p.get('inner', .62)); f = np.vstack([f[~out], f[out]]); u = np.unique(f); re = -np.ones(len(v), int); re[u] = np.arange(len(u)); shutil.copy(dd + p['tex'], OUT + 'h.png'); Image.open(OUT + 'h.png').save(OUT + 'gal_hair.webp', quality=88, method=6, exact=True); os.remove(OUT + 'h.png')
     fz = v[(v[:, 1] > H[1] + .10) & (np.abs(v[:, 0]) < .02)]; hood = np.array([0, H[1] + .115, fz[:, 2].max() - .01]); rnd = np.random.RandomState(4).rand(ns)
     return dict(x=v[u], n=n[u], t=np.hstack([tg[u], np.ones((len(u), 1))]), uv=np.stack([uv[u, 0], 1 - uv[u, 1]], 1), w=w[u], aux=np.stack([ao, ln, rnd[sid], np.where(lay[sid] > .62, 1., .4)], 1)[u], tri=re[f]), N, int((~out).sum()), hood
 def strand_cut(a): v, f, keep = a; u, F_ = np.unique(f, return_inverse=True); F_ = F_.reshape(-1, 3); return u[qem(v[u], F_, np.arange(len(u)), int(len(f) * keep))]

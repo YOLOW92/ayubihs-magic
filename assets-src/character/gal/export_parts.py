@@ -18,7 +18,7 @@ HEAD = environ.get('HEAD', 'selunae')       # 头：selunae 定稿（头组接�
 HEADFILES = dict(selunae=('bench', '/content/gal/st7n/pack/', ' '.join(['hd_meta.npz', 'hd_hair.npz', 'hd_hair.png', 'hd_skin.png', 'hd_skin_n.png', 'hd_skin_r.png'] + [f'hd_{k}.npz' for k in ('face', 'mouth', 'lash', 'brow', 'eye', 'collar', 'chain', 'stud', 'ear', 'gem')] + [f'hd_{k}.png' for k in ('mouth', 'lash', 'brow', 'eye')])), shino=('fxb', '/content/head/dl/vroid/', 'Sendagaya_Shino.glb'), a=('fxb', '/content/head/a/', 'mh0.npz face.npz uv.npz eyes.npz scene.npz hair.npz x_clip1.npz x_clip2.npz hair_a.png skin_c.png skin_n.png eye_c.png src/loops.py src/asm.py'), b=('fxb', '/content/head/b/w/', 'scene.npz face.npz morph.npz skin_c.png iris.png hairsrc/dense_a.png hairsrc/sparse_a.png'))
 ART = environ.get('ART', 'rt')               # 上身：rl = 占位衬衫；rt = 参考图衬衫加蝴蝶结
 PARTS = {
-    'skirt': dict(npz='w_rl_skirt.npz', mesh='coat', grid=(288, (0, .04, .08, .14, .24, .36, .49, .62, .75, .88, 1)), tex='w_rl_plaid', bump='w_rl_plaid', cloth=2, rough=.82, fuzz=.04, w='skirt', split=3, per=.196, dens=.8),
+    'skirt': dict(npz='w_rl_skirt.npz', mesh='coat', grid=(288, (0, .04, .08, .14, .24, .36, .49, .62, .75, .88, 1)), tex='w_rl_plaid', bump='w_rl_plaid', cloth=2, rough=.82, fuzz=.04, w='skirt', split=3, per=.196, dens=.8, aomin=.55),
     'waist': dict(npz='w_rl_waist.npz', mesh='coat', tri=500, color=(.397, .552, .723), cloth=5, rough=.82, fuzz=.04, w='belt'),
     'sockL': dict(npz='w_rl_sockL.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
     'sockR': dict(npz='w_rl_sockR.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
@@ -56,7 +56,8 @@ if HEAD == 'shino':      # part 部位号：0 皮肤 .75 会转的虹膜 1 睫�
     for k, dens, part, tri in (('face', 1.6, 0, 9999), ('mouth', .5, 0, 9999), ('white', .8, 0, 9999), ('iris', 2.2, .75, 9999), ('line', 1.6, 1, 9999), ('lash', 1.6, 1, 9999), ('brow', 1.2, 1, 9999)):
         PARTS[k] = dict(npz=f'hd_{k}.npz', src='pack', mesh='skin', tri=tri, tex=f'hd_{k}.png', rough=.30 if k == 'iris' else .55, w='given', dens=dens, part=part, alpha=k not in ('face', 'mouth', 'white'), flat=1, **(dict(tone=1) if k == 'face' else {}))
 elif HEAD == 'selunae':      # share 整件共用一块多大（米）的贴图，发丝片互相叠着用；kind 1.6 金属；under 藏在头自带的脖子底下的身体皮肤不要
-    PARTS['hair'].update(tri=99999, solid=False, card=.35); PARTS['legs']['under'] = 1; G_ = dict(src='pack', w='given')
+    PARTS['hair'].update(tri=99999, solid=False, card=.35, inner=.86); PARTS['legs']['under'] = 1; PARTS.pop('band', None);      # 领带绕脖子那圈整条压在领子底下，只有结旁边翘出来一小截，不要了
+    G_ = dict(src='pack', w='given')
     PARTS['face'] = dict(npz='hd_face.npz', mesh='skin', tri=7800, tex='hd_skin.png', nmap='hd_skin_n.png', rmap='hd_skin_r.png', rough=.5, dens=2.4, part=0, tone=1, maxlen=.02, nape=.0055, **G_)
     PARTS['mouth'] = dict(npz='hd_mouth.npz', mesh='skin', tri=900, tex='hd_mouth.png', mul=.5, rough=.3, share=(.09, .09), part=0, **G_)
     PARTS['eye'] = dict(npz='hd_eye.npz', mesh='skin', tri=9999, tex='hd_eye.png', rough=.08, share=(.17, .17), part=.75, **G_)
