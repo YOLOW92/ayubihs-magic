@@ -1,6 +1,6 @@
 // 移动层的片段工具：左右镜像取样、行进轨迹的速度、每一帧像跑步的哪个相位（换片时脚不倒腾）。全部在加载时算好，运行中不分配。
 import { BI, take, wayAt, type Take } from './act';
-import { qarc, qmul, qmulInv, qnlerp, qrot, wrap, type F32 } from './qmath';
+import { qarc, qmul, qmulInv, qnlerp, qrot, smooth, wrap, type F32 } from './qmath';
 import type { Pose, Rig } from './rig';
 const PAIR = [[BI.clavL, BI.clavR], [BI.uparmL, BI.uparmR], [BI.loarmL, BI.loarmR], [BI.handL, BI.handR], [BI.thighL, BI.thighR], [BI.calfL, BI.calfR], [BI.footL, BI.footR], [BI.toeL, BI.toeR]], MID = [0, 1, 2, 3, 4, 5], w3 = new Float32Array(6), t = new Float32Array(24);
 /** 姿势左右互换 */
@@ -15,7 +15,7 @@ export function tilt(p: Pose, fwd: number, left: number, pivot: number) { if (Ma
 
 /** 上身歪得太厉害时，腰背一节一节往竖直方向弯回来：胸口歪过 lim 弧度的那部分收掉 k 成。人是弯的，不是一根斜棍 */
 export function arch(p: Pose, lim: number, k: number) {
-  for (let q = 0; q < 4; q++) t[q] = p[3 + q]; for (let i = 1; i < 4; i++) { qmul(t, i * 4, t, i * 4 - 4, p, 3 + i * 4); } qrot(t, 16, t, 12, 0, 1, 0); const a = Math.acos(Math.min(1, Math.max(-1, t[17]))); if (a < lim + .01 || a > 1.6) return; const l = Math.hypot(t[16], t[18]) || 1, ax = -t[18] / l, az = t[16] / l, d = (a - lim) * k; /* 绕水平轴把胸口的“上”转回去 */
+  for (let q = 0; q < 4; q++) t[q] = p[3 + q]; for (let i = 1; i < 4; i++) { qmul(t, i * 4, t, i * 4 - 4, p, 3 + i * 4); } qrot(t, 16, t, 12, 0, 1, 0); const a = Math.acos(Math.min(1, Math.max(-1, t[17]))); if (a < lim + .01 || a > 1.5) return; const l = Math.hypot(t[16], t[18]) || 1, ax = -t[18] / l, az = t[16] / l, d = (a - lim) * k * (1 - smooth(.9, 1.5, a)); /* 快躺平了（扎进翻滚）就慢慢放手，不能到某个角度一下撤掉 */ /* 绕水平轴把胸口的“上”转回去 */
   for (let i = 1; i < 4; i++) { const b = (i - 1) * 4; qrot(rA, 0, INV(b), 0, ax, 0, az); turnBone(p, i, rA[0], rA[1], rA[2], d * (i === 1 ? .4 : i === 2 ? .38 : .22)); }
 }
 const rA = new Float32Array(3), rB = new Float32Array(4), INV = (o: number) => { rB[0] = -t[o]; rB[1] = -t[o + 1]; rB[2] = -t[o + 2]; rB[3] = t[o + 3]; return rB; };

@@ -22,9 +22,16 @@ def mix(a, b, w):
 def gain(L, bone, k):
     """绕循环均值放大"""
     i = CI[bone]; m = R.from_matrix(L[:, i]).mean(); L[:, i] = (m * R.from_rotvec((m.inv() * R.from_matrix(L[:, i])).as_rotvec() * k)).as_matrix()
-def dash(a='accad:Male2_C3_Run', b='accad:Female1_C03_Run', w=.6, v=5.6, T=.64, duty=.27, mid=.2031, out=5., sway=.012):
+LEG_ = [CI[b + s] for b in ('thigh', 'calf', 'foot', 'toe') for s in 'LR']
+def tuck(L, root, con, a=20., b=35., k=1.0, up=26.):
+    """蹬完地大腿不再往后甩平：后伸到 a 度起变慢、顶多 b 度，省下的角度折进膝盖；离地那一刻小腿就开始收。露着腿跑的时候这一条最显眼"""
+    G, P = A.fk(root, L); n = len(L); ph = np.arange(n) / n
+    for s in 'LR':
+        t, c = CI['thigh' + s], CI['calf' + s]; d = P[:, c] - P[:, t]; th = np.degrees(np.arctan2(-d[:, 2], -d[:, 1])); new = np.where(th > a, a + (b - a) * np.tanh((th - a) / (b - a)), th); cut = th - new; off = con[s][1]; u = (ph - off) % 1; fold = up * np.where(u < .30, np.sin(np.pi * np.clip(u / .30, 0, 1)) ** 2, 0); ax = G[:, CI['hips'], :, 0]
+        Gt = R.from_rotvec(ax * np.radians(-cut)[:, None]).as_matrix() @ G[:, t]; L[:, t] = np.swapaxes(G[:, A.CP[t]], 1, 2) @ Gt; L[:, c] = np.swapaxes(Gt, 1, 2) @ R.from_rotvec(ax * np.radians(cut * (k - 1) + fold)[:, None]).as_matrix() @ G[:, c]
+def dash(a='accad:Male2_C3_Run', b='accad:Female1_C03_Run', w=.6, wl=.25, v=5.6, T=.64, duty=.27, mid=.2031, out=5., sway=.012):
     """w：第二位占几成。mid：左脚支撑的中点，和 walk、run 对齐，混合时脚不倒腾"""
-    (La, ra, ha), (Lb, rb, hb) = cycle(a, mid), cycle(b, mid); La, ra = retime(La, ra, ha, mid); Lb, rb = retime(Lb, rb, hb, mid); L = mix(La, Lb, w); r = ra + (rb - ra) * w; print('  甲', meas(La, ra)); print('  乙', meas(Lb, rb))
+    (La, ra, ha), (Lb, rb, hb) = cycle(a, mid), cycle(b, mid); La, ra = retime(La, ra, ha, mid); Lb, rb = retime(Lb, rb, hb, mid); L = mix(La, Lb, w); L[:, LEG_] = mix(La, Lb, wl)[:, LEG_]; r = ra + (rb - ra) * w; r[:, 1] = ra[:, 1] + (rb[:, 1] - ra[:, 1]) * wl; print('  甲', meas(La, ra)); print('  乙', meas(Lb, rb))
     for s in 'LR': pack.add(L, 'uparm' + s, [0, 0, 1 if s == 'L' else -1], out)     # 雨衣厚，肘离身子远一点
     r[:, [0, 2]] -= r[:, [0, 2]].mean(0); r[:, 0] += sway * np.cos(2 * np.pi * (np.arange(48) / 48 - mid)); d = dict(L=L, root=r, dur=T, speed=v, loop=True)
-    A.plant(d, con={s: [q + mid - duty / 2, q + mid + duty / 2] for s, q in (('L', 0), ('R', .5))}, clr=.045); d.update(fps=48 / T, dir=0., plant=tuple([round(q[0] % 1 * T, 3), round((q[0] % 1 + q[1] - q[0]) * T, 3)] for q in (d['con']['L'], d['con']['R']))); print('  冲刺', meas(L, d['root'])); return d
+    A.plant(d, con={s: [q + mid - duty / 2, q + mid + duty / 2] for s, q in (('L', 0), ('R', .5))}, clr=.045); tuck(L, d['root'], d['con']); A.plant(d, con=d['con'], clr=.045); d.update(fps=48 / T, dir=0., plant=tuple([round(q[0] % 1 * T, 3), round((q[0] % 1 + q[1] - q[0]) * T, 3)] for q in (d['con']['L'], d['con']['R']))); print('  冲刺', meas(L, d['root'])); return d

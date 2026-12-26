@@ -36,7 +36,6 @@ def one(k, name, a, b, m=False, **kw): L, r = get(name, a, b, mir=m); C[k] = dic
 def ball(c, a, b, g=9.81):
     """扣掉离地段的抛物线。a、b：离地、触地的秒（段内）"""
     t = np.arange(len(c['L'])) / 30; c['root'][:, 1] -= np.where((t > a) & (t < b), g / 2 * (t - a) * (b - t), 0); c['at'] = {**c.get('at', {}), 'up': a, 'dn': b}
-one('m_run0', 'accad:Male1_C01_StandToRun', 1.2, 2.75); one('m_walk0', 'accad:Male1_B1_StandToWalk', 2.7, 4.3)
 one('m_stop', 'cmu:127_05', .15, 2.0); one('m_stop1', 'accad:Male2_C2_RunToStand', .3, 2.1); one('m_stopw', 'accad:Male1_B2_WalkToStand', 4.2, 6.2)
 one('m_u180', 'accad:Male2_C16_RunTurnAround', 1.0, 2.9); one('m_t135', 'accad:Male1_C13_RunTurnLeft135', .4, 2.3); one('m_t90', 'accad:Male1_C11_RunTurnLeft90', .4, 2.1)
 ball(one('m_jump', 'cmu:13_11', 1.45, 3.2), .54, .97); ball(one('m_rjump', 'cmu:127_21', .35, 1.5), .27, .73); ball(one('m_drop', 'cmu:82_04', 1.8, 2.6), -.19, .69)
@@ -126,7 +125,7 @@ def skin_low(L, root):
 def settle(L, root, a, b, k=3):
     """a 到 b 秒之间总有一处挨着地：按真模型最低点把人放下去或托起来"""
     t = np.arange(len(L)) / 30; w = np.clip((t - a) / .1, 0, 1) * np.clip((b - t) / .1, 0, 1); lo = skin_low(L, root); d = -lo; d = np.maximum(smooth(d, k), d - .01); print('  翻滚：原来离地 %.1f 到 %.1f 厘米' % (lo[w > .5].min() * 100, lo[w > .5].max() * 100), end=''); root[:, 1] += d * w; lo = skin_low(L, root); print('，压过以后 %.1f 到 %.1f' % (lo[w > .5].min() * 100, lo[w > .5].max() * 100))
-YK = dict(m_run0=21, m_walk0=25, m_stop=25, m_stop1=25, m_stopw=25, m_u180=9, m_t135=9, m_t90=9, m_rjump=21, m_vault=21, m_over=27, m_drop=15, m_jump=31, m_land=25, m_land2=25)
+YK = dict(m_stop=25, m_stop1=25, m_stopw=25, m_u180=9, m_t135=9, m_t90=9, m_rjump=21, m_vault=21, m_over=27, m_drop=15, m_jump=31, m_land=25, m_land2=25)
 def press(k, till):
     """开头还在空中的几格：按靴底压到地面（人离地多高由游戏说了算）"""
     c = C[k]; G, P = A.fk(c['root'], c['L']); lo = np.minimum(A.sole_low(G, P, 'L'), A.sole_low(G, P, 'R')); c['root'][:, 1] -= np.where(np.arange(len(lo)) / 30 < till, lo, 0)
