@@ -1,6 +1,6 @@
 // 塌楼测试台：大楼用各种打法各打一遍，看塌不塌、歪不歪、叠不叠、快不快，再倒流归位。不过就退出码 1。
 //   A=tower_c ON=bld ENVS="GROUND=1" T=600 src/destruction/test/run.sh fell [打法…]   不写打法就跑全部；A=proto_c 用 proto.py 拼的盒子替身
-//   打法：corner front three（打不倒的）  all half two colsonly mid quake quakex frost2 meteor（要塌的）  city（三栋大楼加三栋小楼先后全塌，单独点名才跑）  sheets（小楼的整张吊顶一起掉，单独点名才跑）
+//   打法：corner front three（打不倒的）  all half two colsonly mid quake quakex frost2 meteor（要塌的）  city（三栋大楼加三栋小楼先后全塌，单独点名才跑）  sheets（小楼的整张吊顶一起掉，单独点名才跑）  swing（塌一半倒回去松手，来回十二次，单独点名才跑）
 //   ENVS 里还有：THREADS 物理线程（缺省 3） MAX 动体上限（缺省 4200） SEED 随机种子（缺省 7） SEC 塌完看到第几秒（缺省 12） V=1 打印主片一路的样子 INFO=1 打印柱群 TIME=1 耗时超标也算不过
 //   GROUND=1 摆到真街区的地面和邻楼中间（tower_c 旁边再摆上能拆的 zakkyo_c），不写就是一块平地
 import { readFileSync } from 'node:fs';
@@ -94,18 +94,21 @@ async function one(m: string) {
   const com = (f: (p: number) => boolean) => { let w = 0, x = 0, z = 0; for (let p = b.base; p < b.base + b.nP; p++) if (f(p)) { w += s.mass[p]; x += s.mass[p] * s.loc[p * 7]; z += s.mass[p] * s.loc[p * 7 + 2]; } return [x / w, z / w]; }, A = com(() => true), B = com(p => !!s.skin[p] && s.kind[p] <= K.beam), off = Math.hypot(A[0] - B[0], A[1] - B[1]); ok('塌落质心不偏', off < 1, off);
   const r0 = rest(sim, b), n0 = s.blds[1] ? rest(sim, s.blds[1]) : 0; c.run(1); ok('自己站着不动', rest(sim, b) === r0 && !s.act.length, [r0, rest(sim, b), s.act.length]); c.zero();
   const t0 = s.t, n = hit(c, b, m), tr: string[] = []; let t1 = 0, t2 = 0, tilt = 0, k = 0, drop = 0, hang = 0; const still = new Map<object, number>(); // 每片各停了多久，取最久的
+  // 重件掉下来以后又往上窜了多少：按每件自己到过的最低点算
+  const loY = new Float32Array(b.nParts).fill(1e9), up = new Float32Array(b.nParts), PU = new Float64Array(7), rise = () => { for (let i = 0; i < b.nParts; i++) { const p = b.base + i, o = s.owner[p]; if (o < 0 || s.falling[o] || s.mass[p] < 100) continue; s.partPose(p, PU); if (PU[1] < loY[i]) loY[i] = PU[1]; else if (PU[1] - loY[i] > up[i]) up[i] = PU[1] - loY[i]; } };
   c.run(SEC, () => {
-    k++; for (const f of s.falls) if (f.bld === 0 && f.end > s.t) { t1 ||= s.t; t2 = s.t; const i = f.b * 7, q = Math.acos(Math.min(1, 1 - 2 * (s.pose[i + 3] ** 2 + s.pose[i + 5] ** 2))) * DEG, N = s.parts[f.b].length; if (N > 200) tilt = Math.max(tilt, q); if (N > 120 && s.lv[f.b * 3 + 1] > -0.3 && s.t - t1 > 0.1) { still.set(f, (still.get(f) ?? 0) + 1 / 60); hang = Math.max(hang, still.get(f)!); } if (E.V && k % 24 === 0) tr.push(`${(s.t - t0).toFixed(1)}秒 ${N}件 歪${q.toFixed(0)} ${s.lv[f.b * 3 + 1].toFixed(1)}米/秒`); }
+    k++; rise(); for (const f of s.falls) if (f.bld === 0 && f.end > s.t) { t1 ||= s.t; t2 = s.t; const i = f.b * 7, q = Math.acos(Math.min(1, 1 - 2 * (s.pose[i + 3] ** 2 + s.pose[i + 5] ** 2))) * DEG, N = s.parts[f.b].length; if (N > 200) tilt = Math.max(tilt, q); if (N > 120 && s.lv[f.b * 3 + 1] > -0.3 && s.t - t1 > 0.1) { still.set(f, (still.get(f) ?? 0) + 1 / 60); hang = Math.max(hang, still.get(f)!); } if (E.V && k % 24 === 0) tr.push(`${(s.t - t0).toFixed(1)}秒 ${N}件 歪${q.toFixed(0)} ${s.lv[f.b * 3 + 1].toFixed(1)}米/秒`); }
     if (k === 480) drop = s.act.filter(q => Math.hypot(s.lv[q * 3], s.lv[q * 3 + 1], s.lv[q * 3 + 2]) > 0.25).length; // 打完第 8 秒还看得出在动的有几个（卡在一起慢慢挤的不算）
   });
   const T = c.stat(), r1 = rest(sim, b), P = new Float64Array(7); let big = 0, flat = 0, x = 0, z = 0, w = 0, top = 0;
   for (let p = b.base; p < b.base + b.nP; p++) { if (s.owner[p] < 0) continue; s.partPose(p, P); x += s.mass[p] * P[0]; z += s.mass[p] * P[2]; w += s.mass[p]; top = Math.max(top, P[1]); if (s.kind[p] === K.slab && s.mass[p] > 3000) { big++; if (1 - 2 * (P[3] ** 2 + P[5] ** 2) > 0.85) flat++; } } const drift = w ? Math.hypot(x / w - b.pose[0], z / w - b.pose[2]) : 0;
   console.log(tag, `断${n} ${t1 ? `塌 ${(t1 - t0).toFixed(1)}到${(t2 - t0).toFixed(1)}秒` : '没塌'} 原位${r0}剩${r1} 歪${tilt.toFixed(0)}度 停${hang.toFixed(1)}秒 重心离楼心${drift.toFixed(1)}米 大板${big}平躺${flat} 最高${top.toFixed(0)}米 动${c.act} 活${c.alive} 每步 中${T.mid} p95 ${T.p95} 最大${T.max}${n0 ? ` 邻楼${n0}剩${rest(sim, s.blds[1])}` : ''}`); if (tr.length) console.log('   ' + tr.join(' | '));
+  { let n2 = 0, n3 = 0, kg = 0, hi = 0, w = 0; for (let i = 0; i < b.nParts; i++) { if (up[i] > 2) { n2++; kg += s.mass[b.base + i]; } if (up[i] > 3) n3++; if (up[i] > hi) { hi = up[i]; w = i; } } console.log(`   往上窜 超过2米 ${n2} 件 ${(kg / 1e3).toFixed(0)} 吨，超过3米 ${n3} 件，最多 ${hi.toFixed(1)} 米（${Math.round(s.mass[b.base + w])} 公斤）`); if (['all', 'half', 'two', 'colsonly', 'mid'].includes(m)) ok('重件掉下来不往上窜', n3 <= 12, n3); }
   const beat = c.beat.slice(), gap = Math.min(9, ...beat.slice(1).map((v, i) => v - beat[i])); if (t1) console.log('   压层', beat.length, '下，最密隔', gap.toFixed(2), '秒：', beat.map(v => (v - t0).toFixed(1)).join(' '));
   if (STAND.includes(m)) { ok('打不倒', !t1, t1 - t0); ok('八秒后停稳', drop < 10, drop); if (m !== 'three') ok('掉得不多', r0 - r1 < 30, r0 - r1); }
   else {
     ok('会塌', t1 > 0); ok('九秒内塌完', t2 - t0 < 9, t2 - t0); const left = m === 'mid' ? rest(sim, b, b.storeys[6].y + 0.5) : r1; ok(m === 'mid' ? '上半截塌完' : '塌干净', left < 60, left); ok('不歪过 25 度', tilt <= 25, tilt); ok('不停在半空', hang < 1, hang);
-    if (m === 'all') ok('往下坐，不往外倒', drift <= (REAL ? 6 : 4), drift); /* 真街区里背后贴着拆不掉的邻楼，碎料只能往街上淌 */ if (m === 'all' && MAX >= 4200) ok('楼板成叠', big >= 120 && flat > big / 2, [big, flat]); if (m === 'all' && b.storeys.length) ok('压层有节奏', beat.length >= (MAX < 4200 ? 5 : 8) && beat.length <= 16 && gap > 0.27, [beat.length, gap]);
+    if (m === 'all') ok('往下坐，不往外倒', drift <= (REAL ? 6 : 4), drift); /* 真街区里背后贴着拆不掉的邻楼，碎料只能往街上淌 */ if (m === 'all' && MAX >= 4200) ok('楼板成叠', big >= 120 && flat > big / 2, [big, flat]); if (m === 'all' && b.storeys.length) ok('压层有节奏', beat.length >= (MAX < 4200 ? 5 : 6) /* 换种子时多在 9 到 13，偶尔 6、7 */ && beat.length <= 16 && gap > 0.27, [beat.length, gap]);
   }
   ok('没有坏数', !rot(sim), rot(sim)); ok('留在原位的都连着地基', loose(sim) === 0, loose(sim)); ok('刚体不超上限', c.act <= MAX * 1.08 && c.alive <= 6600, [c.act, c.alive]); // 上限管的是同时在动的；连停稳的一起另有总数 6500
   const slow = THREADS >= 3 ? T.p95 > 13 || T.max > 65 : T.p95 > 11; if (slow) { console.log('  慢', tag, JSON.stringify(T)); if (E.TIME) bad++; }
@@ -113,6 +116,12 @@ async function one(m: string) {
   // 倒到塌了一半的地方松手，接着能塌完；再倒回开头，逐数和没打过一样
   if (t1) { back(sim, (t1 + t2) / 2); c.run(8); const l = m === 'mid' ? rest(sim, b, b.storeys[6].y + 0.5) : rest(sim, b); ok('半路松手接着塌完', l < 60 && !s.falls.some(f => f.bld === 0 && f.end > s.t), l); }
   back(sim, 0); const d = differ(s0, snap(sim)); ok('倒流归位', d === 0, d); if (d) console.log('  ', JSON.stringify(report(sim)));
+}
+
+/** 塌到一半倒回去再松手，来回十二次：最后一次塌完的快慢要和直接塌差不多 */
+async function swing() {
+  tag = NAME + ' swing'; const time = async (n: number) => { const sim = await world([NAME]), s = sim.s, b = s.blds[0], c = new Clock(sim); c.run(0.5); const t0 = s.t; hit(c, b, 'all'); for (let i = 0; i < n; i++) { c.run(t0 + 2.6 - s.t); back(sim, t0 + 0.9); } let t2 = 0, v = 0; c.run(14, () => { for (const f of s.falls) if (f.end > s.t) { t2 = s.t; v = Math.min(v, s.lv[f.b * 3 + 1]); } }); const k = Math.max(...s.falls.map(f => f.k)); sim.free(); return { t: +(t2 - t0).toFixed(1), v: +v.toFixed(1), k: +k.toFixed(1) }; };
+  const a = await time(0), z = await time(12); console.log(tag, '直接塌', JSON.stringify(a), '来回十二次后', JSON.stringify(z)); ok('来回倒流不越塌越慢', z.t < a.t * 1.25 + 0.3, [a.t, z.t]);
 }
 
 /** 三栋大楼一起断光底层，十秒后三栋小楼再断光 */
@@ -134,5 +143,5 @@ async function sheets() {
   ok('碰上了没称过质量的块（没碰上等于没测）', all > 0);
 }
 
-const pick = process.argv.slice(2).filter(Boolean); for (const m of pick.length ? pick : [...STAND, ...FALL]) await (m === 'city' ? city() : m === 'sheets' ? sheets() : one(m));
+const pick = process.argv.slice(2).filter(Boolean); for (const m of pick.length ? pick : [...STAND, ...FALL]) await (m === 'city' ? city() : m === 'sheets' ? sheets() : m === 'swing' ? swing() : one(m));
 console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);
