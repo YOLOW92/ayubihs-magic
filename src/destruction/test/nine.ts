@@ -1,7 +1,7 @@
 // 体号够不够用：九个法术轮着拆整个街区约 60 秒，再从晚到早倒回去逐张比。不过就退出码 1。
 //   ON=bld T=600 src/destruction/test/run.sh nine [随机种子…]   不写就是 3 和 14；每个种子一个进程更快
 //   ENVS：WORLD=游戏里导出的整街摆放（不写就照 layout.json 摆楼和街道物件） BURN=先占掉多少个体号，逼它走到号不够的那条路 N=放几个法术（缺省 18） THREADS MAX
-// 看三样：因为没有空号而凭空没了的件必须是 0；体号最多用到多少；倒回去归属、状态、伤全等，位姿差不到两厘米
+// 看四样：因为没有空号而凭空没了的件必须是 0；没淡出就被当成掉到地底下删掉的好件必须是 0；体号最多用到多少；倒回去归属、状态、伤全等，位姿差不到两厘米
 import { readFileSync } from 'node:fs';
 import layout from '../../city/layout.json';
 import { toDef } from '../asset';
@@ -13,7 +13,7 @@ import { GONE, type Bld } from '../sim/state';
 import { components } from '../sim/structure';
 import type { BuildingAsset } from '../../core/contracts';
 import { KEEP } from '../../core/history';
-import { fresh } from './host';
+import { fresh, popped } from './host';
 declare const process: { env: Record<string, string | undefined>; argv: string[]; exit(n: number): never };
 
 type V3 = [number, number, number];
@@ -84,4 +84,4 @@ async function one(seed: number) {
   const b = s.blds.find(v => v && v.name === 'tower_c')!, k0 = kept(sim, b); r.go(2); sim.push({ c: 'damage', q: { shape: 'sphere', pos: at(b, 0, 3, hz(b) - 2), radius: 12.5, amount: 8.5, kind: 'blast', impulse: 26 } }); r.go(6); console.log(`   松手再打 tower_c：原位 ${k0} 剩 ${kept(sim, b)}，因此没了 ${lost.parts} 件`); if (lost.parts) fail('松手以后凭空没了', lost.parts); if (r.nan) fail('坏数', r.nan); sim.free();
 }
 const seeds = process.argv.slice(2).map(Number).filter(v => v > 0); for (const v of seeds.length ? seeds : [3, 14]) await one(v);
-console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);
+if (popped.parts) fail('在地面以上被直接删掉', popped); console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);

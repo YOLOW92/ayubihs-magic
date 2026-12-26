@@ -14,7 +14,7 @@ import { GONE, INTACT, tall, type Bld } from '../sim/state';
 import { components, supportReport } from '../sim/structure';
 import type { BuildingAsset } from '../../core/contracts';
 import { floating } from './check-util';
-import { fresh } from './host';
+import { fresh, popped } from './host';
 import { blast, report } from './harness';
 declare const process: { env: Record<string, string | undefined>; argv: string[]; exit(n: number): never };
 
@@ -153,4 +153,4 @@ async function sheets() {
 }
 
 const pick = process.argv.slice(2).filter(Boolean); for (const m of pick.length ? pick : [...STAND, ...FALL]) await (m === 'city' ? city() : m === 'sheets' ? sheets() : m === 'swing' ? swing() : m === 'three' ? three() : one(m));
-console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);
+tag = ''; ok('没有好件在地面以上被直接删掉', !popped.parts, popped); console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);
