@@ -1,7 +1,7 @@
 // 无画面自检：npx rolldown assets-src/character/check.ts -p node --file .run/check.mjs && node .run/check.mjs
 // 量脚打滑、脚离地、手到位、下摆抖动。用假的平地代替物理。
 import './node_env'; import * as THREE from 'three'; import { Inert, blendParts, loadPack, take, wayAt, type Take } from '../../src/character/act'; import { newPose, type Rig } from '../../src/character/rig'; import { readFileSync, writeFileSync } from 'node:fs'; import { create } from '../../src/character/index'; import { createBus } from '../../src/core/bus';
-const G = globalThis as never as Record<string, unknown>; G.document = { baseURI: 'http://x/' }; G.fetch = async (u: string) => { const b = readFileSync('public/' + u.replace('http://x/', '')); return { json: async () => JSON.parse(b.toString()), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+const G = globalThis as never as Record<string, unknown>; G.ImageBitmap = class { width = 4; height = 4; close() {} }; G.createImageBitmap = async () => new (G.ImageBitmap as new () => object)(); G.document = { baseURI: 'http://x/' }; G.fetch = async (u: string) => { const b = readFileSync('public/' + u.replace('http://x/', '')); return { ok: true, status: 200, blob: async () => b, json: async () => JSON.parse(b.toString()), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
 THREE.TextureLoader.prototype.loadAsync = async () => new THREE.Texture(); const keys = new Set<string>(), press = new Set<string>(), cam = new THREE.PerspectiveCamera(60, 1.78, .1, 1000);
 /** 假地面：平地、坡、台阶 */
 let GY = (_x: number, _z: number) => 0, GSLOPE = false;

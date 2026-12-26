@@ -8,7 +8,7 @@ S() { ssh -F $C sim "$@"; }
 q() { printf '%q ' "$@"; }
 case $m in
 py) rsync -e "ssh -F $C" -a assets-src/character/ sim:/content/char/src/; S "mkdir -p /content/out/hero; cd /content/char/src && OPENBLAS_NUM_THREADS=4 nice -n 10 python3 $(q "$@")"; rsync -e "ssh -F $C" -a sim:/content/out/hero/ .run/out/hero/;;
-check) T=${TAG:-$(echo "$1-${2:-}-${3:-}" | tr -c 'A-Za-z0-9\n' -)}; npx rolldown assets-src/character/check${CK:+_$CK}.ts -p node --file .run/hero-check-$$.mjs --logLevel silent >/dev/null; S "mkdir -p $H/public/assets $H/.run/$T"
+check) T=${TAG:-$(echo "$1-${2:-}-${3:-}" | tr -c 'A-Za-z0-9\n' -)}; node tools/bundle.mjs assets-src/character/check${CK:+_$CK}.ts .run/hero-check-$$.mjs; S "mkdir -p $H/public/assets $H/.run/$T"
   rsync -e "ssh -F $C" -a .run/hero-check-$$.mjs sim:$H/.run/$T/check.mjs; rsync -e "ssh -F $C" -a --delete public/assets/character sim:$H/public/assets/; rm -f .run/hero-check-$$.mjs
   S "cd $H/.run/$T && ln -sfn ../../public public && ln -sfn /content/out/hero pack && mkdir -p .run && $(for v in CX CY FOV BIG SKIP HERO; do [ -n "${!v}" ] && printf '%s=%q ' $v "${!v}"; done) nice -n 10 /content/char/node/bin/node check.mjs $(q "$@") && if [ -f .run/sheet.ppm ]; then python3 -c \"from PIL import Image; Image.open('.run/sheet.ppm').save('sheet.jpg',quality=88)\"; rm .run/sheet.ppm; fi"
   if [ "$1" = sheet ] || [ "$1" = clip ]; then rsync -e "ssh -F $C" -a sim:$H/.run/$T/sheet.jpg .run/out/hero/$T.jpg; echo .run/out/hero/$T.jpg; fi;;
