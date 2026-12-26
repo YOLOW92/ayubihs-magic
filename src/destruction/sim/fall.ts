@@ -14,20 +14,22 @@ import { splitBody, touch } from './structure';
 const G = 9.81;
 /** 大楼的主片歪过这么多（弧度，约 13 度）就不再加速，往回刹：要的是一层层坐下去，不是整栋放倒 */
 const CAP = 0.22;
+/** 大楼的外皮从断口往上剥，每秒爬几米 */
+const CLIMB = 25;
 export interface Hinge { /** 铰链中点（世界） */ x: number; y: number; z: number; /** 朝哪边倒（世界水平） */ dx: number; dz: number; cols: number[]; max: number }
-export interface Fall { b: number; bld: number; t0: number; end: number; hinge: Hinge | null; /** 铰链断开的时刻 */ snap: number; /** 阻力倍数，各片不同 */ k: number; res: number; ate: number; said: number; cut: number; n0: number; k2: number; /** 正在以多快歪（弧度每秒）。碰到汽车之类的不算数，靠上旁边的楼才听解算器的 */ w: number; /** 上一步定下的竖向速度（只有大楼用），刚开始或刚松手时没有 */ vy: number }
-const C = new Float64Array(3), T = new Float64Array(3), P = new Float64Array(7), FY = new Float32Array(25);
+export interface Fall { b: number; bld: number; t0: number; end: number; hinge: Hinge | null; /** 铰链断开的时刻 */ snap: number; /** 阻力倍数，各片不同 */ k: number; res: number; ate: number; said: number; cut: number; n0: number; k2: number; /** 正在以多快歪（弧度每秒）。碰到汽车之类的不算数，靠上旁边的楼才听解算器的 */ w: number; /** 上一步定下的竖向速度（只有大楼用），刚开始或刚松手时没有 */ vy: number; /** 压溃面走到第几层，-1 是还没数过 */ lvl: number; /** 下沿几时碰到地 */ hit: number; /** 有一声压层还没报出去 */ due: boolean; /** 前几回是什么时候裂的（只有大楼用） */ cuts: number[] }
+const C = new Float64Array(3), T = new Float64Array(3), P = new Float64Array(7), FY = new Float32Array(25), FL = new Float32Array(25);
 
 export function startFall(s: State, b: Bld, body: number, hinge: Hinge | null, from?: Fall) {
   s.falling[body] = 1; s.regroup(body); s.lively[body] = Infinity; s.recalc(body); // 塌的时候只有外皮的柱梁有碰撞盒，质心要重算
   s.worldCom(body, C); let k2 = 0, m = 0;
   for (const p of s.parts[body]) { s.partPose(p, P); const w = s.mass[p]; m += w; k2 += w * ((P[0] - C[0]) ** 2 + (P[1] - C[1]) ** 2 + (P[2] - C[2]) ** 2); }
-  s.falls.push({ b: body, bld: b.id, t0: s.t, end: Infinity, hinge, snap: hinge ? Infinity : from ? from.snap : s.t, k: from ? from.k * (0.82 + 0.36 * s.rand()) : 1, res: 0, ate: 0, said: s.t, cut: from ? s.t + 9 : s.t + (hinge ? 1.5 : 0.45) + 0.4 * s.rand(), n0: s.parts[body].length, k2: 0.67 * k2 / Math.max(m, 1), w: from ? from.w : 0, vy: NaN });
+  s.falls.push({ b: body, bld: b.id, t0: s.t, end: Infinity, hinge, snap: hinge ? Infinity : from ? from.snap : s.t, k: from ? from.k * (0.82 + 0.36 * s.rand()) : 1, res: 0, ate: 0, said: s.t, cut: from ? s.t + 9 : s.t + (hinge ? 1.5 : 0.45) + 0.4 * s.rand(), n0: s.parts[body].length, k2: 0.67 * k2 / Math.max(m, 1), w: from ? from.w : 0, vy: NaN, lvl: -1, hit: Infinity, due: false, cuts: from ? from.cuts.slice() : [] });
 }
 /** 倒流松手：晚于现在的塌落作废，当时还没结束的接着走 */
 export function rewindFalls(s: State) {
   while (s.falls.length && s.falls[s.falls.length - 1].t0 > s.t) s.falls.pop(); s.falling.fill(0);
-  for (const f of s.falls) { if (f.end > s.t) f.end = Infinity; if (f.hinge && f.snap > s.t) f.snap = Infinity; f.said = Math.min(f.said, s.t); f.res = 0; f.w = 0; f.vy = NaN; if (f.end === Infinity) { if (s.alive[f.b] && s.bbld[f.b] === f.bld) { s.falling[f.b] = 1; s.lively[f.b] = Infinity; } else f.end = s.t; } }
+  for (const f of s.falls) { if (f.end > s.t) f.end = Infinity; if (f.hinge && f.snap > s.t) f.snap = Infinity; f.said = Math.min(f.said, s.t); f.res = 0; f.w = 0; f.vy = NaN; f.lvl = -1; if (f.hit > s.t) f.hit = Infinity; f.due = false; while (f.cuts.length && f.cuts[f.cuts.length - 1] > s.t) f.cut = f.cuts.pop()!; if (f.end === Infinity) { if (s.alive[f.b] && s.bbld[f.b] === f.bld) { s.falling[f.b] = 1; s.lively[f.b] = Infinity; } else f.end = s.t; } }
 }
 function finish(s: State, f: Fall) { f.end = s.t; if (!s.alive[f.b]) return; s.falling[f.b] = 0; s.lively[f.b] = s.t + 2; s.massDirty[f.b] = 1; s.touchBody(f.b); s.regroup(f.b); }
 
@@ -75,19 +77,21 @@ function one(s: State, f: Fall) {
     } } }
   s.sweep(); if (!s.alive[b]) { finish(s, f); return; } f.res += ((ate > 0 ? 1 : 0) - f.res) * Math.min(1, h * 9); f.ate += ate;
   if (f.snap <= s.t) {
+    if (TL) floors(s, bl, f, hit.length > 3);
     if (TL && lv[j + 1] > f.vy - 3.5 * h) lv[j + 1] = f.vy - 3.5 * h; // 蹭着邻楼的墙、卡在碎堆上最多抵掉六成多重力，不会整块停在半空两三秒
     // 每压掉一层损失一些速度：上面剩得越少，慢得越多。底下咬住了地面，水平方向不打滑，像倒立摆一样继续歪
-    const M0 = s.bmass[b], a = G * f.k * Math.min(own > 80 ? 1.15 : 0.7, 0.3 + 0.75 * bl.storeyMass / M0) * f.res; if (lv[j + 1] < -1.2) lv[j + 1] = Math.min(-1.2, lv[j + 1] + a * h);
+    const M0 = s.bmass[b], a = TL ? G * f.k * (lv[j + 1] / (own > 80 ? 8.5 : 10.5)) ** 2 /* 大楼越快顶得越狠，落到每秒十来米就不再加速：一层层压下去要四到六秒，不是自由落体 */ : G * f.k * Math.min(own > 80 ? 1.15 : 0.7, 0.3 + 0.75 * bl.storeyMass / M0) * f.res; if (lv[j + 1] < -1.2) lv[j + 1] = Math.min(-1.2, lv[j + 1] + a * h);
     const u0 = H ? av[j] * H.dz - av[j + 2] * H.dx : 0, u = s.t - s.leanAt[b] < 0.1 ? u0 : Math.max(u0, f.w); if (H) { const d = Math.sin(tilt) * (hi - lo) * 0.5, w = tilt < (TL ? CAP : 0.55) ? u + 0.5 * G * d / (d * d + f.k2 + 20) * h : u * (1 - (TL ? 8 : 2.5) * h); f.w = w; av[j] += H.dz * (w - u0); av[j + 2] -= H.dx * (w - u0); const g = Math.min(1, h * 5 * f.res), up = Math.min(7, (hi - lo) * 0.4); lv[j] += (H.dx * w * up - lv[j]) * g; lv[j + 2] += (H.dz * w * up - lv[j + 2]) * g; }
-    else { const q = TL && tilt > CAP ? 8 : 0.3; av[j] *= 1 - q * h; av[j + 2] *= 1 - q * h; lv[j] *= 1 - 2 * h * f.res; lv[j + 2] *= 1 - 2 * h * f.res; }
+    else { const q = TL ? (tilt > CAP ? 8 : 1.3) : 0.3; av[j] *= 1 - q * h; av[j + 2] *= 1 - q * h; lv[j] *= 1 - 2 * h * f.res; lv[j + 2] *= 1 - 2 * h * f.res; }
     if (TL && tilt > CAP * 0.7) { const q = 1 - (2 + 28 * Math.min(1, (tilt / CAP - 0.7) / 0.3)) * h; av[j] *= q; av[j + 2] *= q; f.w *= q; } // 上面只管倒向那一个分量；竖裂时 roll 给的侧向转速、一路磕着碎堆蹭出来的转速也要刹，不然歪到四十到七十多度，剩一截慢慢蹭十秒
     if (TL && tilt > CAP) { const ux = 2 * (qx * qy - qz * qw), uz = 2 * (qy * qz + qx * qw), l = Math.hypot(ux, uz) || 1, x = uz / l, z = -ux / l, q = av[j] * x + av[j + 2] * z + tilt - CAP; if (q > 0) { av[j] -= q * x; av[j + 2] -= q * z; } } // 歪过头的不许再往外歪，慢慢扳回来
     av[j + 1] *= 1 - 2 * h; f.vy = lv[j + 1]; push(s, b); shed(s, bl, f);
   }
-  if (f.ate > bl.storeyMass * 0.5 && s.t - f.said > 0.28) { f.said = s.t; f.ate = 0; const o = bounds(s, S.slice(0, 1)); o.min[0] = C[0] - hx; o.max[0] = C[0] + hx; o.min[2] = C[2] - hz; o.max[2] = C[2] + hz; o.min[1] = s.heap.high(C[0], C[2]); puff(s, bl, o, Math.min(1, 0.45 - vy * 0.05)); s.ev.push({ k: 'shake', e: { pos: [C[0], 1, C[2]], amount: Math.min(1, s.bmass[b] / 5e5), duration: 0.45 } }); s.ev.push({ k: 'collapse', e: { pos: [C[0], o.min[1] + 1, C[2]], size: [bl.def.size[0], 3, bl.def.size[2]], mass: s.bmass[b] / 1000, building: bl.name } }); }
+  if (TL && f.due) floorEvent(s, bl, f, C, hx, hz, vy);
+  if (!TL && f.ate > bl.storeyMass * 0.5 && s.t - f.said > 0.28) { f.said = s.t; f.ate = 0; const o = bounds(s, S.slice(0, 1)); o.min[0] = C[0] - hx; o.max[0] = C[0] + hx; o.min[2] = C[2] - hz; o.max[2] = C[2] + hz; o.min[1] = s.heap.high(C[0], C[2]); puff(s, bl, o, Math.min(1, 0.45 - vy * 0.05)); s.ev.push({ k: 'shake', e: { pos: [C[0], 1, C[2]], amount: Math.min(1, s.bmass[b] / 5e5), duration: 0.45 } }); s.ev.push({ k: 'collapse', e: { pos: [C[0], o.min[1] + 1, C[2]], size: [bl.def.size[0], 3, bl.def.size[2]], mass: s.bmass[b] / 1000, building: bl.name } }); }
   const height = hi - lo, slow = f.snap <= s.t && s.t - Math.max(f.snap, f.t0) > (TL ? 2.5 : 0.7) && lv[j + 1] > -1.3 && f.res > 0.2;
   if (f.snap <= s.t && (height < 5.4 || slow || s.t - f.t0 > (TL ? 12 : 9) || S.length < f.n0 * 0.12)) { finish(s, f); shatter(s, b, Math.max(3, Math.min(11, Math.round(S.length / 16)))); return; }
-  if (s.t > f.cut && f.snap <= s.t) { f.cut = Infinity; if (S.length > 150 && height > 9) crackApart(s, bl, f); }
+  if (s.t > f.cut && f.snap <= s.t) { f.cut = Infinity; if (TL) { if (S.length > 90 && height > 9) crackTall(s, bl, f); } else if (S.length > 150 && height > 9) crackApart(s, bl, f); }
 }
 const cell = (v: number, h: number) => Math.max(0, Math.min(4, Math.floor((v / h + 1) * 2.5)));
 function push(s: State, b: number) { s.velDirty[b] = 1; s.touchBody(b); }
@@ -103,10 +107,42 @@ export function crush(s: State, bl: Bld, p: number, own: number, vy: number) {
 }
 /** 一路往下掉的外墙、玻璃、招牌：掉得越久坏得越多 */
 function shed(s: State, bl: Bld, f: Fall) {
-  const L = s.parts[f.b], h = s.h, T0 = s.t - Math.max(f.t0, f.snap); let n = L.length * h * Math.min(1, 0.25 + T0); while (n > 0 && s.rand() < n) {
-    n--; const p = L[Math.floor(s.rand() * L.length)]; if (p === undefined || s.owner[p] !== f.b) continue; if (s.parent[p] >= 0) continue; const k = s.kind[p], r = s.rand();
+  const L = s.parts[f.b], h = s.h, TL = tall(bl), T0 = s.t - (TL ? f.snap : Math.max(f.t0, f.snap)), top = TL ? (bl.storeys[f.lvl]?.y ?? 0) + 4 + CLIMB * T0 : Infinity /* 大楼的外皮从断口往上一层层掉，不是整面一起掉 */; let n = L.length * h * Math.min(1, 0.25 + T0); while (n > 0 && s.rand() < n) {
+    n--; const p = L[Math.floor(s.rand() * L.length)]; if (p === undefined || s.owner[p] !== f.b) continue; if (s.parent[p] >= 0 || s.loc[p * 7 + 1] > top) continue; const k = s.kind[p], r = s.rand();
     if (k === K.glass) { if (r < 0.9) breakPiece(s, p, { crush: true }); continue; } if (!s.skin[p] || s.act.length > s.budget * 0.9) continue; if (r > (k === K.wall ? 0.13 : k === K.sign || k === K.prop || k === K.stair ? 0.3 : 0)) continue;
     s.partPose(p, P); const x = P[0] - bl.pose[0], z = P[2] - bl.pose[2], l = Math.hypot(x, z) || 1, v = 0.6 + 2 * s.rand(); breakPiece(s, p, { crush: true, whole: s.rand() < 0.4, grind: 0.15, carry: 1, ox: x / l * v, oz: z / l * v, tumble: 1.6 }); s.splitQueue.add(f.b);
+  }
+}
+/** 大楼的压溃面：碎料堆上沿现在顶到第几层。每越过一层顿一下，紧挨着的上面两层外皮崩开 */
+function floors(s: State, bl: Bld, f: Fall, first: boolean) {
+  let n = 0, y = 0; for (let c = 0; c < 25; c++) if (FY[c] < 1e8) { FL[n++] = FY[c]; } if (!n) return; FL.subarray(0, n).sort(); y = FL[n >> 1] + 0.3; // 25 格里居中的那个：个别吊着的、提前没了的不算
+  let l = 0; while (l < bl.storeys.length && bl.storeys[l].y < y) l++; if (first && f.hit === Infinity) { f.hit = s.t; f.due = true; } if (f.lvl < 0) { f.lvl = l; return; } if (l <= f.lvl) return;
+  f.lvl = l; if (s.falls.every(g => g === f || g.bld !== f.bld || g.end < s.t - 2 || g.t0 > s.t || g.lvl < l)) f.due = true; /* 几片先后压到同一层只响头一下，不然一声接一声像打拍子 */ s.lv[f.b * 3 + 1] *= 0.88; const L = s.parts[f.b].filter(p => s.skin[p] && s.parent[p] < 0 && (s.floor[p] === l || s.floor[p] === l + 1)), v = -s.lv[f.b * 3 + 1]; let m = 0;
+  for (const p of L) {
+    if (m >= 20) break; if (s.owner[p] !== f.b) continue; const k = s.kind[p]; if (k === K.glass) { if (s.rand() < 0.6) { breakPiece(s, p, { crush: true }); m++; } continue; }
+    if (k !== K.wall && k !== K.sign || s.mass[p] > 2500 || s.rand() > 0.4 * s.spare() + 0.1) continue; s.partPose(p, P); const x = P[0] - bl.pose[0], z = P[2] - bl.pose[2], q = Math.hypot(x, z) || 1, o = 1 + (0.1 + 0.25 * s.rand()) * v; m++;
+    breakPiece(s, p, { crush: true, whole: s.rand() < 0.45, grind: 0.15, carry: 0.9, ox: x / q * o, oz: z / q * o, tumble: 1.8 }); s.splitQueue.add(f.b);
+  }
+}
+/** 压扁一层报一声：几片各压各的，整栋楼隔满 .28 秒才报下一声 */
+function floorEvent(s: State, bl: Bld, f: Fall, c: ArrayLike<number>, hx: number, hz: number, vy: number) {
+  for (const g of s.falls) if (g.bld === f.bld && g.said <= s.t && s.t - g.said < 0.28) return; f.said = s.t; f.due = false; const y = s.heap.high(c[0], c[2]);
+  puff(s, bl, { min: [c[0] - hx, y, c[2] - hz], max: [c[0] + hx, y, c[2] + hz] }, Math.min(1, 0.45 - vy * 0.05)); s.ev.push({ k: 'shake', e: { pos: [c[0], 1, c[2]], amount: Math.min(1, s.bmass[f.b] / 5e5), duration: 0.45 } }); s.ev.push({ k: 'collapse', e: { pos: [c[0], y + 1, c[2]], size: [bl.def.size[0], 3, bl.def.size[2]], mass: s.bmass[f.b] / 1000, building: bl.name } });
+}
+/** 大楼裂开：头一回顺着长边裂成两三片（中间那片带着井筒先往下掉，两边的朝里靠），过一会儿各片再前后裂开，屋顶就不再是平平一整块往下降 */
+function crackTall(s: State, bl: Bld, f: Fall) {
+  const L = s.parts[f.b], H = f.hinge, first = !f.cuts.length; let ax = bl.def.size[0] >= bl.def.size[2] ? 0 : 2; if (H) { qrotInv(T, 0, bl.pose, 3, H.dx, 0, H.dz); ax = Math.abs(T[0]) < Math.abs(T[2]) ? 0 : 2; } if (!first) ax = 2 - ax;
+  f.cuts.push(s.t); let lo = 1e9, hi = -1e9; for (const p of L) { const v = s.loc[p * 7 + ax]; if (v < lo) lo = v; if (v > hi) hi = v; } const w = hi - lo; if (w < 9) return;
+  const three = first && w > 17, at = three ? [lo + w * (0.24 + 0.12 * s.rand()), hi - w * (0.24 + 0.12 * s.rand())] : [lo + w * (0.38 + 0.24 * s.rand())], off = at.map(() => Array.from({ length: 24 }, () => (s.rand() - 0.5) * 3)); // 裂口按层错开，不是一刀切
+  const side = (p: number) => { const v = s.loc[p * 7 + ax], q = Math.max(0, Math.min(23, s.floor[p])); let i = 0; while (i < at.length && v > at[i] + off[i][q]) i++; return i; }, set = new Set(L), home = new Map<number, number>(); for (const p of L) home.set(p, s.parent[p] >= 0 ? -1 : side(p));
+  for (const p of L.slice()) {
+    if (s.parent[p] >= 0) continue; const i = p - bl.base, a = home.get(p)!; let cut = 0; for (let e = bl.adj0[i]; e < bl.adj0[i + 1]; e++) { const q = bl.base + bl.adjTo[e]; if (set.has(q) && home.get(q) !== a) { s.cutLink(bl.adjLink[e]); cut++; } } if (!cut || s.owner[p] !== f.b) continue;
+    if (s.kind[p] === K.glass) breakPiece(s, p, { crush: true }); else if (s.kind[p] !== K.column && s.rand() < 0.2 * s.spare()) breakPiece(s, p, { crush: true, grind: 0.3, carry: 0.9 });
+  }
+  splitBody(s, f.b); if (!s.alive[f.b]) return; const all = [f]; for (let q = 0; q < s.nb; q++) if (s.alive[q] && s.born[q] === s.t && s.bbld[q] === bl.id && s.parts[q].length > 40 && q !== f.b && !s.falling[q]) { startFall(s, bl, q, null, f); const g = s.falls[s.falls.length - 1]; g.hinge = H; g.snap = f.snap; g.lvl = f.lvl; g.hit = f.hit; g.said = f.said; all.push(g); }
+  for (const g of all) {
+    let n = 0, m = 0; for (const p of s.parts[g.b]) { const h = home.get(p); if (h !== undefined && h >= 0) { n += h; m++; } } const i = Math.round(n / Math.max(1, m)), j = g.b * 3, mid = three && i === 1; g.cut = g.cuts.length < 3 ? s.t + 0.7 + 0.9 * s.rand() : Infinity;
+    g.k = f.k * (mid ? 0.8 : 0.95 + 0.4 * s.rand()); s.lv[j + 1] += mid ? -1.4 : 0.9 * s.rand(); g.vy = NaN; roll(s, g.b, bl, first && three ? (mid ? 0.02 : -0.03 - 0.05 * s.rand()) : 0.02 + 0.06 * s.rand());
   }
 }
 /** 竖着裂开：两片各有各的阻力和歪法，裂口按层错开，不是一刀切 */

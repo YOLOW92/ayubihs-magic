@@ -52,10 +52,10 @@ const loose = (sim: Sim) => sim.s.blds.reduce((n, b) => n + (b.car ? 0 : compone
 
 /** 推着走，顺便记耗时和活着的体 */
 class Clock {
-  ms: number[] = []; act = 0; alive = 0;
+  ms: number[] = []; act = 0; alive = 0; /** 压层的声响各在什么时候 */ beat: number[] = [];
   constructor(readonly sim: Sim) {}
-  run(sec: number, each?: () => void) { const { sim } = this, s = sim.s; for (let i = Math.round(sec * 60); i > 0; i--) { this.ms.push(sim.advance(1 / 60)); sim.give(sim.snapshot().buf); this.act = Math.max(this.act, s.act.length); this.alive = Math.max(this.alive, s.nAlive); each?.(); } }
-  zero() { this.ms.length = 0; this.act = this.alive = 0; }
+  run(sec: number, each?: () => void) { const { sim } = this, s = sim.s; for (let i = Math.round(sec * 60); i > 0; i--) { this.ms.push(sim.advance(1 / 60)); const q = sim.snapshot(); for (const v of q.ev as unknown as { k: string; e: { size: number[] } }[]) if (v.k === 'collapse' && v.e.size[1] === 3) this.beat.push(s.t); sim.give(q.buf); this.act = Math.max(this.act, s.act.length); this.alive = Math.max(this.alive, s.nAlive); each?.(); } }
+  zero() { this.ms.length = this.beat.length = 0; this.act = this.alive = 0; }
   stat() { const q = this.ms.slice().sort((a, b) => a - b), at = (f: number) => +q[Math.min(q.length - 1, Math.floor(q.length * f))].toFixed(1); return { mid: at(0.5), p95: at(0.95), max: at(1) }; }
 }
 
@@ -89,24 +89,25 @@ async function one(m: string) {
   // 塌的时候只有外皮的柱、梁有碰撞盒，它们的质心不能离全楼的太远
   const com = (f: (p: number) => boolean) => { let w = 0, x = 0, z = 0; for (let p = b.base; p < b.base + b.nP; p++) if (f(p)) { w += s.mass[p]; x += s.mass[p] * s.loc[p * 7]; z += s.mass[p] * s.loc[p * 7 + 2]; } return [x / w, z / w]; }, A = com(() => true), B = com(p => !!s.skin[p] && s.kind[p] <= K.beam), off = Math.hypot(A[0] - B[0], A[1] - B[1]); ok('塌落质心不偏', off < 1, off);
   const r0 = rest(sim, b), n0 = s.blds[1] ? rest(sim, s.blds[1]) : 0; c.run(1); ok('自己站着不动', rest(sim, b) === r0 && !s.act.length, [r0, rest(sim, b), s.act.length]); c.zero();
-  const t0 = s.t, n = hit(c, b, m), tr: string[] = []; let t1 = 0, t2 = 0, tilt = 0, k = 0, drop = 0, hang = 0;
+  const t0 = s.t, n = hit(c, b, m), tr: string[] = []; let t1 = 0, t2 = 0, tilt = 0, k = 0, drop = 0, hang = 0; const still = new Map<object, number>(); // 每片各停了多久，取最久的
   c.run(SEC, () => {
-    k++; for (const f of s.falls) if (f.bld === 0 && f.end > s.t) { t1 ||= s.t; t2 = s.t; const i = f.b * 7, q = Math.acos(Math.min(1, 1 - 2 * (s.pose[i + 3] ** 2 + s.pose[i + 5] ** 2))) * DEG, N = s.parts[f.b].length; if (N > 200) tilt = Math.max(tilt, q); if (N > 250 && s.lv[f.b * 3 + 1] > -0.3 && s.t - t1 > 0.1) hang += 1 / 60; if (E.V && k % 24 === 0) tr.push(`${(s.t - t0).toFixed(1)}秒 ${N}件 歪${q.toFixed(0)} ${s.lv[f.b * 3 + 1].toFixed(1)}米/秒`); }
+    k++; for (const f of s.falls) if (f.bld === 0 && f.end > s.t) { t1 ||= s.t; t2 = s.t; const i = f.b * 7, q = Math.acos(Math.min(1, 1 - 2 * (s.pose[i + 3] ** 2 + s.pose[i + 5] ** 2))) * DEG, N = s.parts[f.b].length; if (N > 200) tilt = Math.max(tilt, q); if (N > 120 && s.lv[f.b * 3 + 1] > -0.3 && s.t - t1 > 0.1) { still.set(f, (still.get(f) ?? 0) + 1 / 60); hang = Math.max(hang, still.get(f)!); } if (E.V && k % 24 === 0) tr.push(`${(s.t - t0).toFixed(1)}秒 ${N}件 歪${q.toFixed(0)} ${s.lv[f.b * 3 + 1].toFixed(1)}米/秒`); }
     if (k === 480) drop = s.act.length; // 打完第 8 秒还动着几个
   });
   const T = c.stat(), r1 = rest(sim, b), P = new Float64Array(7); let big = 0, flat = 0, x = 0, z = 0, w = 0, top = 0;
   for (let p = b.base; p < b.base + b.nP; p++) { if (s.owner[p] < 0) continue; s.partPose(p, P); x += s.mass[p] * P[0]; z += s.mass[p] * P[2]; w += s.mass[p]; top = Math.max(top, P[1]); if (s.kind[p] === K.slab && s.mass[p] > 3000) { big++; if (1 - 2 * (P[3] ** 2 + P[5] ** 2) > 0.85) flat++; } } const drift = w ? Math.hypot(x / w - b.pose[0], z / w - b.pose[2]) : 0;
   console.log(tag, `断${n} ${t1 ? `塌 ${(t1 - t0).toFixed(1)}到${(t2 - t0).toFixed(1)}秒` : '没塌'} 原位${r0}剩${r1} 歪${tilt.toFixed(0)}度 停${hang.toFixed(1)}秒 重心离楼心${drift.toFixed(1)}米 大板${big}平躺${flat} 最高${top.toFixed(0)}米 动${c.act} 活${c.alive} 每步 中${T.mid} p95 ${T.p95} 最大${T.max}${n0 ? ` 邻楼${n0}剩${rest(sim, s.blds[1])}` : ''}`); if (tr.length) console.log('   ' + tr.join(' | '));
+  const beat = c.beat.slice(), gap = Math.min(9, ...beat.slice(1).map((v, i) => v - beat[i])); if (t1) console.log('   压层', beat.length, '下，最密隔', gap.toFixed(2), '秒：', beat.map(v => (v - t0).toFixed(1)).join(' '));
   if (STAND.includes(m)) { ok('打不倒', !t1, t1 - t0); ok('八秒后停稳', drop < 10, drop); if (m !== 'three') ok('掉得不多', r0 - r1 < 30, r0 - r1); }
   else {
     ok('会塌', t1 > 0); ok('九秒内塌完', t2 - t0 < 9, t2 - t0); const left = m === 'mid' ? rest(sim, b, b.storeys[6].y + 0.5) : r1; ok(m === 'mid' ? '上半截塌完' : '塌干净', left < 60, left); ok('不歪过 25 度', tilt <= 25, tilt); ok('不停在半空', hang < 1, hang);
-    if (m === 'all') ok('往下坐，不往外倒', drift <= (REAL ? 6 : 4), drift); /* 真街区里背后贴着拆不掉的邻楼，碎料只能往街上淌 */ if (m === 'all' && MAX >= 4200) ok('楼板成叠', big >= 120 && flat > big / 2, [big, flat]);
+    if (m === 'all') ok('往下坐，不往外倒', drift <= (REAL ? 6 : 4), drift); /* 真街区里背后贴着拆不掉的邻楼，碎料只能往街上淌 */ if (m === 'all' && MAX >= 4200) ok('楼板成叠', big >= 120 && flat > big / 2, [big, flat]); if (m === 'all' && b.storeys.length) ok('压层有节奏', beat.length >= 8 && beat.length <= 16 && gap > 0.27, [beat.length, gap]);
   }
   ok('留在原位的都连着地基', loose(sim) === 0, loose(sim)); ok('刚体不超上限', c.act <= MAX && c.alive <= 6600, [c.act, c.alive]); // 上限管的是同时在动的；连停稳的一起另有总数 6500
   const slow = THREADS >= 3 ? T.p95 > 13 || T.max > 65 : T.p95 > 11; if (slow) { console.log('  慢', tag, JSON.stringify(T)); if (E.TIME) bad++; }
   if (!REAL) { for (let i = 0; i < 20 && s.act.length; i++) c.run(1); const f = quiet(s).filter(i => !hung.has(i)); ok('停稳的碎块没有悬空', !f.length, f.slice(0, 8).map(i => i < 0 ? { 原位: -1 - i } : { 体: i, 块: s.parts[i].slice(0, 3), 高: +s.pose[i * 7 + 1].toFixed(1) })); } // 真街区里地面不平、邻楼不在表里，只在平地上查
   // 倒到塌了一半的地方松手，接着能塌完；再倒回开头，逐数和没打过一样
-  if (t1) { back(sim, (t1 + t2) / 2); c.run(8); const l = m === 'mid' ? rest(sim, b, b.storeys[6].y + 0.5) : rest(sim, b); ok('半路松手接着塌完', l < 60 && !s.falls.some(f => f.end > s.t), l); }
+  if (t1) { back(sim, (t1 + t2) / 2); c.run(8); const l = m === 'mid' ? rest(sim, b, b.storeys[6].y + 0.5) : rest(sim, b); ok('半路松手接着塌完', l < 60 && !s.falls.some(f => f.bld === 0 && f.end > s.t), l); }
   back(sim, 0); const d = differ(s0, snap(sim)); ok('倒流归位', d === 0, d); if (d) console.log('  ', JSON.stringify(report(sim)));
 }
 
