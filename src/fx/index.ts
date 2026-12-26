@@ -158,9 +158,12 @@ export function create(ctx: Ctx): Fx {
       sp.mesh.onBeforeRender = sp.haze.onBeforeRender = (r, _s, _c, _g, m) => { const t = r.getRenderTarget(), w = t ? t.width : r.domElement.width, h = t ? t.height : r.domElement.height, v = sp.u.uRes.value; if (v.x !== w || v.y !== h) { v.set(w, h); (m as THREE.RawShaderMaterial).uniformsNeedUpdate = true; } };
       // 翘起的路面板要接着斑马线：路面材质编译时顺手记下它的标线贴图（只读，不改它的着色器）
       R.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (!m || m.name !== 'ground') return; const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f.call(m, s, r); const t = s.uniforms.uMark?.value as THREE.Texture | undefined; if (t) { cracks.u.uMark.value = t; cracks.u.uMarkOn.value = 1; } }; });
+      // 把场景里所有着色器交给显卡进程去编。真画的时候都画进缓冲，颜色空间是线性的；目标空着时编出来的是直接上屏的那一版，一个也用不上，第一帧又得停下来重编一遍
+      const issue = () => { const v = all.map(m => m.visible), at = R.renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); all.forEach(m => m.visible = true); R.renderer.setRenderTarget(rt); const made = [R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]; R.renderer.setRenderTarget(at); rt.dispose(); all.forEach((m, i) => m.visible = v[i]); return Promise.all(made).catch(() => 0); };
+      // 街区进了场景、占位的环境图也在，就先交一遍，和下载、解贴图叠着做：Windows 第一次来光编译就要十来秒，等贴图齐了再开始就是干等。贴图齐了再交一遍，编过的不会重编，只补还缺的
+      if (R.scene.environment && !ctx.params.has('x_late')) { void issue(); performance.mark('细 先交编译'); }
       try { await load(); performance.mark('细 特效贴图'); await baked; /* 环境图先就位再编译，不然同一个着色器编两遍 */ ready = true; } catch (e) { console.error('特效图集没加载成：' + e); ready = true; } listen(); rehearse();
-      const v = all.map(m => m.visible); all.forEach(m => m.visible = true); // 真画的时候都画进缓冲，颜色空间是线性的；目标空着时编出来的是直接上屏的那一版，一个也用不上，第一帧又得停下来重编一遍
-      const at = R.renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); R.renderer.setRenderTarget(rt); const made = [R.renderer.compileAsync(R.fxScene, R.camera), R.renderer.compileAsync(R.scene, R.camera)]; R.renderer.setRenderTarget(at); rt.dispose(); performance.mark('细 交编译'); await Promise.all(made).catch(() => 0); performance.mark('细 编完'); all.forEach((m, i) => m.visible = v[i]);
+      const made = issue(); performance.mark('细 交编译'); await made; performance.mark('细 编完');
     },
     spawn(kind, p) { if (!DEFS[kind]) return { set() {}, stop() {}, alive: false }; const dup = p.seed === undefined && (kind === 'fireball' || kind === 'lightningBolt' || kind === 'dustSurge') ? near(kind, kind === 'lightningBolt' && p.to ? p.to : p.pos, Math.max(p.radius * .4, .5), .06) : null; return handle(dup ?? make(kind, p)); },
     update() { E.now = ctx.time.now; if (!ctx.time.rewinding) flush(); },
