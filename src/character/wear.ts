@@ -47,7 +47,7 @@ export class Wear {
   reset() { this.cloth.reset(); }
   /** 骨架算好以后叫一次：写骨头矩阵，再摆不跟骨头走的那些。visY 画面上脚底的高度，kneel 单膝跪地几成；后三个给脸：准星朝向、俯仰、施法几成 */
   step(dt: number, clock: number, visY: number, kneel: number, aimY: number, aimP: number, busy: number) {
-    const low = this.ctx.quality?.level === 'low'; if (this.core) this.meshes.hair.geometry.setDrawRange(0, low ? this.core : Infinity);
+    const low = this.ctx.quality?.level === 'low'; this.cloth.low = low; if (this.core) this.meshes.hair.geometry.setDrawRange(0, low ? this.core : Infinity);
     this.rig.write(this.mats); if (!this.gal) this.slim(); this.hang(dt, clock, visY, kneel); if (!this.gal) this.creases(); this.face?.step(dt, clock, low, aimY, aimP, busy, (this.cloth as Dress).hairV);
   }
   // ---------------------------------------------------------------- 帽子、挡雨片、下摆
