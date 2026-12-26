@@ -5,12 +5,14 @@ import numpy as np
 D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or [f for f in sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json')) if f not in ('tower_a0', 'tower_b0', 'tower_c0')]  # 旧楼留着做退路，不查
 BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; TOWER = {'tower_a', 'tower_b', 'tower_c'}  # 三栋大楼：柱、剪力墙、楼板都能碎，单独有一套规则
 DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
+DUP = []  # 重名的网格：远处版叫“原型名_l”，原型自己要是也叫这个名，画出来就换成别人的形状
 def glb(f):
     r = open(f, 'rb').read(); jl = struct.unpack('<I', r[12:16])[0]; J = json.loads(r[20:20 + jl]); B = r[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8, 5120: np.int8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
     def a(i):
         x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]
         if v.get('byteStride') == 4 and x['componentType'] == 5120: return np.frombuffer(B, np.int8, x['count'] * 4, v['byteOffset']).reshape(-1, 4)[:, :3] / 127.
         return np.frombuffer(B, ty[x['componentType']], x['count'] * nc[x['type']], v['byteOffset']).reshape(-1, nc[x['type']])
+    ns = [m['name'] for m in J['meshes']]; DUP[:] = sorted({k for k in ns if ns.count(k) > 1})
     return {m['name']: ({k: a(i) for k, i in m['primitives'][0]['attributes'].items()}, a(m['primitives'][0]['indices']).reshape(-1, 3)) for m in J['meshes']}
 def rmat(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 def vol(P, I, L):
@@ -63,6 +65,7 @@ def looks(nm, J, G, E, W):
     return out
 for nm in names:
     J = json.load(open(f'{D}/{nm}.json')); G = glb(f'{D}/{J["glb"]}'); E, W = [], []; P, Q, K = J['protos'], J['pieces'], J['links']; n = len(Q); new = nm in TOWER
+    DUP and E.append(f'网格重名 {DUP}')
     for k in ('name', 'glb', 'size', 'protos', 'pieces', 'links'):
         if k not in J: E.append('缺字段 ' + k)
     for m, (a, I) in G.items():

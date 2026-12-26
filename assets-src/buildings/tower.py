@@ -116,10 +116,10 @@ def stairs(name, hh):
 for q, hh in (('0', H1), ('', H)):
     shear('core_d' + q, lx, hh, ((SX0 + SW / 2 - cx_, .9, 0), (LX - cx_, 1., 1))); shear('core_x' + q, lx, hh); shear('core_m' + q, SD, hh, out=ROUGH); stairs('stair' + q, hh)
     if abs(lx - lz) > .005: shear('core_z' + q, lz, hh)
-A.proto('stair_l', 'stair', 'steel', landing(SW - .02, LAND - .01, 0, rail='-z', posts=0), 1., 'box', 1, mass=130)
+A.proto('landing', 'stair', 'steel', landing(SW - .02, LAND - .01, 0, rail='-z', posts=0), 1., 'box', 1, mass=130)
 for f in range(n):
     q = '0' if f == 0 else ''; z_ = ('core_z' if abs(lx - lz) > .005 else 'core_x') + q; A.put('core_d' + q, (cx_, F[f], hz1), 0, f); A.put('core_x' + q, (cx_, F[f], hz0), 180, f); A.put(z_, (hx0, F[f], cz_), -90, f); A.put(z_, (hx1, F[f], cz_), 90, f); A.put('core_m' + q, (mx + TW / 2, F[f], hmz), 90, f)
-    if f < n - 1: A.put('stair' + q, (SX0, F[f], hz1 - TW), 0, 100 + f); A.put('stair_l', (SX0 + .01, F[f] + SH_(f) / 2, hz0 + TW + LAND - .01), 0, 100 + f); A.lamps.append(((SX0 + SW / 2, F[f + 1] - .24, hz1 - TW - .56), .5))  # 顶层上面是满铺的屋面，没有梯段
+    if f < n - 1: A.put('stair' + q, (SX0, F[f], hz1 - TW), 0, 100 + f); A.put('landing', (SX0 + .01, F[f] + SH_(f) / 2, hz0 + TW + LAND - .01), 0, 100 + f); A.lamps.append(((SX0 + SW / 2, F[f + 1] - .24, hz1 - TW - .56), .5))  # 顶层上面是满铺的屋面，没有梯段
 cw_ = min(1.9, SW - .3) / 2; cab = dict(lay=PANEL, bev=0, seed=sd(0)); A.proto('lift', 'prop', 'steel', [box(-cw_, cw_, 0, .08, -1.8, 0, IFLOOR, 0, {'-y': GALV}, seed=sd(6)), box(-cw_, cw_, 2.3, 2.42, -1.8, 0, GALV, 0, {'-y': S(None, .5, BLANK, [0, 0, 1, 1])}), box(-cw_, cw_, .08, 2.3, -1.8, -1.76, **cab, faces={'-z': GALV})] + [box(s_ * cw_, s_ * (cw_ - .04), .08, 2.3, -1.76, 0, **cab, faces={'+x' if s_ > 0 else '-x': GALV}) for s_ in (-1, 1)] + [tube([(-cw_ + .1, .9, -1.7), (cw_ - .1, .9, -1.7)], .02, 5, CAR, sd(2))], .8, 'box', 3, mass=650, bend=10); A.put('lift', (LX, F[0], hz1 - TW - .04), 0, 100)
 
 # ================= 侧墙、背墙、临街屋子的后墙 =================
@@ -318,7 +318,7 @@ BW_ = {'吧': ('bw_w', [box(-hw, hw, 0, 2.75, 0, .05, WOOD, 0, seed=sd(4)).split
       '桌': ('bw_b', [box(-hw, hw, 0, 2.75, 0, .06, BRICK, 0, seed=sd(5)).split('x', [-hw / 3, hw / 3]).split('y', [1., 2.]), box(-hw, hw, 0, .95, .06, .09, WOOD, 0, seed=sd(7)).split('x', [0]), card([(-.9, 1.25, .075), (-.25, 1.25, .075), (-.25, 2.45, .075), (-.9, 2.45, .075)], S('p_menu', .14)), card([(.5, 1.35, .075), (1.05, 1.35, .075), (1.05, 2.4, .075), (.5, 2.4, .075)], S('p_travel', .14))]),
       '衣': ('bw_s', [box(-hw, hw, 0, 2.6, 0, .03, WOOD, 0, seed=sd(6)).split('x', [0]).split('y', [1.3])] + [box(-hw, hw, y, y + .03, .03, .38, WOOD, 0, seed=sd(6)) for y in (.1, .52, .94, 1.36, 1.78, 2.2)] + [box(x - .015, x + .015, .1, 2.23, .03, .38, WOOD, 0, seed=sd(6)) for x in np.linspace(-hw, hw, 5)] + [k for y in (.13, .55, .97, 1.39, 1.81) for a, b in zip(np.linspace(-hw, hw, 5)[:-1], np.linspace(-hw, hw, 5)[1:]) for k in folded(a + .06, b - .04, y, .06, .34)][::2] + [box(-hw, hw, 2.42, 2.46, .03, .30, PAINT, 0, {'-y': S(None, .7, BLANK, [0, 0, 1, .2])}, seed=sd(0))])}
 BW_['店'] = ('bw_c', [box(-hw, hw, 0, 2.8, 0, .04, PANEL, 0, seed=sd(0)).split('x', [-hw / 3, hw / 3]).split('y', [1.4])] + [box(-hw, hw, y, y + h_, .04, .046, PLASTIC, 0, seed=sd(c_)) for y, h_, c_ in ((2.42, .07, 6), (2.50, .07, 0), (2.58, .07, 3))] + [card([(x, 1.2, .045), (x + .4, 1.2, .045), (x + .4, 2.0, .045), (x, 2.0, .045)], S(q, .2)) for x, q in ((-hw + .08, 'p_job'), (hw - .5, 'p_recycle'))]); BW_['橱'] = BW_['衣']; BW_['沙'] = BW_['桌']
-for k in set(v[0] for v in BW_.values()): c_ = next(v[1] for v in BW_.values() if v[0] == k); A.proto(k, 'prop', 'wood', slim(c_, .4, ('-y',)), .5, 'box', 4, mass=190)
+for k in dict.fromkeys(v[0] for v in BW_.values()): c_ = next(v[1] for v in BW_.values() if v[0] == k); A.proto(k, 'prop', 'wood', slim(c_, .4, ('-y',)), .5, 'box', 4, mass=190)
 LM = {'吧': 1.3, '桌': 1.3, '店': 1.7, '衣': 1.6, '橱': 1.5, '厅': 1.2, '沙': 1.1, '仓': .5, '办公': 1.2, '空': .5}
 def deck(f, use, rng=R_):
     """一层的吊顶、家具。use 每一间给一种用途"""
