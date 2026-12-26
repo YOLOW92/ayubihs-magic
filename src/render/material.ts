@@ -7,7 +7,7 @@
 //   伤痕按噪声阈值长出来，所以数值从 0 平滑推到 1 就是"蔓延"的动画，倒流时推回去即可。
 // 【种子】floor(seed*8) 选 layers.json 里该层 palette 的第几个底色，桶内小数 (fract(seed*8)-0.5) 决定贴图错位；整面墙想让砖缝对齐就都用桶中心 (i+.5)/8。
 // 【自发光】贴图颜色 × 底色 × color.b × 供电。1 = 灯箱；室内墙面烘好的灯光 0.05 到 0.35。
-// 【玻璃】cityMaterial('glass') 也是不透明绘制（便宜、能进反射）：层号 29 = 看进去有假室内，按世界坐标分间；其他层号 = 普通深色玻璃（车窗用）。
+// 【玻璃】cityMaterial('glass') 也是不透明绘制（便宜、能进反射）：层号 29 = 从外面看进去有假室内，按世界坐标分间，从屋里往外看是透的（看背面，见 cThru）；其他层号 = 普通深色玻璃（车窗用）。
 // 【窗后分间跟着楼走】知道构件原位的模块（破坏）在 begin_vertex 后面写一句 vShift=原位中心-batchingMatrix[3].xyz; 楼往下坐时窗里的屋子就不会滑，默认 0。
 // 【坍塌断电】收到 collapse 事件后，附近构件上烘的灯光和窗里的灯自己闪几下灭掉（vDead）。
 // 【自己的 MeshStandardMaterial】自动带格子灯、天穹遮蔽、贴花以外的全部光照；如果你自己写了 onBeforeCompile，在里面先调一次 patchStandard(shader)。
@@ -101,7 +101,11 @@ if(uDeadN>0){ vec4 q4=vec4(position,1.);
 #elif defined(USE_INSTANCING)
  q4=vec4(instanceMatrix[3].xyz,1.);
 #endif
- vec3 q=(modelMatrix*q4).xyz; for(int i=0;i<uDeadN;i++){ vec4 d=uDead[i]; float a=uNow-d.w; if(a>0.&&distance(q.xz,d.xy)<d.z&&(q.y>1.6||vScar.b+vScar.r>.05)) vDead=min(vDead,a>.7?0.:step(.45+a*.5,fract(sin(floor(uNow*17.)*12.9898+floor(q.x*.4)*7.1+floor(q.y*.31)*3.3)*43758.5453))*.8); } }
+ vec3 q=(modelMatrix*q4).xyz; float hi=0.;
+#if defined(USE_BATCHING)||defined(USE_INSTANCING)
+ hi=step(6.,q.y)*6.; // 楼往下坐时上半截歪出去、墙角的窗离楼心远，圈往外放一点，不然掉着掉着又亮了
+#endif
+ for(int i=0;i<uDeadN;i++){ vec4 d=uDead[i]; float a=uNow-d.w; if(a>0.&&distance(q.xz,d.xy)<d.z+hi&&(q.y>1.6||position.y>2.6||vScar.b+vScar.r>.05)) vDead=min(vDead,a>.7?0.:step(.45+a*.5,fract(sin(floor(uNow*17.)*12.9898+floor(q.x*.4)*7.1+floor(q.y*.31)*3.3)*43758.5453))*.8); } }
 `;
 const FRAG_PARS = /* glsl */`
 #include <common>
@@ -115,7 +119,7 @@ flat in vec3 vPal;
 #endif
 flat in float vDead; flat in vec3 vShift;
 uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform int uDecN; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam; uniform float uReflK;
-vec3 cN,cE; float cReact=0.; float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
+vec3 cN,cE; float cReact=0., cThru=0., cBack=0.; /* 从屋里看窗：能透多少；1 + 玻璃上盖住多少，0 = 不是背面 */ float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
 // 近处才看得到的水珠：xy 法线偏移，z 覆盖
 vec3 drops(vec2 p, float dens){ vec2 i=floor(p); vec3 h=h33(vec3(i,7.)); vec2 d=fract(p)-.5-(h.xy-.5)*.5; float r=.09+.25*h.z*h.z, l=length(d*vec2(1.,.85))/r, m=step(1.-dens,fract(h.z*17.))*smoothstep(1.,.72,l); return vec3(d/r*m,m); }
 mat3 frameOf(vec3 p, vec3 N, vec2 uv){ vec3 a=dFdx(p),b=dFdy(p); vec2 c=dFdx(uv),d=dFdy(uv); vec3 q1=cross(b,N),q0=cross(N,a); vec3 T=q1*c.x+q0*d.x, B=q1*c.y+q0*d.y; float m=max(dot(T,T),dot(B,B)); float s=m==0.?0.:inversesqrt(m); return mat3(T*s,B*s,N); }
@@ -151,12 +155,20 @@ void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3
 /** fx2=1：霜先从接缝和棱边长（特效模块的 frostAt） */
 const FX2 = flag('fx2');
 const DECALS_ON = !FX2 ? DECALS : DECALS.replace('void decals(', FROST_AT + 'void decals(').replace('smoothstep(1.-age,1.13-age,m.r+(z0.b-.5)*.22+(z1.r-.5)*.10)*f, rim=', 'smoothstep(1.-age,1.24-age,m.r*.62+.16+(z0.b-.5)*.30+(z1.r-.5)*.16+frostAt(gn,nw,al))*f, rim=').replace('float cv=s*mix(mix(.64,.97,th),mix(.26,.94,th),fl);', 'th=mix(th,clamp(th*1.25-.42+.60*frostAt(gn,nw,al)+.10,0.,1.),fl); float cv=s*mix(mix(.52,.97,th),mix(.08,.93,th*sqrt(th)),fl); ro=mix(ro,.10,s*fl*(1.-th)); if(fl>.5&&px<.0075){ float k=fern(M*.62,px*2.4)*smoothstep(.0075,.004,px)*s; cv=min(.96,cv+k*.55*(1.-th*.6)); th=min(1.,th+k*.45); nw=normalize(nw+T*(k-.4)*.18*s); } /* 近处看得见冻住的水长出来的枝晶 */');
+/** 面的法线（视空间）。几何没有 normal 属性、或材质开了 flatShading 时，three 按平面着色编，不声明 vNormal：照它的办法用位置的偏导算，本来就朝着镜头，不用再按正反面翻 */
+const GEO_N = /* glsl */`
+#ifdef FLAT_SHADED
+#define GEO_N normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))
+#else
+#define GEO_N normalize(vNormal)
+#endif
+`;
 const SURF = /* glsl */`
 #ifdef OFF_ALL
  gl_FragColor=vec4(.1); return;
 #endif
-vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_FrontFacing?1.:-1.; vec3 gV=normalize(vNormal)
-#ifdef DOUBLE_SIDED
+vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_FrontFacing?1.:-1.; vec3 gV=GEO_N
+#if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
  *fD
 #endif
 ; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.;
@@ -211,11 +223,12 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
 }
 `;
 const GLASS = /* glsl */`
-vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normalize(vNormal); if(dot(gV,vViewPosition)<0.) gV=-gV; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
+#define SEE_THRU
+vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=GEO_N; if(dot(gV,vViewPosition)<0.) gV=-gV; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.; cF0=.05; cAO=vC.r; cSpecAO=vC.r;
 {
- int li=int(vLS.x); float pw=powerAt(wP); vec3 T=normalize(vec3(-gW.z,0.,gW.x)+vec3(1e-5,0.,0.)); vec4 n1=texture(tNoise,vM*vec2(.9,.12)+vLS.y*3.), n0=texture(tNoise,vec2(dot(wP,T),wP.y)*.013+vLS.y);
+ int li=int(vLS.x); bool bk=li==29&&!gl_FrontFacing; float pw=powerAt(wP); vec3 T=normalize(vec3(-gW.z,0.,gW.x)+vec3(1e-5,0.,0.)); vec4 n1=texture(tNoise,vM*vec2(.9,.12)+vLS.y*3.), n0=texture(tNoise,vec2(dot(wP,T),wP.y)*.013+vLS.y);
  vec3 tint=vec3(.012,.016,.017); float F0w=1.; vec3 inside=vec3(0.);
- if(li==29&&abs(gW.y)<.5){
+ if(li==29&&!bk&&abs(gW.y)<.5){
   // 分间：有构件中心就按中心归房间，同一块玻璃里不会出现隔墙；一层店面三格连成一大间，后墙贴图镜像接续
   vec3 wR=wP+vShift, pc=vPiece.w>.5?vPiece.xyz:wR; float s=dot(wR,T), y=wR.y-.15, yc=pc.y-.15; float fl=yc<3.8?0.:1.+floor((yc-3.8)/3.2), y0=fl<.5?0.:3.8+(fl-1.)*3.2, Hh=fl<.5?3.8:3.2; float side=floor(dot(pc,gW)*.2+.5), nt=fl<.5?3.:1., Wd=4.2*nt; float sh=h21(vec2(fl,side))*Wd; float rm=floor((dot(pc,T)+sh)/Wd), ux=clamp((s+sh)/Wd-rm,.004,.996);
   vec3 rnd=h33(vec3(rm,fl,side+3.)); vec3 rd=vec3(-dot(Vw,T),-Vw.y,dot(Vw,gW)); rd.z=max(rd.z,.06); // 房间坐标：x 沿墙，y 上，z 往里
@@ -236,6 +249,8 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; vec3 gV=normali
  vec3 wob=(h33(vec3(floor(vM*.5),vLS.y*91.))-.5)*.008+(n0.rgb-.5)*.012; float smear=smoothstep(.55,.9,n1.r)*vC.a; vec3 nw=normalize(gW+wob+(n1.gbr-.5)*.03*smear); cR=mix(.045,.16,smear); if(dist<8.&&vC.a>.3&&uPass<.5){ vec3 d=drops(vM*88.,.5)+drops(vM*47.+1.3,.28); d*=smoothstep(8.,4.,dist); nw=normalize(nw+(T*d.x-vec3(0.,1.,0.)*d.y)*.5); inside*=1.+d.y*.9; } cN=normalize((viewMatrix*vec4(nw,0.)).xyz); float dg=vC.g*.5;
  float ch=vScar.r,fs=vScar.g,du=vScar.b; vec4 n3=texture(tNoise,vM*.6+vLS.y); float cov=clamp(du*1.2*n3.r+fs*(.4+.8*n3.b)+ch*n3.g*1.3,0.,1.); vec3 cc=(vec3(.36,.33,.30)*du+vec3(.75,.84,.92)*fs+vec3(.015)*ch)/max(du+fs+ch,1e-3);
  diffuseColor.rgb=mix(tint+dg*.03,cc,cov); cR=mix(cR,.75,cov); cE=inside*(1.-cov)*(1.-.35*pow(1.-max(dot(Vw,gW),0.),4.)); cF0=mix(cF0,.04,cov);
+ // 站在屋里看窗（29 层的背面）：近处直接看得见街，和旁边打破了的那扇是同一片景；斜看才有反光，落了灰、霜、焦的地方不透。二十来米外（从破口看到对面那排窗、从窗框缝里漏出来的一线）收成普通深色玻璃，免得漏天光
+ if(bk&&uPass<.5){ cBack=1.+cov; cThru=1.-clamp(max(0.,.85*pow(1.-max(dot(Vw,gW),0.),5.)-.05)+smoothstep(.12,.55,cov)+smoothstep(16.,24.,dist),0.,1.); cF0=min(.35,cF0/max(1.-cThru,.15)); }
  // 车窗（31 层、COLOR_0.b = 透过率）：抖动透明，看得见座椅和方向盘；斜着看、脏了才不透。噪点交给 TAA 抹平，反射按留下的比例补回来
  if(li==31&&vC.b>.02){ if(uPass>.5) discard; /* 倒影里不画，店里的灯才照得进湿地 */ float op=clamp((vC.b>.9?max(0.,.85*pow(1.-max(dot(Vw,gW),0.),5.)-.05)/* 店面大玻璃：正着看全透，斜看才有反光，省得一片网点 */:(1.-vC.b)+.85*pow(1.-max(dot(Vw,gW),0.),3.))+smoothstep(.12,.55,cov),0.,1.); if(ign(gl_FragCoord.xy+uFrame*5.588)>op) discard; cF0=min(.35,cF0/op); }
 }
@@ -246,7 +261,10 @@ if(uDecN>0&&uPass<.5){ float w=1.,ro=cR; vec3 em=vec3(0.), al=diffuseColor.rgb, 
 #ifdef CITY_GLASS
  if(vPiece.w>.5){ vec3 q=wP-vPiece.xyz; decPc=vec2(clamp(length(q-gW*dot(q,gW)-vec3(0.,q.y,0.))/.95,0.,1.),clamp(abs(q.y)/.66,0.,1.)); }
 #endif
- decals(wP,gW,length(vViewPosition)*.0011,al,ro,nw,w,em); float cv=min(1.,(1.-w)*1.3); if(cv>.004){ diffuseColor.rgb=al; cR=ro; cE=cE*(1.-cv*.97)+em; cF0=mix(cF0,.04,cv); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); } }
+ decals(wP,cBack>0.?-gW:gW/* 从屋里看，盖在外面那一面上 */,length(vViewPosition)*.0011,al,ro,nw,w,em); float cv=min(1.,(1.-w)*1.3); if(cv>.004){ diffuseColor.rgb=al; cR=ro; cE=cE*(1.-cv*.97)+em; cF0=mix(cF0,.04,cv); cThru*=1.-cv; if(cBack>0.) cBack=max(cBack,1.+cv); cN=normalize((viewMatrix*vec4(nw,0.)).xyz); } }
+#ifdef SEE_THRU
+ if(cThru>0.&&ign(gl_FragCoord.xy+uFrame*5.588)>=1.-cThru) discard; if(cBack>1.3) cN=-cN; /* 放在贴花后面，外面结的霜、糊的焦在屋里也挡光，而且是外头的光透进来照亮的。街区自己的窗没有这一段，照样能提前剔除 */
+#endif
 `;
 const AFTER = /* glsl */`
 { float sv=skyVis(wP,transformNormalByInverseViewMatrix(normal,viewMatrix))*(1.+uFlash.w*1.1); reflectedLight.indirectDiffuse*=sv*cAO; reflectedLight.indirectSpecular*=mix(sv,1.,cRef)*cSpecAO; }
@@ -263,7 +281,7 @@ function patchCity(s: Shader, glass: boolean) {
   Object.assign(s.uniforms, U);
   s.vertexShader = s.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <color_pars_vertex>', '').replace('#include <color_vertex>', VERT_COL).replace('#include <project_vertex>', VERT_LATE); if (dbg) s.fragmentShader = `#define DBG ${DBG[dbg] ?? 'vec3(1.)'}\n` + s.fragmentShader; if (glass) { s.vertexShader = '#define CITY_GLASS\n' + s.vertexShader; s.fragmentShader = '#define CITY_GLASS\n' + s.fragmentShader; }
   s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_PARS.replace('uniform vec4 uLay[32];', `const vec4 uLay[32]=vec4[32](${U.uLay.value.map(v => `vec4(${v.toArray().map(x => x.toFixed(5)).join(',')})`).join(',')});`) /* 层表写死进着色器：每换一次材质少传 32 个 vec4 */ + DECALS_ON).replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '')
-    .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <map_fragment>', glass ? GLASS : SURF).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
+    .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS).replace('#include <map_fragment>', GEO_N + (glass ? GLASS : SURF)).replace('#include <roughnessmap_fragment>', (glass ? GLASSDEC : '') + 'float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cMet;')
     .replace('#include <normal_fragment_maps>', 'normal=cN;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=cE;')
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${glass ? 'material.specularColor=vec3(cF0); material.specularColorBlended=vec3(cF0);' : ''}`).replace('#include <lights_fragment_begin>', `${glass ? GLASS_LIGHTS : LIGHTS_BEGIN}\n${CLUSTER}`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${glass ? 'float cRef=0.;' : REFL}`)
     .replace('#include <aomap_fragment>', AFTER)

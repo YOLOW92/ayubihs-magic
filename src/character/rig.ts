@@ -1,7 +1,7 @@
 // 骨架：动作采样和混合、正向运动学、两节反解。位置都相对角色脚底点（世界轴向）。
 import { qmul, qmulInv, qrot, qnlerp, qarc, qbasis, smooth, type F32 } from './qmath';
 
-export interface ModelJson { bones: string[]; parents: number[]; bindPos: number[][]; bindRot: number[][]; hoodPivot: number[]; yokePivot: number[]; sole: number; skirt: { cols: number; rows: number[]; nodes: number[][][][] }; meshes: Record<string, { attr: Record<string, { off: number; n: number; size: number; type: string; norm: boolean }> }> }
+export interface ModelJson { bones: string[]; parents: number[]; bindPos: number[][]; bindRot: number[][]; hoodPivot: number[]; yokePivot: number[]; sole: number; skirt: { cols: number; rows: number[]; nodes: number[][][][]; /** 有它就是新主角：每列前 split 行是裙子，后面是头发 */ split?: number }; /** 新主角：左右眼球中心（绑定姿势），转眼珠用 */ eyes?: number[][]; /** 新主角：贴图文件名，键见 wear.ts 的 GAL，null = 没有这张 */ tex?: Record<string, string | null>; meshes: Record<string, { /** 头发内层有几个三角，排在最前面，低画质只画这些 */ core?: number; attr: Record<string, { off: number; n: number; size: number; type: string; norm: boolean }> }> }
 export interface ClipsJson { bones: string[]; ankle: number; toeh: number; clips: Record<string, { off: number; n: number; dur: number; speed: number; loop: boolean; con?: { L: [number, number]; R: [number, number] } }> }
 /** con：左右脚 [支撑中点相位, 支撑半宽] */
 export interface Clip { n: number; dur: number; speed: number; loop: boolean; root: F32; q: Int16Array; con: number[] }
@@ -13,9 +13,9 @@ export const newPose = (): Pose => new Float32Array(3 + CORE * 4);
 export class Rig {
   readonly nB: number; readonly par: number[]; readonly id: Record<string, number> = {}; readonly core: number[];
   readonly off: F32; readonly bp: F32; readonly br: F32; readonly L: F32; readonly G: F32; readonly P: F32; readonly len: F32; readonly clips: Record<string, Clip> = {};
-  readonly ankle: number; readonly toeh: number; private t = new Float32Array(32);
+  readonly ankle: number; readonly toeh: number; /** 新主角的身材 */ readonly gal: boolean; private t = new Float32Array(32);
   constructor(m: ModelJson, c: ClipsJson, bin: ArrayBuffer) {
-    const n = this.nB = m.parents.length; this.par = m.parents; m.bones.forEach((b, i) => { this.id[b] = i; }); this.core = c.bones.map(b => this.id[b]); this.ankle = c.ankle; this.toeh = c.toeh;
+    const n = this.nB = m.parents.length; this.gal = !!m.skirt.split; this.par = m.parents; m.bones.forEach((b, i) => { this.id[b] = i; }); this.core = c.bones.map(b => this.id[b]); this.ankle = c.ankle; this.toeh = c.toeh;
     this.bp = new Float32Array(m.bindPos.flat()); this.br = new Float32Array(m.bindRot.flat()); this.off = new Float32Array(n * 3); this.len = new Float32Array(n); this.L = new Float32Array(n * 4); this.G = new Float32Array(n * 4); this.P = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { this.L[i * 4 + 3] = 1; const p = this.par[i]; if (p < 0) continue; const q = this.t; q[0] = -this.br[p * 4]; q[1] = -this.br[p * 4 + 1]; q[2] = -this.br[p * 4 + 2]; q[3] = this.br[p * 4 + 3]; qrot(this.off, i * 3, q, 0, this.bp[i * 3] - this.bp[p * 3], this.bp[i * 3 + 1] - this.bp[p * 3 + 1], this.bp[i * 3 + 2] - this.bp[p * 3 + 2]); this.len[i] = Math.hypot(this.off[i * 3], this.off[i * 3 + 1], this.off[i * 3 + 2]); }
     for (const [k, v] of Object.entries(c.clips)) this.clips[k] = { n: v.n, dur: v.dur, speed: v.speed, loop: v.loop, root: new Float32Array(bin, v.off, v.n * 3), q: new Int16Array(bin, v.off + v.n * 12, v.n * CORE * 4), con: v.con ? [v.con.L, v.con.R].flatMap(([a, b]) => [(a + b) / 2, (b - a) / 2]) : [] };

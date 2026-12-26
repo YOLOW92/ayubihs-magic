@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Ctx, Lights, V3 } from '../core/contracts';
 import { U, GRID, CELL, MAXL, OCOLS, OROWS, lightData, lightPack, gridData, lightTex, lightTex2, gridTex } from './shared';
 
-interface L { pos: V3; intensity: number; color: V3; range: number; birth: number; duration: number; end: number; curve: ((a: number) => number) | null; shadow: boolean; dir: V3 | null; cos: number; cur: number; key: number; /** 光源半径（米），高光按它放宽 */ size: number; sl: number; /** 在数据贴图里的号，和上次排格子时的位置 */ gi: number; gx: number; gz: number; gk: number; ready: boolean; /** 光晕看不看得见（隔着楼就淡掉） */ gv: number; gt: number; stop(): void }
+interface L { pos: V3; intensity: number; color: V3; range: number; birth: number; duration: number; end: number; curve: ((a: number) => number) | null; shadow: boolean; keep: boolean; dir: V3 | null; cos: number; cur: number; key: number; /** 光源半径（米），高光按它放宽 */ size: number; sl: number; /** 在数据贴图里的号，和上次排格子时的位置 */ gi: number; gx: number; gz: number; gk: number; ready: boolean; /** 光晕看不看得见（隔着楼就淡掉） */ gv: number; gt: number; stop(): void }
 interface F { birth: number; duration: number; amount: number; dir: V3; /** 雷柱钻进云里的地方，云从那儿亮起来 */ top: V3 | null }
 /** 闪完眼睛那一黑（0..1，最后一步压曝光用），和这一刻最亮那道雷的云顶 */
 export const blink = { /** 正在闪（含中间那几下黑）：太阳的投影这段时间只转过去、转回来各重画一次，不跟着每一下闪来回换 */ live: false, dark: 0, seen: null as V3 | null };
@@ -50,7 +50,7 @@ function put(l: L, i: number, grid: Uint8Array, W: Float32Array, h: boolean, hot
     const b0 = z * CELL - pz, b1 = pz - (z + 1) * CELL, dz = b0 > 0 ? b0 : b1 > 0 ? b1 : 0, zz = dz * dz; if (zz > rr) continue; let c = (z * GRID + x0) * 8 - 8, g = (z * GRID + x0) * 16 - 16;
     for (let x = x0; x <= x1; x++) {
       c += 8; g += 16; const a0 = x * CELL - px, a1 = px - (x + 1) * CELL, dx = a0 > 0 ? a0 : a1 > 0 ? a1 : 0, d2 = dx * dx + zz; if (d2 > rr) continue;
-      const w = k / (d2 + 4) * (1 - d2 * ir), W0 = W[c]; if (w < .02 && !h || w < W0 * (hot || W0 > HOT ? burst : cut) || W[c + 7] >= w) continue; let s = 0; while (W[c + s] >= w) s++;
+      let w = k / (d2 + 4) * (1 - d2 * ir); const W0 = W[c]; if (l.keep) w = Math.max(w, W[c + 7] * 1.001 + 1e-6); /* 再弱也占一个位子 */ else if (w < .02 && !h || w < W0 * (hot || W0 > HOT ? burst : cut) || W[c + 7] >= w) continue; let s = 0; while (W[c + s] >= w) s++;
       for (let t = 7; t > s; t--) { W[c + t] = W[c + t - 1]; grid[g + t] = grid[g + t - 1]; } W[c + s] = w; grid[g + s] = i;
       if (hot && s === 0) for (let t = 7; t > 0 && (t >= cap || W[c + t] < w * burst); t--) { grid[g + t] = 255; W[c + t] = 0; }
     }
@@ -87,7 +87,7 @@ export function create(ctx: Ctx): Lights {
     name: 'lights', list, cfg /* 测试台用 */,
     flash(o) {
       const dir = o.dir ? (() => { const n = Math.hypot(...o.dir!) || 1; return o.dir!.map(v => v / n) as V3; })() : null, inf = o.duration === Infinity, size = dir ? .2 : inf ? Math.min(4, Math.max(.12, o.range * .09)) : Math.min(3, Math.cbrt(o.intensity) / 8);
-      const l: L = { pos: o.pos, intensity: o.intensity, color: o.color, range: Math.min(191.25, Math.ceil(o.range / .75) * .75) /* 贴图里按 0.75 米一档存，两边要一致 */, birth: T.now, duration: o.duration, end: Infinity, curve: o.curve ?? null, shadow: !!o.shadow, dir, cos: Math.cos(o.angle ?? .5), cur: o.intensity, key: NaN, size, sl: -1, gi: -1, gx: 0, gz: 0, gk: 0, ready: false, gv: 1, gt: 1, stop() { l.end = Math.min(l.end, T.now); } };
+      const l: L = { pos: o.pos, intensity: o.intensity, color: o.color, range: Math.min(191.25, Math.ceil(o.range / .75) * .75) /* 贴图里按 0.75 米一档存，两边要一致 */, birth: T.now, duration: o.duration, end: Infinity, curve: o.curve ?? null, shadow: !!o.shadow, keep: !!o.keep, dir, cos: Math.cos(o.angle ?? .5), cur: o.intensity, key: NaN, size, sl: -1, gi: -1, gx: 0, gz: 0, gk: 0, ready: false, gv: 1, gt: 1, stop() { l.end = Math.min(l.end, T.now); } };
       if (list.length >= 400) { let w = 0; for (let i = 1; i < list.length; i++) if (list[i].cur < list[w].cur) w = i; drop(w); }
       list.push(l); return l;
     },

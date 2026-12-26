@@ -81,6 +81,8 @@ export interface Destruction extends System {
   bodyPose?(id: number, pos: THREE.Vector3, quat: THREE.Quaternion): boolean;
   /** 楼（spawn 编号）上某处的构件还在不在原位，local 是资产本地坐标。楼上的招牌灯、射灯据此熄灭 */
   standing?(id: number, local: V3): boolean;
+  /** 射线打到的那一件（kind 是 piece 时的 id）现在还在原位吗 */
+  resting?(part: number): boolean;
   /** spawn 编号 id 的第 k 件（先是 json 的 pieces，再接各件的碎块）现在的位姿：out 写位置 3、四元数 4、缩放 1。看不见时返回 false。电线挂点、散开的人偶跟着件走 */
   partPose?(id: number, k: number, out: Float64Array): boolean;
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null;
@@ -90,6 +92,7 @@ export interface Destruction extends System {
   /** 半径内的动体中心，供特效取用 */
   nearbyBodies(pos: V3, radius: number, max: number): { pos: V3; vel: V3; size: number; mat: MatKind }[];
   settled(): boolean;
+  /** 有大楼正在整块往下坐：俯视图里没有它，它自己的天光按原来站着时算 */ sinking?(): boolean;
   reset(): void;
   /** 可以倒流的秒数 */
   readonly rewindDepth: number;
@@ -106,6 +109,8 @@ export interface Destruction extends System {
   /** 真实路面高度（人行道、放坡）。y[iz*nx+ix] * scale 是米，格点在 (x0+ix*step, z0+iz*step)。不调用就是 y=0 平地。街区模块 init 时调一次 */
   setGround?(g: { x0: number; z0: number; step: number; nx: number; nz: number; y: Int16Array | Float32Array; scale: number }): void;
   /** 不可破坏的静态盒子（远处的楼、护壁）。物理、射线、角色都会撞到 */
+  /** 地面上后来隆起来的（陨石坑的土圈）和立着的石头：只管角色脚下、射线、特效的高度，不进刚体。rise 返回比 g 高出几米 */
+  setRise?(o: { rise(x: number, z: number, g: number): number; rocks(x: number, z: number, r: number): { p: Float64Array; h: Float32Array }[] }): void;
   addStatic?(boxes: { pos: V3; half: V3; yaw?: number; mat?: MatKind }[]): void;
 }
 
@@ -120,7 +125,7 @@ export interface Fx extends System { spawn(kind: FxKind, p: FxParams): FxHandle 
 
 /** 动态光池：总数固定，满了挤掉最弱的。curve(age 秒) 返回 0..1，倒流时同样按年龄求值 */
 export interface Lights extends System {
-  flash(o: { pos: V3; color: V3; intensity: number; range: number; duration: number; curve?: (age: number) => number; shadow?: boolean; /** 聚光：照射方向和半角（弧度），不给就是点光 */ dir?: V3; angle?: number }): { pos: V3; intensity: number; stop(): void };
+  flash(o: { pos: V3; color: V3; intensity: number; range: number; duration: number; curve?: (age: number) => number; shadow?: boolean; /** 每格只留最亮的八盏，这盏再弱也留着（屋里照主角的那盏，不能被墙外的招牌灯挤掉） */ keep?: boolean; /** 聚光：照射方向和半角（弧度），不给就是点光 */ dir?: V3; angle?: number }): { pos: V3; intensity: number; stop(): void };
   /** 全屏瞬时照亮（落雷）。amount 1 = 街道接近全白 */
   skyFlash(amount: number, duration: number, dir?: V3, /** 雷柱钻进云里的那一点：云底从那儿亮起来 */ top?: V3): void;
 }
@@ -197,6 +202,8 @@ export interface BuildingAsset {
     chunks: { mesh: string; pos: V3; half: V3; mass: number }[];
     /** 远处用的低面数网格名（可选，约原来的 15%），层号、颜色、包围盒和 mesh 一致，25 米外换上去看不出来 */
     lod?: string;
+    /** 主角、镜头、准星用的小盒子（可选，中心和半尺寸各三个数）：有门洞的墙拆成门垛门楣，楼梯一级一个。没有就用 half 那个外框；物理线程不看这个 */
+    solid?: number[][];
   }>;
   pieces: { p: string; t: V3; q?: Q4; floor: number; anchored?: boolean }[];
   /** 连接：[构件a, 构件b, 强度]。塌落由它和 anchored 决定 */

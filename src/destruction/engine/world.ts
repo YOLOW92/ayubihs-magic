@@ -48,6 +48,7 @@ class EventQueue {
   drainContactForceEvents(cb: (e: EventQueue['e']) => void) { const n = this.w ? this.w.reports() : 0; for (let k = 0; k < n; k++) { this.i = k * 6; cb(this.e); } }
 }
 const ONE = { numContacts: () => 1 };
+/** 引擎 info(18) 起各项丢掉的个数，次序照 world.h 的 L_ */ const FULL = ['接触片 # 片（一步最多 32768）', '候选对 # 个（一步最多 131072）', '体 # 个（最多 16383）', '形状 # 个（最多 49152）', '凸包 # 个变成了盒子（最多 768 种）', '绳 # 根（最多 128）'];
 /** 同一个池子一次只能有一个世界：新建就把旧的清掉（重来时本来就是这样用的） */
 class World {
   x: Api; f: Float32Array; private i: Int32Array; io: number; pp: number; vp: number; private B: (Body | null)[] = []; private C: (Collider | null)[] = []; private J: Joint[] = []; private dl = new Int32Array(16384); private dn = 0; private df = new Uint8Array(16384); private nb = 0; private nc = 0; private live = false; declare pool: Pool;
@@ -61,11 +62,12 @@ class World {
   removeRigidBody(b: Body) { if (this.B[b.handle] !== b) return; for (let k = this.J.length - 1; k >= 0; k--) if (this.J[k].a === b.handle || this.J[k].b === b.handle) this.cut(this.J[k]); for (const c of b.shapes) { this.C[c.handle] = null; this.nc--; } b.shapes.length = 0; this.B[b.handle] = null; this.x.dropBody(b.handle); this.nb--; }
   createImpulseJoint(d: ReturnType<typeof JointData.rope>, a: Body, b: Body, _: boolean) { const f = this.f, o = this.io; f[o] = d.a.x; f[o + 1] = d.a.y; f[o + 2] = d.a.z; f[o + 4] = d.b.x; f[o + 5] = d.b.y; f[o + 6] = d.b.z; const j = new Joint(this.x.rope(a.handle, b.handle, d.L), a.handle, b.handle); if (j.handle < 0) j.live = false; else this.J.push(j); return j; }
   private cut(j: Joint) { if (!j.live) return; j.live = false; this.J.splice(this.J.indexOf(j), 1); this.x.dropRope(j.handle); } removeImpulseJoint(j: Joint, _: boolean) { this.cut(j); }
-  step(q: EventQueue) { q.w = this; let n = 0; const { dl, i, io } = this; for (let k = 0; k < this.dn; k++) { const b = dl[k]; this.df[b] = 0; if (this.B[b]?.bodyType() === 0) i[io + n++] = b; } this.dn = 0; if (n) this.x.setVel(n); this.x.step(this.timestep); this.live = true; }
+  step(q: EventQueue) { q.w = this; let n = 0; const { dl, i, io } = this; for (let k = 0; k < this.dn; k++) { const b = dl[k]; this.df[b] = 0; if (this.B[b]?.bodyType() === 0) i[io + n++] = b; } this.dn = 0; if (n) this.x.setVel(n); this.x.step(this.timestep); this.live = true; if (!this.told && this.x.info(6)) this.tell(); }
+  /** 装不下只喊一次，写明这时候各丢了多少；后来一共丢了多少看 phys_over */ private told = false; private tell() { this.told = true; console.warn('物理：装不下，丢了' + FULL.map((s, k) => [this.x.info(18 + k), s] as const).filter(q => q[0]).map(q => q[1].replace('#', String(q[0]))).join('、') + '。这一局不再提醒，总数看 phys_over'); }
   reports() { if (!this.live) return 0; const n = this.x.reports(), m = n * 6; if (m > this.rf.length) { this.rf = new Float32Array(m * 2); this.ri = new Int32Array(this.rf.buffer); } const { ri, i, io } = this; for (let k = 0; k < m; k++) ri[k] = i[io + k]; return n; }
   contactPairsWith(c: Collider, cb: (o: Collider) => void) { if (!this.live) return; const n = this.x.touching(c.handle); if (n > this.tl.length) this.tl = new Int32Array(n * 2); const { tl, i, io } = this; for (let k = 0; k < n; k++) tl[k] = i[io + k]; for (let k = 0; k < n; k++) { const o = this.C[tl[k]]; if (o) cb(o); } }
   contactPair(_a: Collider, _b: Collider, cb: (m: typeof ONE, flip: boolean) => void) { cb(ONE, false); }
-  /** 装不下丢掉的次数（正常一直是 0）、接触点、在用线程 */ info(o: Record<string, number>) { const x = this.x; o.phys_over = x.info(6); o.contacts = x.info(2); o.threads = x.info(17); }
+  /** 装不下丢掉的个数（正常一直是 0）、接触点、在用线程 */ info(o: Record<string, number>) { const x = this.x; o.phys_over = x.info(6); o.contacts = x.info(2); o.threads = x.info(17); }
   free() { this.live = false; this.x.reset(); }
 }
 /** 给 Sim 用的“模块” */

@@ -6,6 +6,8 @@ import { mulberry } from '../core/bus';
 import { Ring } from '../fx/ribbon';
 import { patchStandard } from '../render';
 import { U } from '../render/shared';
+import { Slabs } from './slabs';
+import { addRise } from './pit';
 
 /** 照抄 src/fx/ribbon.ts 里 Cracks.open 主缝取随机数的次序，裂口走到哪、伤害和石块就在哪。那边改次序或步长时这里要跟着改，对不上只是石块和缝错开 */
 export function route(a: V3, b: V3, seed: number): [number, number][] {
@@ -43,11 +45,15 @@ export class Rift {
   diffuseColor.rgb = mix(side, face, top); rRo = mix(.93, rRo, top); }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rRo;'); };
     this.mesh = new THREE.Mesh(g, m); this.mesh.name = 'spell.rift'; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.visible = false; this.mesh.layers.set(2); this.mesh.userData.reflect = false;
     for (const [k, M] of [['customDepthMaterial', THREE.MeshDepthMaterial], ['customDistanceMaterial', THREE.MeshDistanceMaterial]] as const) { const q = new M(); q.onBeforeCompile = s => { s.uniforms.uNow = this.u.uNow; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PARS}`).replace('#include <begin_vertex>', BODY + ' vec3 qr0 = qr;'); }; q.customProgramCacheKey = () => 'spell-rift-' + k; this.mesh[k] = q; }
-    ctx.render.scene.add(this.mesh); ctx.bus.on('rewind', e => { if (!e.active) this.ring.purge(ctx.time.now); }); ctx.bus.on('reset', () => this.ring.purge(-1e8));
+    ctx.render.scene.add(this.mesh); addRise(ctx, this.slabs); ctx.bus.on('rewind', e => { if (!e.active) this.ring.purge(ctx.time.now); }); ctx.bus.on('reset', () => this.ring.purge(-1e8));
   }
-  private put(x: number, y: number, z: number, birth: number, yaw: number, lean: number, tilt: number, lift: number, a: number, b: number, h: number, seed: number, over: number) { this.v.set([x, y, z, 0, yaw, lean, tilt, lift, a, b, h, seed, over, 0, 0, 0]); this.ring.push(this.v, birth, birth + 1e6, this.ctx.time.now); if (this.used < this.ring.n) { this.used++; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.used; } }
+  readonly slabs: Slabs = new Slabs(this.ring.arr, 760, () => this.ctx.time.now);
+  private put(x: number, y: number, z: number, birth: number, yaw: number, lean: number, tilt: number, lift: number, a: number, b: number, h: number, seed: number, over: number) { this.v.set([x, y, z, 0, yaw, lean, tilt, lift, a, b, h, seed, over, 0, 0, 0]); this.slabs.set(this.ring.push(this.v, birth, birth + 1e6, this.ctx.time.now), this.v); if (this.used < this.ring.n) { this.used++; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.used; } }
   /** 第 i 段路两侧的石块。w 裂口半宽，k 力度 */
   heave(pt: [number, number][], i: number, birth: number, w: number, k: number, ground: (x: number, z: number) => number) {
+    this.slabs.off = true; try { this.lift(pt, i, birth, w, k, ground); } finally { this.slabs.off = false; } // 摆新的时候不算旧的，不然连着裂几次会越摞越高
+  }
+  private lift(pt: [number, number][], i: number, birth: number, w: number, k: number, ground: (x: number, z: number) => number) {
     const R = this.ctx.rand, p = pt[i], n = pt[Math.min(pt.length - 1, i + 1)], o = pt[Math.max(0, i - 1)], al = Math.atan2(n[1] - o[1], n[0] - o[0]), end = Math.min(1, (pt.length - 1 - i) / 6, (i + 1.5) / 3), hi = Math.sin(i * .37 + pt[0][0]) > 0 ? 1 : -1;
     for (const s of [-1, 1]) {
       const nx = -Math.sin(al) * s, nz = Math.cos(al) * s, G = (d: number, sh: number): V3 => { const x = p[0] + nx * d + Math.cos(al) * sh, z = p[1] + nz * d + Math.sin(al) * sh; return [x, ground(x, z), z]; };

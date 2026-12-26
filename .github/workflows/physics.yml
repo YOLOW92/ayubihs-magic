@@ -1,0 +1,20 @@
+# Tests the hand-written physics engine: thread counts give bit-identical results, slopes, stacks, spin, fast shots, full tables,
+# and that both committed .wasm files are what the C++ source compiles to.
+name: Physics check
+on:
+  push: { branches: [main], paths: ['lab/physics/custom/src/**', 'lab/physics/custom/compile.sh', 'lab/physics/custom/test.*', 'src/destruction/engine/**', 'src/destruction/test/host.ts', 'tools/bundle.mjs', '.github/workflows/physics.yml'] }
+  pull_request: { paths: ['lab/physics/custom/src/**', 'lab/physics/custom/compile.sh', 'lab/physics/custom/test.*', 'src/destruction/engine/**', 'src/destruction/test/host.ts', 'tools/bundle.mjs', '.github/workflows/physics.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-24.04 # its clang 18.1.3 is the one the committed .wasm files were built with
+    timeout-minutes: 10
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: sudo apt-get update -q && sudo apt-get install -y -q clang-18 lld-18
+      - run: CLANG=clang-18 NEED_CLANG=1 lab/physics/custom/test.sh

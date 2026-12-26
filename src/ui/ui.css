@@ -24,6 +24,7 @@
 /* 通栏压暗，不用椭圆：落雷整屏发白时，椭圆会露出一块灰斑 */
 #ui .bar::before { content: ''; position: absolute; left: 50%; width: 100vw; margin-left: -50vw; bottom: 0; height: 230px; background: linear-gradient(0deg, rgba(4, 7, 10, .74) 0%, rgba(4, 7, 10, .58) 28%, rgba(4, 7, 10, .3) 58%, rgba(4, 7, 10, .09) 82%, rgba(4, 7, 10, 0) 100%); will-change: transform; } #ui .bar > * { position: relative; }
 #ui .bar.on { opacity: 1; visibility: visible; transition: opacity .16s; }
+#ui .bar .now { transition: opacity .25s; } #ui .bar.cast .now { opacity: 0; }
 .bar .now { margin-bottom: 16px !important; } .bar .now b { font-weight: 500; font-size: 20px; letter-spacing: .14em; margin-right: 14px; } .bar .now span { font-size: 14px; opacity: .82; }
 .cells { display: inline-flex; gap: 14px; will-change: transform; }
 .cells i { position: relative; width: 46px; height: 58px; font-style: normal; opacity: .58; contain: strict; }

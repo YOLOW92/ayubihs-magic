@@ -11,10 +11,10 @@ export { hitData }; export const hitTex = decalTex;
 export const DENTS = 64; export const dentData = new Float32Array(DENTS * 16), dentTex = new THREE.DataTexture(dentData, 4, DENTS, THREE.RGBAFormat, THREE.FloatType); dentTex.needsUpdate = true;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 const VERT = /* glsl */`
-flat out vec4 vScar0; flat out vec4 vHit; out vec3 vRest; out vec3 vLoc; flat out vec4 vBox; uniform highp sampler2D tInst, tDents; uniform float uNow; uniform vec4 uSwayA[4], uSwayB[4];
+flat out vec4 vScar0; flat out vec4 vHit; out vec3 vRest; out vec3 vLoc; flat out vec4 vBox; flat out float vRide; uniform highp sampler2D tInst, tDents; uniform float uNow; uniform vec4 uSwayA[4], uSwayB[4];
 vec4 instAt(int s,int k){ int w=textureSize(tInst,0).x/4; return texelFetch(tInst,ivec2((s%w)*4+k,s/w),0); }
 `, VMAIN = /* glsl */`
-{ int s=int(getIndirectIndex(gl_DrawID)); vec4 a=instAt(s,0), q=instAt(s,1); vHit=instAt(s,2); vBox=instAt(s,3); vLoc=position; float dent=vBox.w; vec3 dp=vBox.xyz; if(dent>0.) vBox=vec4(0.); bool solo=vBox.x==0.; if(vBox.x<0.) vBox=vec4(0.); vBox.w=a.w<1e8?smoothstep(0.,.5,uNow-a.w):0.; if(!solo&&distance(a.xyz,batchingMatrix[3].xyz)<.02) vBox.w=0.; /* 只是停了电、还在原位的件（大楼整层灭灯）不算砸烂 */ vRest=position+2.*cross(q.xyz,cross(q.xyz,position)+q.w*position)+a.xyz;
+{ int s=int(getIndirectIndex(gl_DrawID)); vec4 a=instAt(s,0), q=instAt(s,1); vHit=instAt(s,2); vBox=instAt(s,3); vRide=q.w<0.?1.:0.; vLoc=position; float dent=vBox.w; vec3 dp=vBox.xyz; if(dent>0.) vBox=vec4(0.); bool solo=vBox.x==0.; if(vBox.x<0.) vBox=vec4(0.); vBox.w=a.w<1e8?smoothstep(0.,.5,uNow-a.w):0.; if(!solo&&distance(a.xyz,batchingMatrix[3].xyz)<.02) vBox.w=0.; /* 只是停了电、还在原位的件（大楼整层灭灯）不算砸烂 */ vRest=position+2.*cross(q.xyz,cross(q.xyz,position)+q.w*position)+a.xyz;
   if(dent>0.){ // 车被砸瘪：挨砸的那几点附近的面朝车身中间塌进去，边上皱起来
    // dp.x 是这辆车在坑表里的行号，dp.y 有几个坑；每个坑：原位坐标加深度
    vec3 c=a.xyz, sum=vec3(0.); if(dent>1.5) c.y+=.55; for(int k=0;k<4;k++){ if(k>=int(dp.y+.5)) break; vec4 D=texelFetch(tDents,ivec2(k,int(dp.x)),0); vec3 u=normalize(c-D.xyz+vec3(0.,-.01,0.)); float d=length((vRest-D.xyz)*(1.-.35*abs(u))), f=max(0.,1.-d/(.95+.8*D.w)); f=f*f*(3.-2.*f); float w=sin(vRest.x*9.1+vRest.z*5.3)*sin(vRest.z*8.3-vRest.y*7.7), low=smoothstep(.12,.55,vRest.y-(c.y-.62));
@@ -30,7 +30,7 @@ vec4 instAt(int s,int k){ int w=textureSize(tInst,0).x/4; return texelFetch(tIns
 #endif
 }
 `, FRAG = /* glsl */`
-in vec3 vRest; flat in vec4 vHit;
+in vec3 vRest; flat in vec4 vHit; flat in float vRide; // vRide：跟着整栋往下坐的件（view.ts 的 riding）
 vec4 scarHere(){
  vec4 s=vScar0; if(vHit.x<0.) return s; vec3 n=texture(tNoise,vRest.xz*.13+vRest.y*vec2(.07,.11)).rgb*.55+texture(tNoise,vRest.zy*.41+vRest.x*vec2(.31,.17)).gbr*.45;
  for(int k=0;k<4;k++){ int id=int(vHit[k]); if(id<0) break; vec4 a=texelFetch(tDecals,ivec2(id,3),0), b=texelFetch(tDecals,ivec2(id,4),0), c=texelFetch(tDecals,ivec2(id,5),0); float age=uNow-c.x; if(age<=0.) continue;
@@ -68,6 +68,8 @@ void wreck(int li, float fr, vec3 gW, vec3 P, inout vec3 al, inout vec3 nw, inou
   grains(P.xz*6.5+a1.rg*.8,.46+.28*ds,px*6.5,up,al,nw); grains(P.xz*19.+a1.gb*.6,.40+.42*ds,px*19.,up,al,nw); }
 }
 `;
+/** 头顶有多少天光是查俯视图得来的，只认高度：整栋往下坐时屋面低于图上的高度、歪过来的外墙站到了檐口底下，都会突然发黑。跟着大块走的件按它原来的位置、楼还站着时的图查 */
+const SKY0 = 'skyVis(wP,', SKY1 = 'skyVisAt(vRide,vRide>.5?vRest:wP,';
 const ROOM = /* glsl */`
 uniform vec4 uRoomA[6], uRoomB[6]; uniform int uRoomN;
 // 还立着、还有电的楼里面：掉下来的碎块、断口本来没有烘好的灯光，会黑成剪影，这里补上一点屋里的散射光。靠外墙两米内渐弱
@@ -88,7 +90,7 @@ export function wrap(base: THREE.Material, lamp: boolean): { mat: THREE.Material
     base.onBeforeCompile(s, r); const sh = s as unknown as Shader; s.uniforms.tInst = u; s.uniforms.tDents = { value: dentTex }; s.uniforms.uSwayA = { value: swayA }; s.uniforms.uSwayB = { value: swayB }; const V0 = 'flat out vec4 vScar;', F0 = 'flat in vec4 vScar;', okV = sh.vertexShader.includes(V0) && sh.vertexShader.includes('#include <begin_vertex>'), okF = sh.fragmentShader.includes(F0) && /void main\(\)\s*\{/.test(sh.fragmentShader) && sh.fragmentShader.includes('sampler2D') && sh.fragmentShader.includes('tNoise');
     if (!okV || !okF) { console.warn('破坏：城市材质的写法变了，伤痕渐变没接上'); return; }
     let v = sh.vertexShader.replace(V0, 'vec4 vScar;' + (ruinOn ? RUINV : '') + VERT.replace('uniform float uNow;', sh.vertexShader.includes('uniform float uNow') ? '' : 'uniform float uNow;')); if (lamp) v = '#define DESTR_LAMP\n' + v; if (/out vec3 vShift;/.test(v)) v = '#define DESTR_SHIFT\n' + v; sh.vertexShader = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n vScar0=vScar;\n${ruinOn ? vmain(VMAIN) : VMAIN}`);
-    sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();'); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, (ruinOn ? RUIN : WRECK) + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uDetail = detail; s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }
+    sh.fragmentShader = sh.fragmentShader.replace(F0, 'flat in vec4 vScar0; vec4 vScar;').replace(/void main\(\)\s*\{/, FRAG + (lamp ? ROOM : '') + 'void main() {\n vScar=scarHere();').replaceAll(SKY0, SKY1); if (lamp) { const S0 = ' // 伤痕\n', M0 = 'void main() {'; if (sh.fragmentShader.includes(S0)) sh.fragmentShader = sh.fragmentShader.replace(S0, ' wreck(li,fr,gW,wP,al,nw,ro,cE,cMet);\n' + S0).replace(M0, (ruinOn ? RUIN : WRECK) + M0); else { console.warn('破坏：城市材质的写法变了，断口和裂纹没接上'); } s.uniforms.uDetail = detail; s.uniforms.uRoomA = { value: rooms.A }; s.uniforms.uRoomB = { value: rooms.B }; s.uniforms.uRoomN = rooms.n; const E0 = 'totalEmissiveRadiance=cE;'; if (sh.fragmentShader.includes(E0)) sh.fragmentShader = sh.fragmentShader.replace(E0, 'totalEmissiveRadiance=cE+diffuseColor.rgb*(inRoom(wP)*(1.-min(vC.b*5.,1.))*powerAt(wP));'); else console.warn('破坏：城市材质的写法变了，屋里的散射光没接上'); }
   }; m.customProgramCacheKey = () => base.customProgramCacheKey() + '-destr' + (ruinOn ? '-ruin' : ''); return { mat: m, use(t) { u.value = t; } };
 }
 /** 碎石堆的面：在城市材质上把"一片起伏的泥"改成一颗颗石头。每颗有自己的明暗和朝向，缝里发黑 */

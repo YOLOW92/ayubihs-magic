@@ -13,7 +13,8 @@ export const REST = -1, HIDDEN = -2;
 export const SINGLE = 1 << 20;
 /** 每个活动体在快照里占几个数：体号、位置 3、四元数 4、缩放（淡出用） */
 export const STRIDE = 9;
-export const MAX_BODIES = 16384;
+/** 体号一共几个。死掉的号要等历史过去（约一分钟）才能再用，九个法术轮着放一分钟要用掉两万多个，所以比同时活着的多得多。引擎里的刚体另有自己的号（上限 16384，活着的才占），和这个无关；关键帧里按 16 位存，不能超过 65535 */
+export const MAX_BODIES = 32768;
 /** 网址没写 phys= 时用哪个物理：new 是自写解算器（engine/），old 是 Rapier，留着当退路 */ export const PHYS: 'old' | 'new' = 'new';
 
 export interface ProtoDef {
@@ -42,7 +43,7 @@ export type Cmd =
 export type ToWorker =
   | { k: 'init'; maxBodies: number; seed: number; /** 打印特别慢的步 */ log?: boolean; /** 楼层破坏那一套（fx2=1） */ ruin?: boolean; /** 用自写解算器（网址 phys=new） */ fast?: boolean; /** 指定几条线程，测试用；0 是按机器定 */ threads?: number }
   | { k: 'frame'; now: number; rewinding: boolean; det: boolean; cmds: Cmd[]; eye: V3; /** 镜头朝向 */ look?: V3 }
-  | { k: 'sync'; id: number }
+  | { k: 'sync'; id: number } | { /** 要那盘记带（tape.ts） */ k: 'tape' } | { k: 'replay'; text: string }
   | { k: 'warm'; def: AssetDef } | { k: 'hurry' } | { k: 'drill'; on: boolean }
   | { k: 'buf'; b: ArrayBuffer };
 
@@ -60,4 +61,4 @@ export interface Snap {
   /** 成对：[块号, 磨损 0..1]，fx2 才有 */ wear?: number[]; /** 拉着断板的钢筋，每根 12 个数（ruin/sim.ts），变了才带 */ rope?: number[];
   stats: Record<string, number>; /** 按时刻表走着的整件：成对 [件号, 体号] */ drv?: number[];
 }
-export type FromWorker = Snap | { k: 'ready'; /** 用的哪个引擎、几条线程 */ phys: string } | { k: 'warm'; per: number; ms: number } | { k: 'sync'; id: number } | { k: 'error'; msg: string };
+export type FromWorker = Snap | { k: 'ready'; /** 用的哪个引擎、几条线程 */ phys: string } | { k: 'warm'; per: number; ms: number } | { k: 'sync'; id: number } | { k: 'tape'; text: string } | { k: 'error'; msg: string };

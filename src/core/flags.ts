@@ -8,3 +8,5 @@ export const params = new URLSearchParams(typeof location === 'undefined' ? '' :
 const low = params.has('q') ? params.get('q') === 'low' : !params.has('test') && saved.q === 'low';
 if (typeof location !== 'undefined') for (const k of PARTS) if (!params.has(k)) params.set(k, low && k !== 'music' ? '0' : '1');
 export const on = (k: typeof PARTS[number]) => params.get(k) === '1';
+/** 主角缺省是粉色短发、衬衫、百褶裙那位；网址写 gal=0 换回穿雨衣的人，她的模型读不出来时也退回雨衣 */
+export const gal = params.get('gal') !== '0';

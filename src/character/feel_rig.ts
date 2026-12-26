@@ -6,9 +6,12 @@ import { BI } from './act';
 const MIRROR = [0, 1, 2, 3, 4, 5, 14, 15, 16, 17, 18, 19, 20, 21, 6, 7, 8, 9, 10, 11, 12, 13];
 /** 会碰地的部位离骨头中心多厚（米，连衣服）。真模型量过，雨衣后背和挡雨片比动捕清理时用的（feel.py 的 FAT）厚三四厘米。最后一个是头顶 */
 const FAT: [number, number][] = [[BI.hips, .15], [BI.spine2, .155], [BI.chest, .16], [BI.neck, .11], [BI.head, .115], [BI.uparmL, .09], [BI.uparmR, .09], [BI.loarmL, .07], [BI.loarmR, .07], [BI.handL, .025], [BI.handR, .025], [BI.calfL, .062], [BI.calfR, .062], [BI.toeL, .035], [BI.toeR, .035], [BI.footL, .055], [BI.footR, .055]];
+/** 新主角只穿衬衫，薄一圈。头顶另算 */
+const THIN: [number, number][] = [[BI.hips, .115], [BI.spine2, .115], [BI.chest, .125], [BI.neck, .08], [BI.head, .09], [BI.uparmL, .055], [BI.uparmR, .055], [BI.loarmL, .045], [BI.loarmR, .045], [BI.handL, .025], [BI.handR, .025], [BI.calfL, .055], [BI.calfR, .055], [BI.toeL, .035], [BI.toeR, .035], [BI.footL, .055], [BI.footR, .055]];
 export class Mini {
   readonly G = new Float32Array(CORE * 4); readonly P = new Float32Array(CORE * 3); private par: number[]; private off = new Float32Array(CORE * 3); private len = new Float32Array(CORE); private t = new Float32Array(48); private m = new Float32Array(3 + CORE * 4);
-  constructor(rig: Rig) { const at = new Map(rig.core.map((b, i) => [b, i])); this.par = rig.core.map(b => { const p = rig.par[b]; return p < 0 ? -1 : at.get(p)!; }); rig.core.forEach((b, i) => { for (let k = 0; k < 3; k++) this.off[i * 3 + k] = i ? rig.off[b * 3 + k] : 0; this.len[i] = Math.hypot(this.off[i * 3], this.off[i * 3 + 1], this.off[i * 3 + 2]); }); }
+  /** 新主角的身材 */ readonly gal: boolean;
+  constructor(rig: Rig) { this.gal = rig.gal; const at = new Map(rig.core.map((b, i) => [b, i])); this.par = rig.core.map(b => { const p = rig.par[b]; return p < 0 ? -1 : at.get(p)!; }); rig.core.forEach((b, i) => { for (let k = 0; k < 3; k++) this.off[i * 3 + k] = i ? rig.off[b * 3 + k] : 0; this.len[i] = Math.hypot(this.off[i * 3], this.off[i * 3 + 1], this.off[i * 3 + 2]); }); }
   /** 正向运动学。h 朝向；结果相对角色脚底点、世界轴向 */
   fk(p: Pose, h: number) { const { G, P, t, off, par } = this, c = Math.cos(h), s = Math.sin(h); t[0] = t[2] = 0; t[1] = Math.sin(h / 2); t[3] = Math.cos(h / 2); qmul(G, 0, t, 0, p, 3); P[0] = p[0] * c + p[2] * s; P[1] = p[1]; P[2] = -p[0] * s + p[2] * c; for (let i = 1; i < CORE; i++) { const a = par[i]; qmul(G, i * 4, G, a * 4, p, 3 + i * 4); qrot(P, i * 3, G, a * 4, off[i * 3], off[i * 3 + 1], off[i * 3 + 2]); for (let k = 0; k < 3; k++) P[i * 3 + k] += P[a * 3 + k]; } }
   private set(p: Pose, i: number) { qmulInv(p, 3 + i * 4, this.G, this.par[i] * 4, this.G, i * 4); }
@@ -29,7 +32,7 @@ export class Mini {
   /** 左右镜像 */
   mirror(p: Pose) { const m = this.m; m.set(p); p[0] = -m[0]; for (let i = 0; i < CORE; i++) { const a = 3 + i * 4, b = 3 + MIRROR[i] * 4; p[a] = m[b]; p[a + 1] = -m[b + 1]; p[a + 2] = -m[b + 2]; p[a + 3] = m[b + 3]; } }
   /** 身体最低的地方离地多高（扣掉各部位的厚度）。先调 fk；g(x,z) 是相对脚底点的地面高度 */
-  low(g0: number, gx: number, gz: number) { const { P, G, t } = this; let m = 9; for (let i = 0; i < FAT.length; i++) { const b = FAT[i][0] * 3, y = P[b + 1] - FAT[i][1] - (g0 + P[b] * gx + P[b + 2] * gz); if (y < m) m = y; } for (let h = 0; h < 2; h++) { const b = h ? BI.handR : BI.handL; qrot(t, 0, G, b * 4, h ? -.13 : .13, 0, 0); const y = P[b * 3 + 1] + t[1] - .012 - (g0 + (P[b * 3] + t[0]) * gx + (P[b * 3 + 2] + t[2]) * gz); if (y < m) m = y; /* 指尖 */ } qrot(t, 0, G, BI.head * 4, 0, .13, .01); const y = P[BI.head * 3 + 1] + t[1] - .10 - (g0 + (P[BI.head * 3] + t[0]) * gx + (P[BI.head * 3 + 2] + t[2]) * gz); return y < m ? y : m; }
+  low(g0: number, gx: number, gz: number) { const { P, G, t, gal } = this, F = gal ? THIN : FAT; let m = 9; for (let i = 0; i < F.length; i++) { const b = F[i][0] * 3, y = P[b + 1] - F[i][1] - (g0 + P[b] * gx + P[b + 2] * gz); if (y < m) m = y; } for (let h = 0; h < 2; h++) { const b = h ? BI.handR : BI.handL; qrot(t, 0, G, b * 4, h ? -.13 : .13, 0, 0); const y = P[b * 3 + 1] + t[1] - .012 - (g0 + (P[b * 3] + t[0]) * gx + (P[b * 3 + 2] + t[2]) * gz); if (y < m) m = y; /* 指尖 */ } qrot(t, 0, G, BI.head * 4, 0, gal ? .055 : .13, .01); const y = P[BI.head * 3 + 1] + t[1] - (gal ? .09 : .10) - (g0 + (P[BI.head * 3] + t[0]) * gx + (P[BI.head * 3 + 2] + t[2]) * gz); return y < m ? y : m; }
   /** 胸口朝哪（世界方向的 y：1 仰面 -1 趴着）、右侧朝上多少 */
   chestUp() { const { t, G } = this; qrot(t, 0, G, BI.chest * 4, 0, 0, 1); return t[1]; }
   rightUp() { const { t, G } = this; qrot(t, 0, G, BI.chest * 4, -1, 0, 0); return t[1]; }

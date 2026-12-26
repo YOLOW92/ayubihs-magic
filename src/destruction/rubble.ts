@@ -5,7 +5,7 @@ import type { Ctx } from '../core/contracts';
 import { Heap } from './sim/heap';
 import { pileMaterial } from './skin';
 
-const N = 32, C = 0.5, POOL = 44, SIDE = N * C;
+const N = 32, C = 0.5, POOL = 80, SIDE = N * C;
 /** 世界坐标上的固定噪声：同一处每次都长一样 */
 const h2 = (i: number, j: number) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
 const noise = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b); return (h2(i, j) * (1 - s) + h2(i + 1, j) * s) * (1 - t) + (h2(i, j + 1) * (1 - s) + h2(i + 1, j + 1) * s) * t; };

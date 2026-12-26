@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BuildingAsset } from '../core/contracts';
 import { KINDS, MATS, type AssetDef } from './defs';
 import { testBuilding, testCar } from './testAsset';
-import { edges, on as ruinOn, swap } from './ruin/load';
+import { cut, edges, on as ruinOn, swap } from './ruin/load';
 import { bitsAsset, isBits } from './ruin/bits';
 import { CITY, heads, sumOf, type Shape } from '../load/heads';
 import { cellsOf, type Cells } from '../load/cells';
@@ -19,6 +19,7 @@ export function loadAsset(name: string, packed = false): Promise<Loaded> { const
 async function read(name: string, packed: boolean): Promise<Loaded> {
   // 做过断口的楼另有一份包（名字加 ~r），断口、断茬、鼓柱子的形状都在里面；geo 里只放名字，view 按名字分位置
   const H = packed ? await heads() : null, h = H && ((ruinOn && H.assets[name + '~r']) || H.assets[name]);
+  if (H && h && ruinOn && !h.edge && cut(name)) console.warn(`${name}: 载入包里没有它的断口（打包时对不上或没做），用普通碎块`);
   if (H && h) { const def = toDef(h.json, undefined, h.hull), cells = cellsOf(h.json, def), f = H.files[h.geo]; if (sumOf(cells.floors) === h.sum) { if (h.edge) edges.set(name, h.edge); return { json: h.json, def, geo: new Map(h.edge ? Object.keys(f.shapes).map(n => [n, { packed: n } as unknown as THREE.BufferGeometry]) : []), pack: { url: CITY + h.geo, nv: f.nv, ni: f.ni, shapes: f.shapes, balls: h.cells, cells } }; } console.warn(`${name}: 分层办法和打包时不一样了，照旧读 GLB。重新跑一次打包`); }
   let made: { asset: BuildingAsset; meshes: Map<string, THREE.BufferGeometry> } | null = name === 'testbuilding' ? testBuilding() : name === 'testcar' ? testCar() : isBits(name) ? await bitsAsset() : null;
   if (!made) {
@@ -30,7 +31,7 @@ async function read(name: string, packed: boolean): Promise<Loaded> {
   }
   const { asset, meshes } = made, geo = new Map<string, THREE.BufferGeometry>(), get = (n: string) => meshes.get(n) ?? meshes.get(THREE.PropertyBinding.sanitizeNodeName(n));
   for (const p of Object.values(asset.protos)) for (const n of [p.mesh, ...(p.lod && get(p.lod) ? [p.lod] : []), ...p.chunks.map(c => c.mesh)]) { if (geo.has(n)) continue; const g = get(n); if (!g) { console.warn(`${asset.name}: GLB 里没有网格 ${n}`); geo.set(n, normalize(new THREE.BoxGeometry(...(p.half.map(h => h * 2) as [number, number, number])))); } else geo.set(n, normalize(g)); }
-  await swap(asset.name, geo); return { json: asset, def: toDef(asset, geo), geo };
+  await swap(asset.name, geo, asset); return { json: asset, def: toDef(asset, geo), geo };
 }
 
 /** GLB 里按名字取的几何 */

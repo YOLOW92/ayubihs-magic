@@ -31,8 +31,8 @@ export function planted(c: Take, foot: 0 | 1, sec: number) { const p = c.plant[f
 /** 每一小步都更新的只读输入。角度是弧度，heading 0 = 朝 +Z；yaw 是镜头（身体朝准星 = yaw + π） */
 export interface Sense {
   now: number; clock: number; rig: Rig; idle: Pose;
-  /** 想往哪走（世界方向，长度 0 或 1）、是否按着冲刺、蹲、这一帧按下的跳 */
-  wx: number; wz: number; run: boolean; crouch: boolean; jump: boolean; hoverKey: boolean;
+  /** 想往哪走（世界方向，长度 0 或 1）、是否按着冲刺、蹲、这一帧按下的跳、翻滚 */
+  wx: number; wz: number; run: boolean; crouch: boolean; jump: boolean; roll: boolean; hoverKey: boolean;
   yaw: number; pitch: number;
   /** 施法占用上身的程度 0..1；此刻法术要求站住 */
   busy: number; plant: boolean;

@@ -8,7 +8,7 @@ import { clearEvents, flushEvents } from './events';
 import { rewindFalls, stepFalls } from './fall';
 import { stepFields } from './fields';
 import { clearImpacts, handleContacts, takeShots } from './impact';
-import { ACTIVE, FROZEN, State, phys } from './state';
+import { ACTIVE, FROZEN, State, phys, tall } from './state';
 import { initStructure, splitBody, stepStructure } from './structure';
 import { groundBoxes, tiles } from './ground';
 import { mulberry, obbExt, qrot } from './math';
@@ -16,7 +16,7 @@ import { rewindDrives, rides, setDrive, stepDrives } from '../drive';
 import { carve, footOf, type SBox } from '../carve';
 
 /** 冲击每秒往外推多少米。空气里的冲击波快；地震、冰裂沿着地面和墙传，慢得看得出一路碎过去 */ const FRONT = 130, CRACK = 42, front = (q: DamageQuery) => (q.kind === 'quake' ? CRACK : FRONT);
-const FADE = 0.6, WIN = 0.3;
+const FADE = 0.6, WIN = 0.3; /** 大楼的碎料最快能被顶得多快往上走，米每秒 */ const UP = 0.35;
 export class Sim {
   s: State; step = 0; private cmds: Cmd[] = []; private pop: ArrayBuffer[] = []; private kb!: Int32Array; private rewinding = false; private started = 0; cost = 0; solve = 0; /** 最近一步解算花的毫秒 */ last = 0; took = 0; /** 预热量出来的活动块上限，重来时接着用 */ budget0 = 0; /** 真正算过的秒数：跟不上时会跳过一些时间，拿它除以真实时间才知道慢了多少 */ walked = 0;
   constructor(private R: typeof RAPIER, private maxBodies: number, private seed: number) { this.s = new State(R, maxBodies, seed); this.kb = new Int32Array(this.s.alive.length).fill(-1); this.flat(); }
@@ -66,11 +66,13 @@ export class Sim {
     const t1 = performance.now(); mk?.push(t1); s.world.timestep = h; this.solveStep(s.world, s.q); s.t += h; this.step++; this.walked += h; this.last = performance.now() - t1; this.solve += (this.last - this.solve) * 0.1;
     mk?.push(performance.now()); const T = s.pose, a = s.act;
     for (let n = 0; n < a.length; n++) {
-      const b = a[n], r = s.rb[b]; if (!r) continue; const i = b * 7, j = b * 3; r.translation(X); T[i] = X.x; T[i + 1] = X.y; T[i + 2] = X.z; r.rotation(Q); T[i + 3] = Q.x; T[i + 4] = Q.y; T[i + 5] = Q.z; T[i + 6] = Q.w; r.linvel(X); s.lv[j] = X.x; s.lv[j + 1] = X.y; s.lv[j + 2] = X.z; r.angvel(X); s.av[j] = X.x; s.av[j + 1] = X.y; s.av[j + 2] = X.z;
+      const b = a[n], r = s.rb[b]; if (!r) continue; const i = b * 7, j = b * 3, tl = !s.falling[b] && tall(s.blds[s.bbld[b]]), y0 = !tl ? 0 : s.single[b] ? T[i + 1] : (s.worldCom(b, W3), W3[1]); r.translation(X); T[i] = X.x; T[i + 1] = X.y; T[i + 2] = X.z; r.rotation(Q); T[i + 3] = Q.x; T[i + 4] = Q.y; T[i + 5] = Q.z; T[i + 6] = Q.w; r.linvel(X); s.lv[j] = X.x; s.lv[j + 1] = X.y; s.lv[j + 2] = X.z; r.angvel(X); s.av[j] = X.x; s.av[j + 1] = X.y; s.av[j + 2] = X.z;
       // 一步里凭空快了很多，是解算器在把夹住的块往外挤：压住，不然碎块会像子弹一样飞出石堆。慢下来的小块多给点阻尼，免得一直抖
       const few = s.parts[b].length === 1 || s.lump[b] === 1, u = Math.hypot(s.lv1[j], s.lv1[j + 1], s.lv1[j + 2]), sp = Math.hypot(s.lv[j], s.lv[j + 1], s.lv[j + 2]), lim = u + 1.6; if (sp > lim && few) { const k = lim / sp; for (let c = 0; c < 3; c++) s.lv[j + c] *= k; s.velDirty[b] = 1; s.touchBody(b); }
       else if (s.t > s.lively[b] && sp < 2.5 && !few && s.bmass[b] > 15000 && !s.falling[b] && !s.fields.size) { for (let c = 0; c < 3; c++) { s.lv[j + c] *= 0.97; s.av[j + c] *= 0.95; } s.velDirty[b] = 1; s.touchBody(b); } // 大块垮完以后，压碎、摩擦会很快耗掉余下的晃动
       else if (sp < 0.6 && few && !s.fields.size) { for (let c = 0; c < 3; c++) { s.lv[j + c] *= 0.93; s.av[j + c] *= 0.9; } s.velDirty[b] = 1; s.touchBody(b); }
+      // 大楼的废墟里，解算器不许把东西往上顶：几百吨压下来，底下的楼梯、剪力墙会被挤得窜起六七米。爆炸、法术打飞的在解算之前就带着速度，不受管
+      if (tl) { const top = Math.max(UP, s.lv1[j + 1]), y1 = s.single[b] ? T[i + 1] : (s.worldCom(b, W3), W3[1]); if (s.lv[j + 1] > top) { s.lv[j + 1] = top; s.velDirty[b] = 1; s.touchBody(b); } if (y1 > y0 + top * h) { T[i + 1] -= y1 - y0 - top * h; s.poseDirty[b] = 1; s.touchBody(b); } }
       const v = Math.hypot(s.lv[j], s.lv[j + 1], s.lv[j + 2]), w = Math.hypot(s.av[j], s.av[j + 1], s.av[j + 2]); if (v > 60 || w > 22 || !(v >= 0)) { if (!(v >= 0) || !(T[i] === T[i])) { s.kill(b); continue; } const k = Math.min(1, 60 / v), l = Math.min(1, 22 / w); for (let c = 0; c < 3; c++) { s.lv[j + c] *= k; s.av[j + c] *= l; } s.velDirty[b] = 1; s.touchBody(b); }
     }
     for (const b of s.remass) { const m = s.alive[b] && s.bst[b] === ACTIVE && s.rb[b]?.mass(); if (m) s.pmass[b] = m; } s.remass.length = 0;
@@ -102,7 +104,7 @@ export class Sim {
   private settle(h: number) {
     const s = this.s; for (let n = s.act.length - 1; n >= 0; n--) {
       const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; } if (s.falling[b]) continue;
-      const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -3) { s.worldCom(b, W3); if (W3[1] < -3) { s.kill(b); continue; } } // 连着几件的体，位姿是整栋原点的，掉十几米是正常的，要看质心
+      const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -3 && !s.massDirty[b]) { s.worldCom(b, W3); if (W3[1] < -3) { s.kill(b); continue; } } // 连着几件的体，位姿是整栋原点的，掉十几米是正常的，要看质心。当步刚裂下来的质心还没算（要等 flush），拿到的是整栋原点，会把半空中的好件误删，下一步再判；这里别自己 recalc，那样 flush 就不把新质量交给解算器了
       const few = s.parts[b].length === 1 || s.lump[b] === 1; if (few) { const up = this.sunk(b); if (up > 0.25) { s.pose[i + 1] += up; s.setBst(b, FROZEN); continue; } } // 陷得这么深就是被压住了，抬到地面高定住
       // 停过的体醒来又真的挪开了：压在它原来位置上的那些要醒一次。没停过的不用管，因为谁也不许停在动着的东西上
       if (s.moved[b] === 0) { const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b]; if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.05) { s.moved[b] = 1; s.disturbed.push(...s.aabb.subarray(b * 6, b * 6 + 6)); } }
@@ -147,7 +149,7 @@ export class Sim {
   private vel(b: number, a: number, n: number, f: number) { const s = this.s, k = s.keys, j = b * 3; for (let c = 0; c < 3; c++) { s.lv[j + c] = k.vel(a, c) * (1 - f) + k.vel(n, c) * f; s.av[j + c] = k.vel(a, 3 + c) * (1 - f) + k.vel(n, 3 + c) * f; } }
   /** 松手：从这一刻的位姿和速度接着走 */
   private release() {
-    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear(); while (this.waves.length && this.waves[this.waves.length - 1].t0 > s.t) this.waves.pop(); s.heap.undo(s.t); s.dep.length = 0; rewindFalls(s); s.ruin?.release(); for (const [b, o] of s.shot) if (o.doneAt > s.t && s.alive[b]) { o.doneAt = Infinity; s.rb[b]?.setLinearDamping(0.02); s.rb[b]?.setAngularDamping(0.15); }
+    const s = this.s; this.rewinding = false; s.keys.trim(); this.kb.fill(-1); s.splitQueue.clear(); s.empty.length = 0; s.disturbed.length = 0; s.extraKeys.clear(); clearImpacts(); clearEvents(); s.fields.clear(); while (this.waves.length && this.waves[this.waves.length - 1].t0 >= s.t - 1e-7 /* 正好倒回到出手那一刻，那一发也不算数了，和日志的撤销对齐 */) this.waves.pop(); s.heap.undo(s.t); s.dep.length = 0; rewindFalls(s); s.ruin?.release(); for (const [b, o] of s.shot) if (o.doneAt > s.t && s.alive[b]) { o.doneAt = Infinity; s.rb[b]?.setLinearDamping(0.02); s.rb[b]?.setAngularDamping(0.15); }
     const V1 = s.lv1, V2 = s.lv2, W1 = s.av1, W2 = s.av2, L = s.lv, A = s.av; for (let b = 0; b < s.nb; b++) {
       if (!s.alive[b]) { s.undone[b] = 0; continue; } const j = b * 3, live = s.bst[b] === ACTIVE; if (s.massDirty[b]) { const x = L[j], y = L[j + 1], z = L[j + 2]; s.recalc(b); L[j] = x; L[j + 1] = y; L[j + 2] = z; }
       if (!live) for (let c = j; c < j + 3; c++) L[c] = A[c] = 0; else s.extraKeys.add(b); for (let c = j; c < j + 3; c++) { V1[c] = V2[c] = L[c]; W1[c] = W2[c] = A[c]; } s.still[b] = 0; s.cool[b] = 0; s.moved[b] = 0; s.nearT[b] = s.t; if (live && s.parts[b].length > 1) s.regroup(b);

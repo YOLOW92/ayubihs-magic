@@ -32,7 +32,7 @@ export class RuinSim {
     const s = this.s, p = s.parent[c] >= 0 ? s.parent[c] : c, b = s.blds[s.bldOf[c]], i = p - b.base; this.box(c, C6); let best = -1, bw = 0.3; const own = s.owner[c];
     const look = (q: number) => { if (q === c || s.mat[q] > M.tile || s.owner[q] === HIDDEN || s.owner[q] === own || (s.owner[q] >= 0 && (s.parts[s.owner[q]].length < 3 || s.lump[s.owner[q]]))) return; this.box(q, H6); let w = 0, gap = -1e9; for (let k = 0; k < 3; k++) { const g = Math.abs(C6[k] - H6[k]) - C6[k + 3] - H6[k + 3]; if (g > gap) gap = g; w = Math.max(w, -g); } if (gap < 0.05 && w > bw) { bw = w; best = q; } };
     if (s.parent[c] >= 0) for (let q = s.chunk0[p]; q < s.chunk0[p] + s.chunkN[p]; q++) if (s.attach[q] >= 0) look(q);
-    for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a], k = s.kind[q]; if (k !== K.slab && k !== K.beam && k !== K.wall && k !== K.column) continue; if (s.st[q] === INTACT) look(q); else if (s.st[q] !== GONE) for (let z = s.chunk0[q]; z < s.chunk0[q] + s.chunkN[q]; z++) if (s.attach[z] >= 0) look(z); }
+    for (let a = b.adj0[i]; a < b.adj0[i + 1]; a++) { const q = b.base + b.adjTo[a], k = s.kind[q]; if (k !== K.slab && k !== K.beam && k !== K.wall && k !== K.column && k !== K.core) continue; if (s.st[q] === INTACT) look(q); else if (s.st[q] !== GONE) for (let z = s.chunk0[q]; z < s.chunk0[q] + s.chunkN[q]; z++) if (s.attach[z] >= 0) look(z); }
     return best;
   }
   private bind() {
