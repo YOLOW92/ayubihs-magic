@@ -104,7 +104,7 @@ export class Sim {
   private settle(h: number) {
     const s = this.s; for (let n = s.act.length - 1; n >= 0; n--) {
       const b = s.act[n]; if (b === undefined) continue; const j = b * 3, i = b * 7; if (s.fade[b] < Infinity) { if (s.t - s.fade[b] >= FADE) s.kill(b); continue; } if (s.falling[b]) continue;
-      const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -3) { s.worldCom(b, W3); if (W3[1] < -3) { s.kill(b); continue; } } // 连着几件的体，位姿是整栋原点的，掉十几米是正常的，要看质心
+      const v = s.lv[j] ** 2 + s.lv[j + 1] ** 2 + s.lv[j + 2] ** 2, w = s.av[j] ** 2 + s.av[j + 1] ** 2 + s.av[j + 2] ** 2; if (s.pose[i + 1] < -3 && !s.massDirty[b]) { s.worldCom(b, W3); if (W3[1] < -3) { s.kill(b); continue; } } // 连着几件的体，位姿是整栋原点的，掉十几米是正常的，要看质心。当步刚裂下来的质心还没算（要等 flush），拿到的是整栋原点，会把半空中的好件误删，下一步再判；这里别自己 recalc，那样 flush 就不把新质量交给解算器了
       const few = s.parts[b].length === 1 || s.lump[b] === 1; if (few) { const up = this.sunk(b); if (up > 0.25) { s.pose[i + 1] += up; s.setBst(b, FROZEN); continue; } } // 陷得这么深就是被压住了，抬到地面高定住
       // 停过的体醒来又真的挪开了：压在它原来位置上的那些要醒一次。没停过的不用管，因为谁也不许停在动着的东西上
       if (s.moved[b] === 0) { const R4 = s.wakeRot, u = b * 4, dot = Math.min(1, Math.abs(R4[u] * s.pose[i + 3] + R4[u + 1] * s.pose[i + 4] + R4[u + 2] * s.pose[i + 5] + R4[u + 3] * s.pose[i + 6])), turn = 2 * Math.sqrt(1 - dot * dot) * s.rad[b]; if (Math.abs(s.pose[i] - s.wakePos[j]) + Math.abs(s.pose[i + 1] - s.wakePos[j + 1]) + Math.abs(s.pose[i + 2] - s.wakePos[j + 2]) + turn > 0.05) { s.moved[b] = 1; s.disturbed.push(...s.aabb.subarray(b * 6, b * 6 + 6)); } }
