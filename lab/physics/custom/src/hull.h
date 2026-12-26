@@ -1,7 +1,7 @@
 // 凸包：点收进来，枚举所有贴着外皮的平面，共面的点并成一个多边形面。同一份点只建一次。盒子也能当凸包用（盒对凸包时现搭）。
 #pragma once
 #include "simd.h"
-enum { HV = 64, HF = 96, HL = 384, HE = 192 };
+enum { HV = 64, HF = 128, HL = 384, HE = 192 }; // n 个点最多 2n-4 个面、3n-6 条棱
 struct alignas(16) Hull { float x[HV], y[HV], z[HV]; float nx[HF], ny[HF], nz[HF], nd[HF]; int nv, nf, ne; u16 fs[HF + 1]; u8 loop[HL]; struct E { u8 a, b, f, g; } e[HE]; f4 lo, hi, mid; float in; /* 中心到最近一个面有多远 */ u64 hash; };
 static Hull gHull[768]; static int gHulls;
 INL f4 hv(const Hull& h, int i) { return V(h.x[i], h.y[i], h.z[i]); } INL f4 hn(const Hull& h, int i) { return V(h.nx[i], h.ny[i], h.nz[i]); }
