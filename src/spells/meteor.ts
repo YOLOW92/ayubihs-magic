@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Act, Make } from './core';
 import { v3 } from './core';
 import type { FxHandle, FxParams, V3 } from '../core/contracts';
-import { applySky, blocked, clamp, groundAt, initSky, loadBoxes, mix, scanBoxes, sky, ss, surface, walls } from './ult';
+import { applySky, blocked, buildings, clamp, groundAt, initSky, loadBoxes, mix, scanBoxes, sky, ss, surface, walls } from './ult';
 import { relics } from './relics';
 import { field } from './field';
 
@@ -13,6 +13,8 @@ const LAND = 3.2, SEEN = .72, R = 7, HUSH = .15;
 const away = (u: number) => u * (46 + 22 * u);
 /** 它压过来的时候镜头退几米、放低一点、放宽一点。人至少占画面高的四分之一：退远了人缩成一个点，混在底边的图标里；放低了才能多仰几度看天，人还留在画面里 */
 const BACK = 1.2, UP = -.5, WIDE = 12;
+/** 落点离大楼的外墙不到这么多米才把它放倒；再远只震碎玻璃、掉外皮 */
+const NEAR = 14;
 export const meteor: Make = (ctx, core) => {
   void loadBoxes(); initSky(ctx); field(ctx, core); core.knob('陨石威力', 1, .3, 2); const B = relics(ctx), o = new THREE.Vector3(), f = new THREE.Vector3(); interface Shot { a: Act; hole: THREE.Vector3; lift: number; T: V3 } let hum: V3 | null = null; const shots: Shot[] = [];
   interface Pick { s: number; a: number; e: number; lift: number }
@@ -27,6 +29,21 @@ export const meteor: Make = (ctx, core) => {
     if (s <= best.s - 2) return; // 擦楼的不要；斜着横穿画面的比正对着来的好看；太平的像炮弹；云洞也在画面里更好
     const r = R * .72, t0 = 12; if (blocked(T[0] + dx * t0, T[1] + dy * t0, T[2] + dz * t0, T[0] + dx * 150, T[1] + dy * 150, T[2] + dz * 150, r)) s -= 4; let g = Math.abs(a - Y) % 6.283; if (g > Math.PI) g = 6.283 - g; s += .6 * Math.sin(Math.min(g, 2.2)) - Math.abs(e - .8) * .4 - lift * .5 + (g < .75 && e < 1.05 ? .9 : 0); if (s > best.s) { best.s = s; best.a = a; best.e = e; best.lift = lift; }
   }
+  /** 点 at 到楼 b 的外墙有多远（水平），side：离侧墙比离前后墙更远，s：在正的还是负的那一边 */
+  function gap(b: ReturnType<typeof buildings>[number], at: V3) {
+    const c = Math.cos(b.yaw), q = Math.sin(b.yaw), x = at[0] - b.p[0], z = at[2] - b.p[2], lx = x * c - z * q, lz = x * q + z * c, ox = Math.abs(lx) - b.size[0] / 2, oz = Math.abs(lz) - b.size[2] / 2, side = ox > oz;
+    return { d: Math.hypot(Math.max(ox, 0), Math.max(oz, 0)), side, s: Math.sign(side ? lx : lz) || 1 };
+  }
+  /** 塌得下来的大楼。旧的三栋（towers=0）打不倒，不算 */
+  const falling = (b: ReturnType<typeof buildings>[number]) => b.tall && !b.tower;
+  /** 落点跟前（NEAR 米内）最近的一栋要是塌得下来的大楼，给出它朝落点那一面的柱脚：离外墙 3.4 米、和墙一样长的一条 */
+  function feet(T: V3) {
+    const L = buildings().filter(b => ctx.destruction.standing?.(b.id, [0, b.size[1] * .45, b.size[2] * .4]) !== false).map(b => ({ b, ...gap(b, T) })).sort((a, b) => a.d - b.d)[0];
+    if (!L || L.d > NEAR || !falling(L.b)) return null;
+    const { b: { p, yaw, size }, side, s } = L, c = Math.cos(yaw), q = Math.sin(yaw), e = s * (size[side ? 0 : 2] / 2 - 3.4), w = size[side ? 2 : 0] / 2 - .5;
+    const at = (x: number, z: number): V3 => [p[0] + x * c + z * q, p[1] + 2, p[2] - x * q + z * c];
+    return { pos: side ? at(e, -w) : at(-w, e), to: side ? at(e, w) : at(w, e), dir: (side ? [-s * c, .1, s * q] : [-s * q, .1, -s * c]) as V3 };
+  }
   /** 撞上去之后，一件一件错开。慢镜头里这 0.13 秒要走半秒多，看不出先后 */
   function after(T: V3, dir: THREE.Vector3, W: ReturnType<typeof walls>, high: boolean): Act['cues'] {
     const c: Act['cues'] = [], D = ctx.destruction, fx = ctx.fx, k = () => core.tune('陨石威力'), base = D.groundHeight(T[0], T[2]) || 0, at = (t: number, f: () => void) => c.push([LAND + t, f]), ring = (n: number, r: number, a0: number): V3[] => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * 6.283 + Math.sin(i * 7.3 + a0) * .25, d = r * (.8 + .35 * Math.abs(Math.sin(i * 3.1 + a0))), x = T[0] + Math.cos(a) * d, z = T[2] + Math.sin(a) * d; return [x, high ? surface(ctx, x, z, T[1] + 1.5) : base ? D.groundHeight(x, z) || 0 : 0, z]; });
@@ -40,9 +57,12 @@ export const meteor: Make = (ctx, core) => {
     // 四圈冲击：每圈隔几帧，一圈比一圈轻
     [15, 18, 21.5, 25].forEach((q, i) => at(.052 + i * .013, () => D.damage({ shape: 'sphere', pos: [T[0], T[1] + 2, T[2]], radius: q, amount: 1.15 - .13 * i, kind: 'quake', impulse: 9 - i, upBias: .3 })));
     at(.058, () => fx.spawn('heatHaze', { pos: [T[0], T[1] + 6, T[2]], radius: 13, duration: 9 }));
-    // 最近的那栋：沿着它朝向落点的那一面把底柱扫掉
+    // 最近的那栋：沿着它朝向落点的那一面把底柱扫掉。大楼离得远就不扫，扫一下也会整栋塌
     const near = W.filter(w => w.kind === 'piece').sort((a, b) => a.d - b.d)[0];
-    if (near && near.d < 34 && !high) at(.10, () => { const [x, , z] = near.p, tx = -near.n[2], tz = near.n[0]; D.damage({ shape: 'capsule', pos: [x - near.n[0] * 1.5 - tx * 6, T[1] + 3, z - near.n[2] * 1.5 - tz * 6], to: [x - near.n[0] * 1.5 + tx * 6, T[1] + 3, z - near.n[2] * 1.5 + tz * 6], radius: 5.5, amount: 9, kind: 'blast', impulse: 15, dir: [-near.n[0], .1, -near.n[2]] }); });
+    const spare = near && near.d > NEAR && buildings().some(b => falling(b) && gap(b, near.p).d < 1);
+    if (near && near.d < 34 && !high && !spare) at(.10, () => { const [x, , z] = near.p, tx = -near.n[2], tz = near.n[0]; D.damage({ shape: 'capsule', pos: [x - near.n[0] * 1.5 - tx * 6, T[1] + 3, z - near.n[2] * 1.5 - tz * 6], to: [x - near.n[0] * 1.5 + tx * 6, T[1] + 3, z - near.n[2] * 1.5 + tz * 6], radius: 5.5, amount: 9, kind: 'blast', impulse: 15, dir: [-near.n[0], .1, -near.n[2]] }); });
+    // 砸在大楼跟前：它朝落点那一面的头两排柱脚整排断掉（只断第一排它站得住）。隔半拍，火球先盖住楼脚，楼再往下坐
+    const foot = high ? null : feet(T); if (foot) at(.16, () => D.damage({ shape: 'capsule', ...foot, radius: 6.5, amount: 7 * k(), kind: 'blast', impulse: 8 }));
     at(.115, () => D.damage({ shape: 'sphere', pos: [T[0], T[1] + 6, T[2]], radius: 95, amount: .6, kind: 'wind', impulse: 0 })); // 物理线程自己按波速由近到远推
     at(.065, () => ctx.bus.emit('blackout', { pos: T, radius: 62, duration: 18 }));
     ring(5, 8.5, .4).forEach((p, i) => at(.075 + i * .022, () => fx.spawn('fireball', { pos: [p[0], p[1] + .8, p[2]], radius: 4.6 + 1.8 * Math.abs(Math.sin(i * 2.7)), intensity: .8, seed: .13 + i * .117, dark: true } as FxParams)));
