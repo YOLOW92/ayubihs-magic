@@ -1,4 +1,5 @@
 // 新主角：垂着的手臂别陷进撑开的裙子里。动捕是照穿雨衣、肩更宽的人做的，手贴着胯边过；这里按裙子静止时的椭圆量，陷进去多少就把整条手臂往外张多少。不在那一带就什么也不做。
+import { FLARE } from './dress';
 import { clamp, qaxis, qmul, qrot, smooth, type F32 } from './qmath';
 import type { ModelJson, Rig } from './rig';
 
@@ -6,7 +7,7 @@ import type { ModelJson, Rig } from './rig';
 const THICK = [.048, .042, .034];
 export class Clear {
   private y: number[]; private rx: number[]; private zf: number[]; private zb: number[]; private t: F32 = new Float32Array(20); private w = 0; private arm: number[]; private mid: number[];
-  constructor(m: ModelJson, private rig: Rig) { const N = m.skirt.nodes[0], C = N.length, h = rig.bp.subarray(rig.id.hips * 3); this.y = [0, 1, 2].map(j => N[4][j][1] - h[1]); this.rx = [0, 1, 2].map(j => Math.max(...N.map(c => c[j][0])) + .012); this.zf = [0, 1, 2].map(j => N[C - 1][j][2] - h[2] + .012); this.zb = [0, 1, 2].map(j => h[2] - N[0][j][2] + .012); this.arm = [rig.id.uparmL, rig.id.uparmR]; this.mid = [rig.id.middle1L, rig.id.middle1R]; }
+  constructor(m: ModelJson, private rig: Rig) { const N = m.skirt.nodes[0], C = N.length, h = rig.bp.subarray(rig.id.hips * 3); this.y = [0, 1, 2].map(j => N[4][j][1] - h[1]); this.rx = [0, 1, 2].map(j => Math.max(...N.map(c => c[j][0])) * FLARE[j] + .012); this.zf = [0, 1, 2].map(j => N[C - 1][j][2] - h[2] + .012); this.zb = [0, 1, 2].map(j => h[2] - N[0][j][2] + .012); this.arm = [rig.id.uparmL, rig.id.uparmR]; this.mid = [rig.id.middle1L, rig.id.middle1R]; }
   /** 手臂定好以后叫。on 这一刻管不管（翻滚、躺着不管） */
   step(dt: number, on: number) {
     this.w += (on - this.w) * (1 - Math.exp(-12 * dt)); if (this.w < .01) return; const { rig, t, y: Y, rx, zf, zb } = this, { P, G } = rig, h = rig.id.hips; t[0] = -G[h * 4]; t[1] = -G[h * 4 + 1]; t[2] = -G[h * 4 + 2]; t[3] = G[h * 4 + 3];

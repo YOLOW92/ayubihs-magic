@@ -16,11 +16,13 @@ const FL = [0, .4, .9, 0, .7, 1.5], FOL = [.3, .75, .9], HIP = [1, .75, .6], HOL
 /** 腿的四根胶囊：左大腿 左小腿 右大腿 右小腿，两端半径（带一层布的余量）。关节不在腿的正中：大腿的肉偏前、小腿的偏后，轴线往前（正）往后（负）挪这么多 */
 const LR = [[.088, .062], [.062, .045]], LZ = [[.019, .014], [-.018, -.010]];
 /** 手和小臂多粗 */
-const HAND = .048;
+const HAND = .056;
+/** 目标形状里各行离中轴放大几成：裙边撑开一点、中段收一点，是 A 字不是灯笼 */
+export const FLARE = [1, .97, 1.14];
 /** 骨盆：两个大腿关节之间横着的一根，往后挪一点，半径 */
 const PV = [-.03, -.022, .100];
-/** 头发的碰撞体半径：脖子 头 胸左右 锁骨左右 上臂左右 */
-const HR = [.056, .100, .098, .098, .048, .048, .050, .050], HN = HR.length;
+/** 头发的碰撞体半径（故意偏大，实际用的是它和静止距离里小的那个：头发不能比站着时更贴近身体）：脖子 头 胸左右 锁骨左右 上臂左右 */
+const HR = [.080, .112, .135, .135, .085, .085, .066, .066], HN = HR.length;
 /** 一根边：a b 最短 最长 力度；在最短和最长之间不管 */
 class Edges {
   private i: number[] = []; private f: number[] = []; e = new Uint16Array(0); k = new Float32Array(0);
@@ -48,7 +50,7 @@ export class Dress extends Sheet {
     this.legs = leg.flat(); const legs0 = leg[0][0]; this.lim = new Float32Array(n * 4); this.slack = new Float32Array(n); leg.forEach(([a, b], k) => { const A = J(a), B = J(b); A[2] += LZ[k & 1][0]; B[2] += LZ[k & 1][1]; const l = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]); for (let z = 0; z < 3; z++) this.rd[k * 3 + z] = (B[z] - A[z]) / l; for (let i = 0; i < n; i++) this.lim[i * 4 + k] = far(i, A, B) - .004; }); for (let i = 0; i < n; i++) this.slack[i] = Math.max(0, this.lim[i * 4 + (i < n / 2 ? 0 : 2)] - LR[0][0]) * .7;
     { const a = J(leg[0][0]), b = J(leg[2][0]); for (const e of [a, b]) { e[1] += PV[0]; e[2] += PV[1]; } this.pl = new Float32Array(n); for (let i = 0; i < n; i++) this.pl[i] = Math.min(PV[2], far(i, a, b) - .004); }
     const cz = bp[I.chest * 3 + 2], top = bp[I.clavL * 3 + 1] - .03, low = bp[I.spine2 * 3 + 1], hs = ['L', 'R'].map(s => (s === 'L' ? 1 : -1)); const B = [P('neck'), P('head', 0, .02), P('head', 0, .085, .015), P('head', 0, .086, .015), ...hs.flatMap(s => [[s * .052, low, cz], [s * .052, top, cz]]), ...hs.flatMap(s => [P('neck', s * .03, -.03), P(s > 0 ? 'uparmL' : 'uparmR')]), ...hs.flatMap(s => [P(s > 0 ? 'uparmL' : 'uparmR'), P(s > 0 ? 'loarmL' : 'loarmR')])];
-    this.hb.set(B.flat()); this.hl = new Float32Array(n * HN); for (let i = 0; i < n; i++) for (let k = 0; k < HN; k++) this.hl[i * HN + k] = far(i, B[k * 2], B[k * 2 + 1]) - .003;
+    this.hb.set(B.flat()); this.hl = new Float32Array(n * HN); for (let i = 0; i < n; i++) for (let k = 0; k < HN; k++) this.hl[i * HN + k] = far(i, B[k * 2], B[k * 2 + 1]) - .001;
     const nz = bp[I.neck * 3 + 2]; for (let i = 0; i < n; i++) { const x = r[i * 3], z = r[i * 3 + 2] - (i % R < S ? 0 : nz), d = Math.hypot(x, z) || 1; this.out[i * 3] = x / d; this.out[i * 3 + 2] = z / d; }
     this.drop = new Float32Array(n); for (let i = 0; i < n; i++) if (i % R > 0 && i % R < S) this.drop[i] = len(i, i - i % R) * .88;
     { let up = UP; for (let c = 0; c < 2 * C; c++) { const a = c * R, y = r[a * 3 + 1] - bp[legs0 * 3 + 1]; up = Math.min(up, Math.acos(clamp((y + .13) / len(a, a + 2), .3, .95))); } this.up = up; }
@@ -70,8 +72,8 @@ export class Dress extends Sheet {
       const o = i * 3, j = i % R, rx = rest[o], ry = rest[o + 1], rz = rest[o + 2];
       if (j >= S) { this.put(j === S ? 48 : 60, rx, ry, rz, a, 0); if (j === S + 1) { this.put(48, rx, ry, rz, a, 3); for (let k = 0; k < 3; k++) a[k] = (a[k] + a[3 + k]) / 2; } goal[o] = a[0] + px; goal[o + 1] = a[1] + py; goal[o + 2] = a[2] + pz; continue; }
       if (j === 0) { this.put(0, rx, ry, rz, a, 0); this.put(36, rx, ry, rz, a, 3); for (let k = 0; k < 3; k++) goal[o + k] = a[k] + (a[3 + k] - a[k]) * .25; goal[o] += px; goal[o + 1] += py; goal[o + 2] += pz; continue; } // 腰线跟着腰椎弯一部分，前倾时不塌
-      const x = rx - bx, y = ry - by, z = rz - bz; let gx = hx + x * M[0] + y * M[1] + z * M[2], gy = hy + x * M[3] + y * M[4] + z * M[5], gz = hz + x * M[6] + y * M[7] + z * M[8];
-      { const k = HIP[j]; this.put(0, rx, ry, rz, a, 0); gx += (a[0] + px - gx) * k; gy += (a[1] + py - gy) * k; gz += (a[2] + pz - gz) * k; } // 胯前后倾时，中段跟着胯走（不然臀部从后面顶出来），裙边也跟六成，保持上窄下宽
+      const fx = rx * FLARE[j], fz = rz * FLARE[j], x = fx - bx, y = ry - by, z = fz - bz; let gx = hx + x * M[0] + y * M[1] + z * M[2], gy = hy + x * M[3] + y * M[4] + z * M[5], gz = hz + x * M[6] + y * M[7] + z * M[8];
+      { const k = HIP[j]; this.put(0, fx, ry, fz, a, 0); gx += (a[0] + px - gx) * k; gy += (a[1] + py - gy) * k; gz += (a[2] + pz - gz) * k; } // 胯前后倾时，中段跟着胯走（不然臀部从后面顶出来），裙边也跟六成，保持上窄下宽
       if (warm) { // 大腿顶到裙子那一侧，布才跟着走
         const g = i < half ? 0 : 1; this.put(g ? 24 : 12, rx, ry, rz, a, 0); const dx = a[0] + px - gx, dy = a[1] + py - gy, dz = a[2] + pz - gz, kn = this.lap[g] * KN[(i / R | 0) % C]; if (kn > .01) { const k = kn * KF[j]; gx += dx * k; gy += dy * k; gz += dz * k; } else { const d = dx * nw[o] + dy * nw[o + 1] + dz * nw[o + 2], e = d - this.slack[i]; if (e > 0) { const k = (e > .07 ? 1 : e / .07) * FOL[j] * e / d; gx += dx * k; gy += (dy > -.05 || lie > .5 ? dy : -.05) * k; gz += dz * k; } }
       }

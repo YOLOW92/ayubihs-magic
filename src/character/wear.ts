@@ -28,6 +28,8 @@ export async function wearFiles(u: string): Promise<Files> {
   const [mj, mb, n, orm, f, skin] = await Promise.all([fetch(u + 'model.json').then(r => r.json() as Promise<ModelJson>), fetch(u + 'model.bin').then(r => r.arrayBuffer()), tex('coat_n.webp'), tex('coat_orm.webp'), tex('coat_f.webp'), tex('skin.webp', true)]); return { mj, mb, tex: { n, orm, f, skin } };
 }
 
+/** 安全裤裤脚有多高：gear 里料子是布的那些点的最低处 */
+function shorts(mj: ModelJson, mb: ArrayBuffer) { const a = mj.meshes.gear.attr, P = new Float32Array(mb, a.position.off, a.position.n), X = new Uint16Array(mb, a.aux.off, a.aux.n); let y = 9; for (let i = 0; i < P.length / 3; i++) if (X[i * 2 + 1] < 13000 && P[i * 3 + 1] > .4) y = Math.min(y, P[i * 3 + 1]); return y; }
 export class Wear {
   readonly cloth: Skirt | Dress; readonly mats: F32; readonly meshes: Record<string, THREE.SkinnedMesh> = {}; /** 眨眼、转眼珠、表情。旧模型没有 */ readonly face: Face | null; readonly gal: boolean;
   private skel: THREE.Skeleton; private iHood: number; private iYoke: number; private hoodPv: number[]; private yokePv: number[]; private core = 0; private t = new Float32Array(64); private qd = new Float32Array(24); private capeV = new Float32Array(4); private sagV = new Float32Array(2); private wind = { x: 1.0, y: 0, z: .45 };
@@ -35,7 +37,7 @@ export class Wear {
   constructor(private ctx: Ctx, { mj, mb, tex }: Files, private rig: Rig, group: THREE.Group, private react: React, private B: Body) {
     const low = ctx.quality?.level === 'low'; this.gal = rig.gal; this.iHood = rig.nB; this.iYoke = this.iHood + 1; this.hoodPv = mj.hoodPivot; this.yokePv = mj.yokePivot; this.cloth = this.gal ? new Dress(mj, rig, this.iHood + 2) : new Skirt(mj, rig, this.iHood + 2); this.face = this.gal ? new Face(ctx, rig) : null;
     const skel = this.skel = new THREE.Skeleton(mj.bones.map(() => new THREE.Bone())); skel.computeBoneTexture(); this.mats = skel.boneMatrices as Float32Array; skel.update = () => { skel.boneTexture!.needsUpdate = true; };
-    const M: Record<string, THREE.Material> = this.gal ? { coat: clothMaterial(tex.c, tex.n, tex.orm), gear: shoeMaterial(), skin: faceMaterial(tex.skin, tex.skin_n, MOODS.map(k => !!mj.meshes.skin?.attr[k]), mj.eyes), hair: hairMaterial(tex.hair, low) } : { coat: coatMaterial(tex.n, tex.orm, tex.f, low), gear: gearMaterial(), skin: skinMaterial(tex.skin) }, I = new THREE.Matrix4();
+    const real = mj.style === 'real', M: Record<string, THREE.Material> = this.gal ? { coat: clothMaterial(tex.c, tex.n, tex.orm, real), gear: shoeMaterial(), skin: faceMaterial(tex.skin, tex.skin_n, MOODS.map(k => !!mj.meshes.skin?.attr[k]), shorts(mj, mb), mj.eyes, real), hair: hairMaterial(tex.hair, low, real) } : { coat: coatMaterial(tex.n, tex.orm, tex.f, low), gear: gearMaterial(), skin: skinMaterial(tex.skin) }, I = new THREE.Matrix4();
     for (const [k, m] of Object.entries(mj.meshes)) {
       const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(m.attr)) { const [K] = T[a.type], arr = new K(mb, a.off, a.n) as never, at = new THREE.BufferAttribute(arr, a.size, a.norm); if (n === 'index') g.setIndex(at); else g.setAttribute(n === 'color' ? 'gcol' : n, at); }
       const o = new THREE.SkinnedMesh(g, M[k]); o.bindMode = THREE.DetachedBindMode; o.bind(skel, I); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.reflect = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5); o.name = 'char_' + k; group.add(o); this.meshes[k] = o;
