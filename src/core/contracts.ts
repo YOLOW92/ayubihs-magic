@@ -81,6 +81,8 @@ export interface Destruction extends System {
   bodyPose?(id: number, pos: THREE.Vector3, quat: THREE.Quaternion): boolean;
   /** 楼（spawn 编号）上某处的构件还在不在原位，local 是资产本地坐标。楼上的招牌灯、射灯据此熄灭 */
   standing?(id: number, local: V3): boolean;
+  /** 射线打到的那一件（kind 是 piece 时的 id）现在还在原位吗 */
+  resting?(part: number): boolean;
   /** spawn 编号 id 的第 k 件（先是 json 的 pieces，再接各件的碎块）现在的位姿：out 写位置 3、四元数 4、缩放 1。看不见时返回 false。电线挂点、散开的人偶跟着件走 */
   partPose?(id: number, k: number, out: Float64Array): boolean;
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null;
@@ -123,7 +125,7 @@ export interface Fx extends System { spawn(kind: FxKind, p: FxParams): FxHandle 
 
 /** 动态光池：总数固定，满了挤掉最弱的。curve(age 秒) 返回 0..1，倒流时同样按年龄求值 */
 export interface Lights extends System {
-  flash(o: { pos: V3; color: V3; intensity: number; range: number; duration: number; curve?: (age: number) => number; shadow?: boolean; /** 聚光：照射方向和半角（弧度），不给就是点光 */ dir?: V3; angle?: number }): { pos: V3; intensity: number; stop(): void };
+  flash(o: { pos: V3; color: V3; intensity: number; range: number; duration: number; curve?: (age: number) => number; shadow?: boolean; /** 每格只留最亮的八盏，这盏再弱也留着（屋里照主角的那盏，不能被墙外的招牌灯挤掉） */ keep?: boolean; /** 聚光：照射方向和半角（弧度），不给就是点光 */ dir?: V3; angle?: number }): { pos: V3; intensity: number; stop(): void };
   /** 全屏瞬时照亮（落雷）。amount 1 = 街道接近全白 */
   skyFlash(amount: number, duration: number, dir?: V3, /** 雷柱钻进云里的那一点：云底从那儿亮起来 */ top?: V3): void;
 }

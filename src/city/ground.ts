@@ -129,7 +129,7 @@ void groundShade(vec3 vW, vec3 gW, float dist, out vec3 oAlb){
   cE+=gAlb*glowAt(vW);
 #endif
  }`;
-  const m = onCity(ctx, 'ground', pars, ['in float zone; out float vZ; out vec3 vWN;', 'vZ=zone; vWN=normal;'], 'groundShade(wP,gW,dist,diffuseColor.rgb);', uni);
+  const m = onCity(ctx, 'ground', pars, ['in float zone; out float vZ; out vec3 vWN;', 'vZ=zone; vWN=normal;'], 'groundShade(wP,gW,dist,diffuseColor.rgb);', uni, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 60 } /* 人行道一直铺到楼底下，和一层的地板同高：让地板压在上面，不然屋里的地面一片片闪成湿路面 */);
   const mesh = new THREE.Group(); mesh.name = 'ground'; for (const t of tiles(g, 1000)) { const q = new THREE.Mesh(t, m); q.name = 'ground'; q.receiveShadow = true; q.matrixAutoUpdate = false; q.userData.reflect = false; q.renderOrder = 3; mesh.add(q); } ctx.render.scene.add(mesh);
   const farTris = await buildFarGround(ctx, pars, uni);
   // —— 井盖、雨水篦：贴在路面上的薄片，共用光照函数
