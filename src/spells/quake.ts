@@ -65,7 +65,7 @@ export const quake: Make = (ctx, core) => {
       cues.push([t0 + .30, () => { bus.emit('blackout', { pos: [c.hit[0] - c.n[0] * 7, 0, c.hit[2] - c.n[2] * 7], radius: 17, duration: 2 }); ctx.audio.play('metal_groan', { pos: P(0, 8, 0), gain: 1.1, rate: .85 }); bus.emit('shake', { pos: P(0, 1, 0), amount: 1.1, duration: 1.2 }); }]);
       cues.push([t0 + .34, () => bus.emit('impact', { pos: P(0, 1, .5), normal: c.n, energy: 3e5, mat: 'concrete' })]);
     }
-    core.play({ id: 'quake', dur: 4, cues: cues.sort((a, b) => a[0] - b[0]), draw(age) { const e = ss(0, .3, age) * ss(3, 1.7, age), low = 1 - ss(.3, .6, ctx.player.pitch); /* 仰着头放时不抬高：一抬，蹲着的人就掉出画面底边 */ core.eye(1.7 * e * low, 1.7 * e, 4 * e, -.075 * e * (.4 + .6 * low)); } }); // 镜头抬高、后退一点，看得见整条缝
+    core.play({ id: 'quake', dur: 4, cues: cues.sort((a, b) => a[0] - b[0]), draw(age) { const e = ss(0, .3, age) * ss(3, 1.7, age), low = 1 - ss(.3, .6, ctx.player.pitch); /* 仰着头放时不抬高：一抬，蹲着的人就掉出画面底边 */ core.eye(1.1 * e * low, 1.3 * e, 4 * e, -.075 * e * (.4 + .6 * low)); } }); // 镜头抬高、后退一点，看得见整条缝
   }
   return {
     id: 'quake', name: '地裂', cooldown: 1.45,

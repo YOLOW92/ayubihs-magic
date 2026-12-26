@@ -11,17 +11,18 @@ import { field } from './field';
 const LAND = 3.2, SEEN = .72, R = 7, HUSH = .15;
 /** 离落点还有 u 秒时，沿路线还有多少米：最后一秒多走得慢一点，看得清它压过来 */
 const away = (u: number) => u * (46 + 22 * u);
-/** 它压过来的时候镜头退几米、抬一点、放宽一点：近处的楼不至于把天全挡掉 */
-const BACK = 7, UP = 2.2, WIDE = 11;
+/** 它压过来的时候镜头退几米、放低一点、放宽一点。人至少占画面高的四分之一：退远了人缩成一个点，混在底边的图标里；放低了才能多仰几度看天，人还留在画面里 */
+const BACK = 1.2, UP = -.5, WIDE = 12;
 export const meteor: Make = (ctx, core) => {
   void loadBoxes(); initSky(ctx); field(ctx, core); core.knob('陨石威力', 1, .3, 2); const B = relics(ctx), o = new THREE.Vector3(), f = new THREE.Vector3(); interface Shot { a: Act; hole: THREE.Vector3; lift: number; T: V3 } let hum: V3 | null = null; const shots: Shot[] = [];
   interface Pick { s: number; a: number; e: number; lift: number }
   /** 挑从哪边来。每个方向看最后 1.2 秒里的六个时刻：在不在画面里、有没有被楼挡住；路线本身也不许擦着楼。只跟楼的大盒子比，一次几微秒 */
-  const WHEN: [number, number][] = [[1.2, .8], [.95, .9], [.75, 1.1], [.55, 1.3], [.40, 1.3], [.27, 1.2], [.15, 1]]; const eye = new THREE.Vector3(); let back = BACK;
+  const WHEN: [number, number][] = [[1.2, .8], [.95, .9], [.75, 1.1], [.55, 1.3], [.40, 1.3], [.27, 1.2], [.15, 1]]; const eye = new THREE.Vector3(); let back = BACK, most = .48;
   /** 镜头到时候会在哪 */
-  function stand() { const c = ctx.render.camera, Y = ctx.player.yaw; f.set(Math.sin(Y), .15, Math.cos(Y)).normalize(); const h = ctx.destruction.raycast(c.position, f, BACK + 1); back = h ? Math.max(0, h.distance - .6) : BACK; eye.copy(c.position).addScaledVector(f, back); eye.y += UP; }
+  function stand() { const c = ctx.render.camera, Y = ctx.player.yaw; f.set(Math.sin(Y), .15, Math.cos(Y)).normalize(); const h = ctx.destruction.raycast(c.position, f, BACK + 1); back = h ? Math.max(0, h.distance - .6) : BACK; eye.copy(c.position).addScaledVector(f, back); eye.y += UP;
+    /* 最多再仰这么多，头不低过画面中心以下 15% */ const P = ctx.player.pos; most = clamp(Math.atan2(P.y + 1.6 - eye.y, Math.hypot(P.x - eye.x, P.z - eye.z)) + Math.atan(.28 * Math.tan((c.fov + WIDE) * Math.PI / 360)) - ctx.player.pitch, 0, .48); }
   function rate(T: V3, a: number, e: number, best: Pick) {
-    const c = ctx.render.camera, C = eye, dx = -Math.sin(a) * Math.cos(e), dy = Math.sin(e), dz = -Math.cos(a) * Math.cos(e), Y = ctx.player.yaw, tv = Math.tan((c.fov + WIDE) * Math.PI / 360) * .95, th = tv * c.aspect; const q = away(.8), up = Math.atan2(T[1] + dy * q - C.y, Math.hypot(T[0] + dx * q - C.x, T[2] + dz * q - C.z)), lift = clamp(up - ctx.player.pitch - .30, 0, .48); let s = 0;
+    const c = ctx.render.camera, C = eye, dx = -Math.sin(a) * Math.cos(e), dy = Math.sin(e), dz = -Math.cos(a) * Math.cos(e), Y = ctx.player.yaw, tv = Math.tan((c.fov + WIDE) * Math.PI / 360) * .95, th = tv * c.aspect; const q = away(.8), up = Math.atan2(T[1] + dy * q - C.y, Math.hypot(T[0] + dx * q - C.x, T[2] + dz * q - C.z)), lift = clamp(up - ctx.player.pitch - .18, 0, most); let s = 0;
     for (const [u, w] of WHEN) { const l = away(u), x = T[0] + dx * l, y = T[1] + dy * l, z = T[2] + dz * l, p = ctx.player.pitch + lift * ss(0, .5, u), rx = x - C.x, ry = y - C.y, rz = z - C.z, fw = -rx * Math.sin(Y) - rz * Math.cos(Y), sd = rx * Math.cos(Y) - rz * Math.sin(Y), F = fw * Math.cos(p) + ry * Math.sin(p), V = -fw * Math.sin(p) + ry * Math.cos(p); if (F < 4 || Math.abs(sd) > F * th || V > F * tv || V < -F * tv) continue; const k = Math.sqrt(rx * rx + ry * ry + rz * rz), m = Math.max(0, (k - R) / k); if (blocked(C.x, C.y, C.z, C.x + rx * m, C.y + ry * m, C.z + rz * m)) continue; s += w; }
     if (s <= best.s - 2) return; // 擦楼的不要；斜着横穿画面的比正对着来的好看；太平的像炮弹；云洞也在画面里更好
     const r = R * .72, t0 = 12; if (blocked(T[0] + dx * t0, T[1] + dy * t0, T[2] + dz * t0, T[0] + dx * 150, T[1] + dy * 150, T[2] + dz * 150, r)) s -= 4; let g = Math.abs(a - Y) % 6.283; if (g > Math.PI) g = 6.283 - g; s += .6 * Math.sin(Math.min(g, 2.2)) - Math.abs(e - .8) * .4 - lift * .5 + (g < .75 && e < 1.05 ? .9 : 0); if (s > best.s) { best.s = s; best.a = a; best.e = e; best.lift = lift; }
