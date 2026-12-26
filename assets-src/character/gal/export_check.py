@@ -11,10 +11,14 @@ z = np.load(ROOT + 'mesh.npz'); PT = json.loads(str(z['parts'])); an = json.load
 D = {m: dict(x=z[m + '_x'].astype(float), n=z[m + '_n'].astype(float), t=z[m + '_tri'].astype(int), w=z[m + '_w']) for m in ('coat', 'gear', 'skin', 'hair')}; nb = D['coat']['w'].shape[1]
 for d in D.values(): i = np.argsort(-d['w'], 1)[:, :4]; d['i'] = i; w = np.take_along_axis(d['w'], i, 1); d['ww'] = w / w.sum(1, keepdims=True); d.pop('w')
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-def tuck(x, n, soft):
-    """和 look_gal.ts 鞋料里那句一样：安全裤被裙子罩住的上半截往里收"""
-    y = x[:, 1]; q = x - n * (.009 * ss(.77, .84, y))[:, None]; q[:, [0, 2]] *= (1 - .40 * ss(.80, .93, y))[:, None]; q[:, 1] = np.minimum(y, .94); return np.where(soft[:, None], q, x)
-g_ = D['gear']; a_ = np.zeros(len(g_['x']), bool); a_[PT['shorts'][1]:PT['shorts'][1] + PT['shorts'][2]] = True; REST = z['gear_x'].astype(float); g_['x'] = tuck(g_['x'], g_['n'], a_)
+def tuck(x, n, sit):
+    """和 look_gal.ts 的 tuck() 一样：安全裤被裙子罩住的上半截往里收。sit 左右大腿抬起几成"""
+    y = x[:, 1]; c = np.where(x[:, 0] > 0, .085, -.085); k = .45 * ss(.73, .82, y) * (1 - ss(.90, .95, y)) * np.where(x[:, 0] > 0, sit[0], sit[1]) * ss(.01, .06, np.abs(x[:, 0])); s = 1 - .40 * ss(.80, .93, y); s = s + (1.24 - s) * ss(.97, 1.08, y); e = .009 * ss(.77, .84, y); X_ = (x[:, 0] - n[:, 0] * e) * s
+    return np.stack([X_ - (X_ - c) * k, np.minimum(y - n[:, 1] * e, .94 + .045 * ss(-.02, .08, x[:, 2])), (x[:, 2] - n[:, 2] * e) * s * (1 - k)], 1)
+def thin(x, hem):
+    """faceMaterial 里那句：安全裤里面的那截腿收到最里头"""
+    c = np.where(x[:, 0] > 0, .085, -.085); k = .62 * ss(hem, hem + .035, x[:, 1]) * (np.abs(x[:, 0]) < .19) * (x[:, 1] < 1); return np.stack([x[:, 0] - (x[:, 0] - c) * k, x[:, 1], x[:, 2] * (1 - k)], 1)
+g_ = D['gear']; SO = slice(PT['shorts'][1], PT['shorts'][1] + PT['shorts'][2]); REST = z['gear_x'].astype(float); D['skin']['x'] = thin(D['skin']['x'], REST[SO][:, 1].min()); SIT = an.get('sit') or [[0, 0]] * len(MM)
 def rng(p): m, o, n = PT[p]; return m, np.arange(o, o + n)
 def tris(ps):
     m = PT[ps[0]][0]; k = np.zeros(len(D[m]['x']), bool); [k.__setitem__(rng(p)[1], True) for p in ps]; return m, D[m]['t'][k[D[m]['t']].all(1)]
@@ -39,6 +43,7 @@ C = {
     '裙子陷进手': (pick('skirt', lambda x: x[:, 1] < 9), hands(), 'out', .06),
 }
 def frame(k):
+    g_['x'] = REST.copy(); g_['x'][SO] = tuck(REST[SO], g_['n'][SO], (0, 0) if k < 0 else SIT[k])
     M = (np.tile(np.eye(4), (nb, 1, 1)).reshape(-1) if k < 0 else MM[k][:nb * 16]).reshape(-1, 4, 4).astype(float).transpose(0, 2, 1); P = {}
     for m, d in D.items(): A = np.einsum('nk,nkij->nij', d['ww'], M[d['i']]); P[m] = (np.einsum('nij,nj->ni', A[:, :3, :3], d['x']) + A[:, :3, 3], np.einsum('nij,nj->ni', A[:, :3, :3], d['n']))
     o = {}

@@ -80,6 +80,9 @@ export function createCast(k: Kit): Cast | null {
     }
     const mx = (t[8] + t[16]) / 2, my = (t[9] + t[17]) / 2 + .015, mz = (t[10] + t[18]) / 2; for (let z = 0; z < 11; z += 10) { x[z] = -(x[z] - mx); x[z + 1] -= my; x[z + 2] -= mz; }
   }
+  /** gesture.ts 里手写的手位是照旧身材定的（离两肩正中多少米）：新主角肩窄、臂短，换算过来。片段里的手位（handsOf）是用她自己的骨架正解的，不用换 */
+  const fit = rig.gal ? [.191, Math.abs(rig.bp[rig.id.uparmL * 3] - rig.bp[rig.id.uparmR * 3]) / 2, (rig.len[rig.id.loarmL] + rig.len[rig.id.handL]) / .503] : null, gy = new Float32Array(GN);
+  function mine(g: F32) { if (!fit) return g; gy.set(g); for (let s = 0; s < 2; s++) { const i = s * 10, q = s ? -1 : 1; gy[i] = q * fit[1] + (g[i] - q * fit[0]) * fit[2]; gy[i + 1] = g[i + 1] * fit[2]; gy[i + 2] = g[i + 2] * fit[2]; } return gy; }
   /** 段里的时刻 → 真正取的时刻：收势每次快慢不一样，打点不动 */
   const at = () => go && mode === GO && T > go.back ? go.back + (T - go.back) * rate : T;
   /** 眼睛的表 */
@@ -101,7 +104,7 @@ export function createCast(k: Kit): Cast | null {
     }
     const on = go && clip ? 1 : 0, stand = on && b.grounded && b.launch < 0 && !b.held && !g.wait && (!walking || g.plant) ? 1 : 0; if (stand !== legs) { if (mode !== OFF || legs) k.cut(stand ? .05 : .13); legs = stand; } // 换不换腿是硬切，过渡交给惯性
     // 悬停、倒流这几个仍是老手势：把它的通道原样放行；法术收尾时老手势的余量不许漏出来
-    const want = on ? 0 : n === 'hover' || n === 'rewind' ? 1 : n === 'idle' ? pass : 0; pass = want > pass ? damp(pass, 1, 16, dt) : want < pass ? damp(pass, 0, ease, dt) : pass; for (let i = 0; i < GN; i++) x[i] = g.x[i]; if (pass < .999) for (const i of W) x[i] *= pass;
+    const want = on ? 0 : n === 'hover' || n === 'rewind' ? 1 : n === 'idle' ? pass : 0; pass = want > pass ? damp(pass, 1, 16, dt) : want < pass ? damp(pass, 0, ease, dt) : pass; const gx = mine(g.x); for (let i = 0; i < GN; i++) x[i] = gx[i]; if (pass < .999) for (const i of W) x[i] *= pass;
     o.pole[3] = o.pole[7] = 0; let reach = 0; const rise = smooth(.3, .85, 1 - 2 * (o.p[3] * o.p[3] + o.p[5] * o.p[5])); // 人倒着、滚着时躯干跟着身体，只有手出去，不然腰会在一帧里拧过来。收势时也要算
     if (go && clip) {
       const u = at(), way = way0; take(rig, clip, u, Q); wayAt(clip, u, way); const hang1 = 1 - smooth(.05, .85, out), home = u > go.back ? 1 - smooth(go.back, clip.dur, u) : 1, ext = clip.at;
@@ -113,7 +116,7 @@ export function createCast(k: Kit): Cast | null {
       // 走动时躯干少用一点：深弓步、单膝那种前倾边走边做会栽倒
       const up = (1 + ((go.walk ?? 1) - 1) * (1 - legs)) * (legs > .5 ? 1 : rise); w5[LEGS] = legs * home; w5[TORSO] = up * (1 - smooth(0, .9, out)); w5[ARML] = w5[ARMR] = 1 - smooth(.12, 1, out); w5[HEAD] = up * hang1; blendParts(o.p, q, w5); if (legs > .5) o.p[2] -= room.push;  if (legs < .5) sway.add(o.p, 1, 1 - Math.max(i1, i2, fl));
       if (legs > .5 && b.grounded) { o.foot = u > go.back ? 1 : go.foot; const a = mir ? 1 : 0; if (o.foot === 2) { o.plant[a] = planted(clip, 0, u); o.plant[1 - a] = planted(clip, 1, u); if (T < .02) o.plant[0] = o.plant[1] = 1; } o.resid = 0; o.warp = 1; face.feet(o); }
-      const hang = Math.min(1, pass * 4); /* 从悬停、倒流的手势接过来：手的目标先滑过去，反解权重最后才放，免得在两种肘弯之间翻 */ handsOf(q, x, o.pole); if (pass > .01) { for (let i = 0; i < 20; i++) if (i % 10 !== 9) x[i] += (g.x[i] - x[i]) * pass; o.pole[3] = o.pole[7] = 1 - pass; } const A = mir ? 10 : 0, B = 10 - A, held = mode === HOLD && n === 'hold', keep = grip = damp(grip, id === 2 && held ? .95 : 0, held ? 14 : 30, dt); x[A + 9] = Math.max(keep, i1, fl, g.x[A + 9] * hang); guard = damp(guard, id === 0 && held ? .9 : 0, 14, dt); /* 爆炎蓄力：另一只手指着准星，待在头的一侧，不跟着胸来回穿过头后面 */ x[B + 9] = Math.max(keep, i2, guard, go.both ? fl : 0, g.x[B + 9] * hang); x[30] = Math.max(i1, i2) * (id === 0 ? 1 - .75 * smooth(.62, .72, u) : 1); /* 掌推到头以后不再钉着准星，手顺势往外让，从背后看得见小臂 */ o.handFree = 0; o.aim = 1; o.lean += -s.pitch * (go.pitch ?? 0) * (mode === HOLD ? smooth(0, .3, g.age) : 1); o.side += tilt * (legs > .5 ? 1 : .5) * (mode === HOLD ? smooth(0, .3, T) : smooth(0, .12, u) * home);
+      const hang = Math.min(1, pass * 4); /* 从悬停、倒流的手势接过来：手的目标先滑过去，反解权重最后才放，免得在两种肘弯之间翻 */ handsOf(q, x, o.pole); if (pass > .01) { for (let i = 0; i < 20; i++) if (i % 10 !== 9) x[i] += (gx[i] - x[i]) * pass; o.pole[3] = o.pole[7] = 1 - pass; } const A = mir ? 10 : 0, B = 10 - A, held = mode === HOLD && n === 'hold', keep = grip = damp(grip, id === 2 && held ? .95 : 0, held ? 14 : 30, dt); x[A + 9] = Math.max(keep, i1, fl, g.x[A + 9] * hang); guard = damp(guard, id === 0 && held ? .9 : 0, 14, dt); /* 爆炎蓄力：另一只手指着准星，待在头的一侧，不跟着胸来回穿过头后面 */ x[B + 9] = Math.max(keep, i2, guard, go.both ? fl : 0, g.x[B + 9] * hang); x[30] = Math.max(i1, i2) * (id === 0 ? 1 - .75 * smooth(.62, .72, u) : 1); /* 掌推到头以后不再钉着准星，手顺势往外让，从背后看得见小臂 */ o.handFree = 0; o.aim = 1; o.lean += -s.pitch * (go.pitch ?? 0) * (mode === HOLD ? smooth(0, .3, g.age) : 1); o.side += tilt * (legs > .5 ? 1 : .5) * (mode === HOLD ? smooth(0, .3, T) : smooth(0, .12, u) * home);
       { const wt = Math.min(1, g.weight), e = id === 0 ? Math.min(1, wt / .55) : id === 2 || id === 6 ? .25 + .75 * wt : id === 7 ? smooth(.45, 1.0, T) : id === 8 ? smooth(.45, 1.4, T) : .3, k = mode === HOLD ? smooth(.10, .45, rest > 0 ? 1 : g.age - a0 + (T > .45 ? 1 : 0)) : id === 8 ? smooth(.4, .9, T) * (1 - smooth(1.62, 1.8, T)) + .6 * smooth(2.1, 2.5, T) * home : legs < .5 ? 0 : .45 * smooth(.38, .6, u) * home * (1 - fl); alive(dt, s, o, x, k, mode === HOLD || id === 8 && T < 1.62 ? e : 0); }
       // 端着走：手随每一步颠，比落脚晚一点
       if (legs < .5 && b.grounded && sp > .5) { const k = (sp > 2.4 ? 1 : .6) * (1 - Math.max(i1, i2, fl)) * sway.w, c = (o.phase - .06 * (sp > 2.4 ? 1.35 : .95)) * 6.2832; for (let z = 0; z < 20; z += 10) { x[z] += Math.sin(c) * .010 * k; x[z + 1] += Math.cos(c * 2 + (z ? .5 : 0)) * .026 * k; x[z + 2] += Math.sin(c * 2 + (z ? .5 : 0)) * .015 * k; } }
@@ -174,7 +177,7 @@ export function createCast(k: Kit): Cast | null {
   /** 老手势的三个手指量（拇指、四指、张开）摊到五指 */
   function fingersOf(g: F32) { const f = (o: number, a: number[]) => { a[0] = g[o]; for (let i = 1; i < 5; i++) a[i] = clamp(g[o + 1] + (i - 2.5) * .06, 0, 1); a[5] = g[o + 2]; }; f(24, RAW.r); f(27, RAW.l); hands.raw(RAW.r, RAW.l); }
   /** 倒带：身体归录带，双手和手指照老手势通道走 */
-  function rewound(dt: number) { if (!gest || gest.name !== 'rewind' || !X) return; for (let i = 0; i < GN; i++) X[i] = gest.x[i]; fingersOf(gest.x); hands.step(dt, gest.age, 0, .25, 0); }
+  function rewound(dt: number) { if (!gest || gest.name !== 'rewind' || !X) return; const gx = mine(gest.x); for (let i = 0; i < GN; i++) X[i] = gx[i]; fingersOf(gest.x); hands.step(dt, gest.age, 0, .25, 0); }
   return {
     get palm() { return palm; }, pose, fingers: () => { hands.write(); if (!ctx.time.rewinding || gaze.w > .004) gaze.step(rig, lagT, look, lookY, lookP); },
     save(o, i) { o[i] = mode; o[i + 1] = id; o[i + 2] = T; o[i + 3] = mir ? 1 : 0; o[i + 4] = legs; o[i + 5] = pass; o[i + 6] = combo; o[i + 7] = go ? (go === SHOW[IDS[id]].hold ? 0 : go === SHOW[IDS[id]].slam ? 2 : go === SHOW[IDS[id]].raise ? 3 : 1) : -1; o[i + 8] = alt; o[i + 9] = comboId; o[i + 10] = shake; o[i + 11] = sag; o[i + 12] = amp; o[i + 13] = rate; o[i + 14] = tilt; o[i + 15] = face.tw; },

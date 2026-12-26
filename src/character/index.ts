@@ -28,7 +28,7 @@ type P2 = Player & { gait: Gait; warp(p: V3, yaw?: number, pitch?: number): void
 
 export function create(ctx: Ctx): P2 {
   const pos = new THREE.Vector3(...SPAWN), vel = new THREE.Vector3(), group = new THREE.Group(), gest = new Gestures(), cam = new CameraRig(ctx), contact = new Contact(), veil = new Veil(), react = new React(ctx, pos), D = () => ctx.destruction;
-  let rig: Rig, legs: Legs, wear: Wear, clear: Clear | null = null, stance: Stance | null = null, ready = false; /** 新主角的肩窄、臂短，动作里的双手目标是照旧身材定的：[旧肩宽一半, 新肩宽一半, 臂长之比]，旧模型是 null */ let fit: [number, number, number] | null = null;
+  let rig: Rig, legs: Legs, wear: Wear, clear: Clear | null = null, stance: Stance | null = null, ready = false;
   const C = newPose(), idle0 = newPose(), t = new Float32Array(64), tw = new Float32Array(24), v3 = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
   /** 身体的运动状态，三层都改它 */
   const B: Body = { pos, vel, visY: 0, heading: Math.PI, grounded: true, airT: 0, landT: 9, landV: 0, hovering: false, energy: 1, launch: -1, lastFoot: 0, held: false };
@@ -43,7 +43,7 @@ export function create(ctx: Ctx): P2 {
     const pack = (n: string) => Promise.all([get(n + '.json').then(r => r.json() as Promise<PackJson>), get(n + '.bin').then(r => r.arrayBuffer())]);
     const [files, cj, cb, ...packs] = await Promise.all([wearFiles(u), get('clips.json').then(r => r.json() as Promise<ClipsJson>), get('clips.bin').then(r => r.arrayBuffer()), pack('move'), pack('cast'), pack('feel')]);
     rig = new Rig(files.mj, cj, cb); wear = new Wear(ctx, files, rig, group, react, B); { const a = wear.meshes.gear.geometry.attributes; legs = new Legs(rig, a.position.array, a.skinIndex.array, a.skinWeight.array, a.position.count); }
-    if (rig.gal) { clear = new Clear(files.mj, rig); stance = new Stance(add); fit = [.191, Math.abs(rig.bp[rig.id.uparmL * 3] - rig.bp[rig.id.uparmR * 3]) / 2, (rig.len[rig.id.loarmL] + rig.len[rig.id.handL]) / .503]; }
+    if (rig.gal) { clear = new Clear(files.mj, rig); stance = new Stance(add); }
     group.name = 'player'; ctx.render.scene.add(group, contact.mesh); rig.sample(rig.clips.idle, 0, idle0); S.rig = rig;
     for (const [j, b] of packs) loadPack(rig, j, b); const kit: Kit = { ctx, rig, cut: h => inert.cut(h) }, m = createMove(kit), c = createCast(kit), f = createFeel(kit); if (!m || !c || !f) throw new Error('主角的动作包不全'); mv = m; ct = c; fe = f; place(); ready = true;
   }
@@ -86,7 +86,7 @@ export function create(ctx: Ctx): P2 {
     crouchJ = damp(crouchJ, B.launch >= 0 ? .24 : clamp(.88 - C[1], 0, .5) * (B.grounded || owned ? 1 : 0), B.launch >= 0 ? 20 : 8, dt); gest.mix = damp(gest.mix, 1 - smooth(-.5, 5, vel.y), 5, dt);
     const twist = (gest.name === 'hover' ? 0 : G[20] * Math.max(G[9], .2)) + O.twist /* 朝准星拧的那份由 cast_aim.ts 的 Facing 给 */, lean = G[21] + fl * .75 + O.lean + (stance ? stance.lean : 0), sd = fs * -.8 + G[34] + O.side + (stance ? stance.side : 0); for (let i = 0; i < 3; i++) { const b = SP[i], k = SK[i]; add(b, 0, 1, 0, twist * k); add(b, 1, 0, 0, lean * k); add(b, 0, 0, 1, sd * k); }
     // 手臂离衣服远一点；手举过肩时肩胛一起上提
-    const abd = (fit ? .03 : .05) * (1 - smooth(2.4, 4, slow)) + (fit ? .02 : .035) + airW * .09 * (B.hovering ? 0 : 1); add('uparmL', 0, 0, 1, abd); add('uparmR', 0, 0, 1, -abd); add('clavL', 0, 0, 1, smooth(.05, .5, G[11]) * .40 * G[19]); add('clavR', 0, 0, 1, -smooth(.05, .5, G[1]) * .40 * G[9]);
+    const abd = (rig.gal ? .03 : .05) * (1 - smooth(2.4, 4, slow)) + (rig.gal ? .02 : .035) + airW * .09 * (B.hovering ? 0 : 1); add('uparmL', 0, 0, 1, abd); add('uparmR', 0, 0, 1, -abd); add('clavL', 0, 0, 1, smooth(.05, .5, G[11]) * .40 * G[19]); add('clavR', 0, 0, 1, -smooth(.05, .5, G[1]) * .40 * G[9]);
     // 头看向准星方向，超过脖子能转的角度就放弃
     const hy = wrap(ha - h - twist), okY = Math.abs(hy) < 1.9 ? 1 : 0, lkY = clamp(wrap(O.lookYaw - h - twist), -1.15, 1.15); headYaw = damp(headYaw, clamp(hy, -1.05, 1.05) * okY * (B.hovering ? .5 : 1) * (1 - O.lookW) + lkY * O.lookW, 6, dt); headPitch = damp(headPitch, ((clamp(-api.pitch, -.55, .5) * .8 - .10) * okY) * (1 - O.lookW) - O.lookPitch * O.lookW + G[23], 9, dt); for (let i = 0; i < 2; i++) { const b = NK[i], k = i ? .55 : .45; add(b, 1, 0, 0, headPitch * k - lean * k * .6); add(b, 0, 1, 0, headYaw * k); }
     // 根：朝向 × 动捕的胯，再加整个人的倾倒
@@ -145,7 +145,7 @@ export function create(ctx: Ctx): P2 {
     const G = O.x, P = rig.P; if ((G[9] < .01 && G[19] < .01) || k0 < .01) { armFree = -1; return; } const free = O.handFree > .5 ? 1 : 0; armFree = armFree < 0 ? free : damp(armFree, free, 14, dt);
     const a = api.yaw + O.handYaw + wrap(B.heading + Math.PI - api.yaw) * armFree, sy = Math.sin(a), cy = Math.cos(a), pt = api.pitch * G[30] * .85, cp = Math.cos(pt), sp = Math.sin(pt), uL = rig.id.uparmL * 3, uR = rig.id.uparmR * 3;
     const ox = (P[uL] + P[uR]) / 2, oy = (P[uL + 1] + P[uR + 1]) / 2 + .015, oz = (P[uL + 2] + P[uR + 2]) / 2, V = (i: number, o: number, tilt: boolean) => { const r = G[i], u0 = G[i + 1], f0 = G[i + 2], u = tilt ? u0 * cp + f0 * sp : u0, f = tilt ? f0 * cp - u0 * sp : f0; tw[o] = cy * r - sy * f; tw[o + 1] = u; tw[o + 2] = -sy * r - cy * f; };
-    for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9] * k0; if (w < .01) continue; if (fit) { const q = s ? -1 : 1, r = G[i], u = G[i + 1], f = G[i + 2]; G[i] = q * fit[1] + (r - q * fit[0]) * fit[2]; G[i + 1] = u * fit[2]; G[i + 2] = f * fit[2]; V(i, 0, true); G[i] = r; G[i + 1] = u; G[i + 2] = f; } else V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (O.aim > .5 && G[30] > .01 && G[31] < .01 && !ctx.time.rewinding) point(s === 0 ? uR : uL, G[30] * smooth(.35, .9, w)); if (s === 0 && G[31] > .01) { const g = groundY(pos.x + tw[0], pos.z + tw[2]) - visY + .048; tw[1] = Math.max(g, tw[1] + (g - tw[1]) * G[31]); }
+    for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9] * k0; if (w < .01) continue; V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (O.aim > .5 && G[30] > .01 && G[31] < .01 && !ctx.time.rewinding) point(s === 0 ? uR : uL, G[30] * smooth(.35, .9, w)); if (s === 0 && G[31] > .01) { const g = groundY(pos.x + tw[0], pos.z + tw[2]) - visY + .048; tw[1] = Math.max(g, tw[1] + (g - tw[1]) * G[31]); }
       // 肘朝外下；手举过肩时肘朝外
       const k = s === 0 ? 1 : -1, hi = smooth(.15, .5, G[i + 1]), ot = .75 + hi * .5 - .45 * smooth(-.1, -.35, G[i + 1]); tw[9] = cy * ot * k + sy * .35; tw[10] = -.85 + hi * .75; tw[11] = -sy * ot * k + cy * .35; { const n = s * 4, q = O.pole[n + 3]; if (q > .01) { const r = O.pole[n], u = O.pole[n + 1], f = O.pole[n + 2], l = q / (Math.hypot(r, u, f) || 1), e = (1 - q) / Math.hypot(tw[9], tw[10], tw[11]); tw[9] = tw[9] * e + (cy * r - sy * f) * l; tw[10] = tw[10] * e + u * l; tw[11] = tw[11] * e + (-sy * r - cy * f) * l; } } rig.arm(rig.id[s === 0 ? 'uparmR' : 'uparmL'], s === 0 ? -1 : 1, tw, 0, tw, 9, tw, 3, tw, 6, smooth(0, 1, w)); }
   }

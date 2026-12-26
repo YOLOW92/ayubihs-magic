@@ -57,7 +57,7 @@ if HEAD == 'shino':      # part 部位号：0 皮肤 .75 会转的虹膜 1 睫�
         PARTS[k] = dict(npz=f'hd_{k}.npz', src='pack', mesh='skin', tri=tri, tex=f'hd_{k}.png', rough=.30 if k == 'iris' else .55, w='given', dens=dens, part=part, alpha=k not in ('face', 'mouth', 'white'), flat=1, **(dict(tone=1) if k == 'face' else {}))
 elif HEAD == 'selunae':      # share 整件共用一块多大（米）的贴图，发丝片互相叠着用；kind 1.6 金属；under 藏在头自带的脖子底下的身体皮肤不要
     PARTS['hair'].update(tri=99999, solid=False, card=.35); PARTS['legs']['under'] = 1; G_ = dict(src='pack', w='given')
-    PARTS['face'] = dict(npz='hd_face.npz', mesh='skin', tri=7800, tex='hd_skin.png', nmap='hd_skin_n.png', rmap='hd_skin_r.png', rough=.5, dens=2.4, part=0, tone=1, maxlen=.02, **G_)
+    PARTS['face'] = dict(npz='hd_face.npz', mesh='skin', tri=7800, tex='hd_skin.png', nmap='hd_skin_n.png', rmap='hd_skin_r.png', rough=.5, dens=2.4, part=0, tone=1, maxlen=.02, nape=.0055, **G_)
     PARTS['mouth'] = dict(npz='hd_mouth.npz', mesh='skin', tri=900, tex='hd_mouth.png', mul=.5, rough=.3, share=(.09, .09), part=0, **G_)
     PARTS['eye'] = dict(npz='hd_eye.npz', mesh='skin', tri=9999, tex='hd_eye.png', rough=.08, share=(.17, .17), part=.75, **G_)
     for k, s in (('lash', .16), ('brow', .12)): PARTS[k] = dict(npz=f'hd_{k}.npz', mesh='skin', tri=9999, tex=f'hd_{k}.png', rough=.6, share=(s, s), part=1, alpha=1, **G_)
