@@ -51,6 +51,7 @@ if n=='mid':
     s.append({"eval":"back('倒回',T0-.05)"}); s.append({"step":3}); shot('high','m8_back'); au('倒回'); s.append({"eval":"__game.ctx.destruction.reset();1"}); s.append({"step":1}); shot('high','m9_reset'); au('重置后')
 if n=='ctl':
     s.append({"eval":"window.T0=__game.ctx.time.now;1"})
+    for c in('eye2','high'): shot(c,f'full_{c}',32/60)   # 和 all 走一样的机位，自动曝光才一样
     to(13)
     for c in('eye2','high'): shot(c,f'later_{c}',32/60)
     s.append({"eval":"'时刻'+__game.ctx.time.now.toFixed(3)"})
