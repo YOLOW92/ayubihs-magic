@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { patchStandard } from '../render/material';
 export const CU = { uFade: { value: 1 }, uWet: { value: 1 }, uClock: { value: 0 }, /** 左肘 右肘 左腋 右腋 弯曲程度 */ uFold: { value: new THREE.Vector4() }, uWaist: { value: 0 }, /** 躯干胶囊（世界坐标、半径）：格子灯没有影子，用它自遮挡 */ uBody: { value: new THREE.Vector4(0, -99, 0, .12) }, uLow: { value: 0 } };
-type S = Parameters<typeof patchStandard>[0];
+export type S = Parameters<typeof patchStandard>[0];
 const FADE = `if(uFade<.999){ float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFrame*5.588,vec2(.06711056,.00583715)))); if(ign>=uFade) discard; }`;
 const NOISE = /* glsl */`
 float chA(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -18,14 +18,14 @@ const SELF = /* glsl */`
 float chSelf(vec3 P,vec3 L,float len,vec3 G){ float s=smoothstep(.02,.34,dot(G,L)); vec2 c=uBody.xz-P.xz; float ll=dot(L.xz,L.xz); if(ll>1e-4){ float t=dot(c,L.xz)/ll; if(t>.03&&t<len){ float y=P.y+L.y*t-uBody.y, R=uBody.w*mix(.75,1.,smoothstep(-.25,.05,y)); if(y>-.95&&y<.80) s*=smoothstep(R*.5,R*1.3,length(c-L.xz*t)); } } return s; }
 vec3 chCap(vec3 c){ return c/(1.+max(c.r,max(c.g,c.b))*.055); }
 `;
-function base(s: S) {
+export function base(s: S) {
   patchStandard(s); Object.assign(s.uniforms, CU); let f = s.fragmentShader; if (!NL.test(f)) console.warn('角色：格子灯的写法变了，自遮挡没接上（look.ts 的 NL）');
   f = f.replace(NL, 'col=chCap(col)*(nl$1)*chSelf(wP,L,len,chG);').replace('#ifndef OFF_LIGHTS\n{', '#ifndef OFF_LIGHTS\n{ vec3 chG=transformNormalByInverseViewMatrix(normalize(vNormal)*(gl_FrontFacing?1.:-1.),viewMatrix);');
   s.fragmentShader = f.replace('#include <common>', `#include <common>\nuniform float uFade; uniform float uWet; uniform float uClock; uniform float uLow; uniform vec4 uBody;\n${NOISE}${SELF}`).replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${FADE}`);
   // 太阳的阴影贴图一格约 7 厘米，角色照自己只会出硬条纹：深度往光那边让 0.3 米，只收别的东西的影子，自己的靠烘好的遮蔽
   s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>\n#if defined(USE_SHADOWMAP)&&NUM_DIR_LIGHT_SHADOWS>0\n vDirectionalShadowCoord[0].z-=.00095;\n#endif`);
 }
-const mark = <T extends THREE.Material>(m: T, key: string) => { m.customProgramCacheKey = () => 'char-' + key; return m; };
+export const mark = <T extends THREE.Material>(m: T, key: string) => { m.customProgramCacheKey = () => 'char-' + key; return m; };
 
 export function coatMaterial(nrm: THREE.Texture, orm: THREE.Texture, fold: THREE.Texture, low = false) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, normalMap: nrm, roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1, side: THREE.DoubleSide, sheen: low ? 0 : 1, sheenColor: new THREE.Color(.060, .061, .063), sheenRoughness: .55, specularIntensity: .38 }); m.shadowSide = THREE.FrontSide;

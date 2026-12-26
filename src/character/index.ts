@@ -1,7 +1,6 @@
-// 角色：读模型和动作，移动、混合、施法手势、对爆炸和风的反应、雨衣下摆、镜头和准星。模型和动作由 assets-src/character 生成。
-// 分工：move*.ts 移动和身法，cast*.ts 施法，feel*.ts 受力和闲置，三层在 relay() 里接力（act.ts 是接口）；legs.ts 双脚贴地，gesture.ts 手势时钟，react.ts 气浪和风，skirt.ts cape.ts 下摆和挡雨片，camera.ts 镜头，look.ts 材质。
+// 角色：读模型和动作，移动、混合、施法手势、对爆炸和风的反应、衣服和头发、镜头和准星。模型和动作由 assets-src/character 生成。
+// 分工：move*.ts 移动和身法，cast*.ts 施法，feel*.ts 受力和闲置，三层在 relay() 里接力（act.ts 是接口）；legs.ts 双脚贴地，gesture.ts 手势时钟，react.ts 气浪和风，wear.ts 读模型、穿衣服（sheet.ts skirt.ts dress.ts 布和头发，cape.ts face.ts，look*.ts 材质），camera.ts 镜头。
 import * as THREE from 'three';
-import { grab, texOf } from '../load/tex';
 import type { Ctx, Hit, Player, V3 } from '../core/contracts';
 import { BI, Inert, SLOT, Tape, loadPack, type Body, type Cast, type Feel, type Kit, type Move, type Out, type PackJson, type Sense } from './act';
 import { CameraRig } from './camera';
@@ -10,17 +9,15 @@ import { createFeel } from './feel';
 import { St, createMove } from './move';
 import { GN, Gestures, type PoseName } from './gesture';
 import { Legs, type Ground, type LegEnv } from './legs';
-import { CU, Contact, coatMaterial, gearMaterial, skinMaterial } from './look';
+import { CU, Contact } from './look';
 import { clamp, damp, noise1, qarc, qaxis, qmul, qnlerp, qrot, smooth, wrap, type F32 } from './qmath';
 import { React } from './react';
-import { Rig, newPose, putMat, type ClipsJson, type ModelJson } from './rig';
-import { capeAngles, hoodSag } from './cape';
-import { Skirt } from './skirt';
+import { Rig, newPose, type ClipsJson } from './rig';
 import { Veil } from './veil';
+import { Wear, wearFiles } from './wear';
 
 /** 录带里插值的那部分有几个数 */
 const TL = 100;
-const T: Record<string, [new (b: ArrayBuffer, o: number, n: number) => ArrayLike<number>, number]> = { f4: [Float32Array, 4], i2: [Int16Array, 2], u2: [Uint16Array, 2], u1: [Uint8Array, 1], u4: [Uint32Array, 4] };
 /** Player 之外的可选扩展。slam：掌心拍到地面那一刻起的秒数，没拍到是 -1（空中施放要等落地） */
 export interface Gait { speed: number; grounded: boolean; hover: boolean; energy: number; slam: number }
 /** 出生点：斑马线正中，背后和两侧 4 米内没有车（原来的 (0,0,40) 紧贴一辆公交，开场镜头被挤到车窗上） */
@@ -29,32 +26,26 @@ type P2 = Player & { gait: Gait; warp(p: V3, yaw?: number, pitch?: number): void
 
 export function create(ctx: Ctx): P2 {
   const pos = new THREE.Vector3(...SPAWN), vel = new THREE.Vector3(), group = new THREE.Group(), gest = new Gestures(), cam = new CameraRig(ctx), contact = new Contact(), veil = new Veil(), react = new React(ctx, pos), D = () => ctx.destruction;
-  let rig: Rig, legs: Legs, skirt: Skirt, skel: THREE.Skeleton, mats: F32, ready = false, iHood = 0, iYoke = 0, hoodPv: number[] = [], yokePv: number[] = [];
-  const C = newPose(), idle0 = newPose(), t = new Float32Array(64), tw = new Float32Array(24), v3 = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), capeV = new Float32Array(4), sagV = new Float32Array(2);
+  let rig: Rig, legs: Legs, wear: Wear, ready = false; /** 新主角的肩窄、臂短，动作里的双手目标是照旧身材定的：[旧肩宽一半, 新肩宽一半, 臂长之比]，旧模型是 null */ let fit: [number, number, number] | null = null;
+  const C = newPose(), idle0 = newPose(), t = new Float32Array(64), tw = new Float32Array(24), v3 = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
   /** 身体的运动状态，三层都改它 */
   const B: Body = { pos, vel, visY: 0, heading: Math.PI, grounded: true, airT: 0, landT: 9, landV: 0, hovering: false, energy: 1, launch: -1, lastFoot: 0, held: false };
   let visY = 0, clock = 0, slamT = -1, airW = 0, slow = 0, headYaw = 0, headPitch = 0, crouchJ = 0, wasRewind = false, moved = 0, muted = false;
-  const flinch = { x: 0, z: 0, vx: 0, vz: 0 }, hoodS = { x: 0, z: 0, vx: 0, vz: 0, px: 0, py: 0, pz: 0, ux: 0, uz: 0, uy: 0 }, yokeS = { o: 0, s: 0, vo: 0, vs: 0 }, con = new Float32Array(4);
+  const flinch = { x: 0, z: 0, vx: 0, vz: 0 }, con = new Float32Array(4);
   const tm = { move: 0, pose: 0, cloth: 0, cam: 0 }, gait: Gait = { speed: 0, grounded: true, hover: false, energy: 1, slam: -1 };
   let mv: Move, ct: Cast, fe: Feel, owned = false, back0 = false, broke = true, was: V3 = [0, 0, 0]; const inert = new Inert(), tape = new Tape(TL + SLOT * 3 + 7, TL);
-  const mvP: V3 = [0, 0, 0], mvD: V3 = [0, 0, 0], wind = { x: 1.0, y: 0, z: .45 };
+  const mvP: V3 = [0, 0, 0], mvD: V3 = [0, 0, 0];
 
   async function init() {
-    const u = new URL('assets/character/', document.baseURI).href, get = (f: string) => fetch(u + f); const tex = (f: string, srgb = false) => grab(u + f).then(p => { const x = texOf(p); x.flipY = false; x.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = 8; x.needsUpdate = true; return x; });
+    const u = new URL('assets/character/', document.baseURI).href, get = (f: string) => fetch(u + f);
     const pack = (n: string) => Promise.all([get(n + '.json').then(r => r.json() as Promise<PackJson>), get(n + '.bin').then(r => r.arrayBuffer())]);
-    const [mj, mb, cj, cb, nrm, orm, fold, skin, ...packs] = await Promise.all([get('model.json').then(r => r.json() as Promise<ModelJson>), get('model.bin').then(r => r.arrayBuffer()), get('clips.json').then(r => r.json() as Promise<ClipsJson>), get('clips.bin').then(r => r.arrayBuffer()), tex('coat_n.webp'), tex('coat_orm.webp'), tex('coat_f.webp'), tex('skin.webp', true), pack('move'), pack('cast'), pack('feel')]);
-    rig = new Rig(mj, cj, cb); iHood = rig.nB; iYoke = iHood + 1; skirt = new Skirt(mj, rig, iHood + 2); hoodPv = mj.hoodPivot; yokePv = mj.yokePivot;
-    skel = new THREE.Skeleton(mj.bones.map(() => new THREE.Bone())); skel.computeBoneTexture(); mats = skel.boneMatrices as Float32Array; skel.update = () => { skel.boneTexture!.needsUpdate = true; };
-    const M: Record<string, THREE.Material> = { coat: coatMaterial(nrm, orm, fold, ctx.quality?.level === 'low'), gear: gearMaterial(), skin: skinMaterial(skin) }, I = new THREE.Matrix4();
-    for (const [k, m] of Object.entries(mj.meshes)) {
-      const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(m.attr)) { const [K] = T[a.type], arr = new K(mb, a.off, a.n) as never, at = new THREE.BufferAttribute(arr, a.size, a.norm); if (n === 'index') g.setIndex(at); else g.setAttribute(n === 'color' ? 'gcol' : n, at); }
-      const o = new THREE.SkinnedMesh(g, M[k]); o.bindMode = THREE.DetachedBindMode; o.bind(skel, I); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.reflect = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5); o.name = 'char_' + k; group.add(o);
-      if (k === 'gear') { const at = g.attributes; legs = new Legs(rig, at.position.array, at.skinIndex.array, at.skinWeight.array, at.position.count); }
-    }
+    const [files, cj, cb, ...packs] = await Promise.all([wearFiles(u), get('clips.json').then(r => r.json() as Promise<ClipsJson>), get('clips.bin').then(r => r.arrayBuffer()), pack('move'), pack('cast'), pack('feel')]);
+    rig = new Rig(files.mj, cj, cb); wear = new Wear(ctx, files, rig, group, react, B); { const a = wear.meshes.gear.geometry.attributes; legs = new Legs(rig, a.position.array, a.skinIndex.array, a.skinWeight.array, a.position.count); }
+    if (wear.gal) fit = [.191, Math.abs(rig.bp[rig.id.uparmL * 3] - rig.bp[rig.id.uparmR * 3]) / 2, (rig.len[rig.id.loarmL] + rig.len[rig.id.handL]) / .503];
     group.name = 'player'; ctx.render.scene.add(group, contact.mesh); rig.sample(rig.clips.idle, 0, idle0); S.rig = rig;
     for (const [j, b] of packs) loadPack(rig, j, b); const kit: Kit = { ctx, rig, cut: h => inert.cut(h) }, m = createMove(kit), c = createCast(kit), f = createFeel(kit); if (!m || !c || !f) throw new Error('主角的动作包不全'); mv = m; ct = c; fe = f; place(); ready = true;
   }
-  function place() { legs?.reset(); skirt?.reset(); visY = pos.y; vel.set(0, 0, 0); }
+  function place() { legs?.reset(); wear?.reset(); visY = pos.y; vel.set(0, 0, 0); }
 
   // ---------------------------------------------------------------- 移动
   const S: Sense = { now: 0, clock: 0, rig: null as never, idle: idle0, wx: 0, wz: 0, run: false, crouch: false, jump: false, roll: false, hoverKey: false, yaw: 0, pitch: 0, busy: 0, plant: false, gest, react, low: false, ground: (x, z, o) => ground(x, z, o), ray(x, y, z, dx, dy, dz, max) { const h = D().raycast(v3.set(x, y, z), rayD.set(dx, dy, dz), max); if (!h) return -1; S.rayN[0] = h.normal.x; S.rayN[1] = h.normal.y; S.rayN[2] = h.normal.z; S.rayMat = h.mat; return h.distance; }, rayN: new Float32Array(3), rayMat: '', step: (x, z, g) => step1(x, z, g), splash: k => splash(k), punch: k => { if (!muted) cam.punch(k); } }, rayD = new THREE.Vector3();
@@ -91,8 +82,8 @@ export function create(ctx: Ctx): P2 {
     react.gust(pos.x, pos.y + 1.2, pos.z, t); const gx = t[0] * .62, gz = t[2] * .62; for (let k = 0; k < 2; k++) { const q = dt / 2; flinch.vx += (gx - flinch.x * 58 - flinch.vx * 8.5) * q; flinch.vz += (gz - flinch.z * 58 - flinch.vz * 8.5) * q; flinch.x += flinch.vx * q; flinch.z += flinch.vz * q; } const fl = clamp(flinch.x * sh + flinch.z * ch, -.5, .5) * up, fs = clamp(flinch.x * ch - flinch.z * sh, -.5, .5) * up;
     crouchJ = damp(crouchJ, B.launch >= 0 ? .24 : clamp(.88 - C[1], 0, .5) * (B.grounded || owned ? 1 : 0), B.launch >= 0 ? 20 : 8, dt); gest.mix = damp(gest.mix, 1 - smooth(-.5, 5, vel.y), 5, dt);
     const twist = (gest.name === 'hover' ? 0 : G[20] * Math.max(G[9], .2)) + O.twist /* 朝准星拧的那份由 cast_aim.ts 的 Facing 给 */, lean = G[21] + fl * .75 + O.lean, sd = fs * -.8 + G[34] + O.side; for (let i = 0; i < 3; i++) { const b = SP[i], k = SK[i]; add(b, 0, 1, 0, twist * k); add(b, 1, 0, 0, lean * k); add(b, 0, 0, 1, sd * k); }
-    // 手臂离雨衣远一点；手举过肩时肩胛一起上提
-    const abd = .05 * (1 - smooth(2.4, 4, slow)) + .035 + airW * .09 * (B.hovering ? 0 : 1); add('uparmL', 0, 0, 1, abd); add('uparmR', 0, 0, 1, -abd); add('clavL', 0, 0, 1, smooth(.05, .5, G[11]) * .40 * G[19]); add('clavR', 0, 0, 1, -smooth(.05, .5, G[1]) * .40 * G[9]);
+    // 手臂离衣服远一点；手举过肩时肩胛一起上提
+    const abd = (fit ? .03 : .05) * (1 - smooth(2.4, 4, slow)) + (fit ? .02 : .035) + airW * .09 * (B.hovering ? 0 : 1); add('uparmL', 0, 0, 1, abd); add('uparmR', 0, 0, 1, -abd); add('clavL', 0, 0, 1, smooth(.05, .5, G[11]) * .40 * G[19]); add('clavR', 0, 0, 1, -smooth(.05, .5, G[1]) * .40 * G[9]);
     // 头看向准星方向，超过脖子能转的角度就放弃
     const hy = wrap(ha - h - twist), okY = Math.abs(hy) < 1.9 ? 1 : 0, lkY = clamp(wrap(O.lookYaw - h - twist), -1.15, 1.15); headYaw = damp(headYaw, clamp(hy, -1.05, 1.05) * okY * (B.hovering ? .5 : 1) * (1 - O.lookW) + lkY * O.lookW, 6, dt); headPitch = damp(headPitch, ((clamp(-api.pitch, -.55, .5) * .8 - .10) * okY) * (1 - O.lookW) - O.lookPitch * O.lookW + G[23], 9, dt); for (let i = 0; i < 2; i++) { const b = NK[i], k = i ? .55 : .45; add(b, 1, 0, 0, headPitch * k - lean * k * .6); add(b, 0, 1, 0, headYaw * k); }
     // 根：朝向 × 动捕的胯，再加整个人的倾倒
@@ -151,7 +142,7 @@ export function create(ctx: Ctx): P2 {
     const G = O.x, P = rig.P; if ((G[9] < .01 && G[19] < .01) || k0 < .01) { armFree = -1; return; } const free = O.handFree > .5 ? 1 : 0; armFree = armFree < 0 ? free : damp(armFree, free, 14, dt);
     const a = api.yaw + O.handYaw + wrap(B.heading + Math.PI - api.yaw) * armFree, sy = Math.sin(a), cy = Math.cos(a), pt = api.pitch * G[30] * .85, cp = Math.cos(pt), sp = Math.sin(pt), uL = rig.id.uparmL * 3, uR = rig.id.uparmR * 3;
     const ox = (P[uL] + P[uR]) / 2, oy = (P[uL + 1] + P[uR + 1]) / 2 + .015, oz = (P[uL + 2] + P[uR + 2]) / 2, V = (i: number, o: number, tilt: boolean) => { const r = G[i], u0 = G[i + 1], f0 = G[i + 2], u = tilt ? u0 * cp + f0 * sp : u0, f = tilt ? f0 * cp - u0 * sp : f0; tw[o] = cy * r - sy * f; tw[o + 1] = u; tw[o + 2] = -sy * r - cy * f; };
-    for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9] * k0; if (w < .01) continue; V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (O.aim > .5 && G[30] > .01 && G[31] < .01 && !ctx.time.rewinding) point(s === 0 ? uR : uL, G[30] * smooth(.35, .9, w)); if (s === 0 && G[31] > .01) { const g = groundY(pos.x + tw[0], pos.z + tw[2]) - visY + .048; tw[1] = Math.max(g, tw[1] + (g - tw[1]) * G[31]); }
+    for (let s = 0; s < 2; s++) { const i = s * 10, w = G[i + 9] * k0; if (w < .01) continue; if (fit) { const q = s ? -1 : 1, r = G[i], u = G[i + 1], f = G[i + 2]; G[i] = q * fit[1] + (r - q * fit[0]) * fit[2]; G[i + 1] = u * fit[2]; G[i + 2] = f * fit[2]; V(i, 0, true); G[i] = r; G[i + 1] = u; G[i + 2] = f; } else V(i, 0, true); V(i + 3, 3, true); V(i + 6, 6, true); tw[0] += ox; tw[1] += oy; tw[2] += oz; if (O.aim > .5 && G[30] > .01 && G[31] < .01 && !ctx.time.rewinding) point(s === 0 ? uR : uL, G[30] * smooth(.35, .9, w)); if (s === 0 && G[31] > .01) { const g = groundY(pos.x + tw[0], pos.z + tw[2]) - visY + .048; tw[1] = Math.max(g, tw[1] + (g - tw[1]) * G[31]); }
       // 肘朝外下；手举过肩时肘朝外
       const k = s === 0 ? 1 : -1, hi = smooth(.15, .5, G[i + 1]), ot = .75 + hi * .5 - .45 * smooth(-.1, -.35, G[i + 1]); tw[9] = cy * ot * k + sy * .35; tw[10] = -.85 + hi * .75; tw[11] = -sy * ot * k + cy * .35; { const n = s * 4, q = O.pole[n + 3]; if (q > .01) { const r = O.pole[n], u = O.pole[n + 1], f = O.pole[n + 2], l = q / (Math.hypot(r, u, f) || 1), e = (1 - q) / Math.hypot(tw[9], tw[10], tw[11]); tw[9] = tw[9] * e + (cy * r - sy * f) * l; tw[10] = tw[10] * e + u * l; tw[11] = tw[11] * e + (-sy * r - cy * f) * l; } } rig.arm(rig.id[s === 0 ? 'uparmR' : 'uparmL'], s === 0 ? -1 : 1, tw, 0, tw, 9, tw, 3, tw, 6, smooth(0, 1, w)); }
   }
@@ -176,34 +167,8 @@ export function create(ctx: Ctx): P2 {
     for (let i = 0; i < 6; i++) { const a = ARM[i] * 4, o = i * 4; if (oldOk && go < 1 && dt > 0) { qnlerp(L, a, old, o, L, a, go); if (from < 0) from = i; } if (oldOk && dt > 0) { const d = Math.abs(old[o] * L[a] + old[o + 1] * L[a + 1] + old[o + 2] * L[a + 2] + old[o + 3] * L[a + 3]); if (d < top) { const s = Math.acos(Math.min(1, d)), k = Math.acos(top) / s, g = old[o] * L[a] + old[o + 1] * L[a + 1] + old[o + 2] * L[a + 2] + old[o + 3] * L[a + 3] < 0 ? -1 : 1, x = Math.sin((1 - k) * s) / Math.sin(s), y = Math.sin(k * s) / Math.sin(s) * g; for (let z = 0; z < 4; z++) L[a + z] = old[o + z] * x + L[a + z] * y; if (from < 0) from = i; } } for (let z = 0; z < 4; z++) old[o + z] = L[a + z]; } oldOk = true;
     if (from >= 0) for (let h = from < 3 ? 0 : 3; h < 6; h += 3) for (let i = ARM[h], e = ARM[h + 2] + 15; i <= e; i++) rig.fkOne(i);
   }
-  // ---------------------------------------------------------------- 帽子、挡雨片、下摆
-  function cloth(dt: number) {
-    const heading = B.heading; skirt.step(dt, pos.x, visY, pos.z, wind, heading, react.gust, B.grounded ? 0 : vel.y, Math.max(0, O.x[32])); const qd = tw, H = hoodS, Y = yokeS, ch = Math.cos(heading), sh = Math.sin(heading); rig.delta(rig.id.chest, qd, 0); rig.delta(rig.id.head, qd, 4); qnlerp(qd, 8, qd, 0, qd, 4, .88); rig.carry(rig.id.neck, hoodPv[0], hoodPv[1], hoodPv[2], qd, 12); const wx = qd[12] + pos.x, wy = qd[13] + visY, wz = qd[14] + pos.z;
-    if (dt > 0) {
-      const cl = (v: number) => clamp(v, -30, 30), ux = (wx - H.px) / dt, uy = (wy - H.py) / dt, uz = (wz - H.pz) / dt, ax = cl((ux - H.ux) / dt), az = cl((uz - H.uz) / dt), ay = cl((uy - H.uy) / dt); H.px = wx; H.py = wy; H.pz = wz; H.ux = ux; H.uy = uy; H.uz = uz; react.gust(wx, wy, wz, t); const rx_ = wind.x + t[0] - ux, rz_ = wind.z + t[2] - uz, V = Math.hypot(rx_, rz_), fx = rx_ * .6 - ax * .55, fz = rz_ * .6 - az * .55;
-      // 风越大抖得越快越狠：挡雨片下沿会掀起来啪啪地打
-      const fr = 1.6 + Math.min(V, 14) * .28, n1 = noise1(clock * fr * 2, 21), n2 = noise1(clock * fr * 3.1, 22), rough = Math.min(V, 16), out = -(fx * sh + fz * ch), sd = fx * ch - fz * sh, sub = Math.max(1, Math.ceil(dt * 120)), h = Math.min(dt, .1) / sub;
-      for (let s = 0; s < sub; s++) { H.vx += (fx * 1.25 + n1 * rough * .55 - H.x * 150 - H.vx * 9) * h; H.vz += (fz * 1.25 + n2 * rough * .5 - H.z * 150 - H.vz * 9) * h; H.x = clamp(H.x + H.vx * h, -.24, .24); H.z = clamp(H.z + H.vz * h, -.24, .24);
-        const lift = out * 1.9 + Math.abs(sd) * .7 + Math.max(0, t[1]) * 2 + (n1 + n2 * .7) * rough * 1.35 + ay * .14; Y.vo += (lift - Y.o * 62 - Y.vo * 5) * h; Y.o += Y.vo * h; if (Y.o < 0) { Y.o = 0; if (Y.vo < 0) Y.vo *= -.25; } else if (Y.o > .52) { Y.o = .52; if (Y.vo > 0) Y.vo = 0; } Y.vs += (sd * 1.7 + n2 * rough * .7 - Y.s * 80 - Y.vs * 6) * h; Y.s = clamp(Y.s + Y.vs * h, -.35, .35); }
-    }
-    // 帽子：绕领口小角度摆
-    const tilt = (x: number, z: number, o: number) => { const l = Math.hypot(x, z, 1); qarc(qd, o, 0, 1, 0, x / l, 1 / l, z / l); }; hoodSag(rig, sagV); tilt(H.x + sagV[0], H.z + sagV[1], 16); qmul(qd, 20, qd, 16, qd, 8); qrot(t, 0, qd, 20, hoodPv[0], hoodPv[1], hoodPv[2]); putMat(mats, iHood, qd, 20, qd[12] - t[0], qd[13] - t[1], qd[14] - t[2]);
-    // 挡雨片：只能往外掀；手臂抬起时顺着肩胛一起张开，免得边插进背里
-    const G = rig.G, armUp = (b: string, s: number) => { qrot(t, 0, G, rig.id[b] * 4, s, 0, 0); return smooth(-.35, .55, t[1]); }, au = Math.max(armUp('uparmL', 1), armUp('uparmR', -1)); rig.carry(rig.id.chest, yokePv[0], yokePv[1], yokePv[2], qd, 12); rig.delta(rig.id.chest, qd, 0); qrot(t, 4, qd, 0, 1, 0, 0); const rxx = t[4], rxy = t[5], rxz = t[6]; qrot(t, 4, qd, 0, 0, 0, 1);
-    capeAngles(rig, Y.o, Y.s, au, capeV); qaxis(t, 40, rxx, rxy, rxz, capeV[0]); qaxis(t, 44, t[4], t[5], t[6], -capeV[1] * .35); qmul(t, 48, t, 40, t, 44); qmul(t, 52, t, 48, qd, 0); qrot(t, 0, t, 52, yokePv[0], yokePv[1], yokePv[2]); putMat(mats, iYoke, t, 52, qd[12] - t[0], qd[13] - t[1], qd[14] - t[2]);
-    skirt.write(mats, pos.x, visY, pos.z);
-  }
-  /** 大腿抬过胯时，裤子的大腿段收细、往后让一点：深蹲、弓步、爬起时不从前襟和口袋那儿顶出来（那一段本来就盖在衣服里） */
-  function slim() {
-    const G = rig.G, bp = rig.bp; for (let h = 0; h < 2; h++) { const i = h ? rig.id.thighR : rig.id.thighL, c = h ? rig.id.calfR : rig.id.calfL; qrot(t, 0, G, 0, 0, -1, 0); const x = rig.P[c * 3] - rig.P[i * 3], y = rig.P[c * 3 + 1] - rig.P[i * 3 + 1], z = rig.P[c * 3 + 2] - rig.P[i * 3 + 2], k = smooth(.62, -.05, (x * t[0] + y * t[1] + z * t[2]) / rig.len[c]); if (k < .01) continue;
-      const o = i * 16, q = 1 - .24 * k, bx = bp[i * 3] * (1 - q), bz = bp[i * 3 + 2] * (1 - q) - .014 * k; for (let r = 0; r < 3; r++) { mats[o + 12 + r] += mats[o + r] * bx + mats[o + 8 + r] * bz; mats[o + r] *= q; mats[o + 8 + r] *= q; } }
-  }
-  /** 关节弯了多少，给材质混第二张褶皱法线：左右肘、左右腋下、腰 */
-  function creases() {
-    const G = rig.G, id = rig.id, bend = (a: string, b: string, s: number) => { qrot(t, 0, G, id[a] * 4, s, 0, 0); qrot(t, 3, G, id[b] * 4, s, 0, 0); return Math.acos(clamp(t[0] * t[3] + t[1] * t[4] + t[2] * t[5], -1, 1)); }, lift = (a: string, s: number) => { qrot(t, 0, G, id[a] * 4, s, 0, 0); qrot(t, 3, G, id.chest * 4, 0, 1, 0); return Math.acos(clamp(-(t[0] * t[3] + t[1] * t[4] + t[2] * t[5]), -1, 1)); };
-    const F = CU.uFold.value; F.set(smooth(.45, 1.7, bend('uparmL', 'loarmL', 1)), smooth(.45, 1.7, bend('uparmR', 'loarmR', -1)), smooth(.5, 1.7, lift('uparmL', 1)), smooth(.5, 1.7, lift('uparmR', -1))); qrot(t, 0, G, 0, 0, 1, 0); qrot(t, 3, G, id.chest * 4, 0, 1, 0); CU.uWaist.value = smooth(.18, .8, Math.acos(clamp(t[0] * t[3] + t[1] * t[4] + t[2] * t[5], -1, 1)));
-  }
-
+  // ---------------------------------------------------------------- 衣服和头发
+  const dress = (dt: number) => wear.step(dt, clock, visY, O.x[32], api.yaw, api.pitch, gest.name === 'hover' ? 0 : gest.active);
   function step(c: Ctx, dt: number) {
     const i = c.input, me = api, real = c.time.realDt; moved = 0;
     if (me.enabled) { const s = .0021 * (c.render.camera.fov / 60); if (i.mouse.dx || i.mouse.dy) moved = 1; me.yaw = wrap(me.yaw - i.mouse.dx * s); me.pitch = clamp(me.pitch - i.mouse.dy * s, -1.25, 1.2); }
@@ -212,7 +177,7 @@ export function create(ctx: Ctx): P2 {
     if (!ready) { cam.update(real, pos, me.yaw, me.pitch, { speed: 0, vx: 0, vz: 0, bx: 0, bz: 0, cast: 0, air: 0, crouch: 0, head: 1.6, moved: false, enabled: true }); return; }
     if (!warmed && !api.later) rehearse(); let t0 = performance.now(), t1 = t0; const lap = (k: keyof typeof tm) => { t1 = performance.now(); tm[k] += (t1 - t0 - tm[k]) * .05; t0 = t1; };
     const n = dt > .034 ? Math.ceil(dt / .034) : 1, h = dt / n; if (ride) ride.n = n; for (let k = 0; k < n; k++) { clock += h; if (back0) { gest.update(h); if (replay(h)) { lap('pose'); continue; } leave(false); } sense(me.enabled); if (k) S.jump = S.roll = false; beat(h, lap); } ride = null; if (!c.time.rewinding && dt > 0) record(); // 掉帧时分段算，动作不跳
-    skirt.low = c.quality?.level === 'low'; rig.write(mats); slim(); cloth(dt); creases(); lap('cloth'); const g = group.position; mvD[0] = pos.x - g.x; mvD[1] = visY - g.y; mvD[2] = pos.z - g.z; if (Math.abs(mvD[0]) + Math.abs(mvD[1]) + Math.abs(mvD[2]) > 3) mvD[0] = mvD[1] = mvD[2] = 0; g.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); mvP[0] = pos.x; mvP[1] = visY; mvP[2] = pos.z; c.render.mover?.(mvP, mvD, .8, 2.35);
+    dress(dt); lap('cloth'); const g = group.position; mvD[0] = pos.x - g.x; mvD[1] = visY - g.y; mvD[2] = pos.z - g.z; if (Math.abs(mvD[0]) + Math.abs(mvD[1]) + Math.abs(mvD[2]) > 3) mvD[0] = mvD[1] = mvD[2] = 0; g.set(pos.x, visY, pos.z); group.updateMatrixWorld(true); mvP[0] = pos.x; mvP[1] = visY; mvP[2] = pos.z; c.render.mover?.(mvP, mvD, .8, 2.35);
     gait.speed = Math.hypot(vel.x, vel.z); gait.grounded = B.grounded; gait.hover = B.hovering; gait.energy = B.energy; gait.slam = slamT;
     if (me.enabled) cam.update(real, v3.set(pos.x, visY, pos.z), me.yaw, me.pitch, { speed: gait.speed, vx: vel.x, vz: vel.z, bx: rig.P[rig.id.chest * 3], bz: rig.P[rig.id.chest * 3 + 2], cast: gest.name === 'hover' ? 0 : gest.active, air: airW, crouch: Math.max(0, gest.x[22], crouchJ), head: rig.P[rig.id.head * 3 + 1] + .1, moved: moved > 0, enabled: true }); if (me.enabled && ready) { const P = rig.P, a = veil.at, at = (o: number, i: number) => { a[o] = pos.x + P[i * 3]; a[o + 1] = visY + P[i * 3 + 1]; a[o + 2] = pos.z + P[i * 3 + 2]; }; at(0, rig.id.head); at(3, rig.id.chest); at(6, ct.palm === 1 ? rig.id.handL : rig.id.handR); veil.update(real, c.render.camera, -Math.sin(me.yaw), -Math.cos(me.yaw), true); } lap('cam');
     const f = cam.fade(pos), on = !group.userData.off, I = rig.P, U = CU; U.uClock.value = clock; U.uFade.value = f; U.uBody.value.set(pos.x + I[0], visY + I[1], pos.z + I[2], .125); U.uLow.value = c.quality?.level === 'low' ? 1 : 0; group.visible = f > .01 && on; contact.fade(on ? f : 0);
@@ -226,7 +191,7 @@ export function create(ctx: Ctx): P2 {
   let warmed = false; const rehearse = () => { for (const _ of drill()); };
   /** 分段空跑：每停一下人都已经站回原位，中间可以照常走帧。排练塌楼时主线程总在等物理，正好塞在那里 */
   function* drill(): Generator<void> {
-    if (warmed) return; warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { n = Math.ceil(n * part); for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.roll = k === 0 && o.includes('q'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); rig.write(mats); slim(); cloth(h); creases(); } }, back = () => api.warp(at, yw, pt), rest = () => { gest.set('idle'); muted = false; }; let part = 1;
+    if (warmed) return; warmed = muted = true; const h = 1 / 60, at: V3 = [pos.x, pos.y, pos.z], yw = api.yaw, pt = api.pitch, go = (n: number, f = 0, r = 0, o = '') => { n = Math.ceil(n * part); for (let k = 0; k < n; k++) { S.run = o.includes('s'); S.crouch = o.includes('c'); S.jump = k === 0 && o.includes('j'); S.roll = k === 0 && o.includes('q'); S.hoverKey = o.includes('e'); clock += h; look(f, r); beat(h); dress(h); } }, back = () => api.warp(at, yw, pt), rest = () => { gest.set('idle'); muted = false; }; let part = 1;
     for (let r = 0; r < 2; r++) { part = r ? .5 : 1;
       for (const n of ['cast', 'hold', 'slam', 'raise', 'rewind', 'idle'] as PoseName[]) { gest.set(n, .7); go(14, r, 0); }
       back(); rest(); yield; muted = true; go(25, 1, 0, 's'); go(14, -1, 0, 's'); go(14, 0, 1, 's'); go(10); go(16, 1, 0, 'js'); go(6, 1, 0, 's'); go(44, 1, 0, 'sq'); back(); rest(); yield; muted = true; go(8, 0, 1); go(8, 0, 0, 'c'); go(14, 0, 0, 'e'); go(8, 1, 0, 'e'); pos.y = at[1] + 4; vel.y = -9; go(34, 1, 0, 's'); back(); pos.y = at[1] + 2.4; vel.y = -7; go(20); back(); rest(); yield; muted = true;
@@ -254,9 +219,9 @@ export function create(ctx: Ctx): P2 {
     /** 倒流时被领着走：这一帧走到 (x,z)，朝 (dx,dz) 跑。每帧都要叫，不叫就还给玩家 */
     carry(x: number, z: number, dx: number, dz: number) { rideO.tx = x; rideO.tz = z; rideO.x = dx; rideO.z = dz; ride = rideO; },
     /** 自检用 */
-    debug: () => ({ /** 不经过状态机，直接把一帧姿势穿上模型（看动作包原样用） */ show(q: Float32Array, x: number, z: number, h: number, dt: number) { pos.set(x, 0, z); visY = 0; B.heading = h; B.grounded = true; clock += dt; const c = Math.cos(h), n = Math.sin(h), P = rig.P; rig.apply(q); qaxis(t, 40, 0, 1, 0, h); qmul(t, 44, t, 40, q, 3); for (let k = 0; k < 4; k++) rig.G[k] = rig.L[k] = t[44 + k]; P[0] = q[0] * c + q[2] * n; P[1] = q[1]; P[2] = -q[0] * n + q[2] * c; rig.fk(); rig.write(mats); slim(); cloth(dt); creases(); group.position.set(x, 0, z); }, mats: () => mats, skirt: () => skirt, visY: () => visY, group, rig, legs, gest, react, cam, heading: () => B.heading, phase: () => O.phase, vel, body: B, out: O, layers: () => ({ mv, ct, fe }), owned: () => owned }),
+    debug: () => ({ /** 不经过状态机，直接把一帧姿势穿上模型（看动作包原样用） */ show(q: Float32Array, x: number, z: number, h: number, dt: number) { pos.set(x, 0, z); visY = 0; B.heading = h; B.grounded = true; clock += dt; const c = Math.cos(h), n = Math.sin(h), P = rig.P; rig.apply(q); qaxis(t, 40, 0, 1, 0, h); qmul(t, 44, t, 40, q, 3); for (let k = 0; k < 4; k++) rig.G[k] = rig.L[k] = t[44 + k]; P[0] = q[0] * c + q[2] * n; P[1] = q[1]; P[2] = -q[0] * n + q[2] * c; rig.fk(); dress(dt); group.position.set(x, 0, z); }, mats: () => wear.mats, skirt: () => wear.cloth, wear: () => wear, visY: () => visY, group, rig, legs, gest, react, cam, heading: () => B.heading, phase: () => O.phase, vel, body: B, out: O, layers: () => ({ mv, ct, fe }), owned: () => owned }),
     init, update(c: Ctx) { step(c, c.time.rewinding ? c.time.realDt : Math.max(0, c.time.dt)); },
-    stats: () => ({ speed: +gait.speed.toFixed(2), state: B.hovering ? 'hover' : B.grounded ? 'ground' : 'air', pose: gest.name, move: ready ? mv.stats() : '', spell: ready ? ct.stats() : '', feel: ready ? fe.stats() : '', cam: +cam.dist.toFixed(2), hem: +(skirt?.jitter ?? 0).toFixed(3), ms: `移动${tm.move.toFixed(2)} 动作${tm.pose.toFixed(2)} 布${tm.cloth.toFixed(2)} 镜头${tm.cam.toFixed(2)}` }),
+    stats: () => ({ speed: +gait.speed.toFixed(2), state: B.hovering ? 'hover' : B.grounded ? 'ground' : 'air', pose: gest.name, move: ready ? mv.stats() : '', spell: ready ? ct.stats() : '', feel: ready ? fe.stats() : '', cam: +cam.dist.toFixed(2), hem: +(wear?.cloth.jitter ?? 0).toFixed(3), ms: `移动${tm.move.toFixed(2)} 动作${tm.pose.toFixed(2)} 布${tm.cloth.toFixed(2)} 镜头${tm.cam.toFixed(2)}` }),
   };
   return api;
 }

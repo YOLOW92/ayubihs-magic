@@ -1,0 +1,163 @@
+// 新主角的百褶裙和长发，共用一片控制点：左右各 9 列 x 6 行，第 0–2 行裙子（腰下、中段、裙边），第 3–5 行头发（发束根、肩、发梢），中间断开。
+// 第 0 行跟胯、第 3 行跟头，其余 72 个点受重力、惯性、风和气浪。裙子和头发各解各的，哪边静了哪边少算。
+// 裙子翻起来有上限（cap），什么姿势都不关：每列和“胯的正下方”夹角人正着时不过 52 度、倒立时 32 度，或者搭在自己这侧抬起的大腿上（离大腿方向 30 度内）。
+import { clamp, noise1, smooth, type F32 } from './qmath';
+import type { ModelJson, Rig } from './rig';
+import { Sheet, type Gust, type GustAt } from './sheet';
+
+const S = 3, RAD = Math.PI / 180, UP = 52 * RAD, DOWN = 32 * RAD, LEG = 30 * RAD, CL = Math.cos(LEG), SL = Math.sin(LEG);
+/** 大腿抬起来时搭在腿上的列（后中→前中）和行 */
+const KN = [0, 0, 0, .25, .65, 1, 1, 1, .9], KF = [.4, 1, 1];
+/** 各行：随阵风甩动的幅度、跟着大腿往外走几成、保形刚度。前三个裙子，后三个头发 */
+const FL = [0, .4, .9, 0, .7, 1.5], FOL = [.3, .75, .9], HOLD = [1, .22, .05, 1, .10, .025];
+/** 腿的四根胶囊：左大腿 左小腿 右大腿 右小腿，两端半径（带一层布的余量） */
+const LR = [[.088, .063], [.066, .050]];
+/** 头发的碰撞体半径：脖子 头 胸左右 锁骨左右 上臂左右 */
+const HR = [.056, .100, .098, .098, .048, .048, .050, .050], HN = HR.length;
+/** 一根边：a b 最短 最长 力度；在最短和最长之间不管 */
+class Edges {
+  private i: number[] = []; private f: number[] = []; e = new Uint16Array(0); k = new Float32Array(0);
+  add(a: number, b: number, l: number, lo: number, hi: number, w: number, free: (i: number) => number) { const x = free(a), y = free(b); this.i.push(a * 3, b * 3); this.f.push(l * lo, l * hi, w * x / (x + y || 1), w * y / (x + y || 1)); }
+  done() { this.e = new Uint16Array(this.i); this.k = new Float32Array(this.f); return this; }
+  pull(p: F32) { const { e, k } = this; for (let c = 0, m = 0; c < e.length; c += 2, m += 4) { const i = e[c], j = e[c + 1], x = p[i] - p[j], y = p[i + 1] - p[j + 1], z = p[i + 2] - p[j + 2], l = Math.sqrt(x * x + y * y + z * z) + 1e-6, r = l < k[m] ? k[m] : l > k[m + 1] ? k[m + 1] : 0; if (r === 0) continue; const u = (l - r) / l, a = u * k[m + 2], b = u * k[m + 3]; p[i] -= x * a; p[i + 1] -= y * a; p[i + 2] -= z * a; p[j] += x * b; p[j + 1] += y * b; p[j + 2] += z * b; } }
+}
+
+export class Dress extends Sheet {
+  private skE = new Edges(); private hrE = new Edges(); /** 会动的点：裙子 1–2 行、头发 4–5 行 */ private skI: Uint16Array; private hrI: Uint16Array; /** 边中点：a b，都查 .5 处 */ private skM: Uint16Array; private hrM: Uint16Array;
+  private legs: number[]; private lim: F32; private slack: F32; private hl: F32; private rd = new Float32Array(12); private dev = new Float32Array(4); private cap = new Float32Array(32); private ct = new Float32Array(16); private hc = new Float32Array(HN * 8); private hb = new Float32Array(HN * 6); private hd = new Float32Array(HN);
+  private lap = new Float32Array(2); private T = new Float32Array(6); private sit = false; private wn: F32; private gk = new Float32Array(6); private hit = new Float64Array(3); private time = 0; private wave = 0; private wf = 2; private loose = 0; private qs = 0; private qh = 0; private th = UP; private cos0 = 1; private sin0 = 0;
+  /** 头发相对身体飘得多快，米/秒，给抗锯齿那层看 */ hairV = 0; private was = new Float64Array(3);
+  constructor(m: ModelJson, rig: Rig, first: number) {
+    // 头发前面第 7、8 列搭在锁骨前面，和后面的发束不连
+    super(m, rig, first, j => j !== S, (j, c) => j < S || c !== 6); const { C, R, n, rest: r } = this, id = (s: number, c: number, j: number) => (s * C + c) * R + j, free = (i: number) => +(i % R % S > 0), len = (a: number, b: number) => Math.hypot(r[a * 3] - r[b * 3], r[a * 3 + 1] - r[b * 3 + 1], r[a * 3 + 2] - r[b * 3 + 2]), sk = (a: number, b: number, lo: number, hi: number, w: number) => this.skE.add(a, b, len(a, b), lo, hi, w, free), hr = (a: number, b: number, lo: number, hi: number, w: number) => this.hrE.add(a, b, len(a, b), lo, hi, w, free);
+    const si: number[] = [], hi: number[] = [], sm: number[] = [], hm: number[] = [];
+    for (let s = 0; s < 2; s++) for (let c = 0; c < C; c++) {
+      for (let j = 1; j < S; j++) { si.push(id(s, c, j)); sk(id(s, c, j), id(s, c, j - 1), .9, 1, 1); if (c < C - 1) { sk(id(s, c, j), id(s, c + 1, j), .6, 1.35, .9); /* 褶能打开，拉过头才往回收 */ sk(id(s, c, j), id(s, c + 1, j - 1), .75, 1.15, .35); sk(id(s, c + 1, j), id(s, c, j - 1), .75, 1.15, .35); sm.push(id(s, c, j), id(s, c + 1, j)); } } sk(id(s, c, 2), id(s, c, 0), .86, 1, .3); sm.push(id(s, c, 2), id(s, c, 1));
+      for (let j = S + 1; j < R; j++) { hi.push(id(s, c, j)); hr(id(s, c, j), id(s, c, j - 1), .85, 1.01, 1); hm.push(id(s, c, j), id(s, c, j - 1)); if (c < C - 1 && c !== 6) hr(id(s, c, j), id(s, c + 1, j), .5, 1.2, .15); } hr(id(s, c, S + 2), id(s, c, S), .7, 1, .15);
+    }
+    for (let j = 0; j < S; j++) this.weld.push(id(0, 0, j), id(1, 0, j), id(0, C - 1, j), id(1, C - 1, j)); for (let j = S; j < R; j++) this.weld.push(id(0, 0, j), id(1, 0, j));
+    this.skE.done(); this.hrE.done(); this.skI = new Uint16Array(si); this.hrI = new Uint16Array(hi); this.skM = new Uint16Array(sm); this.hrM = new Uint16Array(hm); this.wn = new Float32Array(n * 3);
+    const bp = rig.bp, I = rig.id, leg = ['L', 'R'].flatMap(s => [[I['thigh' + s], I['calf' + s]], [I['calf' + s], I['foot' + s]]]), P = (b: string, x = 0, y = 0, z = 0) => [bp[I[b] * 3] + x, bp[I[b] * 3 + 1] + y, bp[I[b] * 3 + 2] + z], far = (i: number, A: number[], B: number[]) => { const e = B.map((v, k) => v - A[k]), d = A.map((v, k) => r[i * 3 + k] - v), u = clamp((d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) / (e[0] ** 2 + e[1] ** 2 + e[2] ** 2 || 1), 0, 1); return Math.hypot(d[0] - e[0] * u, d[1] - e[1] * u, d[2] - e[2] * u); }, J = (b: number) => [bp[b * 3], bp[b * 3 + 1], bp[b * 3 + 2]];
+    // 静止时离身体本来就近的点，碰撞半径不能比静止距离还大，否则站着也会被撑开
+    this.legs = leg.flat(); this.lim = new Float32Array(n * 4); this.slack = new Float32Array(n); leg.forEach(([a, b], k) => { const l = rig.len[b]; for (let z = 0; z < 3; z++) this.rd[k * 3 + z] = (bp[b * 3 + z] - bp[a * 3 + z]) / l; for (let i = 0; i < n; i++) this.lim[i * 4 + k] = far(i, J(a), J(b)) - .004; }); for (let i = 0; i < n; i++) this.slack[i] = Math.max(0, this.lim[i * 4 + (i < n / 2 ? 0 : 2)] - LR[0][0]) * .7;
+    const cz = bp[I.chest * 3 + 2], top = bp[I.clavL * 3 + 1] - .03, low = bp[I.spine2 * 3 + 1], hs = ['L', 'R'].map(s => (s === 'L' ? 1 : -1)); const B = [P('neck'), P('head', 0, .02), P('head', 0, .085, .015), P('head', 0, .086, .015), ...hs.flatMap(s => [[s * .052, low, cz], [s * .052, top, cz]]), ...hs.flatMap(s => [P('neck', s * .03, -.03), P(s > 0 ? 'uparmL' : 'uparmR')]), ...hs.flatMap(s => [P(s > 0 ? 'uparmL' : 'uparmR'), P(s > 0 ? 'loarmL' : 'loarmR')])];
+    this.hb.set(B.flat()); this.hl = new Float32Array(n * HN); for (let i = 0; i < n; i++) for (let k = 0; k < HN; k++) this.hl[i * HN + k] = far(i, B[k * 2], B[k * 2 + 1]) - .003;
+    const nz = bp[I.neck * 3 + 2]; for (let i = 0; i < n; i++) { const x = r[i * 3], z = r[i * 3 + 2] - (i % R < S ? 0 : nz), d = Math.hypot(x, z) || 1; this.out[i * 3] = x / d; this.out[i * 3 + 2] = z / d; }
+    this.p.set(r); this.frames(this.rf);
+  }
+  reset() { super.reset(); this.qs = this.qh = 0; this.loose = 0; }
+  /** 一个绑定空间的点经 xf 的第 o 组变换，写进 q[i] */
+  private put(o: number, x: number, y: number, z: number, q: F32, i: number) { const X = this.xf; q[i] = X[o] * x + X[o + 1] * y + X[o + 2] * z + X[o + 9]; q[i + 1] = X[o + 3] * x + X[o + 4] * y + X[o + 5] * z + X[o + 10]; q[i + 2] = X[o + 6] * x + X[o + 7] * y + X[o + 8] * z + X[o + 11]; }
+  /** px py pz 角色世界位置；wind 稳定风速；gust 某点的瞬时气流；vy0 腾空时的竖直速度；kneel 单膝跪地几成 */
+  step(dt: number, px: number, py: number, pz: number, wind: Gust, yaw: number, gust: GustAt, vy0 = 0, kneel = 0) {
+    dt = this.wait(dt, px, py, pz); if (dt <= 0) return; const { rig, n, p, v, rest, goal, R, C, legs, xf: X, bm: M, nw, T, t: a, pace } = this, I = rig.id, h0 = I.hips * 3, P = rig.P; yaw = this.face(yaw);
+    this.mat(I.hips, 0); this.mat(legs[0], 12); this.mat(legs[4], 24); this.mat(I.spine1, 36); this.mat(I.head, 48); this.mat(I.chest, 60); this.lean(yaw); const warm = this.warm, lie = this.lie, half = n / 2;
+    for (let i = 0; i < n; i++) if (i % R >= S) { const o = i * 3, x = this.out[o], z = this.out[o + 2]; nw[o] = x * X[60] + z * X[62]; nw[o + 1] = x * X[63] + z * X[65]; nw[o + 2] = x * X[66] + z * X[68]; }
+    this.sit = false; for (let g = 0; g < 2; g++) { const A = legs[g * 4] * 3, B = legs[g * 4 + 1] * 3, x = P[B] - P[A], y = P[B + 1] - P[A + 1], z = P[B + 2] - P[A + 2], l = 1 / Math.sqrt(x * x + y * y + z * z), dn = -(x * M[1] + y * M[4] + z * M[7]) * l, fw = (x * M[2] + y * M[5] + z * M[8]) * l; T[g * 3] = x * l; T[g * 3 + 1] = y * l; T[g * 3 + 2] = z * l; if (dn < .84 && pace < 1.5) this.sit = true; this.lap[g] = Math.max(g ? 0 : kneel, fw > 0 ? .9 * (1 - smooth(-.05, .46, dn)) : 0); }
+    this.th = UP + (DOWN - UP) * smooth(.2, -.5, X[4]); this.cos0 = Math.cos(this.th); this.sin0 = Math.sin(this.th);
+    // 目标形状
+    const hx = P[h0] + px, hy = P[h0 + 1] + py, hz = P[h0 + 2] + pz, bx = rig.bp[h0], by = rig.bp[h0 + 1], bz = rig.bp[h0 + 2];
+    for (let i = 0; i < n; i++) {
+      const o = i * 3, j = i % R, rx = rest[o], ry = rest[o + 1], rz = rest[o + 2];
+      if (j >= S) { this.put(j === S ? 48 : 60, rx, ry, rz, a, 0); if (j === S + 1) { this.put(48, rx, ry, rz, a, 3); for (let k = 0; k < 3; k++) a[k] = (a[k] + a[3 + k]) / 2; } goal[o] = a[0] + px; goal[o + 1] = a[1] + py; goal[o + 2] = a[2] + pz; continue; }
+      if (j === 0) { this.put(0, rx, ry, rz, a, 0); this.put(36, rx, ry, rz, a, 3); for (let k = 0; k < 3; k++) goal[o + k] = a[k] + (a[3 + k] - a[k]) * .25; goal[o] += px; goal[o + 1] += py; goal[o + 2] += pz; continue; } // 腰线跟着腰椎弯一部分，前倾时不塌
+      const x = rx - bx, y = ry - by, z = rz - bz; let gx = hx + x * M[0] + y * M[1] + z * M[2], gy = hy + x * M[3] + y * M[4] + z * M[5], gz = hz + x * M[6] + y * M[7] + z * M[8];
+      if (warm) { // 大腿顶到裙子那一侧，布才跟着走
+        const g = i < half ? 0 : 1; this.put(g ? 24 : 12, rx, ry, rz, a, 0); const dx = a[0] + px - gx, dy = a[1] + py - gy, dz = a[2] + pz - gz, kn = this.lap[g] * KN[(i / R | 0) % C]; if (kn > .01) { const k = kn * KF[j]; gx += dx * k; gy += dy * k; gz += dz * k; } else { const d = dx * nw[o] + dy * nw[o + 1] + dz * nw[o + 2], e = d - this.slack[i]; if (e > 0) { const k = (e > .07 ? 1 : e / .07) * FOL[j] * e / d; gx += dx * k; gy += (dy > -.05 || lie > .5 ? dy : -.05) * k; gz += dz * k; } }
+      }
+      goal[o] = gx; goal[o + 1] = gy; goal[o + 2] = gz;
+    }
+    if (!warm || Math.hypot(p[0] - goal[0], p[1] - goal[1], p[2] - goal[2]) > 1.5) { p.set(goal); v.fill(0); this.warm = true; }
+    this.colliders(px, py, pz); this.air(dt, wind, gust); const lo = this.loose; this.time += dt;
+    const most = Math.max(2, Math.min(5, Math.ceil(dt * 120 - .1))), least = 1 + +(dt > .012), a1 = this.qs > .4 && lo < .05 ? least : most, a2 = this.qh > .4 && lo < .05 ? least : most;
+    this.skirt(dt / a1, a1, px, py, pz, yaw, vy0); this.hair(dt / a2, a2, py); this.qs = this.speed(this.skI) < .35 ? this.qs + dt : 0; this.qh = this.speed(this.hrI) < .35 ? this.qh + dt : 0;
+    { const w = this.was, x = (px - w[0]) / dt, y = (py - w[1]) / dt, z = (pz - w[2]) / dt, H = this.hrI; w[0] = px; w[1] = py; w[2] = pz; let s = 0; for (let k = 0; k < H.length; k++) { const o = H[k] * 3, a = v[o] - x, b = v[o + 1] - y, c = v[o + 2] - z; s += Math.sqrt(a * a + b * b + c * c); } this.hairV += (Math.min(9, s / H.length) - this.hairV) * Math.min(1, dt * 12); }
+  }
+  /** 平均速度，每个分量绝对值之和，和旧下摆同一把尺 */
+  private speed(I: Uint16Array) { const v = this.v; let s = 0; for (let k = 0; k < I.length; k++) { const o = I[k] * 3; s += Math.abs(v[o]) + Math.abs(v[o + 1]) + Math.abs(v[o + 2]); } return s / I.length; }
+  /** 每个点的风。阵风是顺着风向传过布面的行波：不同列相位错开，越往下甩得越大 */
+  private air(dt: number, wind: Gust, gust: GustAt) {
+    const { p, R, n, t: a, wn, nw, time: T } = this, at = (gust as { at?: (p: F32, i: number, o: F32) => void }).at; let top = 0;
+    for (let i = 0; i < n; i++) { const o = i * 3, j = i % R; if (j % S === 0) continue; const tb = 1 + noise1(T * 1.7 + p[o] * 1.3, i >> 2) * .5 + noise1(T * 4.1 + p[o + 2] * 2, 9 + j) * .3; if (at) at(p, o, a); else gust(p[o], p[o + 1], p[o + 2], a); const gm = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); if (gm > top) top = gm; wn[o] = wind.x * tb; wn[o + 1] = wind.y; wn[o + 2] = wind.z * tb;
+      if (gm > .5) { const c = i / R | 0, al = (p[o] * a[0] + p[o + 2] * a[2]) / gm, ph = this.wave + al * 7 - (j * .9) + c * .55, lull = .55 + .45 * noise1(T * .8, 40) + .35 * noise1(T * 2.7 + al, 41), w = (Math.sin(ph) + .55 * Math.sin(ph * 1.63 + c * 1.7)) * gm * FL[j] * (.5 + .5 * lull), fl = .55 + .6 * lull; this.wf = 2.1 + Math.min(gm, 14) * .17; wn[o] += a[0] * fl + nw[o] * w; wn[o + 1] += a[1] * (.6 + .6 * fl) + Math.abs(w) * .25; wn[o + 2] += a[2] * fl + nw[o + 2] * w; } }
+    this.wave += dt * 6.2832 * this.wf; this.loose = Math.max(this.loose * Math.exp(-1.5 * dt), clamp(top / 11, 0, 1)); // 大风和气浪里松开，自由甩一阵再慢慢收回来
+  }
+  /** 受力走一步。aero 法向受风、drag 切向受风、wy 上下 */
+  private fly(I: Uint16Array, h: number, f: number, aero: number, drag: number, wy: number) {
+    const { p, q, v, goal, wn, nw, R, C, gk, lap } = this, half = this.n / 2, base = I[0] - 1, B = R; // 根上那一行（裙腰、发根）先跟着骨头走
+    for (let i = base; i < this.n; i += B) { const o = i * 3; for (let z = 0; z < 3; z++) { q[o + z] = p[o + z]; p[o + z] += (goal[o + z] - p[o + z]) * f; } }
+    for (let m = 0; m < I.length; m++) {
+      const i = I[m], o = i * 3, j = i % R; let x = p[o], y = p[o + 1], z = p[o + 2]; q[o] = x; q[o + 1] = y; q[o + 2] = z; const nx = nw[o], ny = nw[o + 1], nz = nw[o + 2]; let vx = v[o], vy = v[o + 1], vz = v[o + 2]; const wx = wn[o] - vx, wY = wn[o + 1] - vy, wz = wn[o + 2] - vz, wl = Math.sqrt(wx * wx + wY * wY + wz * wz), w = (wx * nx + wY * ny + wz * nz) * aero * (.35 + .11 * wl); // 法向受力大，切向小
+      vx += (w * nx + wx * drag) * h; vy += (w * ny + wY * wy - 9.81) * h; vz += (w * nz + wz * drag) * h; const s = vx * vx + vy * vy + vz * vz; if (s > 484) { const c = 22 / Math.sqrt(s); vx *= c; vy *= c; vz *= c; } x += vx * h; y += vy * h; z += vz * h;
+      let g = gk[j]; if (j < S) { const lp = lap[i < half ? 0 : 1]; if (lp > .01) g += (1 - g) * lp * KN[(i / R | 0) % C] * KF[j] * .55; } p[o] = x + (goal[o] - x) * g; p[o + 1] = y + (goal[o + 1] - y) * g; p[o + 2] = z + (goal[o + 2] - z) * g;
+    }
+  }
+  private stiff(from: number, h: number) { const lo = this.loose; for (let j = from; j < from + S; j++) this.gk[j] = 1 - Math.pow(1 - HOLD[j] * (1 - (j % S === 1 ? .6 : .92) * lo), h * 60); }
+  /** 点 I 落地、速度由位置差来 */
+  private land(I: Uint16Array, h: number, py: number, dm: number, floor: boolean) { const { p, q, v } = this, k = (1 - Math.min(.5, dm * h)) / h; for (let m = 0; m < I.length; m++) { const o = I[m] * 3; if (floor && p[o + 1] < py + .02) { p[o + 1] = py + .02; p[o] += (q[o] - p[o]) * .5; p[o + 2] += (q[o + 2] - p[o + 2]) * .5; } for (let z = 0; z < 3; z++) v[o + z] = (p[o + z] - q[o + z]) * k; } }
+  private seam(from: number, to: number) { const { p, rest, weld } = this; for (let c = from; c < to; c += 2) { const i = weld[c] * 3, k = weld[c + 1] * 3; for (let z = 0; z < 3; z++) { const m = (p[i + z] + p[k + z]) / 2, d = (rest[i + z] - rest[k + z]) / 2; p[i + z] = m + d; p[k + z] = m - d; } } }
+  // ---------------------------------------------------------------- 裙子
+  private skirt(h: number, sub: number, px: number, py: number, pz: number, yaw: number, vy0: number) {
+    this.stiff(0, h); const lo = this.loose, { p, skI, skE, low, C, R, lie, lap } = this, sy = Math.sin(yaw), cy = Math.cos(yaw);
+    for (let s = 0; s < sub; s++) {
+      this.fly(skI, h, 1 / (sub - s), .80 * (1 + 1.5 * lo), .36 * (1 + .5 * lo), .54);
+      for (let it = low ? 1 : 0; it < 3; it++) {
+        skE.pull(p); this.seam(0, S * 4);
+        // 前后中间那几列绷在两条腿之间，不会陷进两腿中缝
+        if (it === 2 && lie < 1) for (let e = 0; e < 2; e++) { const a0 = e ? C - 4 : 3, dir = e ? 1 : -1, x = sy * dir, z = cy * dir, k = .85 * (e ? 1 - Math.max(lap[0], lap[1]) : 1) * (1 - lie); for (let j = 1; j < S; j++) { const A = (a0 * R + j) * 3, B = ((C + a0) * R + j) * 3, da = (p[A] - px) * x + (p[A + 2] - pz) * z, db = (p[B] - px) * x + (p[B + 2] - pz) * z, md = (da + db) / 2; for (let g = 0; g < 2; g++) for (let c = 0; c < 3; c++) { const o = ((g * C + (e ? C - 1 - c : c)) * R + j) * 3, want = md + ((g ? db : da) - md) * c / 3 - .018, d = (p[o] - px) * x + (p[o + 2] - pz) * z; if (d < want) { p[o] += x * (want - d) * k; p[o + 2] += z * (want - d) * k; } } } }
+        if (it > 0) this.collide(it === 1 && !low); this.limit();
+      }
+      this.land(skI, h, py, 2, vy0 === 0 || lie > 0);
+    }
+  }
+  /** 翻起来的上限。d = 从腰到这一点；离两个许可的方向都太远，就转回近的那个，长度不变 */
+  private limit() {
+    const { p, R, C, xf: X, T, cos0, sin0, th } = this, ux = -X[1], uy = -X[4], uz = -X[7];
+    for (let c = 0; c < 2 * C; c++) { const a = c * R * 3, m = c % C, one = m > 0 && m < C - 1; let s = c < C ? 0 : 3; for (let j = 1; j < S; j++) {
+      const o = a + j * 3, x = p[o] - p[a], y = p[o + 1] - p[a + 1], z = p[o + 2] - p[a + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6, c0 = (x * ux + y * uy + z * uz) / l; if (c0 >= cos0) continue; let c1 = (x * T[s] + y * T[s + 1] + z * T[s + 2]) / l; if (!one) { const c2 = (x * T[3 - s] + y * T[4 - s] + z * T[5 - s]) / l; if (c2 > c1) { c1 = c2; s = 3 - s; } } /* 前后中缝归两条腿里近的那条 */ if (c1 >= CL) continue;
+      const hip = Math.acos(clamp(c0, -1, 1)) - th < Math.acos(clamp(c1, -1, 1)) - LEG, ax = hip ? ux : T[s], ay = hip ? uy : T[s + 1], az = hip ? uz : T[s + 2], k = (hip ? c0 : c1) * l, cs = (hip ? cos0 : CL) * l; let bx = x - ax * k, by = y - ay * k, bz = z - az * k; const sn = (hip ? sin0 : SL) * l / (Math.sqrt(bx * bx + by * by + bz * bz) || 1e-6); bx *= sn; by *= sn; bz *= sn; p[o] = p[a] + ax * cs + bx; p[o + 1] = p[a + 1] + ay * cs + by; p[o + 2] = p[a + 2] + az * cs + bz; } }
+  }
+  private collide(mid: boolean) {
+    const { p, skI, skM, hit, n } = this, half = n / 2; for (let m = 0; m < skI.length; m++) { const i = skI[m], o = i * 3; hit[0] = p[o]; hit[1] = p[o + 1]; hit[2] = p[o + 2]; if (this.push(i, i, i < half)) { p[o] = hit[0]; p[o + 1] = hit[1]; p[o + 2] = hit[2]; } }
+    if (mid) for (let m = 0; m < skM.length; m += 2) { const i = skM[m], k = skM[m + 1], a = i * 3, b = k * 3, x = hit[0] = (p[a] + p[b]) / 2, y = hit[1] = (p[a + 1] + p[b + 1]) / 2, z = hit[2] = (p[a + 2] + p[b + 2]) / 2; if (this.push(i, k, i < half)) { const u = hit[0] - x, v = hit[1] - y, w = hit[2] - z; p[a] += u; p[a + 1] += v; p[a + 2] += w; p[b] += u; p[b + 1] += v; p[b + 2] += w; } }
+    if (this.sit) for (const g of SIDES) for (let c = 3; c < this.C; c++) { const k = (g * this.C + c) * this.R, a = (k + 1) * 3, b = k * 3; hit[0] = p[a] * .6 + p[b] * .4; hit[1] = p[a + 1] * .6 + p[b + 1] * .4; hit[2] = p[a + 2] * .6 + p[b + 2] * .4; const x = hit[0], y = hit[1], z = hit[2]; if (this.push(k + 1, k, g === 0)) { p[a] += (hit[0] - x) / .6; p[a + 1] += (hit[1] - y) / .6; p[a + 2] += (hit[2] - z) / .6; } } // 大腿抬起来时胯前折进去的地方，腿会从腰下第一行和第二行之间顶出来
+  }
+  /** 点 hit 推出腿的胶囊，结果写回 hit；朝外方向取控制点 i 的 */
+  private push(i: number, k2: number, left: boolean) {
+    const { nw, bm: M, hit, lim, dev, ct, cap } = this, nx = nw[i * 3], ny = nw[i * 3 + 1], nz = nw[i * 3 + 2]; let X = hit[0], Y = hit[1], Z = hit[2], any = false;
+    for (let k = 0; k < 4; k++) { const c = k * 8, ex = ct[k * 4], ey = ct[k * 4 + 1], ez = ct[k * 4 + 2], il = ct[k * 4 + 3]; let a = X - cap[c], b = Y - cap[c + 1], d = Z - cap[c + 2], u = (a * ex + b * ey + d * ez) * il; u = u < 0 ? 0 : u > 1 ? 1 : u; a -= ex * u; b -= ey * u; d -= ez * u; const dd = a * a + b * b + d * d, r0 = cap[c + 3] + (cap[c + 7] - cap[c + 3]) * u; if (dd > .04) continue; const m0 = lim[i * 4 + k], m1 = lim[k2 * 4 + k], rl = (m0 < m1 ? m0 : m1) + dev[k], r = rl > r0 ? r0 : rl > r0 * .85 ? rl : r0 * .85;
+      if (k < 2 === left) { // 自己这一侧的腿：布必须在腿的外面，穿过去了也要推回来
+        let ux = nx, uy = ny, uz = nz; if ((k & 1) === 0) { const L = Math.sqrt(il), vt = (ex * M[1] + ey * M[4] + ez * M[7]) * L, hz = Math.sqrt(Math.max(0, 1 - vt * vt)), m = hz < .72 ? 0 : hz > .97 ? 1 : (hz - .72) * 4; if (m > 0 && ex * nx + ey * ny + ez * nz > 0) { const f = 1 - m * .75; ux = ux * f + M[1] * m; uy = uy * f + M[4] * m; uz = uz * f + M[7] * m; const l = 1 / Math.sqrt(ux * ux + uy * uy + uz * uz); ux *= l; uy *= l; uz *= l; } } // 大腿放平时，布搭在腿面上
+        const al = a * ux + b * uy + d * uz, w2 = r * r - dd + al * al; if (w2 <= 0) continue; const g = Math.sqrt(w2) - al; if (g <= 0) continue; const e = g > .06 ? .06 : g; X += ux * e; Y += uy * e; Z += uz * e; any = true; continue;
+      }
+      if (dd >= r * r) continue; if (a * nx + b * ny + d * nz < -.02) { a += nx * r * .7; b += ny * r * .7; d += nz * r * .7; } const l = r / (Math.sqrt(a * a + b * b + d * d) || 1e-6); X = cap[c] + ex * u + a * l; Y = cap[c + 1] + ey * u + b * l; Z = cap[c + 2] + ez * u + d * l; any = true; }
+    hit[0] = X; hit[1] = Y; hit[2] = Z; return any;
+  }
+  // ---------------------------------------------------------------- 头发
+  private hair(h: number, sub: number, py: number) {
+    this.stiff(S, h); const lo = this.loose, { p, hrI, hrE, low } = this, weld = S * 4;
+    for (let s = 0; s < sub; s++) { this.fly(hrI, h, 1 / (sub - s), .5 * (1 + 1.2 * lo), .5 * (1 + .5 * lo), .5); for (let it = low ? 1 : 0; it < 3; it++) { hrE.pull(p); this.seam(weld, this.weld.length); if (it > 0) this.shed(it === 1 && !low); } this.land(hrI, h, py, 3.5, true); }
+  }
+  /** 头发推出脖子、头、胸背、锁骨、上臂 */
+  private shed(mid: boolean) {
+    const { p, hrI, hrM, hit } = this; for (let m = 0; m < hrI.length; m++) { const o = hrI[m] * 3; hit[0] = p[o]; hit[1] = p[o + 1]; hit[2] = p[o + 2]; if (this.comb(hrI[m], hrI[m])) { p[o] = hit[0]; p[o + 1] = hit[1]; p[o + 2] = hit[2]; } }
+    if (mid) for (let m = 0; m < hrM.length; m += 2) { const i = hrM[m], k = hrM[m + 1], a = i * 3, b = k * 3, x = hit[0] = (p[a] + p[b]) / 2, y = hit[1] = (p[a + 1] + p[b + 1]) / 2, z = hit[2] = (p[a + 2] + p[b + 2]) / 2; if (!this.comb(i, k)) continue; const pin = k % this.R === S, e = pin ? 2 : 1; for (let c = 0; c < 3; c++) { const d = (hit[c] - (c ? c > 1 ? z : y : x)) * e; p[a + c] += d; if (!pin) p[b + c] += d; } }
+  }
+  private comb(i: number, k2: number) {
+    const { hc, hl, hd, hit, nw } = this, nx = nw[i * 3], ny = nw[i * 3 + 1], nz = nw[i * 3 + 2]; let X = hit[0], Y = hit[1], Z = hit[2], any = false;
+    for (let k = 0; k < HN; k++) { const c = k * 8; let a = X - hc[c], b = Y - hc[c + 1], d = Z - hc[c + 2]; const ex = hc[c + 3], ey = hc[c + 4], ez = hc[c + 5]; let u = (a * ex + b * ey + d * ez) * hc[c + 6]; u = u < 0 ? 0 : u > 1 ? 1 : u; a -= ex * u; b -= ey * u; d -= ez * u; const dd = a * a + b * b + d * d, m0 = hl[i * HN + k], m1 = hl[k2 * HN + k], rl = (m0 < m1 ? m0 : m1) + hd[k], r = rl < HR[k] ? rl : HR[k]; if (r <= 0 || dd >= r * r) continue;
+      if ((k === 2 || k === 3) && a * nx + b * ny + d * nz < -.02) { a += nx * r; b += ny * r; d += nz * r; } const l = r / (Math.sqrt(a * a + b * b + d * d) || 1e-6); X = hc[c] + ex * u + a * l; Y = hc[c + 1] + ey * u + b * l; Z = hc[c + 2] + ez * u + d * l; any = true; }
+    hit[0] = X; hit[1] = Y; hit[2] = Z; return any;
+  }
+  // ---------------------------------------------------------------- 碰撞体
+  private colliders(px: number, py: number, pz: number) {
+    const { cap, legs: L, ct, dev, rd, bm: M, hc, hb, hd, xf: X, t: a } = this, P = this.rig.P, I = this.rig.id;
+    for (let k = 0; k < 4; k++) { const A = L[k * 2] * 3, B = L[k * 2 + 1] * 3, o = k * 8, r = LR[k & 1]; cap[o] = P[A] + px; cap[o + 1] = P[A + 1] + py; cap[o + 2] = P[A + 2] + pz; cap[o + 3] = r[0]; cap[o + 4] = P[B] + px; cap[o + 5] = P[B + 1] + py; cap[o + 6] = P[B + 2] + pz; cap[o + 7] = r[1]; const ex = cap[o + 4] - cap[o], ey = cap[o + 5] - cap[o + 1], ez = cap[o + 6] - cap[o + 2], il = 1 / (ex * ex + ey * ey + ez * ez), l = Math.sqrt(il); ct[k * 4] = ex; ct[k * 4 + 1] = ey; ct[k * 4 + 2] = ez; ct[k * 4 + 3] = il;
+      const x = rd[k * 3], y = rd[k * 3 + 1], z = rd[k * 3 + 2], u = ex * l - (x * M[0] + y * M[1] + z * M[2]), v = ey * l - (x * M[3] + y * M[4] + z * M[5]), w = ez * l - (x * M[6] + y * M[7] + z * M[8]); dev[k] = .006 + .16 * Math.sqrt(u * u + v * v + w * w); } // 腿偏离站姿越多，碰撞半径越放开
+    for (let k = 0; k < HN; k++) { const o = k * 8, b = k * 6; // 脖子和头跟头骨，胸口跟胸骨，锁骨的外端和上臂用关节位置
+      const X0 = k === 1 ? 48 : 60; this.put(X0, hb[b], hb[b + 1], hb[b + 2], a, 0); this.put(k < 2 ? 48 : X0, hb[b + 3], hb[b + 4], hb[b + 5], a, 3); hd[k] = 0;
+      if (k > 3) { const up = (k & 1 ? I.uparmR : I.uparmL) * 3, lo = (k & 1 ? I.loarmR : I.loarmL) * 3; if (k < 6) for (let z = 0; z < 3; z++) a[3 + z] = P[up + z]; else { const wx = a[3] - a[0], wy = a[4] - a[1], wz = a[5] - a[2]; for (let z = 0; z < 3; z++) { a[z] = P[up + z]; a[3 + z] = P[lo + z]; } hd[k] = .5 * Math.hypot(a[3] - a[0] - wx, a[4] - a[1] - wy, a[5] - a[2] - wz); } }
+      const ex = a[3] - a[0], ey = a[4] - a[1], ez = a[5] - a[2]; hc[o] = a[0] + px; hc[o + 1] = a[1] + py; hc[o + 2] = a[2] + pz; hc[o + 3] = ex; hc[o + 4] = ey; hc[o + 5] = ez; hc[o + 6] = 1 / (ex * ex + ey * ey + ez * ez + 1e-9); }
+  }
+}
+const SIDES = [0, 1];

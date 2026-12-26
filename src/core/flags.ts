@@ -11,3 +11,5 @@ export const on = (k: typeof PARTS[number]) => params.get(k) === '1';
 /** 三栋大楼用哪一版：缺省是整栋能塌的，网址写 towers=0 用原来那三栋（资产名多个 0）。不放进 PARTS：画质低也照样是新楼 */
 if (typeof location !== 'undefined' && !params.has('towers')) params.set('towers', '1');
 export const oldTowers = params.get('towers') === '0';
+/** 网址写 gal=1 换成新主角（粉色长发、衬衫、百褶裙），缺省还是雨衣 */
+export const gal = params.get('gal') === '1';
