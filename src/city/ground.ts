@@ -39,7 +39,7 @@ function onCity(ctx: Ctx, name: string, pars: string, vert: [string, string], ma
 const GLOW = /* glsl */`uniform sampler2D uGlow; uniform float uGlowK; vec3 glowAt(vec3 w){ vec3 g=texture(uGlow,w.xz/240.+.5).rgb; return g*g*uGlowK*powerAt(w); }
 `;
 export async function buildGround(ctx: Ctx, C: Clear = null) {
-  const high = ctx.quality.level !== 'low', an = high ? 6 : 4;
+  const high = ctx.quality.level !== 'low', an = ctx.quality.ultra ? 16 : high ? 6 : 4;
   /* 车站要在这三张图上挖洞，得要位图 */ const get: (u: string) => Promise<Grab> = C ? bitmap : grab; let [buf, hb, meta, mark, field, glow, cover] = await Promise.all([bin('ground.bin'), loadHeight(), json<GroundMeta>(BASE + 'ground.json'), get(BASE + 'mark.png'), get(BASE + 'field.png'), get(BASE + 'glow.png'), grab(BASE + 'cover.png')]);
   void hb; if (C) { [mark, field, glow] = await Promise.all([C.patchMap('mark', mark as ImageBitmap), C.patchMap('field', field as ImageBitmap), C.patchMap('glow', glow as ImageBitmap)]); C.dig(H!); } HN = meta.heightN; HR = meta.R; ctx.destruction.setGround?.({ x0: -HR + meta.heightStep / 2, z0: -HR + meta.heightStep / 2, step: meta.heightStep, nx: HN, nz: HN, y: H!, scale: 0.001 });
   const uni = { uMark: { value: tex(mark, { aniso: an }) }, uField: { value: tex(field) }, uGlow: { value: tex(glow, { mips: false }) }, uGlowK: { value: meta.glow * 13 } };

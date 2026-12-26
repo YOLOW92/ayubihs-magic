@@ -28,8 +28,8 @@ await (window as unknown as { __iso?: Promise<void> }).__iso;
 // 检查显卡要停下来等半秒，先把线程都叫起来干活
 if (!params.has('scene')) spark(), loaders(), void heads();
 if (!await boot.check()) await new Promise(() => {});
-const level = (params.get('q') ?? (test || saved.q === 'auto' ? 'high' : saved.q)) as Quality['level'];
-const quality: Quality = { level, auto: !params.has('q') && !test && saved.q === 'auto', scale: 1, shadows: level === 'low' ? 1024 : 2048, fxScale: level === 'high' ? 0.5 : 0.35, maxBodies: level === 'low' ? 500 : level === 'medium' ? 900 : 1400, reflections: level !== 'low', ao: level !== 'low' };
+const want = params.get('q') ?? (test || saved.q === 'auto' ? 'high' : saved.q), ultra = want === 'ultra', level = (ultra ? 'high' : want) as Quality['level'];
+const quality: Quality = { level, ultra, auto: !params.has('q') && !test && saved.q === 'auto', scale: 1, shadows: level === 'low' ? 1024 : ultra ? 4096 : 2048, fxScale: level === 'high' ? 0.5 : 0.35, maxBodies: level === 'low' ? 500 : level === 'medium' ? 900 : 1400, reflections: level !== 'low', ao: level !== 'low' };
 const input = createInput(app), slow = new Map<string, { scale: number; until: number }>();
 const ctx = { time: { now: 0, dt: 0, real: 0, realDt: 0, scale: 1, rewinding: false, frame: 0 }, bus: createBus(), quality, tuning: {}, rand: mulberry(+(params.get('seed') ?? 7)), input, params,
   slowmo(n: string, scale: number, s: number) { slow.set(n, { scale, until: ctx.time.real + s }); } } as unknown as Ctx;

@@ -18,7 +18,7 @@ async function noise3(): Promise<THREE.Data3DTexture> {
 export function wrap(ctx: Ctx, old: Fx, hooks: Hooks): Fx {
   const parts: Part[] = [], own = new Map<FxKind, Part>(), seen: { k: string; x: number; y: number; z: number; t: number }[] = [], want = new Map<string, number>(), odd = new Set<string>(); let S: Shared, total = 0;
   /** 满屏层数的上限，和 src/fx/index.ts 的 28 是同一把尺子；步进一次按步数折算 */
-  const cap = () => (ctx.quality.level === 'high' ? 28 : ctx.quality.level === 'medium' ? 17 : 10) * (1 - .2 * (ctx.quality.lite ?? 0));
+  const cap = () => (ctx.quality.ultra ? 64 : ctx.quality.level === 'high' ? 28 : ctx.quality.level === 'medium' ? 17 : 10) * (1 - .2 * (ctx.quality.lite ?? 0));
   const cut = (now: number) => { for (const p of parts) p.cut(now); for (let i = seen.length - 1; i >= 0; i--) if (seen[i].t > now) seen.splice(i, 1); };
   const self: Fx = {
     name: 'fx',

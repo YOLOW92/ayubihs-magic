@@ -1,7 +1,8 @@
 // 玩家设置：画质、旋钮、显示帧率。存 localStorage；旋钮读 ctx.tuning，谁登记了都会自动出现在面板里。
 import type { Ctx, Quality } from '../core/contracts';
+import { ULTRA } from '../render/quality';
 
-export type QualityChoice = 'auto' | Quality['level'];
+export type QualityChoice = 'auto' | 'ultra' | Quality['level'];
 interface Saved { q: QualityChoice; fps: boolean; t: Record<string, number> }
 const KEY = 'shibuya.settings.1';
 /** 能当场切的部分：[渲染比例, 特效比例, 倒影, 遮蔽]，和 render/quality.ts 的第 0、3、5 档一致 */
@@ -27,7 +28,7 @@ export function setKnob(ctx: Ctx, k: string, v: number) { const o = ctx.tuning[k
 export function resetAll(ctx: Ctx) { for (const [k, v] of defaults) if (ctx.tuning[k]) ctx.tuning[k].value = v; saved.t = {}; save(); }
 
 export function setQuality(ctx: Ctx, q: QualityChoice) {
-  saved.q = q; save(); const Q = ctx.quality; Q.auto = q === 'auto'; [Q.scale, Q.fxScale, Q.reflections, Q.ao] = LIVE[q === 'auto' ? 'high' : q]; Q.lite = 0;
+  saved.q = q; save(); const Q = ctx.quality; Q.auto = q === 'auto'; Q.ultra = q === 'ultra'; [Q.scale, Q.fxScale, Q.reflections, Q.ao] = LIVE[q === 'auto' || q === 'ultra' ? 'high' : q]; if (Q.ultra) [Q.scale, Q.fxScale] = ULTRA; Q.lite = 0;
 }
 
 const GROUPS: [RegExp, string][] = [[/^时间\./, '时间'], [/^画面\./, '画面'], [/^镜头\./, '镜头'], [/^(vol_|声音\.)/, '声音']];
