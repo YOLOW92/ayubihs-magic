@@ -12,6 +12,8 @@ const big = new Map<number, Hit>(), P = new Float64Array(7), V = new Float64Arra
 /** 打碎静止构件要多少焦耳。冻住的柱子只折一半，不然自家掉下来的碎块就能把它敲断 */
 const breakE = (s: State, p: number) => 22000 * Math.pow(s.tough[p] * (s.kind[p] === K.column || s.kind[p] === K.core ? Math.sqrt(s.brittle[p]) : s.brittle[p]), 1.5);
 const todo: { p: number; b: number; e: number; dv: number }[] = [], press = new Map<number, number>(), pinch = new Map<number, number>(), bear = new Map<number, number>(), heavy = new Map<number, number>();
+/** 有没有质量。这一步同步过之后才碎出来的块还没称过，旧碰撞盒却已经记在它名下：拿它去除会得出坏数，写进磨损就再也打不断了 */
+const heft = (s: State, b: number) => s.bmass[b] > 0 && s.pmass[b] > 0;
 const spare = (s: State) => s.spare();
 /** 往下坐的大块蹭到汽车、旁边的楼的那几件 */ const scrape = new Set<number>();
 export function clearImpacts() { big.clear(); todo.length = 0; press.clear(); pendingShots.length = 0; }
@@ -28,9 +30,9 @@ export function handleContacts(s: State) {
   function side(p: number, b: number, op: number | undefined, ob: number, J: number, mag: number) {
     if (b === HIDDEN) return;
     if (b < 0) { // 静止的构件挨撞或受压：按撞它的那个体的真实质量算
-      if (ob < 0 || !s.alive[ob]) return; const r = s.bmass[ob] / s.pmass[ob]; let dv = J / s.pmass[ob]; if (dv > 0.8) dv = Math.min(dv, 1.2 * closing(p, b, ob)); if (dv > 0.8) todo.push({ p, b: ob, e: 0.5 * s.bmass[ob] * dv * dv, dv }); if (s.parts[ob].length > 1) press.set(p, (press.get(p) ?? 0) + mag * r); return;
+      if (ob < 0 || !s.alive[ob] || !heft(s, ob)) return; const r = s.bmass[ob] / s.pmass[ob]; let dv = J / s.pmass[ob]; if (dv > 0.8) dv = Math.min(dv, 1.2 * closing(p, b, ob)); if (dv > 0.8) todo.push({ p, b: ob, e: 0.5 * s.bmass[ob] * dv * dv, dv }); if (s.parts[ob].length > 1) press.set(p, (press.get(p) ?? 0) + mag * r); return;
     }
-    if (!s.alive[b]) return; if (s.falling[b]) { if (ob < 0 && op === undefined) s.leanAt[b] = s.t; if (J > 0.2 * s.pmass[b]) scrape.add(p); return; } if ((s.parts[b].length === 1 || s.lump[b]) && ob >= 0 && s.parts[ob].length > 1 && s.bmass[ob] > 15000) { heavy.set(p, ob); pinch.set(p, (pinch.get(p) ?? 0) + mag * s.bmass[ob] / s.pmass[ob]); } let dv = J / s.pmass[b]; if (dv > 1.1) dv = Math.min(dv, 1.25 * closing(p, b, ob));
+    if (!s.alive[b] || !heft(s, b)) return; if (s.falling[b]) { if (ob < 0 && op === undefined) s.leanAt[b] = s.t; if (J > 0.2 * s.pmass[b]) scrape.add(p); return; } if ((s.parts[b].length === 1 || s.lump[b]) && ob >= 0 && s.parts[ob].length > 1 && s.bmass[ob] > 15000) { heavy.set(p, ob); pinch.set(p, (pinch.get(p) ?? 0) + mag * s.bmass[ob] / s.pmass[ob]); } let dv = J / s.pmass[b]; if (dv > 1.1) dv = Math.min(dv, 1.25 * closing(p, b, ob));
     if (s.bst[b] === FROZEN) { if (dv > 1.2 && ob >= 0) { s.setBst(b, ACTIVE); if (dv > 1.5 && s.parts[b].length > 1 && s.blds[s.bbld[b]].car) impact(s, CP[0], CP[1], CP[2], 0, 1, 0, 0.5 * s.bmass[b] * dv * dv, s.blds[s.bbld[b]].mat), dv > 2.2 && smash.push(b, CP[0], CP[1], CP[2], dv); /* 停着的车挨砸：这一下也要响、要瘪 */ } if (s.parts[b].length === 1 && ob >= 0 && s.bmass[ob] > 20 * s.bmass[b] && dv > 6) todo.push({ p, b, e: 0, dv }); return; }
     if (s.parts[b].length > 1 && !s.lump[b]) {
       if (s.bmass[b] > 60000 && !s.blds[s.bbld[b]].car) bear.set(p, (bear.get(p) ?? 0) + mag * s.bmass[b] / s.pmass[b]);
@@ -46,12 +48,12 @@ export function handleContacts(s: State) {
   for (const h of todo) { if (h.p !== undefined && s.owner[h.p] === REST) hitStatic(s, h.p, h.b, h.e, h.dv); else if (s.owner[h.p] === h.b && s.alive[h.b]) hitSingle(s, h.p, h.b, h.e, h.dv); }
   // 外来大块压在还站着的楼上：总力和作用点记下来，下面各层柱子要一起扛（撞击力很大，但短，所以做平滑）
   for (const b of s.blds) if (b && b.push.n > 1) b.push.n *= 0.86;
-  for (const [p, f] of press) { if (s.owner[p] !== REST) continue; const b = s.blds[s.bldOf[p]], g = Math.min(f, b.mass * 40) * 0.14, u = b.push, t = u.n + g, k = g / t, i = p * 7; u.x += (s.loc[i] - u.x) * k; u.y += (s.loc[i + 1] - u.y) * k; u.z += (s.loc[i + 2] - u.z) * k; u.n = t; if (t > b.storeyMass) b.hot = Math.max(b.hot, s.t + 0.3); }
+  for (const [p, f] of press) { if (s.owner[p] !== REST || !(f > 0)) continue; const b = s.blds[s.bldOf[p]], g = Math.min(f, b.mass * 40) * 0.14, u = b.push, t = u.n + g, k = g / t, i = p * 7; u.x += (s.loc[i] - u.x) * k; u.y += (s.loc[i + 1] - u.y) * k; u.z += (s.loc[i + 2] - u.z) * k; u.n = t; if (t > b.storeyMass) b.hot = Math.max(b.hot, s.t + 0.3); }
   for (const [p, f] of press) squeeze(s, p, f);
   // 夹在大块底下的散件：扛不住就碎，再碎就成粉。不然几块碎渣能把几百吨的楼顶在半空
   for (const [p, f] of pinch) { const b = s.owner[p]; if (b < 0 || !s.alive[b] || s.fade[b] < Infinity) continue; const i = p * 3, a = Math.pow(8 * s.half[i] * s.half[i + 1] * s.half[i + 2], 2 / 3), m = s.mat[p], cap = a * (m === M.steel || m === M.car ? 6e6 : s.kind[p] === K.wall && s.parent[p] < 0 ? 1.5e5 : 3.2e5); if (heavy.get(p) !== undefined && s.t > s.lively[heavy.get(p)!]) continue; if (f > cap && s.rand() < h * (1 + 8 * (f / cap - 1) ** 2)) { if (s.chunkN[p]) breakPiece(s, p, { crush: true }); else { s.partPose(p, P); grind(s, p); } } }
   // 大块自己压在支点上的那几件也有极限：几百吨压在一块楼板角上，板会被戳穿，于是继续往下坐，直到剩下的够轻
-  for (const [p, f] of bear) { const b = s.owner[p]; if (b < 0 || !s.alive[b] || s.st[p] !== INTACT || s.parts[b].length < 2) continue; const k = s.kind[p], stub = s.parent[p] >= 0, g = s.blds[s.bldOf[p]].storeyMass * 9.81, cap = g * (stub ? 0.06 : k === K.column || k === K.core ? 0.45 : k === K.beam ? 0.3 : k === K.slab ? 0.12 : 0.05) * s.brittle[p] * (s.t < s.lively[b] ? 1 : 12); if (f < cap) continue;
+  for (const [p, f] of bear) { const b = s.owner[p]; if (b < 0 || !s.alive[b] || s.st[p] !== INTACT || s.parts[b].length < 2) continue; const k = s.kind[p], stub = s.parent[p] >= 0, g = s.blds[s.bldOf[p]].storeyMass * 9.81, cap = g * (stub ? 0.06 : k === K.column || k === K.core ? 0.45 : k === K.beam ? 0.3 : k === K.slab ? 0.12 : 0.05) * s.brittle[p] * (s.t < s.lively[b] ? 1 : 12); if (!(f >= cap)) continue;
     const w = s.wear[p] + h * Math.min(14, 1.5 + 5 * (f / cap - 1)); if (w < 1) { s.setWear(p, w); continue; } if (stub) { s.setAttach(p, -1); looseStub(s, p); } else breakPiece(s, p, { crush: true, whole: s.rand() > 0.7 * spare(s) }); s.splitQueue.add(b); }
   for (const [b, k] of big) { if (!s.alive[b] || s.parts[b].length < 2) { big.delete(b); continue; } if (k.t === s.t) hitClump(s, b, k); }
 }
@@ -72,7 +74,7 @@ function hitStatic(s: State, p: number, b: number, e: number, dv: number) {
   }
   const bl = s.blds[s.bldOf[p]]; s.partPose(p, P); if (e > 200 && dv > 1.5) impact(s, P[0], P[1], P[2], 0, 1, 0, e, s.mat[p]); if (s.parent[p] >= 0) { if (e > 6000) { s.setAttach(p, -1); looseStub(s, p); } return; }
   if (s.kind[p] === K.column || s.kind[p] === K.core) { const j = b * 3, h = s.lv2[j] ** 2 + s.lv2[j + 2] ** 2, u = s.lv2[j + 1]; V[1] = u; e *= h / (h + V[1] ** 2 + 0.01); } // 擦着柱子往下掉的碎块伤不了柱子，横着撞上来的才算
-  const need = breakE(s, p) * (bl.fixed && s.kind[p] !== K.glass ? 1e6 : 1); if (e < need) { if (e > need * 0.2) { s.setWear(p, Math.min(1, s.wear[p] + 0.5 * e / need)); touch(s, p); } return; }
+  const need = breakE(s, p) * (bl.fixed && s.kind[p] !== K.glass ? 1e6 : 1); if (!(e >= need)) { if (e > need * 0.2) { s.setWear(p, Math.min(1, s.wear[p] + 0.5 * e / need)); touch(s, p); } return; }
   s.velAt(b, P[0], P[1], P[2], V, true); const v = Math.hypot(V[0], V[1], V[2]) || 1, r = Math.max(1.2, Math.min(4, s.rad[b] * 1.3)); s.worldCom(b, W);
   breakPiece(s, p, { blow: { x: W[0], y: W[1], z: W[2], r: Math.hypot(W[0] - P[0], W[1] - P[1], W[2] - P[2]) + r, amount: 40, impulse: Math.min(12, v * 0.55), dx: V[0] / v, dy: V[1] / v, dz: V[2] / v, up: 0 } }); if (s.owner[p] === HIDDEN) { bl.dirty = true; bl.hot = Math.max(bl.hot, s.t + 0.5); }
   if (s.alive[b]) keepGoing(s, b, 0.85 * Math.sqrt(Math.max(0, 1 - need / e))); // 撞穿了，带着剩下的速度继续走
@@ -84,7 +86,7 @@ function keepGoing(s: State, b: number, k: number) { for (let i = b * 3; i < b *
 /** 静止构件被大块压着：超过承受力就慢慢压坏 */
 function squeeze(s: State, p: number, f: number) {
   if (s.owner[p] !== REST || s.st[p] === GONE) return; const b = s.blds[s.bldOf[p]]; if (b.fixed) return; if (s.parent[p] >= 0) { if (f > 40000) { const h = s.parent[p]; if (s.st[h] === PARTIAL && s.owner[h] === REST) gone(s, h, true); else { s.setAttach(p, -1); looseStub(s, p); } } return; }
-  const g = b.storeyMass * 9.81, cap = g * (s.kind[p] === K.column || s.kind[p] === K.core ? 0.5 : s.kind[p] === K.slab ? 0.06 : s.kind[p] === K.beam ? 0.12 : 0.05) * Math.max(0.3, s.tough[p]) * s.brittle[p]; if (f < cap) return;
+  const g = b.storeyMass * 9.81, cap = g * (s.kind[p] === K.column || s.kind[p] === K.core ? 0.5 : s.kind[p] === K.slab ? 0.06 : s.kind[p] === K.beam ? 0.12 : 0.05) * Math.max(0.3, s.tough[p]) * s.brittle[p]; if (!(f >= cap)) return;
   const w = s.wear[p] + s.h * ((f / cap - 1) ** 2 * 6 + 1); s.setWear(p, Math.min(1.01, w)); if (w > 1) { breakPiece(s, p, { crush: true }); b.dirty = true; b.hot = Math.max(b.hot, s.t + 0.5); }
 }
 

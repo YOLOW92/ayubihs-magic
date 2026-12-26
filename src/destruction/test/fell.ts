@@ -1,15 +1,16 @@
 // 塌楼测试台：大楼用各种打法各打一遍，看塌不塌、歪不歪、叠不叠、快不快，再倒流归位。不过就退出码 1。
 //   A=tower_c ON=bld ENVS="GROUND=1" T=600 src/destruction/test/run.sh fell [打法…]   不写打法就跑全部；A=proto_c 用 proto.py 拼的盒子替身
-//   打法：corner front three（打不倒的）  all half two colsonly mid quake quakex frost2 meteor（要塌的）  city（三栋大楼加三栋小楼先后全塌，单独点名才跑）
-//   ENVS 里还有：THREADS 物理线程（缺省 3） MAX 动体上限（缺省 4200） SEC 塌完看到第几秒（缺省 12） V=1 打印主片一路的样子 INFO=1 打印柱群 TIME=1 耗时超标也算不过
+//   打法：corner front three（打不倒的）  all half two colsonly mid quake quakex frost2 meteor（要塌的）  city（三栋大楼加三栋小楼先后全塌，单独点名才跑）  sheets（小楼的整张吊顶一起掉，单独点名才跑）
+//   ENVS 里还有：THREADS 物理线程（缺省 3） MAX 动体上限（缺省 4200） SEED 随机种子（缺省 7） SEC 塌完看到第几秒（缺省 12） V=1 打印主片一路的样子 INFO=1 打印柱群 TIME=1 耗时超标也算不过
 //   GROUND=1 摆到真街区的地面和邻楼中间（tower_c 旁边再摆上能拆的 zakkyo_c），不写就是一块平地
 import { readFileSync } from 'node:fs';
 import layout from '../../city/layout.json';
 import { toDef } from '../asset';
-import { HIDDEN, K, REST } from '../defs';
+import { HIDDEN, K, M, REST } from '../defs';
 import { RuinSim } from '../ruin/sim';
+import { loose as drop1 } from '../sim/damage';
 import { Sim } from '../sim/sim';
-import { GONE, tall, type Bld } from '../sim/state';
+import { GONE, INTACT, tall, type Bld } from '../sim/state';
 import { components, supportReport } from '../sim/structure';
 import type { BuildingAsset } from '../../core/contracts';
 import { floating } from './check-util';
@@ -27,7 +28,7 @@ const json = (n: string) => JSON.parse(readFileSync(n + '.json', 'utf8')) as Bui
 /** 替身和旧资产都摆在同名真楼的位置上 */
 const site = (n: string) => layout.buildings.find(b => b.a === n.replace(/^proto/, 'tower').replace(/0$/, ''))!;
 async function world(names: string[]) {
-  const sim = new Sim(await fresh(THREADS) as never, MAX, 7); sim.s.ruin = new RuinSim(sim.s); let base = 0;
+  const sim = new Sim(await fresh(THREADS) as never, MAX, +(E.SEED ?? 7)); sim.s.ruin = new RuinSim(sim.s); let base = 0;
   names.forEach((n, id) => {
     const def = toDef(json(n)), L = REAL ? site(n) : null, yaw = L?.yaw ?? 0, d = def.size[2] / 2, pos: V3 = L ? [L.front[0] - Math.sin(yaw) * d, 0, L.front[1] - Math.cos(yaw) * d] : [0, 0, 0];
     sim.push({ c: 'asset', id, def }); sim.push({ c: 'spawn', asset: id, id, base, pos, yaw, fixed: false }); base += def.pieces.length / 9; for (let i = 0; i < def.pieces.length; i += 9) base += def.protos[def.pieces[i]].chunks.length;
@@ -49,6 +50,9 @@ const rest = (sim: Sim, b: Bld, above = -Infinity) => { const s = sim.s; let n =
 const quiet = (s: Sim['s']) => { const log = console.log; console.log = () => {}; try { return floating(s); } finally { console.log = log; } };
 /** 留在原位的必须连得到地基 */
 const loose = (sim: Sim) => sim.s.blds.reduce((n, b) => n + (b.car ? 0 : components(sim.s, b, REST).filter(L => !L.some(p => sim.s.anchored[p])).reduce((m, L) => m + L.length, 0)), 0);
+
+/** 磨损、超载、楼受的推里不许有坏数：柱子一旦记上就再也打不断。查一遍，报有几处 */
+const rot = (sim: Sim) => { const s = sim.s; let n = 0; for (let p = 0; p < s.nParts; p++) if (!Number.isFinite(s.wear[p]) || !Number.isFinite(s.over[p])) n++; for (const b of s.blds) if (b && ![b.push.n, b.push.x, b.push.y, b.push.z].every(Number.isFinite)) n++; return n; };
 
 /** 推着走，顺便记耗时和活着的体 */
 class Clock {
@@ -103,7 +107,7 @@ async function one(m: string) {
     ok('会塌', t1 > 0); ok('九秒内塌完', t2 - t0 < 9, t2 - t0); const left = m === 'mid' ? rest(sim, b, b.storeys[6].y + 0.5) : r1; ok(m === 'mid' ? '上半截塌完' : '塌干净', left < 60, left); ok('不歪过 25 度', tilt <= 25, tilt); ok('不停在半空', hang < 1, hang);
     if (m === 'all') ok('往下坐，不往外倒', drift <= (REAL ? 6 : 4), drift); /* 真街区里背后贴着拆不掉的邻楼，碎料只能往街上淌 */ if (m === 'all' && MAX >= 4200) ok('楼板成叠', big >= 120 && flat > big / 2, [big, flat]); if (m === 'all' && b.storeys.length) ok('压层有节奏', beat.length >= (MAX < 4200 ? 5 : 8) && beat.length <= 16 && gap > 0.27, [beat.length, gap]);
   }
-  ok('留在原位的都连着地基', loose(sim) === 0, loose(sim)); ok('刚体不超上限', c.act <= MAX * 1.08 && c.alive <= 6600, [c.act, c.alive]); // 上限管的是同时在动的；连停稳的一起另有总数 6500
+  ok('没有坏数', !rot(sim), rot(sim)); ok('留在原位的都连着地基', loose(sim) === 0, loose(sim)); ok('刚体不超上限', c.act <= MAX * 1.08 && c.alive <= 6600, [c.act, c.alive]); // 上限管的是同时在动的；连停稳的一起另有总数 6500
   const slow = THREADS >= 3 ? T.p95 > 13 || T.max > 65 : T.p95 > 11; if (slow) { console.log('  慢', tag, JSON.stringify(T)); if (E.TIME) bad++; }
   if (!REAL) { for (let i = 0; i < 20 && s.act.length; i++) c.run(1); const f = quiet(s).filter(i => !hung.has(i)); ok('停稳的碎块没有悬空', !f.length, f.slice(0, 8).map(i => i < 0 ? { 原位: -1 - i } : { 体: i, 块: s.parts[i].slice(0, 3), 高: +s.pose[i * 7 + 1].toFixed(1) })); } // 真街区里地面不平、邻楼不在表里，只在平地上查
   // 倒到塌了一半的地方松手，接着能塌完；再倒回开头，逐数和没打过一样
@@ -115,8 +119,20 @@ async function one(m: string) {
 async function city() {
   tag = 'city'; const pre = NAME.replace(/_.*/, ''), old = /0$/.test(NAME) ? '0' : '', sim = await world([...'abc'].map(q => pre + '_' + q + old).concat('zakkyo_a', 'zakkyo_b', 'zakkyo_c')), s = sim.s, c = new Clock(sim), s0 = snap(sim), left = () => s.blds.map(b => rest(sim, b)); c.run(0.5); const r0 = left(); c.zero();
   for (const b of s.blds.slice(0, 3)) { hit(c, b, 'all'); c.run(+(E.GAP ?? 0)); } c.run(10); for (const b of s.blds.slice(3)) hit(c, b, 'all'); c.run(8); const r1 = left(), T = c.stat();
-  console.log(tag, '块', s.nParts, '原位', r0.join(), '剩', r1.join(), `动${c.act} 活${c.alive} 每步 中${T.mid} p95 ${T.p95} 最大${T.max}`); ok('全塌', r1.every(v => v < 60), r1); ok('活着的体不超 6600', c.alive <= 6600, c.alive); back(sim, 0); const d = differ(s0, snap(sim)); ok('倒流归位', d === 0, d);
+  console.log(tag, '块', s.nParts, '原位', r0.join(), '剩', r1.join(), `动${c.act} 活${c.alive} 每步 中${T.mid} p95 ${T.p95} 最大${T.max}`); ok('全塌', r1.every(v => v < 60), r1); ok('活着的体不超 6600', c.alive <= 6600, c.alive); ok('没有坏数', !rot(sim), rot(sim)); back(sim, 0); const d = differ(s0, snap(sim)); ok('倒流归位', d === 0, d);
 }
 
-const pick = process.argv.slice(2).filter(Boolean); for (const m of pick.length ? pick : [...STAND, ...FALL]) await (m === 'city' ? city() : one(m));
+/** 三栋小楼的整张吊顶一起松开，接触里会有刚碎出来、还没称过质量的块。之后每根还站着的柱子都要打得断 */
+async function sheets() {
+  let all = 0; for (const n of ['zakkyo_a', 'zakkyo_b', 'zakkyo_c']) {
+    tag = n + ' sheets'; const sim = await world([n]), s = sim.s, b = s.blds[0], c = new Clock(sim), s0 = snap(sim), q = s.q, drain = q.drainContactForceEvents.bind(q); let bare = 0, k = 0; c.run(0.5);
+    q.drainContactForceEvents = f => drain(e => { for (const h of [e.collider1(), e.collider2()]) { const p = s.colPart.get(h), o = p === undefined ? REST : s.owner[p]; if (o >= 0 && !(s.bmass[o] > 0)) bare++; } f(e); });
+    for (let p = b.base; p < b.base + b.nP; p++) if (s.kind[p] === K.prop && s.mat[p] === M.concrete && s.chunkN[p] > 1 && s.half[p * 3] * s.half[p * 3 + 2] > 1 && s.owner[p] === REST) { drop1(s, p, false, 0); k++; } c.run(0.2);
+    const cols = b.storeys.flatMap(f => f.cols).filter(p => s.owner[p] === REST && s.st[p] === INTACT), bad = rot(sim); for (const p of cols) sim.push(blast({ pos: [...s.rest.subarray(p * 7, p * 7 + 3)] as V3, radius: 1.5, amount: 40, impulse: 5 })); c.run(0.1); const up = cols.filter(p => s.owner[p] === REST && s.st[p] === INTACT).length;
+    console.log(tag, '吊顶', k, '没称过质量的接触', bare, '坏数', bad, '柱', cols.length, '轰完没断', up); all += bare; ok('没有坏数', !bad && !rot(sim), [bad, rot(sim)]); ok('柱子打得断', !up, up); back(sim, 0); const d = differ(s0, snap(sim)); ok('倒流归位', d === 0, d); sim.free();
+  }
+  ok('碰上了没称过质量的块（没碰上等于没测）', all > 0);
+}
+
+const pick = process.argv.slice(2).filter(Boolean); for (const m of pick.length ? pick : [...STAND, ...FALL]) await (m === 'city' ? city() : m === 'sheets' ? sheets() : one(m));
 console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);
