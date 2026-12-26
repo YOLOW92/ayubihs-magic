@@ -22,6 +22,7 @@ export interface Inst { id: number; name: string; L: Loaded; base: number; nP: n
 /** 能整栋塌的大楼另记的账。除了 dim 都只由各件现在归谁算出来，倒流、重置自动对 */
 interface Frame { /** 每层外皮一共几件（楼层号小于 100 的） */ skin: Int32Array; /** 体号 → 每层有几件外皮在这个体里，最后一格是合计 */ by: Map<number, Int32Array>; /** 每层：楼板断了要一起灭的件（屋里件、楼板、剪力墙） */ wire: number[][]; /** 每层少了几块楼板 */ gap: Int32Array; /** 每层几时停的电，1e9 是没停 */ dim: Float64Array; /** 楼上的轻家具，低画质塌楼时不画 */ light: number[] }
 /** 一层外皮有这么多还连在同一大块上，就算没破，屋里不画 */ const HELD = 0.85; /** 低画质 */ const THRIFT = params.has('q') ? params.get('q') === 'low' : !params.has('test') && saved.q === 'low';
+/** 断电一帧最多写几件 */ const STAMPS = 800; /** 一个快照里换归属的件数过了这个，就是整栋松开 */ const MASS = 800;
 const RESTBODY = REST; /** 整层合并画的记号：半边长写负数，着色器据此分得清它和碎块 */ const CELL = [-1, -1, -1];
 
 export class View {
@@ -70,7 +71,7 @@ export class View {
   count(L: Loaded) { let n = L.json.pieces.length; for (const p of L.json.pieces) n += L.json.protos[p.p].chunks.length; return n; }
   private grow(n: number) {
     if (n <= this.owner.length) return; const cap = Math.max(n, this.owner.length * 2, 8192), o = this as unknown as Record<string, Float64Array>, g = (k: string, C: new (n: number) => { set(a: never): void }, w = 1) => { const a = new C(cap * w); a.set(o[k] as never); o[k] = a as never; };
-    g('loc', Float64Array, 7); g('rest', Float64Array, 7); g('half', Float32Array, 3); g('aabb', Float32Array, 6); g('scar', Float32Array, 4); { const n0 = this.owner.length; g('hits', Float32Array, 4); this.hits.fill(-1, n0 * 4); g('off', Float64Array); g('wear', Float32Array); this.off.fill(1e9, n0); } for (const k of ['mat', 'kind', 'thin', 'glass', 'chunkN', 'sink']) g(k, Uint8Array); for (const k of ['owner', 'geo', 'slot', 'cell', 'parentOf', 'chunk0']) g(k, Int32Array); g('instOf', Uint16Array);
+    g('loc', Float64Array, 7); g('rest', Float64Array, 7); g('half', Float32Array, 3); g('aabb', Float32Array, 6); g('scar', Float32Array, 4); { const n0 = this.owner.length; g('hits', Float32Array, 4); this.hits.fill(-1, n0 * 4); g('off', Float64Array); g('wear', Float32Array); this.off.fill(1e9, n0); } for (const k of ['mat', 'kind', 'thin', 'glass', 'chunkN', 'sink', 'stale']) g(k, Uint8Array); for (const k of ['owner', 'geo', 'slot', 'cell', 'parentOf', 'chunk0']) g(k, Int32Array); g('instOf', Uint16Array);
   }
   add(L: Loaded, id: number, pos: number[], yaw: number, fixed: boolean): Inst {
     const G = this.prep(L), base = this.nParts, n = this.count(L), nP = L.json.pieces.length, def = L.def; this.grow(base + n); this.nParts += n; const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), inst: Inst = { id, name: L.json.name, L, base, nP, nParts: n, pose, min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), cell0: this.cells.length, fixed, main: base, loose: !L.json.pieces.some(p => p.anchored), still: 0, tower: L.json.pieces.some(p => p.floor >= 100), open: new Int32Array(104), led: null, frame: null }; let heavy = -1; this.insts[id] = inst;
@@ -101,13 +102,13 @@ export class View {
     for (let n = 0; n < 16; n++) { this.consume(snap(all, 1, false)); this.pose(0.5); this.consume(snap(bits, n1, false)); this.pose(0.3); this.marks.at(1.5 + n * 0.01); this.pose(0.8); this.marks.at(0); this.consume(snap(back, 0, true)); this.pose(1); }
     this.marks.clear(); for (let p = i.base; p < i.base + i.nParts; p++) { this.off[p] = 1e9; for (let c = 0; c < 4; c++) { this.scar[p * 4 + c] = 0; this.hits[p * 4 + c] = -1; } } for (let q = 0; q <= n1; q++) { this.seen[B - q] = -9; this.live.delete(B - q); }
     [this.tick, this.tA, this.tB] = S; this.last = L0; this.carry = C0; for (const c of new Set(Array.from({ length: i.nP }, (_, k) => this.cell[i.base + k]))) if (c >= 0) this.dirtyCells.add(c); this.refresh();
-    this.movers = keep; this.live.delete(B); this.batch.opaque.upload();
+    this.movers = keep; this.live.delete(B); this.settle(); this.batch.opaque.upload();
   }
   /** 全部回到初始。只碰变过的：带伤的、断过电的、离开过原位的 */
   reset() {
     const sore: number[] = []; for (let p = 0; p < this.nParts; p++) if (this.off[p] < 1e9 || this.hurt(p)) sore.push(p); this.scar.fill(0); this.wear.fill(0); this.hits.fill(-1); this.off.fill(1e9); this.plug.clear(); this.dark.length = 0; this.undent(-1); this.marks.clear(); this.shake.clear(); this.riding.clear(); this.rideAt.clear();
     for (const i of this.insts) i?.frame?.dim.fill(1e9); for (const i of this.insts) if (i) for (let p = i.base; p < i.base + i.nParts; p++) this.setOwner(p, p < i.base + i.nP ? REST : HIDDEN); for (const p of sore) { const c = this.cell[p]; if (c >= 0) this.dirtyCells.add(c); this.paint(p); this.stamp(p); }
-    this.seen.fill(-9); this.last.length = this.movers.length = this.carry.length = 0; this.refresh();
+    this.seen.fill(-9); this.last.length = this.movers.length = this.carry.length = this.owed.length = this.worn.length = this.busy = 0; this.refresh();
   }
 
   /** 动体按中心放进 4 米一格的平面网格，半径大于 4 米的另列：射线、角色碰撞只看路过的格子，不用每次把一两千块废墟全翻一遍 */
@@ -150,12 +151,28 @@ export class View {
   private of(p: number) { return this.glass[p] ? this.batch.glass : this.batch.opaque; }
   private showPart(p: number, on: boolean) { const B = this.of(p); if (on) { if (this.slot[p] < 0) { this.slot[p] = B.take(this.geo[p]); this.stamp(p); } this.paint(p); if (this.owner[p] === REST) this.drawRest(p); } else if (this.slot[p] >= 0) { B.drop(this.slot[p]); this.slot[p] = -1; } }
   paint(p: number) { const s = this.slot[p], i = p * 4, S = this.scar; if (s >= 0) this.of(p).scar(s, S[i], S[i + 1], S[i + 2], S[i + 3]); }
-  /** 原位位姿、断电时刻、挨过哪几下：只在换槽位、挨打、断电时写 */
-  private stamp(p: number) { const s = this.slot[p]; if (s >= 0) this.of(p).origin(s, this.rest, p * 7, this.off[p], this.hits, p * 4, ...this.shape(p), this.sink[p] > 0); }
+  /** 原位位姿、断电时刻、挨过哪几下：只在换槽位、挨打、断电时写。先记下，摆完、上传之前一起写：整栋松开那一帧，同一件会被断电、换槽位、开始下坐各叫一次 */
+  private stamp(p: number) { if (this.slot[p] < 0 || this.stale[p] === 2) return; this.stale[p] = 2; this.must.push(p); }
+  /** 只改了断电时刻：晚几帧写也看不出来（灯按时刻自己闪、自己灭），一帧写不完就排着 */
+  private fade(p: number) { if (this.slot[p] < 0 || this.stale[p]) return; this.stale[p] = 1; this.late.push(p); }
+  /** 0 都写好了，1 排着，2 这一帧必须写 */ private stale = new Uint8Array(0); private must: number[] = []; private late: number[] = []; private lateAt = 0;
+  /** 最近收下的是倒流的快照：欠着的一次还清 */ back = false; /** 刚有整栋松开，还有几帧让路：断茬和断电先不动，事件也分开派。换归属本身必须当帧做完，别的错开一两帧看不出来 */ busy = 0;
+  /** 整栋松开那一帧先不派事件；下一帧派塌楼、震动这些大的，再下一帧派碎块、尘、火花。每个快照一次，倒流、重来就作废 */ private owed: Snap['ev'] = []; /** 柱子的磨损也一样欠着；它要记账，倒流时先补上，不能作废 */ private worn: number[] = [];
+  private stagger(s: Snap) {
+    if (s.reset) this.worn.length = 0; const mass = !s.rew && !s.reset && s.ops.length > MASS * 2; if (s.wear && (mass || this.worn.length)) { this.worn.push(...s.wear); s.wear = []; } if (!mass && !this.busy && this.worn.length || s.rew && this.worn.length) { s.wear = this.worn; this.worn = []; }
+    if (s.rew || s.reset) { this.owed.length = this.busy = 0; return; } if (mass) this.busy = 2; if (!mass && !this.owed.length) return;
+    const all = this.owed.concat(s.ev); if (all.length > 200) { s.ev = all; this.owed = []; return; } if (mass || !this.posed) { s.ev = []; this.owed = all; return; }
+    const big = all.filter(v => v.k === 'collapse' || v.k === 'shake'); s.ev = big.length ? big : all; this.owed = big.length ? all.filter(v => v.k !== 'collapse' && v.k !== 'shake') : [];
+  }
+  private settle() {
+    const M = this.must, L = this.late, n = this.back ? L.length : this.busy ? this.lateAt : Math.min(L.length, this.lateAt + STAMPS); for (const p of M) { this.stale[p] = 0; this.etch(p); } M.length = 0;
+    let i = this.lateAt; for (; i < n; i++) { const p = L[i]; if (this.stale[p] === 1) { this.stale[p] = 0; this.etch(p); } } if (i >= L.length) L.length = i = 0; this.lateAt = i;
+  }
+  private etch(p: number) { const s = this.slot[p]; if (s >= 0) this.of(p).origin(s, this.rest, p * 7, this.off[p], this.hits, p * 4, ...this.shape(p), this.sink[p] > 0); }
   private shape(p: number): [ArrayLike<number> | undefined, number, number] { const D = this.dents.size && this.parentOf[p] < 0 ? this.dents.get(this.instOf[p]) : undefined; const h = this.parentOf[p]; return D ? [D, 0, D[3]] : [h < 0 ? this.half : undefined, p * 3, h < 0 ? -this.wear[p] : this.hits[p * 4] >= 0 && this.owner[p] === REST ? -0.6 : 0]; }
   setHit(p: number, k: number, id: number) { const was = this.hits[p * 4] >= 0; this.hits[p * 4 + k] = id; const c = this.cell[p]; if (c >= 0 && was !== this.hits[p * 4] >= 0) this.dirtyCells.add(c); this.stamp(p); }
   /** 这块断电了（已经断过、又没倒回去的不再改） */
-  private cutPower(p: number, t: number) { if (this.off[p] <= t) return; this.off[p] = t; this.stamp(p); }
+  private cutPower(p: number, t: number) { if (this.off[p] <= t) return; this.off[p] = t; this.fade(p); }
   private hurt(p: number) { const i = p * 4, S = this.scar; return this.hits[i] >= 0 || this.wear[p] > 0.1 || S[i] + S[i + 1] + S[i + 2] + S[i + 3] > 0; }
   /** 改一块的伤痕（由 Marks 调）。整层合并画的要先拆开才能单独上色 */
   setScar(p: number, ch: number, v: number) { const was = this.hurt(p); this.scar[p * 4 + ch] = v; if (this.cell[p] >= 0 && was !== this.hurt(p)) this.dirtyCells.add(this.cell[p]); this.paint(p); }
@@ -191,6 +208,7 @@ export class View {
   private glide(t: number) { for (const [id, b] of this.riding) { const d = this.rides.get(id); if (!d) continue; const h = this.insts[id].pose, j = b * 8, s = drivePos(d, h, t, this.now, j); if (this.rideAt.get(id) === s) continue; this.rideAt.set(id, s); for (let k = 3; k < 7; k++) this.now[j + k] = h[k]; this.now[j + 7] = 1; for (let k = 0; k < 8; k++) this.a[j + k] = this.b[j + k] = this.now[j + k]; this.drawBody(b); this.hop(b); } }
   /** 收下一个快照 */
   consume(s: Snap) {
+    this.back = s.rew; this.stagger(s);
     const f = new Float32Array(s.buf), t = ++this.tick, prev = this.last, late = !s.rew && this.shownAt > this.tB + 1e-6 && s.t > this.shownAt, F = late ? this.now : this.b; this.tA = late ? this.shownAt : this.tB; this.tB = s.t; this.shownAt = -1; const cur: number[] = []; // 上一帧已经顺着往前推了一点：从画面上现在的位置接着走，不跳回去
     for (let i = 0; i < s.n; i++) {
       const o = i * STRIDE, b = f[o], j = b * 8, was = this.seen[b] === t - 1; let jump = 0; for (let k = 0; k < 3; k++) jump += Math.abs(this.b[j + k] - f[o + 1 + k]);
@@ -221,9 +239,9 @@ export class View {
   /** 倒流：哪层的楼板都回来了，那层就来电 */
   private relight(n: Inst) { const F = n.frame!; for (let f = 0; f < 104; f++) if (F.dim[f] < 1e9 && !F.gap[f]) { const t = F.dim[f]; F.dim[f] = 1e9; for (const q of F.wire[f]) if (this.off[q] < 1e9 && this.off[q] >= t) { this.off[q] = 1e9; this.stamp(q); } } }
   /** 大屏的信号一块串一块，从中间往两边走：坏一块，它外侧那几块跟着花屏、熄灭 */
-  private dark: { p: number; t: number }[] = [];
+  private dark: { p: number; t: number }[] = []; /** 每块大屏：件 → 列*64+行，和一共几列 */ private wall = new Map<number, { key: Map<number, number>; cols: number }>();
   private chain(n: Inst, p: number, t: number) {
-    let key = -1, cols = 0; for (const [k, q] of n.led!) { if (q === p) key = k; cols = Math.max(cols, (k >> 6) + 1); } if (key < 0) return; const i = key >> 6, d = i * 2 < cols ? -1 : 1, len = (p * 7 + key) % 4 - 1;
+    let W = this.wall.get(n.id); if (!W) { this.wall.set(n.id, W = { key: new Map(), cols: 0 }); for (const [k, q] of n.led!) { W.key.set(q, k); W.cols = Math.max(W.cols, (k >> 6) + 1); } } const key = W.key.get(p) ?? -1, cols = W.cols; if (key < 0) return; const i = key >> 6, d = i * 2 < cols ? -1 : 1, len = (p * 7 + key) % 4 - 1;
     for (let k = 1; k <= len; k++) { const q = n.led!.get(key + d * k * 64); if (q === undefined) break; if (this.owner[q] === REST && this.off[q] > t) { this.cutPower(q, t + 0.05 + 0.13 * k); this.dark.push({ p: q, t }); } }
   }
   private unplug(t: number) { for (const b of this.last) { const id = this.plug.get(b); if (id === undefined) continue; const n = this.insts[id], j = b * 8, q = n.pose, up = 1 - 2 * (this.b[j + 3] ** 2 + this.b[j + 5] ** 2); if (Math.hypot(this.b[j] - q[0], this.b[j + 1] - q[1], this.b[j + 2] - q[2]) < 0.12 && up > 0.97) continue; for (const p of this.parts[b] ?? []) this.cutPower(p, t); } }
@@ -258,7 +276,7 @@ export class View {
       // 石堆里近一半的块只是在微微蹭动：离画着的位置不到零点二毫米就不重写矩阵、不重传
       if (Math.abs(x - N[j]) + Math.abs(y - N[j + 1]) + Math.abs(z - N[j + 2]) + (Math.abs(q0 - N[j + 3]) + Math.abs(q1 - N[j + 4]) + Math.abs(q2 - N[j + 5]) + Math.abs(q3 - N[j + 6])) * V[b] < 2e-4 && N[j + 7] === k) continue;
       N[j] = x; N[j + 1] = y; N[j + 2] = z; N[j + 3] = q0; N[j + 4] = q1; N[j + 5] = q2; N[j + 6] = q3; N[j + 7] = k; this.drawBody(b); this.hop(b);
-    } if (this.riding.size) this.glide(this.tA + (this.tB - this.tA) * alpha); this.refresh(); if (this.shake.size || this.shaken.size) this.tremble(this.tA + (this.tB - this.tA) * alpha); this.extra?.(); this.batch.opaque.upload(); this.batch.glass.upload();
+    } if (this.riding.size) this.glide(this.tA + (this.tB - this.tA) * alpha); this.refresh(); if (this.shake.size || this.shaken.size) this.tremble(this.tA + (this.tB - this.tA) * alpha); this.extra?.(); this.settle(); if (this.busy) this.busy--; this.batch.opaque.upload(); this.batch.glass.upload();
   }
   private drawBody(b: number) {
     const L = this.parts[b]; if (!L) return; const N = this.now, j = b * 8, k = N[j + 7]; let cell = -1;
