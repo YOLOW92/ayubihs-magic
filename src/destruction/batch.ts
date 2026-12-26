@@ -71,7 +71,7 @@ export class PartBatch extends THREE.BatchedMesh {
   /** 借一个槽位；没有了返回 -1 */
   take(geo: number) { const s = this.free.pop() ?? (this.hw < this.vis.length ? this.hw++ : -1); if (s < 0) this.miss++; if (!this.told && this.hw > this.vis.length * 0.9) { this.told = true; console.warn(`${this.name} 的槽位用掉九成了（${this.hw} / ${this.vis.length}），满了以后新的块画不出来`); } if (s >= 0) { this.geo[s] = geo; this.vis[s] = 1; this.at[s] = this.shown; this.on[this.shown++] = s; } return s; }
   /** 原位位姿、断电时刻（没断电给 1e9）、挨过哪几下。只在换东西画、挨打、断电时写 */
-  origin(s: number, p: ArrayLike<number>, i: number, off: number, hits: ArrayLike<number> | null, h: number, half?: ArrayLike<number>, hi = 0, w = 0) { const d = this.instData, o = s * 16; for (let k = 0; k < 3; k++) d[o + k] = p[i + k]; d[o + 3] = off; for (let k = 0; k < 4; k++) { d[o + 4 + k] = p[i + 3 + k]; d[o + 8 + k] = hits ? hits[h + k] : -1; } for (let k = 0; k < 3; k++) d[o + 12 + k] = half ? half[hi + k] : 0; d[o + 15] = w; this.ir.mark(s); }
+  origin(s: number, p: ArrayLike<number>, i: number, off: number, hits: ArrayLike<number> | null, h: number, half?: ArrayLike<number>, hi = 0, w = 0, /** 跟着整栋往下坐：记在四元数的正负号上（转法不变） */ ride = false) { const d = this.instData, o = s * 16, g = p[i + 6] < 0 !== ride ? -1 : 1; for (let k = 0; k < 3; k++) d[o + k] = p[i + k]; d[o + 3] = off; for (let k = 0; k < 4; k++) { d[o + 4 + k] = p[i + 3 + k] * g; d[o + 8 + k] = hits ? hits[h + k] : -1; } for (let k = 0; k < 3; k++) d[o + 12 + k] = half ? half[hi + k] : 0; d[o + 15] = w; if (d[o + 7] === 0) d[o + 7] = ride ? -1e-9 : 1e-9; this.ir.mark(s); }
   drop(s: number) { if (s < 0 || !this.vis[s]) return; this.vis[s] = 0; this.free.push(s); const l = this.on[--this.shown], a = this.at[s]; this.on[a] = l; this.at[l] = a; }
   /** 写矩阵：位置、四元数、统一缩放 */
   place(s: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, k: number) { P8[0] = x; P8[1] = y; P8[2] = z; P8[3] = qx; P8[4] = qy; P8[5] = qz; P8[6] = qw; this.placeAt(s, P8, 0, k); }
@@ -90,7 +90,7 @@ export class PartBatch extends THREE.BatchedMesh {
     const i = this.inner, bytes = geometry.index!.array.BYTES_PER_ELEMENT, st = i._multiDrawStarts, ct = i._multiDrawCounts, ind = i._indirectTexture.image.data as unknown as Uint32Array, main = !this.eye || camera === this.eye || camera.uuid === this.eye.uuid;
     PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); F.setFromProjectionMatrix(PV, camera.coordinateSystem, (camera as unknown as { reversedDepth?: boolean }).reversedDepth); for (let p = 0; p < 6; p++) { const q = F.planes[p]; PL[p * 4] = q.normal.x; PL[p * 4 + 1] = q.normal.y; PL[p * 4 + 2] = q.normal.z; PL[p * 4 + 3] = q.constant; }
     const ce = camera.matrixWorld.elements, ortho = (camera as THREE.OrthographicCamera).isOrthographicCamera === true; let n = 0;
-    if (ortho) { const o = camera as THREE.OrthographicCamera; n = cullFlat(this.on, this.shown, this.sph, this.geo, this.far, this.num, this.vs, this.vg, this.list, Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028)); }
+    if (ortho) { const o = camera as THREE.OrthographicCamera; n = cullFlat(this.on, this.shown, this.sph, this.geo, this.far, this.num, this.vs, this.vg, this.list, Math.max(this.shadowMin, (o.right - o.left) / o.zoom * 0.0028), camera.userData.still ? this.instData : null); }
     else { const k = 0.0014 * Math.tan(((camera as THREE.PerspectiveCamera).fov ?? 60) * 0.00873) / 0.577; n = cullEye(this.on, this.shown, this.sph, this.geo, this.far, this.num, this.vs, this.vg, this.list, this.dist, ce[12], ce[13], ce[14], 1 / (k * k), main ? this.lodFar : 8); }
     const D = pack(this.grouped, ortho, n, OUT[0], this.list, this.dist, this.num, this.pos, this.g0, this.gn, this.vs, this.vg, st, ct, this.many, ind, bytes);
     this.draws += D; this.tris += OUT[1] / 3; i._multiDrawCount = D; if (n) sendRows(this.gpu, i._indirectTexture, 0, Math.ceil(OUT[2] / i._indirectTexture.image.width));
@@ -101,10 +101,10 @@ export class PartBatch extends THREE.BatchedMesh {
 const P8 = new Float64Array(8), PL = new Float64Array(24), /** 几种形状、几个索引、间接表用到哪 */ OUT = new Float64Array(3), KEY = new Float64Array(8192);
 type I32 = Int32Array; type F32 = Float32Array;
 /** 平行投影（太阳阴影、俯视高度图）：小件先剔，一律低面数 */
-function cullFlat(on: I32, all: number, S: F32, geo: I32, far: I32, num: I32, vs: I32, vg: I32, list: I32, min: number) {
+function cullFlat(on: I32, all: number, S: F32, geo: I32, far: I32, num: I32, vs: I32, vg: I32, list: I32, min: number, /** 给了就跳过正跟着整栋往下坐的（origin 里记的正负号） */ ride: F32 | null) {
   const a0 = PL[0], b0 = PL[1], c0 = PL[2], d0 = PL[3], a1 = PL[4], b1 = PL[5], c1 = PL[6], d1 = PL[7], a2 = PL[8], b2 = PL[9], c2 = PL[10], d2 = PL[11], a3 = PL[12], b3 = PL[13], c3 = PL[14], d3 = PL[15]; let n = 0, m = 0;
   for (let q = 0; q < all; q++) {
-    const s = on[q], p = s * 4, r = S[p + 3]; if (r < min) continue; const x = S[p], y = S[p + 1], z = S[p + 2];
+    const s = on[q], p = s * 4, r = S[p + 3]; if (r < min || ride && ride[s * 16 + 7] < 0) continue; const x = S[p], y = S[p + 1], z = S[p + 2];
     if (a0 * x + b0 * y + c0 * z + d0 < -r || a1 * x + b1 * y + c1 * z + d1 < -r || a2 * x + b2 * y + c2 * z + d2 < -r || a3 * x + b3 * y + c3 * z + d3 < -r) continue; const g = far[geo[s]]; vs[n] = s; vg[n++] = g; if (num[g]++ === 0) list[m++] = g;
   } OUT[0] = m; return n;
 }

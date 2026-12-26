@@ -90,6 +90,7 @@ export interface Destruction extends System {
   /** 半径内的动体中心，供特效取用 */
   nearbyBodies(pos: V3, radius: number, max: number): { pos: V3; vel: V3; size: number; mat: MatKind }[];
   settled(): boolean;
+  /** 有大楼正在整块往下坐：俯视图里没有它，它自己的天光按原来站着时算 */ sinking?(): boolean;
   reset(): void;
   /** 可以倒流的秒数 */
   readonly rewindDepth: number;

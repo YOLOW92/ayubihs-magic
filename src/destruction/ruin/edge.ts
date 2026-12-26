@@ -34,7 +34,7 @@ export class Edges {
   /** 断茬相对宿主的位姿：宿主是碎块时减去碎块在件里的位置（两者同向） */
   private rel(R: Row) { const l = this.view.loc, i = R.host * 7, j = R.p * 7, T2 = R.rel; T2.set(R.L); if (R.host !== R.p) { qrotInv(D, 0, l, j + 3, l[i] - l[j], l[i + 1] - l[j + 1], l[i + 2] - l[j + 2]); T2[0] -= D[0]; T2[1] -= D[1]; T2[2] -= D[2]; } }
   /** 原位位姿、断电时刻（着色器按它算落灰）、伤痕，都随宿主 */
-  private stamp(R: Row) { const V = this.view, h = R.host, S = V.scar; pmul(T, 0, V.rest, h * 7, R.rel, 0); V.batch.opaque.origin(R.slot, T, 0, V['off'][h], V.hits, h * 4); V.batch.opaque.scar(R.slot, S[h * 4], S[h * 4 + 1], S[h * 4 + 2], S[h * 4 + 3]); }
+  private stamp(R: Row) { const V = this.view, h = R.host, S = V.scar; pmul(T, 0, V.rest, h * 7, R.rel, 0); V.batch.opaque.origin(R.slot, T, 0, V['off'][h], V.hits, h * 4, undefined, 0, 0, V.sink[h] > 0); V.batch.opaque.scar(R.slot, S[h * 4], S[h * 4 + 1], S[h * 4 + 2], S[h * 4 + 3]); }
   private place(R: Row) { const V = this.view, o = V.owner[R.host]; V.partPose(R.host, P); pmul(T, 0, P, 0, R.rel, 0); R.body = o >= 0 ? o & ~SINGLE : -1; V.batch.opaque.placeAt(R.slot, T, 0, R.body < 0 ? 1 : V.now[R.body * 8 + 7]); }
   /** 每帧，在 view.pose 之后、上传之前。只重摆宿主这一帧动过的 */
   at() {

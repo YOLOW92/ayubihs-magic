@@ -43,11 +43,12 @@ export const SKY = /* glsl */`
 uniform sampler2D tSky; uniform vec2 uSkyR; uniform vec4 uFlash;
 vec3 skyCol(vec3 d, float lod){ vec2 q=vec2(atan(d.z,d.x)*.15915494+.5, 1.-asin(clamp(d.y,.004,1.))*.63661977); return exp2(uSkyR.x+textureLod(tSky,q,lod).rgb*uSkyR.y)*(1.+uFlash.w*vec3(1.6,1.8,2.2)*(.25+1.1*pow(max(dot(d,uFlash.xyz),0.),4.))); }
 `;
-/** 天穹可见度：四个高度切片的 (可见度, 偏向 xyz)。P 世界坐标，n 世界法线 */
+/** 天穹可见度：八个高度切片的 (可见度, 偏向 xyz)。P 世界坐标，n 世界法线。贴图左半是现在的；右半是大楼开始往下坐之前的（keep = 1），给跟着整栋落下的件按原来的位置查 */
 export const SKYVIS = /* glsl */`
 uniform sampler2D tSkyVis; uniform float uSkyVisOn;
-float skyVis(vec3 P, vec3 n){ if(uSkyVisOn<.5) return 1.; vec2 q=(P.xz+n.xz*.8)/256.+.5; if(any(greaterThan(abs(q-.5),vec2(.495)))) return 1.; float s=clamp(sqrt(max(P.y+n.y*.6,0.)/48.)*7.,0.,6.999); float i=floor(s);
+float skyVisAt(float keep, vec3 P, vec3 n){ if(uSkyVisOn<.5) return 1.; vec2 q=(P.xz+n.xz*.8)/256.+.5; if(any(greaterThan(abs(q-.5),vec2(.495)))) return 1.; float s=clamp(sqrt(max(P.y+n.y*.6,0.)/48.)*7.,0.,6.999); float i=floor(s); q.x=(q.x+keep)*.5;
  vec4 a=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i)/8.),0.), b=textureLod(tSkyVis,vec2(q.x,(clamp(q.y,.004,.996)+i+1.)/8.),0.); vec4 v=mix(a,b,s-i); return clamp(v.x+dot(v.yzw*2.-1.,n)*.75,.03,1.); }
+float skyVis(vec3 P, vec3 n){ return skyVisAt(0.,P,n); }
 `;
 /** 格子灯。tLights（32 位，特效也读）三行：0 pos,range  1 color,束角余弦(-2 点光,-3 由投影灯画)  2 dir,1。
  * tLights2（表面用）一盏一个 uvec4：x = 位置 x、z 各 16 位（-160 到 160 米）；y = 高度 16 位（-8 到 120 米）、作用半径 8 位（0.75 米一档）、光源半径 8 位（1/64 米）；
