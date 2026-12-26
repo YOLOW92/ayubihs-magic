@@ -97,7 +97,8 @@ export function create(ctx: Ctx): Ui {
   function fill() { cells.textContent = ''; cell = (ctx.spells?.list ?? []).map((s, i) => { const e = document.createElement('i'); e.innerHTML = `${icon(s.id)}${icon(s.id)}<em>${i + 1}</em>`; cells.append(e); return { e, id: s.id, cd: 0 }; }); }
   const text = (e: HTMLElement, v: string) => { if (e.textContent !== v) e.textContent = v; };
   const put = (e: Element, c: string, on: boolean, was: boolean) => { if (on !== was) e.classList.toggle(c, on); return on; };
-  const S = { bar: false, rew: false, fly: false, tip: false, dim: false, hold: false, fps: false, arc: -1, flyQ: -1, rewQ: -1 };
+  let castUntil = 0; ctx.bus.on('spell', e => { if (e.phase !== 'end' && !ctx.time.rewinding) castUntil = ctx.time.real + 1.6; }); // 出手时把法术名字那行淡掉，不然横在蹲地拍地的人身上
+  const S = { bar: false, dimName: false, rew: false, fly: false, tip: false, dim: false, hold: false, fps: false, arc: -1, flyQ: -1, rewQ: -1 };
   const say = (t: string, s: number) => { text(tip, t); tipUntil = ctx.time.real + s; };
   // 第一次把楼弄塌、又还没用过倒流：等尘埃落一落提醒一句，只说一次
   let taught = false, teachAt = Infinity; ctx.bus.on('collapse', e => { if (real && !taught && teachAt === Infinity && e.size[1] > 3.7) teachAt = ctx.time.real + 7; }); ctx.bus.on('rewind', e => { if (e.active) taught = true; });
@@ -119,7 +120,7 @@ export function create(ctx: Ctx): Ui {
       let busy = 0; for (const c of cell) { const q = Math.ceil(sp.cooldown(c.id) * 30); if (c.id === cur) busy = q; if (q !== c.cd) { c.cd = q; c.e.style.setProperty('--cd', `${(q / 30 * 100).toFixed(0)}%`); } }
       if (sp.dry !== undefined && sp.dry !== dry) { if (tn - sp.dry < .1) { ret.animate(NO, 210); wake(1.6); ctx.audio.play('concrete_small', { gain: 2.2, rate: .42 }); } dry = sp.dry; }
       const hold = sp.holding, ch = hold ? Math.round(sp.charge * 60) : 0; S.hold = put(aim, 'hold', hold && ch > 0, S.hold); if (ch !== S.arc) { S.arc = ch; arc.style.strokeDashoffset = String((RING * (1 - ch / 60)).toFixed(1)); } S.dim = put(aim, 'dim', busy > 0 && !hold, S.dim);
-      S.bar = put(bar, 'on', (tn < awake || panel.open) && !t.rewinding, S.bar); S.tip = put(tip, 'on', tn < tipUntil && !t.rewinding, S.tip);
+      S.bar = put(bar, 'on', (tn < awake || panel.open) && !t.rewinding, S.bar); S.dimName = put(bar, 'cast', tn < castUntil && !panel.open, S.dimName); S.tip = put(tip, 'on', tn < tipUntil && !t.rewinding, S.tip);
       if (tn > teachAt) { teachAt = Infinity; if (!taught) { taught = true; say('按住 R，让它自己立回去', 6); } }
       // 腾空体力：没满或正在飞才出现
       const g = (ctx.player as unknown as { gait?: { energy: number; hover: boolean } }).gait, en = g?.energy ?? 1, fq = Math.round(en * 80); S.fly = put(fly, 'on', en < 0.985 || !!g?.hover, S.fly); if (fq !== S.flyQ) { S.flyQ = fq; flyB.style.transform = `scaleX(${fq / 80})`; }

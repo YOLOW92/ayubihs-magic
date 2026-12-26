@@ -6,28 +6,29 @@ import { patchStandard } from '../render/material';
 import { POWER, U } from '../render/shared';
 import type { Pack } from './load';
 import { INST, SLOTS } from './types';
+import { VEIL } from '../character/veil';
 
 type Sh = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 /** 漆面：sRGB 颜色和粗糙度。前三档哑光肤色 45%，暖白半光 30%，浅灰 15%，黑亮 7%，珠光白 3% */
 export const PAINTS: [number, number, number, number, number][] = [[212, 180, 156, 0.42, 0.18], [196, 158, 130, 0.44, 0.33], [170, 128, 100, 0.43, 0.45], [226, 219, 206, 0.24, 0.75], [178, 178, 176, 0.34, 0.9], [22, 22, 24, 0.09, 0.97], [236, 233, 228, 0.13, 1]];
 const lin = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const VERT = (surf0: number) => /* glsl */`
-attribute vec4 zone; uniform sampler2D tInst,tPal2; uniform float uNow; varying vec3 vP,vPN; varying vec2 vU2,vZA; flat varying vec4 vCol,vSu,vHurt,vBurn;
-void dummyVert(){ int id=int(getIndirectIndex(gl_DrawID)), d=id/${SLOTS}, y=d/${INST}, x=(d%${INST})*4; vec4 a=texelFetch(tInst,ivec2(x,y),0), b=texelFetch(tInst,ivec2(x+1,y),0), c=texelFetch(tInst,ivec2(x+2,y),0); vBurn=texelFetch(tInst,ivec2(x+3,y),0);
+attribute vec4 zone; uniform sampler2D tInst,tPal2; uniform float uNow; varying vec3 vP,vPN; varying vec2 vU2,vZA; flat varying vec4 vCol,vSu,vHurt,vBurn; uniform vec2 uVeil[6]; flat varying float vThin;
+void dummyVert(){ int id=int(getIndirectIndex(gl_DrawID)), d=id/${SLOTS}; vThin=1.; for(int k=0;k<6;k++) if(int(uVeil[k].x+.5)==d+1) vThin=uVeil[k].y; /* 挡在镜头和主角之间的淡成网点，谁、几成由 character/veil.ts 算 */ int y=d/${INST}, x=(d%${INST})*4; vec4 a=texelFetch(tInst,ivec2(x,y),0), b=texelFetch(tInst,ivec2(x+1,y),0), c=texelFetch(tInst,ivec2(x+2,y),0); vBurn=texelFetch(tInst,ivec2(x+3,y),0);
  int zn=int(zone.x+.5), row=int(mod(a.x,256.)), rec=int(a.x/256.); vec4 q=texelFetch(tPal2,ivec2(zn,row),0); vCol=vec4(pow(max(q.rgb,vec3(1e-4)),vec3(2.2)),q.a); vSu=vec4(floor(texelFetch(tPal2,ivec2(zn,${surf0}+rec),0).r*255.+.5),float(zn),a.y,a.z);
  if(zn==0){ int k=int(a.w+.5); vec4 P[7]=vec4[7](${PAINTS.map(p => `vec4(${lin(p[0]).toFixed(4)},${lin(p[1]).toFixed(4)},${lin(p[2]).toFixed(4)},${p[3].toFixed(2)})`).join(',')}); vCol=P[k]; }
  /* 起始时刻可以在将来：霜一路爬过来才轮到它 */ vHurt=vec4(mix(b.z,b.y,smoothstep(0.,1.1,uNow-b.x)), mix(c.y,c.x,smoothstep(0.,1.6,uNow-b.w)), c.w*smoothstep(0.,5.,uNow-c.z), b.x); vP=position; vPN=normal; vU2=uv*4.; vZA=vec2(zone.y/255.,zone.z/255.); }
 `;
 const FRAG = (tile: number[]) => /* glsl */`
 const float WTILE[8]=float[8](${Array.from({ length: 8 }, (_, i) => (tile[i] || 0.5).toFixed(4)).join(',')});
-precision highp sampler2DArray; uniform sampler2D tNoise; uniform sampler2DArray tWeave; varying vec3 vP,vPN; varying vec2 vU2,vZA; flat varying vec4 vCol,vSu,vHurt,vBurn; ${POWER}
+precision highp sampler2DArray; uniform sampler2D tNoise; uniform sampler2DArray tWeave; varying vec3 vP,vPN; varying vec2 vU2,vZA; flat varying vec4 vCol,vSu,vHurt,vBurn; flat varying float vThin; ${POWER}
 float mRo,mMe,mWet,mAO; vec3 mEm,mNm,mAl;
 /** 人偶坐标里的三向贴噪声：散了、倒了花纹都跟着走 */
 vec4 tri(vec3 p,vec3 n,float k){ vec3 w=abs(n); w*=w; w/=w.x+w.y+w.z; return texture(tNoise,p.zy*k)*w.x+texture(tNoise,p.xz*k)*w.y+texture(tNoise,p.xy*k)*w.z; }
 vec3 beads(vec2 p,float dens){ vec2 i=floor(p); vec3 h=h33(vec3(i,11.)); vec2 d=fract(p)-.5-(h.xy-.5)*.5; float r=.09+.25*h.z*h.z, l=length(d*vec2(1.,.85))/r, m=step(1.-dens,fract(h.z*17.))*smoothstep(1.,.72,l); return vec3(d/r*m,m); }
 void dummySurf(){
  int su=int(vSu.x+.5), zn=int(vSu.y+.5); float dist=length(vViewPosition), seed=vSu.z, near=smoothstep(10.,5.,dist); vec3 al=vCol.rgb, wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz, nW=transformNormalByInverseViewMatrix(normalize(vNormal),viewMatrix); vec3 pn=normalize(vPN); mRo=vCol.a; mMe=0.; mEm=vec3(0.); mNm=vec3(0.,0.,1.); mAO=vZA.x; mWet=0.;
- if(dist<.95&&uPass<.5&&ign(gl_FragCoord.xy+uFrame*5.588)>smoothstep(.4,.95,dist)) discard; /* 镜头从人偶身上穿过去时化开，不糊一屏 */
+ if((dist<.95||vThin<.99)&&uPass<.5&&ign(gl_FragCoord.xy+uFrame*5.588)>min(vThin,smoothstep(.4,.95,dist))) discard; /* 镜头从人偶身上穿过去时化开，不糊一屏 */
  vec4 n1=tri(vP+seed*7.,pn,1.7), n2=tri(vP+seed*3.,pn,5.3); float out_=1.-vSu.w, up=clamp(nW.y*.5+.5,0.,1.), sho=smoothstep(.35,.95,nW.y); bool cloth=su>=1&&su<=5;
  if(cloth){ vec4 w=texture(tWeave,vec3(vU2/WTILE[su],float(su))); float fa=smoothstep(14.,4.,dist); mNm=vec3((w.rg*2.-1.)*(su==5?.9:.65)*fa,1.); al*=mix(1.,.72+.5*w.b,fa*.8); al*=.86+.28*n1.r; mAO*=mix(1.,.8+.2*w.b,fa);
   float hw=su==5?0.:su==4?.35:1.; mWet=out_*clamp(sho*1.1+smoothstep(.62,.4,n1.g+(vP.y-.9)*.12)*.35*up+smoothstep(.35,.1,vP.y)*.5,0.,1.); al*=mix(1.,.52,mWet*hw); mRo=mix(mRo,mRo-.17,mWet); if(su==4||su==5){ mRo=mix(.42,.3,mWet); } }
@@ -48,7 +49,7 @@ void dummySurf(){
 }
 `;
 export function createMaterials(ctx: Ctx, pack: Pack, inst: THREE.DataTexture) {
-  void ctx; const uni = { tInst: { value: inst }, tPal2: { value: pack.pal }, tWeave: { value: pack.weave }, uPower: U.uPower, uPowerN: U.uPowerN };
+  void ctx; const uni = { tInst: { value: inst }, tPal2: { value: pack.pal }, tWeave: { value: pack.weave }, uVeil: VEIL, uPower: U.uPower, uPowerN: U.uPowerN };
   const make = (clear: boolean) => {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, side: clear ? THREE.DoubleSide : THREE.FrontSide }); m.name = clear ? 'dummy-clear' : 'dummy'; m.customProgramCacheKey = () => m.name + pack.surf0;
     m.onBeforeCompile = q => {
