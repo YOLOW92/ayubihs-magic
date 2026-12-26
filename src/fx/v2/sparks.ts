@@ -44,7 +44,10 @@ export class Pool {
   constructor(readonly n: number, readonly s = S, readonly at = 3) { this.arr = new Float32Array(n * s); for (let i = 0; i < n; i++) this.arr[i * s + at] = 1e9; this.buf = new THREE.InstancedInterleavedBuffer(this.arr, s, 1); this.buf.setUsage(THREE.DynamicDrawUsage); this.made = new Float64Array(n).fill(-1e9); this.end = new Float64Array(n).fill(-1e9); }
   attrs(g: THREE.BufferGeometry, p = 'b') { for (let i = 0; i * 4 < this.s; i++) g.setAttribute(p + i, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)); }
   /** 占一格，返回写入的起点 */
-  take(birth: number, end: number, created: number) { const i = this.head; this.head = (i + 1) % this.n; this.made[i] = created; this.end[i] = end; this.first = Math.min(this.first, birth); this.last = Math.max(this.last, end); this.mark(i); const o = i * this.s; this.arr[o + this.at] = birth; return o; }
+  /** 一共占过几格，也是下一格的流水号（格子 = 流水号除以总数的余数） */ taken = 0;
+  /** 改第 k 列；流水号对应的格子已经让给别人了就不动。返回原来的值 */
+  tweak(serial: number, k: number, v: number) { if (this.taken - serial > this.n) return 0; const i = serial % this.n, o = i * this.s + k, was = this.arr[o]; this.arr[o] = v; this.mark(i); return was; }
+  take(birth: number, end: number, created: number) { const i = this.head; this.taken++; this.head = (i + 1) % this.n; this.made[i] = created; this.end[i] = end; this.first = Math.min(this.first, birth); this.last = Math.max(this.last, end); this.mark(i); const o = i * this.s; this.arr[o + this.at] = birth; return o; }
   private mark(i: number) { const u = this.buf.updateRanges, q = u[u.length - 1]; if (q && q.start + q.count === i * this.s) q.count += this.s; else this.buf.addUpdateRange(i * this.s, this.s); this.buf.needsUpdate = true; }
   purge(now: number) { this.last = -1e9; for (let i = 0; i < this.n; i++) { if (this.made[i] > now) { this.arr[i * this.s + this.at] = 1e9; this.made[i] = this.end[i] = -1e9; this.mark(i); } else this.last = Math.max(this.last, this.end[i]); } }
   live(now: number) { return now >= this.first && now <= this.last; }

@@ -101,7 +101,7 @@ export function create(): Part {
         const y = p[1] - gy > 2.5 ? under(p, gy) : gy; // 地裂断了水管：法术在同一处连喷九下，第二下起认成一根管子，换成连着的水柱
         for (const j of jets) if ((j.x - p[0]) ** 2 + (j.z - p[2]) ** 2 < 4 && born >= j.born && born < j.born + 3.2) return DEAD; if (k >= .95 && r > 1) { for (const o of splashes) if (born - o.t > .18 && born - o.t < .4 && (o.x - p[0]) ** 2 + (o.z - p[2]) ** 2 < 1.7) { jet(p[0], y, p[2], 7.5, 15, 1, seed, born, now); return handle(born, now, 15); } splashes.push({ x: p[0], z: p[2], k, t: born }); if (splashes.length > 12) splashes.shift(); }
         splash([p[0], y, p[2]], r, k, seed, born, now); return handle(born, now, 1); }
-      if (kind === 'glassBurst') { const icy = !!(c.fx as { icy?: (p: V3) => boolean }).icy?.(p); glass(p, d, r, k, v, seed, born, now, under(p, gy), icy); return handle(born, now, 3); }
+      if (kind === 'glassBurst') { const icy = !!(c.fx as { icy?: (p: V3) => boolean }).icy?.(p); const y = under(p, gy), on = held, n0 = gl.pool.taken; glass(p, d, r, k, v, seed, born, now, y, icy); if (on >= 0) { if (perch.length > 400) perch.shift(); perch.push({ part: on, n0, n1: gl.pool.taken, created: now, life: null }); } return handle(born, now, 3); }
       if (kind === 'paper') { const n = Math.round(clamp(30 * k, 4, 90)); for (let j = 0; j < n; j++) { const e = cone(seed, j, d, .9, Q), s = 1.5 + 4.5 * hs(seed, j + 1), u = hs(seed, j * 3 + 61), kd = q.burn ? Lit.Burnt : u < .34 ? Lit.Sheet : u < .55 ? Lit.Flyer : Lit.Leaf; P0[0] = p[0] + (hs(seed, j * 3 + 50) - .5) * r; P0[1] = p[1] + hs(seed, j * 3 + 51) * r * .5; P0[2] = p[2] + (hs(seed, j * 3 + 52) - .5) * r; V0[0] = e[0] * s + v[0]; V0[1] = e[1] * s + 1 + v[1]; V0[2] = e[2] * s + v[2]; li.add(kd, P0, V0, q.burn ? 5 + 5 * hs(seed, j) : 26 + 12 * hs(seed, j), WIND, born + hs(seed, j + 3) * .3, gy, now); } return handle(born, now, 12); }
       if (kind === 'coldFog') { if (!S.dust) return null; const life = q.duration ?? 8; for (let j = 0; j < 5; j++) { const a = j * 2.4 + seed * 6, o = j ? r * .45 : 0; S.dust.splat({ pos: [p[0] + Math.cos(a) * o, gy, p[2] + Math.sin(a) * o], r0: r * .3, r1: r * (.62 + .2 * hs(seed, j)), tau: r * .5, h: .3 + .3 * hs(seed, j + 9), rho: .55 * k, life: life + 3, tint: q.color ?? MIST, born: born + j * .06, created: now }); } return handle(born, now, life + 3); }
       if (kind === 'frostSpread') { const n = d ?? UP, sp0 = v[0] || 5, life = (q.duration ?? 8) + 38; c.render.decal({ pos: p, normal: n, radius: r, kind: 'frost', birth: born, grow: r / sp0, seed }); ice.spread(p, n, r, sp0, k, life, born, now, x => hs(seed, x), [c.render.camera.position.x, 0, c.render.camera.position.z]); glitter(p, r, sp0, seed, born, now); return handle(born, now, life); }
@@ -115,7 +115,7 @@ export function create(): Part {
     },
     late(now) {
       const c = S.ctx, R = c.render, cam = R.camera; sp.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(R.renderer.domElement.height * c.quality.scale, 270) / Math.max(c.quality.fxScale, .25);
-      sp.mesh.visible = sp.pool.live(now); gl.mesh.visible = gl.pool.live(now); li.mesh.visible = li.pool.live(now); wa.mesh.visible = wa.pool.live(now); ice.mesh.visible = ice.pool.live(now); bed.mesh.visible = bed.ring.live(now); ice.update(now, c.time.rewinding);
+      if (perch.length) perched(now); sp.mesh.visible = sp.pool.live(now); gl.mesh.visible = gl.pool.live(now); li.mesh.visible = li.pool.live(now); wa.mesh.visible = wa.pool.live(now); ice.mesh.visible = ice.pool.live(now); bed.mesh.visible = bed.ring.live(now); ice.update(now, c.time.rewinding);
       let top = 0; if (old) for (let i = 0; i < SLOTS; i++) { const t = old.tor[i]; if (t.w <= .001) continue; top = i + 1; const g = G(t.x, t.z), wet = Math.abs(t.y - g) < .8 && g < 1; const dusty = wet && (S.dust?.at(t.x + 2, t.y + 1, t.z, now) ?? 0) > .06; env[i].set(wet && !dusty ? 1 : 0, dusty ? 1 : 0, 0, 0); } if (old) for (const m of old.meshes) m.visible = false;
       let n = 0; for (let i = jets.length - 1; i >= 0 && n < JETS; i--) { const j = jets[i], a = now - j.born; if (a < 0 || a > j.dur + 3) continue; ju.uJet.value[n].set(j.x, j.y, j.z, j.born); ju.uJetP.value[n].set(Math.sqrt(19.6 * j.h), j.dur, j.k, 0); ju.uJetQ.value[n].set(j.lx, j.lz, 0, 0); n++; } for (let i = n; i < JETS; i++) ju.uJetP.value[i].y = 0;
       li.orbit.visible = top > 0; (li.orbit.geometry as THREE.InstancedBufferGeometry).instanceCount = top * perL; wa.jets.visible = n > 0; const e = cam.position; let nd = 0; if (e.y < 7) for (let i = 0; i < trees.length && nd < 4; i++) { const t = trees[i]; if ((t[0] - e.x) ** 2 + (t[1] - e.z) ** 2 < 196) ju.uDrip.value[nd++].set(t[0], G(t[0], t[1]), t[1], .21 * (t[2] || 8)); } for (let i = nd; i < 4; i++) ju.uDrip.value[i].w = 0;
@@ -129,7 +129,17 @@ export function create(): Part {
   };
   const Z: V3 = [0, 0, 0], UP: V3 = [0, 1, 0];
   /** 脚下的承托面：桥面、屋顶、楼板都算 */
-  function under(p: V3, gy: number) { if (p[1] - gy < .3) return gy; const h = S.ctx.destruction.raycast(O3.set(p[0], p[1] + .1, p[2]), DN, 40); return h && h.normal.y > .6 && h.point.y > gy ? h.point.y : gy; }
+  /** 刚才 under 打到的是哪一件还在原位的构件，-1 是地面或别的 */ let held = -1;
+  function under(p: V3, gy: number) { held = -1; if (p[1] - gy < .3) return gy; const D = S.ctx.destruction, h = D.raycast(O3.set(p[0], p[1] + .1, p[2]), DN, 40); if (!h || h.normal.y <= .6 || h.point.y <= gy || h.kind === 'body') return gy; /* 正往下掉的板当不了落点 */ if (h.kind === 'piece' && D.resting) held = h.id; return h.point.y; }
+  /** 落在楼板、屋面上的碎玻璃：那块板一离开原位，这一批两三成秒里缩没，不停在半空；倒流回来板又在了，玻璃也放回去 */
+  const perch: { part: number; n0: number; n1: number; created: number; life: Float32Array | null }[] = [];
+  function perched(now: number) {
+    const D = S.ctx.destruction, P = gl.pool, A = P.arr; let w = 0; for (const o of perch) {
+      if (o.created > now + 1e-6 || now - o.created > 90 || P.taken - o.n0 > P.n) continue; perch[w++] = o; const on = D.resting!(o.part); if (on === !o.life) continue;
+      if (on) { for (let i = o.n0; i < o.n1; i++) P.tweak(i, 7, o.life![i - o.n0]); o.life = null; continue; }
+      o.life = new Float32Array(o.n1 - o.n0); for (let i = o.n0; i < o.n1; i++) { const a = Math.max(0, now - A[(i % P.n) * P.s + 3]); o.life[i - o.n0] = P.tweak(i, 7, Math.min(A[(i % P.n) * P.s + 7], Math.max(1e-3, Math.min(a / .9, a + .25)))); }
+    } perch.length = w;
+  }
   /** 空气里的冰晶：只撒在镜头前八米里，最多 90 点 */
   function glitter(p: V3, r: number, speed: number, seed: number, born: number, created: number) {
     const e = S.ctx.render.camera.position, dx = p[0] - e.x, dz = p[2] - e.z, l = Math.hypot(dx, dz), m = Math.min(l, 4.5); if (l - r > 7 || r < 2) return; const cx = e.x + dx / (l || 1) * m, cz = e.z + dz / (l || 1) * m;
