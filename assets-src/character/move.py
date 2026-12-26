@@ -84,7 +84,7 @@ def shallow(k, lo, spine=.4, head=.5, arm=.35):
         G, P = A.fk(r, L); short = np.maximum(*[A.leg_ik(G, P, L, s, foot[s][0]) for s in 'LR']); print('  收浅', k, '腿差 %.1f 厘米' % (short.max() * 100)); r[:, 1] -= smooth(short, 7)
     G, P = A.fk(r, L)
     for s in 'LR': f, t = CI['foot' + s], CI['toe' + s]; L[:, f] = np.swapaxes(G[:, CI['calf' + s]], 1, 2) @ foot[s][1]; L[:, t] = np.swapaxes(foot[s][1], 1, 2) @ foot[s][2]
-shallow('m_stop', .84, spine=.45)
+shallow('m_stop', .84, spine=.45); shallow('m_t135', .835, spine=.62, arm=.5); shallow('m_u180', .82, spine=.35); shallow('m_t90', .81, spine=.4)   # 露着腿：急转踩住那几格不许蹲到膝盖快贴地
 def rise(k):
     """翻滚起身：侧着起来的那半圈早点转正，侧歪早点收掉，右手从头顶收回来夹到身侧，接得上跑步的摆臂"""
     c = C[k]; L, r = c['L'], c['root']; t = np.arange(len(L)) / 30; h = np.unwrap(A.yaw(L)); i = int(round(1.4 * 30)); h -= 2 * np.pi * np.round(h[i] / 2 / np.pi); w = ramp(t, 1.02, 1.42) * (1 - ramp(t, 1.7, 2.0)); d = -h * .55 * w; M = R.from_rotvec(np.outer(d, [0, 1, 0])).as_matrix(); L[:, 0] = M @ L[:, 0]
@@ -104,6 +104,18 @@ def lively(k):
 def bend(L, q, deg):
     """肘再弯 deg 度，往前弯"""
     G, P = A.fk(np.zeros((len(L), 3)), L); u, l = CI['uparm' + q], CI['loarm' + q]; a = P[:, CI['hand' + q]] - P[:, l]; a /= np.linalg.norm(a, axis=1, keepdims=True); f = G[:, CI['chest'], :, 2]; x = np.cross(a, f); x /= np.linalg.norm(x, axis=1, keepdims=True); M = R.from_rotvec(x * np.radians(deg)[:, None]).as_matrix(); L[:, l] = np.swapaxes(G[:, u], 1, 2) @ M @ G[:, l]
+def lean_cap(k, lim=27.):
+    """胯到头整条歪过 lim 度的那部分收掉八成，胯带三成、腰背和胸各补一点；脚还踩在原处"""
+    c = C[k]; L, r = c['L'], c['root']; G, P = A.fk(r, L); foot = {s: (P[:, CI['foot' + s]].copy(), G[:, CI['foot' + s]].copy()) for s in 'LR'}; d = P[:, CI['head']] - P[:, 0]; a = np.degrees(np.arctan2(np.hypot(d[:, 0], d[:, 2]), d[:, 1])); w = smooth(np.clip((a - lim) / np.maximum(a, 1), 0, 1) * .8, 7)
+    upright(L, 'hips', w * .3); upright(L, 'spine1', w * .6); upright(L, 'spine2', w * .8); upright(L, 'chest', w * .9); G, P = A.fk(r, L)
+    for s in 'LR': A.leg_ik(G, P, L, s, foot[s][0]); G, P = A.fk(r, L); f = CI['foot' + s]; L[:, f] = np.swapaxes(G[:, CI['calf' + s]], 1, 2) @ foot[s][1]
+    d = P[:, CI['head']] - P[:, 0]; print('  收倾', k, '%.0f → %.0f 度' % (a.max(), np.degrees(np.arctan2(np.hypot(d[:, 0], d[:, 2]), d[:, 1])).max()))
+def elbows(k, lo=64., out=34.):
+    """急转时胳膊别伸直了往外甩：肘至少弯 lo 度，上臂离身侧超过 out 度的部分收掉七成"""
+    L = C[k]['L']
+    for q, e in (('L', 1), ('R', -1)):
+        G, P = A.fk(np.zeros((len(L), 3)), L); u, l, c = CI['uparm' + q], CI['loarm' + q], G[:, CI['chest']]; d = np.einsum('nji,nj->ni', c, P[:, l] - P[:, u]); a = np.degrees(np.arctan2(d[:, 0] * e, np.hypot(d[:, 1], d[:, 2]))); w = smooth(np.maximum(0, a - out) * .7, 5); M = R.from_rotvec(c[:, :, 2] * np.radians(-w * e)[:, None]).as_matrix(); L[:, u] = np.swapaxes(G[:, CP[u]], 1, 2) @ M @ G[:, u]
+        G, P = A.fk(np.zeros((len(L), 3)), L); a, b = P[:, l] - P[:, u], P[:, CI['hand' + q]] - P[:, l]; now = np.degrees(np.arccos(np.clip((a * b).sum(1) / np.linalg.norm(a, axis=1) / np.linalg.norm(b, axis=1), -1, 1))); need = np.maximum(0, lo - now); print('  肘', k, q, '原来最直 %.0f 度，补最多 %.0f；外张收 %.0f' % (now.min(), need.max(), w.max())); bend(L, q, smooth(need, 7))
 def rest_on(L, root, k=5):
     """翻滚、跪撑：膝、手、肩、背、头按各自的厚度不许陷进地里，陷了就把整个人托起来"""
     G, P = A.fk(root, L); r = dict(hips=.11, spine2=.10, chest=.11, head=.03, uparmL=.07, uparmR=.07, loarmL=.045, loarmR=.045, handL=.03, handR=.03, calfL=.065, calfR=.065); top = P[:, CI['head']] + G[:, CI['head']] @ np.array([0, .16, .02]); lo = np.minimum(np.min([P[:, CI[b], 1] - q for b, q in r.items()], 0), top[:, 1] - .05); up = np.maximum(0, -lo); up = np.maximum(up, smooth(np.maximum(up, np.maximum(np.roll(up, 1), np.roll(up, -1))), k)); print('  托起最多 %.1f 厘米' % (up.max() * 100)); root[:, 1] += up
@@ -146,6 +158,7 @@ for k, c in C.items():
             if len(i): c['root'][:, 1] -= smooth(np.interp(np.arange(n), i, y[i]), 5)
         if k in ('m_roll', 'm_land', 'm_land2'): rest_on(L, c['root'])
         if k == 'm_roll': settle(L, c['root'], .3, 1.7)
+for k in ('m_t135', 'm_t90', 'm_u180'): lean_cap(k); elbows(k)
 for k in ('m_rl', 'm_rr'):
     if not C[k].get('kept'): lively(k)
 def info(k, c):
