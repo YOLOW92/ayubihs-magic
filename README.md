@@ -4,13 +4,13 @@
 
 A Shibuya crossing you can tear down with magic, then hold R and watch it put itself back together. It runs in the browser.
 
-**[Play it here](https://yolow92.github.io/ayubihs-magic/)** (desktop Chrome or Edge, a real graphics card, about 160 MB on the first visit)
+**[Play it here](https://yolow92.github.io/ayubihs-magic/)** (desktop Chrome or Edge, a real graphics card, about 170 MB on the first visit)
 
-**[Download for Windows](https://github.com/YOLOW92/ayubihs-magic/releases/latest/download/ayubihs-magic-windows.zip)** (243 MB zip: extract it all, double-click `启动.bat`, nothing to install)
+**[Download for Windows](https://github.com/YOLOW92/ayubihs-magic/releases/latest/download/ayubihs-magic-windows.zip)** (264 MB zip: extract it all, double-click `启动.bat`, nothing to install)
 
 ![The street at the start, with the YOLOW92 billboard](media/opening.jpg)
 
-It is dusk, the rain has just stopped, and you are a figure in a raincoat. There are no levels, no enemies and no score. Knock down whatever you like.
+It is dusk, the rain has just stopped, and you are a mage with short pink hair and a loose tie. There are no levels, no enemies and no score. Knock down whatever you like.
 
 **About the name.** *Ayubihs* is *shibuya* spelled backwards, which is what the R key does: it runs the street backwards in time.
 
@@ -18,8 +18,33 @@ It is dusk, the rain has just stopped, and you are a figure in a raincoat. There
 |---|---|
 | ![Fire Blast against a building](media/blast.jpg) | ![Frostbreak, a frozen street corner shattering](media/frostbreak.jpg) |
 | ![Meteor](media/meteor.jpg) | ![The station taking a hit](media/station.jpg) |
+| ![A tower coming down floor by floor](media/tower.jpg) | ![The lead character](media/hero.jpg) |
 
-All pictures are straight from the game, 1080p, high quality.
+All pictures are straight from the game, 1080p, high quality. 
+
+## Technical highlights
+
+**A rigid body engine written for this game.** Every collision, slide and pile of rubble is worked out by a C++ engine built from scratch, with no third-party physics code in it (the contact solver follows the approach of Erin Catto's published Soft Step). It compiles to WebAssembly, uses SIMD and up to 8 threads, and is only a little over 100 KB.
+- On high quality, on a CPU with more than four logical cores, up to 4,200 pieces can be moving at once, and up to 6,500 can exist in total, counting the ones that have settled. Those are ceilings; slower machines get fewer.
+- Given the same input and the same settings, the engine produces bit-for-bit identical results on 1, 2, 8 or 16 threads. In actual play the game adjusts the piece limit and the time step to suit your machine, so no two sessions are exactly alike.
+- In the automated tests, 12,000 small balls (5 to 10 cm in radius) are fired at a 10 cm wall at 60 m/s and none gets through, a stack of twenty crates stays up, and a brick wall nobody touches does not fall over on its own.
+- The source is in `lab/physics/custom/src`. If the engine cannot start, the game falls back to [Rapier](https://rapier.rs/) on its own.
+
+**Buildings fall because of their weight, not because of an animation.** Every column carries its share of the floors above. Break one and the load shifts to the rest; an overloaded column gives way within two seconds, so they go row by row until everything above comes down. A purpose-built crushing model drives those few seconds of descent, and the debris is handed to the rigid body engine. The broken edges show concrete, rebar and rooms.
+- It is not only the three small buildings at the crossing. The three towers, 14, 12 and 11 storeys tall, can now come down completely too. Each is assembled from roughly 2,000 to 2,700 parts, with separate columns, slabs, shear walls and stairs, and collapses floor by floor.
+
+**Hold R and all of it runs backwards.** This is not a recording. The physics saves keyframes and logs every change as it goes, and rewinding undoes them from the last entry back. Effects are functions of time, so when time runs backwards, so do they. Sound and music do the same. Let go, and the simulation carries on from that moment. An automated check brings a building down, rewinds to the start, and fails if any piece is even 1 mm out of place.
+
+**There are real rooms behind the walls.** Blow a hole in a tower and you find offices, meeting rooms, storerooms, machine rooms, toilets, shop floors, corridors and stairwells. The first three floors are the most furnished; the upper floors are still waiting for tenants. Look out of a window from inside and you see the actual street.
+
+**A new lead character.** Short pink hair, a black choker, a white short-sleeved shirt with a navy striped tie, a light blue plaid pleated skirt, white knee socks and black loafers. The skirt and hair are simulated live and react to movement, wind and blast waves. The head and hairstyle come from Selunae by Muhammed Ismayil (BlenderKit, CC0), with a new hair colour, fewer polygons and other changes listed in [CREDITS.md](CREDITS.md). The clothes are generated by scripts.
+
+**Fire, smoke, dust and light.** Fire and smoke were simulated with a fluid solver written for this game (`assets-src/fx`), packed as small volumes and image sequences, and lit in the scene. The big fireballs get their colour from temperature: an overexposed core, dull red edges, black smoke once it cools. Dust from a collapse finds its way around the neighbouring buildings and rolls down the street. Up to 192 dynamic lights can be active at once, and each pixel only computes the 8 brightest near it.
+
+**Fixed for Windows, on Windows.** Some problems only show up there:
+- When a thread "naps for a moment", Windows makes it 15.6 ms, almost a whole frame. Threads now wake each other directly, which takes about 0.02 ms.
+- Browsers on Windows allow a shader 16 textures at a time. Go over that and the ground disappears. Every shader now stays within 16.
+- Whenever the code or assets change, GitHub plays the game on real Windows in Chrome and Edge and checks shaders, textures and errors. Those machines have no graphics card, so this tests whether it works, not how fast it runs.
 
 ## How it was made
 
@@ -27,7 +52,7 @@ All pictures are straight from the game, 1080p, high quality.
 
 I set the direction: what to build, how real it had to look, what was wrong. Opus 5.6 did the hands-on work, running many subtasks side by side. More than a hundred of them worked on effects, buildings, characters, the station, physics and music, and other subtasks then reviewed the results and sent them back for fixes.
 
-- **Models.** Most of the buildings, streets, station and mannequins are generated by Python scripts, not sculpted by hand. The human bodies start from a public CC0 base mesh.
+- **Models.** Most of the buildings, streets, station and mannequins are generated by Python scripts, not sculpted by hand. The human bodies start from a public CC0 base mesh, and the lead character's head comes from a public CC0 model.
 - **Blender.** Used to render the rooms behind the windows, bake the tree leaves, simulate the cloth folds of the rubbish bags, and preview models.
 - **Fire and smoke.** Computed first with a fluid simulation written for this game, then compressed into data the game can play back in real time.
 - **Physics.** Five approaches were tried and re-measured. The winner is a custom multithreaded solver in C++.
@@ -101,11 +126,11 @@ Things you can add to the address: `?q=ultra`, `high`, `medium` or `low` sets th
 
 ## Performance
 
-- Measured on a test machine with a dedicated graphics card, 1080p, high quality, no frame cap: about 6 ms per frame on average with all nine spells and two collapsing buildings, 11 to 13 ms at the 99th percentile. Loading from a local server takes about 14 seconds. These numbers were taken with Rapier doing the physics.
+- On a test machine with a dedicated graphics card and only eight logical cores, 1080p, high quality, capped at 60 fps: a steady 60 fps when things are calm and an average of about 17 to 19 ms per frame while casting all nine spells in turn, with the odd frame reaching 50 ms. Loading from a local server takes about 15 seconds. Your machine will differ.
 - CPU cores matter a lot. More cores, smoother collapses.
 - A dedicated graphics card is recommended. Without one, choose low quality.
 - **Ultra** (极高) renders at up to 1.5 times the screen resolution and draws effects, reflections and shadows at higher precision. It is for strong graphics cards, and automatic quality never picks it.
-- If it stutters, press Tab, set the quality to medium or low, and reload the page. Low also turns off the station, the street mannequins and the newer effects.
+- If it stutters, press Tab, set the quality to medium or low, and reload the page. Low also turns off the station, the street mannequins, the newer effects and the detailed broken edges.
 - If the game says the browser is not using your graphics card, turn on graphics acceleration in the browser settings (`chrome://settings/system`) and restart it.
 
 ## Known issues
@@ -117,15 +142,15 @@ Things you can add to the address: `?q=ultra`, `high`, `medium` or `low` sets th
 - The frame of a lightning strike is overexposed and the bolt itself is hard to see.
 - With the automatic quality setting, the picture can get softer during a collapse and sharpens again afterwards.
 - All six buildings around the crossing, including the three large towers, collapse completely. Buildings farther back are scenery and cannot be destroyed.
+- A few stairwell doors are blocked by a shop wall or shelves, so you have to blast your way in.
+- If you bring down several buildings in a row and hit the piece limit, small, distant pieces outside your view disappear first.
 - You can rewind about one minute.
 - When you aim high up, the camera gets close and the character fades to a dotted silhouette.
 
 ## How it works
 
-- **Effects.** Explosions, fire, smoke, dust, frost and glass use my own shaders on three.js. Fire and smoke were simulated with a solver written for this game (`assets-src/fx`), packed as small volumes and image sequences, and lit in the scene.
-- **Buildings that break.** Each destructible building is made of separate columns, slabs, walls and windows with known connections. Cut enough of them and the load goes elsewhere until something gives. Broken pieces show their inside: concrete, rebar, rooms.
-- **Rewind.** Physics runs in a worker and keeps keyframes plus a log of every change. Effects are functions of time, so they simply play backwards. Sound does too, including the music.
-- **Physics.** The default is a custom rigid body solver in C++ compiled to WebAssembly with SIMD and threads (`lab/physics/custom/src`); [Rapier](https://rapier.rs/) sits behind the same interface as a fallback.
+- **Effects.** Explosions, fire, smoke, dust, frost and glass use my own shaders on three.js.
+- **Physics.** It runs in its own thread, separate from drawing. The custom engine and Rapier sit behind the same interface.
 - **Parallel loading.** Models and textures are unpacked in worker threads while the rest of the scene is being set up.
 - **Threads on GitHub Pages.** Shared memory needs two response headers that Pages does not send. A small service worker (`public/sw.js`) adds them. If that fails, the game runs on one thread.
 - **The place.** The skyline is based on open 3D city data of Shibuya. The buildings at the crossing, the signs and the station are made up, and generated by the scripts in `assets-src`.
