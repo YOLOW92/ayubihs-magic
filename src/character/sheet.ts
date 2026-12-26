@@ -25,14 +25,14 @@ export abstract class Sheet {
   }
   /** 骨头的刚体变换（3x3 加平移），每根 12 个数 */ protected xf = new Float32Array(72);
   protected mat(b: number, o: number) { const { rig, t, xf: m } = this, { bp, P } = rig; rig.delta(b, t, 0); const x = t[0], y = t[1], z = t[2], w = t[3]; m[o] = 1 - 2 * (y * y + z * z); m[o + 1] = 2 * (x * y - z * w); m[o + 2] = 2 * (x * z + y * w); m[o + 3] = 2 * (x * y + z * w); m[o + 4] = 1 - 2 * (x * x + z * z); m[o + 5] = 2 * (y * z - x * w); m[o + 6] = 2 * (x * z - y * w); m[o + 7] = 2 * (y * z + x * w); m[o + 8] = 1 - 2 * (x * x + y * y); for (let k = 0; k < 3; k++) m[o + 9 + k] = P[b * 3 + k] - m[o + k * 3] * bp[b * 3] - m[o + k * 3 + 1] * bp[b * 3 + 1] - m[o + k * 3 + 2] * bp[b * 3 + 2]; }
-  private owe = 0; /** 上次解算时人的位置，和之后平移了多少 */ private body = new Float64Array(6);
+  /** 攒够多久才解一次 */ protected due = .0133; private owe = 0; /** 上次解算时人的位置，和之后平移了多少 */ private body = new Float64Array(6);
   private shift(x: number, y: number, z: number) { if (x === 0 && y === 0 && z === 0) return; const p = this.p; for (let o = 0; o < p.length; o += 3) { p[o] += x; p[o + 1] += y; p[o + 2] += z; } }
   reset() { this.warm = false; this.owe = 0; this.body.fill(0); }
   /** 平均速度，查抖动用 */
   get jitter() { let s = 0; for (let i = 0; i < this.n * 3; i++) s += Math.abs(this.v[i]); return s / this.n; }
   /** 高刷新率下不必每帧都解：攒够七十五分之一秒再算，中间几帧整片布只跟着人平移，下次解之前退回来，惯性不丢。返回这次要解多久，0 = 这一帧不解 */
   protected wait(dt: number, px: number, py: number, pz: number) {
-    if (dt <= 0) return 0; const b0 = this.body; this.owe += dt; if (this.warm && this.owe < .0133 && Math.abs(px - b0[0]) + Math.abs(py - b0[1]) + Math.abs(pz - b0[2]) < .4) { this.shift(px - b0[0] - b0[3], py - b0[1] - b0[4], pz - b0[2] - b0[5]); b0[3] = px - b0[0]; b0[4] = py - b0[1]; b0[5] = pz - b0[2]; return 0; }
+    if (dt <= 0) return 0; const b0 = this.body; this.owe += dt; if (this.warm && this.owe < this.due && Math.abs(px - b0[0]) + Math.abs(py - b0[1]) + Math.abs(pz - b0[2]) < .4) { this.shift(px - b0[0] - b0[3], py - b0[1] - b0[4], pz - b0[2] - b0[5]); b0[3] = px - b0[0]; b0[4] = py - b0[1]; b0[5] = pz - b0[2]; return 0; }
     this.shift(-b0[3], -b0[4], -b0[5]); this.pace = Math.sqrt((px - b0[0]) ** 2 + (pz - b0[2]) ** 2) / Math.min(this.owe, .05); b0[0] = px; b0[1] = py; b0[2] = pz; b0[3] = b0[4] = b0[5] = 0; dt = Math.min(this.owe, .05); this.owe = 0; return dt;
   }
   /** 胯转得比朝向多（侧身、打滚、爬起）：布跟着胯 */
