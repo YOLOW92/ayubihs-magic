@@ -1,6 +1,6 @@
 """断口重做的流水线。读 public/assets/city/<楼>.json/.glb 里现成的碎块，写 public/assets/ruin/<楼>.bin（网格名和原来一模一样，远处版加 _l）。
 楼的模型改了，重跑一遍就行。
-包的格式（整个文件 gzip）：u32 头长、头 JSON {v, m:[[名字, 顶点数, 索引数]...]}，之后七段数组，每段把所有网格首尾相接、补齐 4 字节：
+包的格式（整个文件 gzip）：u32 头长、头 JSON {v, m:[[名字, 顶点数, 索引数]...], e, r 断茬表, k 构件校验值}，之后七段数组，每段把所有网格首尾相接、补齐 4 字节：
 位置 i16（1/4096 米，和前一个顶点的差；每个网格先全部 x 再 y 再 z）、法线 i8（1/24，同样分量排开）、贴图坐标 i16（差；米层 1/2000，图集层 27 到 29 是 1/32000）、
 层 u8（低 6 位层号，高 2 位投影轴：0 自带坐标，1..3 由位置算）、种子 u16、颜色 u8（分量排开）、索引 u16（离目前最大的差几）。
 用法：python3 ruin.py <输出目录> <楼名...>    DEMO=1 时另写新旧对照的摆放"""
@@ -60,6 +60,10 @@ def pack(path, meshes, more={}):
     pad = lambda b: b + b'\0' * (-len(b) % 4); h = json.dumps(dict(v=2, m=H, **more), separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); raw = struct.pack('<I', len(h)) + h + b''.join(pad(np.concatenate(q).tobytes()) for q in A[:7])
     os.makedirs(os.path.dirname(path), exist_ok=True); open(path, 'wb').write(gzip.compress(raw, 9, mtime=0)); return len(raw), os.path.getsize(path)
 
+def key(J):
+    """构件校验值，写进包头的 k。游戏和打包拿现在的 JSON 再算一遍，对不上整包不用（src/destruction/ruin/load.ts 的 keyOf）"""
+    return zlib.crc32(','.join(q['p'] for q in J['pieces']).encode())
+
 def main(out, names):
     pool = Pool(int(os.environ.get('N', 12)))
     for nm in names:
@@ -70,7 +74,7 @@ def main(out, names):
         R = pool.map(one, job, 1); done = [(n, r) for n, r in R if r]; M = [(n + s, r[k]) for n, r in done for k, s in ((0, ''), (1, '_l'))]; S = [r[2] for _, r in done]
         ej = []; used = {q['p'] for q in J['pieces']}
         for p, q in J['protos'].items():
-            if q['mat'] not in ('concrete', 'tile') or q['kind'] not in ('slab', 'wall', 'beam', 'column') or p not in used or min(q['half']) < .05 or max(q['half']) < .7 or only and p not in only: continue
+            if q['mat'] not in ('concrete', 'tile') or q['kind'] not in ('slab', 'wall', 'beam', 'column', 'core') or p not in used or min(q['half']) < .05 or max(q['half']) < .7 or only and p not in only: continue
             _, a, b = np.argsort(q["half"]); bar = q['kind'] in ('beam', 'column')
             for u, v in ([(b, a)] if bar else [(b, a), (a, b)]):
                 for var in (0, 1): ej.append((glb, q['mesh'], q['kind'], q['mat'], q['half'], int(u), int(v), var, f'{p}_e{"xyz"[u]}{var}'))
@@ -81,7 +85,7 @@ def main(out, names):
         for n, r in pool.map(press, bj, 1):
             if r: M += [(n, r[0]), (n + '_l', r[1])]; print('  压溃', n, r[2])
         er = fringe.rows(J, em); print(f"  断茬 {len(en)} 种 三角形平均 {np.mean([r[2]['n1'] for _, r in E if r] or [0]):.0f}  {len(er)} 处", flush=True)
-        raw, gz = pack(f'{out}/{nm}.bin', M, dict(e=en, r=sum(er, []))); tot = lambda k: sum(s[k] for s in S)
+        raw, gz = pack(f'{out}/{nm}.bin', M, dict(e=en, r=sum(er, []), k=key(J))); tot = lambda k: sum(s[k] for s in S)
         print(f"{nm}: 碎块 {len(done)}/{len(job)} 三角形 旧 {tot('n0')} 新 {tot('n1')}（芯 {tot('core')} 皮 {tot('skin')} 筋 {tot('bar')}）远 {tot('far')} 顶点 {sum(len(m['P']) for _, m in M)} 包 {raw / 1e6:.2f} → {gz / 1e6:.2f}MB  {time.time() - t:.0f} 秒", flush=True)
         for (f, n, *_), (_, r) in sorted(zip(job, R), key=lambda t: -(t[1][1][2]['n1'] if t[1][1] else 0))[:4]: print('  最多的', n, r and r[2])
         by = {}
