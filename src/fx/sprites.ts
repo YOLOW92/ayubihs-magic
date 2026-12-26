@@ -43,7 +43,7 @@ void main() {
   vPX += c * (l.x > 0. ? s.x : 0.); vNX += c * (l.x < 0. ? s.x : 0.); vPY += c * (l.y > 0. ? s.y : 0.); vNY += c * (l.y < 0. ? s.y : 0.); vPZ += c * (l.z > 0. ? s.z : 0.); vNZ += c * (l.z < 0. ? s.z * 1.8 : 0.); // 逆光透过来更亮
   if (uFlash.w > .01) { l = vec3(dot(uFlash.xyz, X), dot(uFlash.xyz, U), dot(uFlash.xyz, F)); s = l * l; c = vec3(.72, .82, 1.) * uFlash.w * 12.; vPX += c * (l.x > 0. ? s.x : 0.); vNX += c * (l.x < 0. ? s.x : 0.); vPY += c * (l.y > 0. ? s.y : 0.); vNY += c * (l.y < 0. ? s.y : 0.); vPZ += c * (l.z > 0. ? s.z : 0.); vNZ += c * (l.z < 0. ? s.z : 0.); }
   // 近处的灯单独累加，再软性封顶：紧挨着火的黑烟不会被照成一块发光的奶油
-  ivec2 gc; float soft = th * .8 + .4; vec3 g0 = vec3(0.), g1 = g0, g2 = g0, g3 = g0, g4 = g0, g5 = g0; if ((a2.x >= 0. || a2.x < -1.5) && gridCell(P, gc)) { for (int t = 0; t < 2; t++) { uvec4 g = texelFetch(tGrid, ivec2(gc.x * 4 + t, gc.y), 0); bool fin = false;
+  ivec2 gc; float soft = th * .8 + .4; vec3 g0 = vec3(0.), g1 = g0, g2 = g0, g3 = g0, g4 = g0, g5 = g0; if ((a2.x >= 0. || a2.x < -1.5) && gridCell(P, gc)) { for (int t = 0; t < 2; t++) { uvec4 g = gridSlot(gc, t); bool fin = false;
     for (int j = 0; j < 4; j++) { if (g[j] == 255u) { fin = true; break; } int id = int(g[j]); vec4 a = texelFetch(tLights, ivec2(id, 0), 0), e = texelFetch(tLights, ivec2(id, 1), 0); vec3 d = a.xyz - P; float d2 = dot(d, d), r2 = a.w * a.w; if (d2 >= r2) continue;
       float w = d2 / r2; w = 1. - w * w; w *= w / (d2 + soft * soft); vec3 n = d / sqrt(d2 + soft * soft); if (e.w > -1.5) { vec4 sp = texelFetch(tLights, ivec2(id, 2), 0); w *= smoothstep(e.w, sp.w, dot(-n, sp.xyz)); }
       c = e.rgb * (w * .22 * a6.y); l = vec3(dot(n, X), dot(n, U), dot(n, F)); s = l * l; float iso = (1. - dot(n, n)) * .25; // 光源在烟团里面：往四面八方透

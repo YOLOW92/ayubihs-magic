@@ -30,7 +30,7 @@ const WP = 'vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;';
 const CLUSTER = /* glsl */`
 #ifndef OFF_LIGHTS
 { ivec2 gc; if(uPass<.5&&gridCell(wP,gc)){ vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix), Vv=normalize(cameraPosition-wP), F0=material.specularColorBlended, dC=material.diffuseContribution*.31831, sD=vec3(0.), sS=vec3(0.); float r0=material.roughness, a0=r0*r0; bool shiny=r0<.72||F0.g>.1;
- float eye=dot(vViewPosition,vViewPosition), tier=1.; vec2 sj=(vec2(ign(gl_FragCoord.xy+uFrame*5.588),ign(gl_FragCoord.yx+uFrame*3.17+17.))-.5)*1.4; for(int t=0;t<2;t++){ if(t==1){ if(eye>1700.) break; tier=smoothstep(1700.,700.,eye); } /* 四十米外只算本格最亮的四盏 */ uvec4 q=texelFetch(tGrid,ivec2(gc.x*4+t,gc.y),0); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } uvec4 lc=texelFetch(tLights2,ivec2(int(q[k]),0),0); vec3 L=lightPos(lc)-wP; float R=lightRange(lc), d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=R*R) continue; // 一盏灯只读一次贴图，照不到的马上筛掉
+ float eye=dot(vViewPosition,vViewPosition), tier=1.; vec2 sj=(vec2(ign(gl_FragCoord.xy+uFrame*5.588),ign(gl_FragCoord.yx+uFrame*3.17+17.))-.5)*1.4; for(int t=0;t<2;t++){ if(t==1){ if(eye>1700.) break; tier=smoothstep(1700.,700.,eye); } /* 四十米外只算本格最亮的四盏 */ uvec4 q=gridSlot(gc,t); bool fin=false; for(int k=0;k<4;k++){ if(q[k]==255u){ fin=true; break; } uvec4 lc=lightAt(int(q[k])); vec3 L=lightPos(lc)-wP; float R=lightRange(lc), d2=dot(L,L), nl=dot(Nw,L); if(nl<=0.||d2>=R*R) continue; // 一盏灯只读一次贴图，照不到的马上筛掉
   vec3 col,ex; float len=sqrt(d2); L/=len; nl/=len; if(!lightCol(lc,L,d2,R,col,ex)||cLit<.5&&ex.z>.5) continue; float mc=max(col.r,max(col.g,col.b))*nl*(shiny?16.:1.); if(mc<.002) continue; nl*=smoothstep(.002,.008,mc); /* 太弱的不算；慢慢淡掉，湿路面的高光会把硬切放大成一道弧 */ float lv=lightVis(ex.x,L*len,len,R,sj)*tier; if(lv<=.01) continue;
   col*=nl*lv; sD+=col; if(shiny){ float a1=min(1.,a0+ex.y*.5/(len+.3)), a2=a1*a1; /* 光源不是点：高光按半径/距离放宽 */ vec3 H=normalize(L+Vv); float nh=max(dot(Nw,H),0.), lh=max(dot(L,H),.0), d=(nh*a2-nh)*nh+1.; float sp=a2/(12.566*d*d*max(.1,lh*lh)*(sqrt(a1)+.5)); sS+=col*sp*(F0+(1.-F0)*exp2(-9.28*lh)); } } if(fin) break; }
  reflectedLight.directDiffuse+=sD*dC; reflectedLight.directSpecular+=sS; } }
@@ -57,11 +57,16 @@ const VERT_PARS = /* glsl */`
 attribute vec2 uv1; varying vec2 vM; flat out vec2 vLS; varying vec4 vC; flat out vec4 vScar; 
 #ifdef CITY_GLASS
 flat out vec4 vPiece;
+#else
+uniform highp sampler2D tPal; flat out vec3 vPal;
 #endif
 flat out float vDead; flat out vec3 vShift; uniform vec4 uDead[4]; uniform int uDeadN; uniform float uNow;
 `;
 const VERT_COL = /* glsl */`
 vM=uv; vLS=vec2(floor(uv1.x+.5),clamp(uv1.y,0.,.9999)); vC=vec4(1.,0.,0.,1.); vScar=vec4(0.);
+#ifndef CITY_GLASS
+ vPal=texelFetch(tPal,ivec2(int(floor(vLS.y*8.)),int(vLS.x)&31),0).rgb;
+#endif
 #if defined(USE_COLOR_ALPHA)
  vC=color;
 #elif defined(USE_COLOR)
@@ -105,9 +110,11 @@ precision highp sampler2DArray;
 varying vec2 vM; flat in vec2 vLS; varying vec4 vC; flat in vec4 vScar; 
 #ifdef CITY_GLASS
 flat in vec4 vPiece;
+#else
+flat in vec3 vPal;
 #endif
 flat in float vDead; flat in vec3 vShift;
-uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tPal,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform int uDecN; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam; uniform float uReflK;
+uniform sampler2DArray tAlb,tNrm,tHgt,tDecalA; uniform sampler2D tSign,tScreen,tRoom,tNoise,tDecals,tRefl; uniform vec4 uLay[32]; uniform float uWet; uniform int uDecN; uniform vec4 uEmis; uniform mat4 uReflMat; uniform vec4 uReflCam; uniform float uReflK;
 vec3 cN,cE; float cReact=0.; float cF0,cR,cMet,cAO,cSpecAO,cPud,cPud2;
 // 近处才看得到的水珠：xy 法线偏移，z 覆盖
 vec3 drops(vec2 p, float dens){ vec2 i=floor(p); vec3 h=h33(vec3(i,7.)); vec2 d=fract(p)-.5-(h.xy-.5)*.5; float r=.09+.25*h.z*h.z, l=length(d*vec2(1.,.85))/r, m=step(1.-dens,fract(h.z*17.))*smoothstep(1.,.72,l); return vec3(d/r*m,m); }
@@ -127,7 +134,7 @@ float decE=1., decGl=0.; vec2 decPc=vec2(0.); /* decE：盖在自发光面上的
 float fern(vec2 m, float px){ float s=0.; m+=(textureLod(tNoise,m*.45,3.6).rg-.5)*.42; /* 揉弯：枝是弧的，不是贴纸雪花 */ for(int n=0;n<2;n++){ vec2 p=n==0?m*2.9:mat2(.8,.6,-.6,.8)*m*4.6+17.3, c0=floor(p-.5); float w0=px*(n==0?2.9:4.6); for(int j=0;j<2;j++) for(int i=0;i<2;i++){ vec2 c=c0+vec2(i,j); vec3 h=fract(sin(vec3(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3)),dot(c,vec2(419.2,371.9))))*43758.5453); vec2 q=p-c-.15-.7*h.xy; float a=atan(q.y,q.x)*.95492966+h.z*6., l=length(q), k=abs(fract(a)-.5)*1.0471976, u=l*cos(k), v=l*sin(k); /* u 沿枝，v 离枝 */
   float lh=fract(sin(floor(a)*4.7+h.z*91.)*437.5), L=lh<.34?.07:mix(.36,.65,lh), stem=smoothstep(.017*(1.-u/L)+.002+w0,.001,v)*step(u,L), bp=abs(fract((u-v*.75)*21.)-.5)/21., barb=smoothstep(.017+w0,.002,bp)*smoothstep((L-u)*.30+.012,(L-u)*.16,v+.05*fract(lh*13.+floor(u*21.)*.37))*step(u,L); s=max(s,max(stem*.9,barb*.62*(1.-.5*v/L))); } } return s; }
 void decals(vec3 P, vec3 gn, float px, inout vec3 al, inout float ro, inout vec3 nw, inout float wet, inout vec3 em){
- ivec2 c; if(!gridCell(P,c)) return; for(int t=2;t<4;t++){ if(t==3&&px>.05) return; /* 四十五米外每格只看最大的四张 */ uvec4 q=texelFetch(tGrid,ivec2(c.x*4+t,c.y),0); for(int k=0;k<4;k++){ if(q[k]==255u) return; int id=int(q[k]);
+ ivec2 c; if(!gridCell(P,c)) return; for(int t=2;t<4;t++){ if(t==3&&px>.05) return; /* 四十五米外每格只看最大的四张 */ uvec4 q=gridSlot(c,t); for(int k=0;k<4;k++){ if(q[k]==255u) return; int id=int(q[k]);
   vec4 a=texelFetch(tDecals,ivec2(id,0),0); vec3 d=P-a.xyz; if(dot(d,d)>a.w*a.w*1.25+a.w*.4+.16) continue; /* 圆盘半径 r、厚 r/2+0.4 的外接球 */ vec4 b=texelFetch(tDecals,ivec2(id,1),0); float fc=dot(gn,b.xyz); if(fc<.25) continue; vec4 e=texelFetch(tDecals,ivec2(id,2),0);
   float kd=floor(b.w), h=dot(d,b.xyz); vec3 T=normalize(abs(b.y)>.9?vec3(1.,0.,0.)-b.xyz*b.x:cross(vec3(0.,1.,0.),b.xyz)),B=cross(b.xyz,T); vec2 g=vec2(dot(d,T),dot(d,B))/a.w; float r=length(g); if(r>=1.) continue; float cs=cos(e.z*6.2831853),sn=sin(e.z*6.2831853); vec2 g2=mat2(cs,sn,-sn,cs)*g;
   float age=e.y>0.?clamp((uNow-e.x)/e.y,0.,1.):1.; age=1.-(1.-age)*(1.-age); vec3 m=textureLod(tDecalA,vec3(g2*.5+.5,kd),max(0.,log2(px*256./a.w))).rgb; float f=smoothstep(.25,.6,fc)*smoothstep(a.w*.5+.4,a.w*.25,abs(h));
@@ -154,7 +161,7 @@ vec3 wP=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz; float fD=gl_Fro
 #endif
 ; vec3 gW=transformNormalByInverseViewMatrix(gV,viewMatrix); vec3 Vw=normalize(cameraPosition-wP); float dist=length(vViewPosition); cPud=0.; cPud2=0.; cE=vec3(0.); cMet=0.;
 {
- int li=int(vLS.x); vec4 LP=uLay[li&31]; float bk=floor(vLS.y*8.), fr=vLS.y*8.-bk-.5; vec3 pal=texelFetch(tPal,ivec2(int(bk),li),0).rgb; float pw=powerAt(wP);
+ int li=int(vLS.x); vec4 LP=uLay[li&31]; float bk=floor(vLS.y*8.), fr=vLS.y*8.-bk-.5; vec3 pal=vPal; float pw=powerAt(wP);
  vec2 uv=vM*LP.x+fr*vec2(7.37,3.61); vec3 al; vec2 nm; float ro,hh; mat3 F=frameOf(-vViewPosition,gV,vM); float px=dist*.0011;
  vec4 n1=texture(tNoise,vM*vec2(.11,.07)+fr*3.1), n2=texture(tNoise,vM*vec2(.83,.045)+fr*5.3+bk*.17);
  if(li==27){ vec3 c=texture(tSign,vM).rgb; al=c*.6; nm=vec2(0.); ro=.55; hh=.5; cLit=0.; float fk=1.; if(vLS.y>.97){ float h=h11(vLS.y*917.+floor(wP.x*.2)*3.1+floor(wP.z*.2)*7.7), T=5.+7.*h, u=uNow/T+h*9., a=fract(u)*T, d=.1+.3*h11(floor(u)+h*31.); fk=a<d?step(.55,h11(floor(uNow*24.)+h*77.))*.8:1.; } /* 灯管接触不良：每 5 到 12 秒闪一阵 */ cE=c*vC.b*uEmis.x*pw*fk; cMet=0.; }

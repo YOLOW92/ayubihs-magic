@@ -38,11 +38,28 @@ export type Kind = 'bc7srgb' | 'bc7' | 'bc5' | 'bc4';
 export class Baker {
   gl: WebGL2RenderingContext; bptc: { COMPRESSED_RGBA_BPTC_UNORM_EXT: number; COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT: number } | null; rgtc: unknown; aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null; bytes = 0;
   private prog = new Map<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }>(); private fbo: WebGLFramebuffer; private vao: WebGLVertexArrayObject; private rt = new Map<number, WebGLTexture>(); private buf = new Uint32Array(0);
-  private two = false; /** BC5、BC4 能不能用在数组贴图上 */ private stack = true; private pbo: WebGLBuffer; /** 网址加 ?cpubc 走老路（读回处理器再传），核对用 */ direct = !new URLSearchParams(location.search).has('cpubc');
+  private two = false; /** BC7、BC5/BC4 能不能用在数组贴图上 */ private bstack = true; private stack = true; private pbo: WebGLBuffer; /** 网址加 ?cpubc 走老路（读回处理器再传），核对用 */ direct = !new URLSearchParams(location.search).has('cpubc');
   constructor(private r: THREE.WebGLRenderer) {
     const g = this.gl = r.getContext() as WebGL2RenderingContext; this.bptc = g.getExtension('EXT_texture_compression_bptc') as never; this.rgtc = g.getExtension('EXT_texture_compression_rgtc'); if (new URLSearchParams(location.search).has('nobc')) this.bptc = this.rgtc = null; // 测试退路用
     this.aniso = g.getExtension('EXT_texture_filter_anisotropic') as never;
-    g.getExtension('EXT_color_buffer_float'); this.fbo = g.createFramebuffer()!; this.vao = g.createVertexArray()!; this.pbo = g.createBuffer()!; { /* 两通道的画布能不能按两通道拷出来：问一次就要停下来等一次显卡进程，趁现在它闲着先问好 */ const t = g.createTexture()!; g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.RG32UI, 4, 4); g.bindFramebuffer(g.FRAMEBUFFER, this.fbo); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); this.two = g.getParameter(g.IMPLEMENTATION_COLOR_READ_FORMAT) === g.RG_INTEGER && g.getParameter(g.IMPLEMENTATION_COLOR_READ_TYPE) === g.UNSIGNED_INT; g.bindFramebuffer(g.FRAMEBUFFER, null); g.bindTexture(g.TEXTURE_2D, null); g.deleteTexture(t); if (this.rgtc) { /* Firefox 有这个扩展，却不许用在数组贴图上，不试出来地面和墙的凹凸粗糙就全是空的 */ const a = g.createTexture()!; for (let i = 0; i < 8 && g.getError(); i++); g.bindTexture(g.TEXTURE_2D_ARRAY, a); g.texStorage3D(g.TEXTURE_2D_ARRAY, 1, 0x8dbd, 4, 4, 1); this.stack = !g.getError(); g.bindTexture(g.TEXTURE_2D_ARRAY, null); g.deleteTexture(a); } } this.start('prep', PREP); if (this.bptc) this.start('bc7', BC7); if (this.rgtc) this.start('bc5', BC5);
+    g.getExtension('EXT_color_buffer_float'); this.fbo = g.createFramebuffer()!; this.vao = g.createVertexArray()!; this.pbo = g.createBuffer()!;
+    { /* 两通道的画布能不能按两通道拷出来：问一次就要停下来等一次显卡进程，趁现在它闲着先问好 */
+      const t = g.createTexture()!; g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.RG32UI, 4, 4); g.bindFramebuffer(g.FRAMEBUFFER, this.fbo); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); this.two = g.getParameter(g.IMPLEMENTATION_COLOR_READ_FORMAT) === g.RG_INTEGER && g.getParameter(g.IMPLEMENTATION_COLOR_READ_TYPE) === g.UNSIGNED_INT; g.bindFramebuffer(g.FRAMEBUFFER, null); g.bindTexture(g.TEXTURE_2D, null); g.deleteTexture(t);
+      const probeArr = (fmt: number) => { const a = g.createTexture()!; for (let i = 0; i < 8 && g.getError(); i++); g.bindTexture(g.TEXTURE_2D_ARRAY, a); g.texStorage3D(g.TEXTURE_2D_ARRAY, 1, fmt, 4, 4, 1); g.compressedTexSubImage3D(g.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 4, 4, 1, fmt, new Uint8Array(16)); const ok = !g.getError(); g.bindTexture(g.TEXTURE_2D_ARRAY, null); g.deleteTexture(a); return ok; };
+      if (this.bptc) this.bstack = probeArr(0x8e8d);
+      if (this.rgtc) this.stack = probeArr(0x8dbd); /* Firefox 或部分 Windows 驱动不许压缩格式用在数组贴图上，不试出来地面和墙就全是空的 */
+      const okFmt: [number, number] | null = this.bptc ? [this.bstack ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D, 0x8e8d] : this.rgtc ? [this.stack ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D, 0x8dbd] : null;
+      if (this.direct && okFmt) { /* 实测一次 PBO 回读直传压缩贴图，ANGLE/D3D11 若报错则自动退回 CPU 回读 */
+        const [T, fmt] = okFmt, rt = g.createTexture()!, dst = g.createTexture()!; for (let i = 0; i < 8 && g.getError(); i++);
+        g.bindTexture(g.TEXTURE_2D, rt); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32UI, 1, 1); g.bindFramebuffer(g.FRAMEBUFFER, this.fbo); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, rt, 0);
+        g.bindBuffer(g.PIXEL_PACK_BUFFER, this.pbo); g.bufferData(g.PIXEL_PACK_BUFFER, 16, g.STREAM_COPY); g.readPixels(0, 0, 1, 1, g.RGBA_INTEGER, g.UNSIGNED_INT, 0); g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+        g.bindBuffer(g.PIXEL_UNPACK_BUFFER, this.pbo); g.bindTexture(T, dst);
+        if (T === g.TEXTURE_2D_ARRAY) { g.texStorage3D(T, 1, fmt, 4, 4, 1); g.compressedTexSubImage3D(T, 0, 0, 0, 0, 4, 4, 1, fmt, 16, 0); } else { g.texStorage2D(T, 1, fmt, 4, 4); g.compressedTexSubImage2D(T, 0, 0, 0, 4, 4, fmt, 16, 0); }
+        if (g.getError()) this.direct = false;
+        g.bindBuffer(g.PIXEL_UNPACK_BUFFER, null); g.bindTexture(T, null); g.bindTexture(g.TEXTURE_2D, null); g.bindFramebuffer(g.FRAMEBUFFER, null); g.deleteTexture(rt); g.deleteTexture(dst);
+      }
+    }
+    this.start('prep', PREP); if (this.bptc) this.start('bc7', BC7); if (this.rgtc) this.start('bc5', BC5);
   }
   /** 先交出去编，用的时候才问结果：一问就得停下来等 */
   private early = new Map<string, WebGLProgram>();
@@ -61,7 +78,7 @@ export class Baker {
   }
   /** 建一张数组贴图或二维贴图的空壳 */
   alloc(kind: Kind, w: number, h: number, layers: number, wrap = true) {
-    const g = this.gl, T = layers ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D, t = g.createTexture()!, n = Math.floor(Math.log2(Math.max(w, h))) + 1, ok = kind === 'bc7' || kind === 'bc7srgb' ? !!this.bptc : !!this.rgtc && (!layers || this.stack);
+    const g = this.gl, T = layers ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D, t = g.createTexture()!, n = Math.floor(Math.log2(Math.max(w, h))) + 1, ok = kind === 'bc7' || kind === 'bc7srgb' ? !!this.bptc && (!layers || this.bstack) : !!this.rgtc && (!layers || this.stack);
     const f = ok ? { bc7srgb: 0x8e8d, bc7: 0x8e8c, bc5: 0x8dbd, bc4: 0x8dbb }[kind] : { bc7srgb: g.SRGB8_ALPHA8, bc7: g.RGBA8, bc5: g.RGBA8, bc4: g.RGBA8 }[kind];
     g.bindTexture(T, t); if (layers) g.texStorage3D(T, n, f, w, h, layers); else g.texStorage2D(T, n, f, w, h);
     g.texParameteri(T, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.texParameteri(T, g.TEXTURE_MAG_FILTER, g.LINEAR); g.texParameteri(T, g.TEXTURE_WRAP_S, wrap ? g.REPEAT : g.CLAMP_TO_EDGE); g.texParameteri(T, g.TEXTURE_WRAP_T, wrap ? g.REPEAT : g.CLAMP_TO_EDGE);
@@ -72,7 +89,8 @@ export class Baker {
   encode(src: WebGLTexture, dst: ReturnType<Baker['alloc']>, layer: number, srgb: boolean) {
     const g = this.gl; g.bindFramebuffer(g.FRAMEBUFFER, this.fbo);
     if (!dst.ok) { for (let l = 0; l < dst.n; l++) { const w = Math.max(1, dst.w >> l), h = Math.max(1, dst.h >> l); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, src, l); g.bindTexture(dst.T, dst.t); if (dst.layers) g.copyTexSubImage3D(dst.T, l, 0, 0, layer, 0, 0, w, h); else g.copyTexSubImage2D(dst.T, l, 0, 0, 0, 0, w, h); } return; }
-    const e = this.use(dst.kind.slice(0, 3) === 'bc7' ? 'bc7' : 'bc5', dst.kind.slice(0, 3) === 'bc7' ? BC7 : BC5), bw = Math.max(1, dst.w >> 2), bh = Math.max(1, dst.h >> 2), CH = bh * 2;
+    const e = this.use(dst.kind.slice(0, 3) === 'bc7' ? 'bc7' : 'bc5', dst.kind.slice(0, 3) === 'bc7' ? BC7 : BC5), bw = Math.max(1, dst.w >> 2);
+    let CH = 0; for (let l = 0; l < dst.n; l++) CH += Math.max(1, Math.ceil((dst.h >> l) / 4));
     // 压好的块不经过处理器：从画布拷进显存里的缓冲，再从那儿装进贴图。一格 128 位正好是一块；BC4 一块只有 64 位，用两通道的画布
     const half = dst.kind === 'bc4', key = (bw * 65536 + CH) * (half ? -1 : 1); let rt = this.rt.get(key); if (!rt) { rt = g.createTexture()!; g.bindTexture(g.TEXTURE_2D, rt); g.texStorage2D(g.TEXTURE_2D, 1, half ? g.RG32UI : g.RGBA32UI, bw, CH); this.rt.set(key, rt); }
     g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, rt, 0); g.bindTexture(g.TEXTURE_2D, src); g.uniform1i(e.u('mode'), srgb ? 1 : 0);

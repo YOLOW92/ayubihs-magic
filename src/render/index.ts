@@ -8,7 +8,7 @@
 //   全场景都进完以后调 bakeEnv() 一次（加载时自动调），让玻璃和金属反射到真正的街景。
 import * as THREE from 'three';
 import type { Ctx, Render, V3 } from '../core/contracts';
-import { U, GRID, CELL, MAXD, OCT, OCOLS, OROWS, decalData, gridData, decalTex, gridTex, SKY } from './shared';
+import { U, GRID, CELL, MAXD, DECAL_W, OCT, OCOLS, OROWS, decalData, gridData, decalTex, gridTex, SKY } from './shared';
 import { Baker, loadCity, pixels, type LayerInfo } from './texload';
 import { installStandardPatch, makeCityMaterial } from './material';
 import { buildLights, clearLights, gridDirty, hero, glow, cube, blink, slotPos, slotDirty, slotDone } from './lights';
@@ -155,7 +155,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
     const redo = decalDirty || live !== decalNow || fr % 30 === 0;
     // 每格只有 8 个槽。被同类新贴花整个盖住的旧贴花不画；剩下的大的先占槽，挤掉的只会是小块，不会露出方格直边
     if (redo) { keep.length = 0; for (let i = decals.length - 1; i >= 0 && keep.length < MAXD; i--) { const d = decals[i]; if (d.birth > now) continue; let hid = false; for (const e of keep) if (e.kind === d.kind && now > e.birth + e.grow && e.r > d.r && Math.hypot(e.pos[0] - d.pos[0], e.pos[1] - d.pos[1], e.pos[2] - d.pos[2]) + d.r * .75 < e.r && e.n[0] * d.n[0] + e.n[1] * d.n[1] + e.n[2] * d.n[2] > .9) { hid = true; break; } if (!hid) keep.push(d); } if (keep.length > 8) keep.sort((a, b) => (b.r >= 2.5 ? 1 : 0) - (a.r >= 2.5 ? 1 : 0)); decalTex.needsUpdate = true; }
-    let n = 0; for (const d of keep) { const o = n * 4, o1 = (MAXD + n) * 4, o2 = (MAXD * 2 + n) * 4; decalData.set(d.pos, o); decalData[o + 3] = d.r; decalData.set(d.n, o1); decalData[o1 + 3] = d.kind + .25; decalData[o2] = d.birth; decalData[o2 + 1] = d.grow; decalData[o2 + 2] = d.seed;
+    let n = 0; for (const d of keep) { const o = n * 4, o1 = (DECAL_W + n) * 4, o2 = (DECAL_W * 2 + n) * 4; decalData.set(d.pos, o); decalData[o + 3] = d.r; decalData.set(d.n, o1); decalData[o1 + 3] = d.kind + .25; decalData[o2] = d.birth; decalData[o2 + 1] = d.grow; decalData[o2 + 2] = d.seed;
       const h = GRID * CELL / 2, x0 = Math.max(0, Math.floor((d.pos[0] - d.r + h) / CELL)), x1 = Math.min(GRID - 1, Math.floor((d.pos[0] + d.r + h) / CELL)), z0 = Math.max(0, Math.floor((d.pos[2] - d.r + h) / CELL)), z1 = Math.min(GRID - 1, Math.floor((d.pos[2] + d.r + h) / CELL)); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const cx = Math.max(0, Math.abs((x + .5) * CELL - h - d.pos[0]) - CELL / 2), cz = Math.max(0, Math.abs((z + .5) * CELL - h - d.pos[2]) - CELL / 2); if (cx * cx + cz * cz > d.r * d.r) continue; /* 圆碰不到的角上那几格不占名额 */ const g = z * GRID * 16 + x * 16 + 8; let s = 0; while (s < 8 && gridData[g + s] !== 255) s++; if (s < 8) gridData[g + s] = n; } n++; }
     decalDirty = false; decalNow = live; U.uDecN.value = n;
   }
