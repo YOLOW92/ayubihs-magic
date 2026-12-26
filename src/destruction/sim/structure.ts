@@ -4,13 +4,14 @@
 // 3 每层柱群：上部重量按"刚性承台"分到各柱（重心偏了，靠近的一侧多分）；超载的柱子按超载倍数在零点几秒到两秒内断掉，
 //   断了重新分摊，于是一排接一排地断；重心出了剩余柱子的范围，上部整体脱落，自然朝那边歪倒。
 import { HIDDEN, K, M, REST } from '../defs';
-import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, type Bld, type State } from './state';
+import { ACTIVE, FROZEN, GONE, INTACT, MAX_PIECES, PARTIAL, tall, type Bld, type State } from './state';
 import { dust, collapseEvent, fracture, impact } from './events';
 import { startFall, type Hinge } from './fall';
 import { breakPiece, gone } from './damage';
 import { pmul, qrot } from './math';
 
-const SAFETY = 1.6, CANTILEVER = 7.2;
+/** 承载余量：设计荷载的几倍才断。大楼的柱、剪力墙要是也用 1.6，断一排临街柱就整栋塌；再高（2.4、3.2）地裂又放不倒 */
+const SAFETY = 1.6, TALL_COL = 2, TALL_CORE = 2.6, CANTILEVER = 7.2;
 const bearing = (k: number) => k === K.column || k === K.core;
 
 export function initStructure(s: State, b: Bld) {
@@ -25,7 +26,7 @@ export function initStructure(s: State, b: Bld) {
   if (!anchored) { // 汽车、贩卖机：整件一个动体，先睡着
     s.undoing = true; for (const L of components(s, b, REST)) { const n = toBody(s, b, L, null, FROZEN); if (n >= 0) s.born[n] = -1e3; } s.undoing = false; s.disturbed.length = 0; return;
   }
-  for (const st of b.storeys) { const N = loads(s, b, st); st.lean = N.lean; let avg = 0; for (const v of N.n) avg += v / N.n.length; st.cap.forEach((_, i) => { st.cap[i] = SAFETY * Math.max(N.n[i], avg * 0.7); }); }
+  const T = tall(b); for (const st of b.storeys) { const N = loads(s, b, st); st.lean = N.lean; let avg = 0; for (const v of N.n) avg += v / N.n.length; st.cap.forEach((_, i) => { st.cap[i] = (!T ? SAFETY : s.kind[st.cols[i]] === K.core ? TALL_CORE : TALL_COL) * Math.max(N.n[i], avg * 0.7); }); }
 }
 
 const OUT = { n: new Float64Array(0) as Float64Array, w: 0, lean: 0, lx: 0, lz: 0 };
@@ -80,7 +81,7 @@ export function splitBody(s: State, body: number, vel?: (L: number[], c: Float64
   if (cs.length > 1 && s.bst[body] === FROZEN) s.setBst(body, ACTIVE);
 }
 
-const dist = new Float64Array(8192), heap: number[] = [];
+const dist = new Float64Array(MAX_PIECES), heap: number[] = [];
 /** 每个构件离可靠支撑多远（米当量）。用简单的标签修正，构件几百个，够快 */
 function supportDistance(s: State, b: Bld) {
   const n = b.nP; dist.fill(1e9, 0, n); heap.length = 0; for (let i = 0; i < n; i++) { const p = b.base + i; if (s.owner[p] === REST && s.st[p] !== GONE && s.anchored[p]) { dist[i] = 0; heap.push(i); } }
@@ -106,7 +107,7 @@ export function stepStructure(s: State) {
     if (b.dirty) {
       b.dirty = false; b.hot = Math.max(b.hot, s.t + 0.5); supportDistance(s, b); const cut = new Set<number>(), late: number[] = [];
       for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE) continue; if (dist[i] >= 1e9 || (s.kind[p] === K.prop || s.kind[p] === K.sign) && halfLoose(s, b, i)) cut.add(p); else if (dist[i] > CANTILEVER) late.push(p); }
-      if (cut.size) release(s, b, cut, false);
+      if (cut.size) release(s, b, cut, cut.size > 80); /* 支撑同一步全断：没有铰链，也照塌落走 */
       if (late.length) { if (!b.pending) { b.pending = s.t + 0.15 + s.rand() * 0.3; b.hot = b.pending + 0.1; for (const p of late) if (s.rand() < 0.15) crack(s, p); } else if (s.t >= b.pending) { b.pending = 0; release(s, b, new Set(late), late.length > 12); b.dirty = true; } } else b.pending = 0;
     }
     if (b.pending && s.t >= b.pending) b.dirty = true; let tre = 0;
@@ -136,7 +137,7 @@ function topple(s: State, b: Bld, st: Bld['storeys'][number], lx: number, lz: nu
   const e = Math.hypot(lx, lz), left = st.cols.filter(p => up(s, p)), f = s.floor[st.cols[0]]; let hinge: Hinge | null = null;
   if (left.length && e > 0.3) {
     const dx = lx / e, dz = lz / e, at = (p: number) => s.loc[p * 7] * dx + s.loc[p * 7 + 2] * dz, lo = Math.min(...left.map(at)), cols = left.filter(p => at(p) < lo + 1.2); let x = 0, z = 0; for (const p of cols) { x += s.loc[p * 7] / cols.length; z += s.loc[p * 7 + 2] / cols.length; }
-    qrot(C, 0, b.pose, 3, x, st.y, z); const px = C[0] + b.pose[0], py = C[1] + b.pose[1], pz = C[2] + b.pose[2]; qrot(C, 0, b.pose, 3, dx, 0, dz); hinge = { x: px, y: py, z: pz, dx: C[0], dz: C[2], cols, max: 0.2 + 0.07 * s.rand() };
+    qrot(C, 0, b.pose, 3, x, st.y, z); const px = C[0] + b.pose[0], py = C[1] + b.pose[1], pz = C[2] + b.pose[2]; qrot(C, 0, b.pose, 3, dx, 0, dz); hinge = { x: px, y: py, z: pz, dx: C[0], dz: C[2], cols, max: tall(b) ? 0.16 : 0.2 + 0.07 * s.rand() };
     for (const p of left) if (!cols.includes(p)) breakPiece(s, p, { crush: true, grind: 0.35 }); weaken(s, b, f, dx, dz, lo + 1.6);
   } else { for (const p of left) breakPiece(s, p, { crush: true, grind: 0.35 }); weaken(s, b, f, 0, 0, 0); }
   release(s, b, above(s, b, st.y), true, lx, lz, hinge);

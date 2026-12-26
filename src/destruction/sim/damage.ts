@@ -134,7 +134,9 @@ export function applyDamage(s: State, q: DamageQuery, near0 = 0, near1 = Infinit
   for (const b of s.blds) {
     if (!b || b.min[0] > hi[0] || b.max[0] < lo[0] || b.min[1] > hi[1] || b.max[1] < lo[1] || b.min[2] > hi[2] || b.max[2] < lo[2]) continue;
     if (!uu && (near0 > 0 || near1 < R)) { let n2 = 0, f2 = 0; for (let k = 0; k < 3; k++) { const u = b.min[k] - a[k], v = a[k] - b.max[k]; n2 += Math.max(0, u, v) ** 2; f2 += Math.max(Math.abs(u), Math.abs(v)) ** 2; } if (n2 >= near1 * near1 || f2 < near0 * near0) continue; }
+    const far = b.cells.map(c => c.min[0] - 0.3 > hi[0] || c.max[0] + 0.3 < lo[0] || c.min[1] - 0.3 > hi[1] || c.max[1] + 0.3 < lo[1] || c.min[2] - 0.3 > hi[2] || c.max[2] + 0.3 < lo[2]); // 够不着的格整格跳过，次序不变
     for (let p = b.base; p < b.base + b.nP; p++) {
+      if (far[b.co[p - b.base]]) continue;
       if (s.owner[p] === REST && s.st[p] === INTACT) { const i = p * 7; Q7.set(s.rest.subarray(i, i + 7)); test(p, Q7); continue; }
       if (s.st[p] === INTACT) continue; let left = 0, cut = 0; // 残块逐个判断
       for (let c = s.chunk0[p]; c < s.chunk0[p] + s.chunkN[p]; c++) if (s.attach[c] >= 0 && s.owner[c] === REST) { left++; if (erode(c, REST)) cut++; }

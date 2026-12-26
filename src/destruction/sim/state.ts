@@ -31,7 +31,12 @@ export interface Bld {
   /** 每条连接完好时两件相距多少（本地包围盒）：碎了一块以后离得比这远，就是没挨着了 */ gap: Float32Array;
   /** 按层开关静止碰撞体：附近没有动的东西就不放进物理世界，几千个静止盒子每步也要几毫秒 */
   cells: { floor: number; parts: number[]; min: number[]; max: number[]; near: number }[];
+  /** 每个构件在第几格 */ co: Uint16Array;
 }
+/** 一栋楼最多几件：算支撑距离的数组是定长的 */
+export const MAX_PIECES = 8192;
+/** 有柱群的大楼（小楼六到八层；旧大楼没有柱群，是 0 层）：塌法、余量另算 */
+export const tall = (b: Bld) => b.storeys.length >= 9;
 
 export class State {
   world!: RAPIER.World; q!: RAPIER.EventQueue; t = 0; h = 1 / 60; rand: () => number;
@@ -119,23 +124,24 @@ export class State {
 
   // ---------- 摆放 ----------
   spawn(def: AssetDef, id: number, base: number, pos: number[], yaw: number, fixed: boolean) {
-    const nP = def.pieces.length / 9; let nParts = nP; for (let i = 0; i < nP; i++) nParts += def.protos[def.pieces[i * 9]].chunks.length;
+    const nP = def.pieces.length / 9, quad = nP > 1200, cellAt = new Map<number, number>(); if (nP > MAX_PIECES) throw new Error(`${def.name} 有 ${nP} 件，一栋最多 ${MAX_PIECES}`); let nParts = nP; for (let i = 0; i < nP; i++) nParts += def.protos[def.pieces[i * 9]].chunks.length;
     this.grow(base + nParts); this.nParts = Math.max(this.nParts, base + nParts);
     const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), nL = def.links.length / 3;
     if (this.nLinks + nL > this.linkOk.length) { const n = (this.nLinks + nL) * 2, a = new Uint8Array(n), b = new Float32Array(n); a.set(this.linkOk); b.set(this.linkKN); this.linkOk = a; this.linkKN = b; }
-    const b: Bld = { id, name: def.name, def, base, nP, nParts, fixed, pose, linkBase: this.nLinks, adj0: new Int32Array(nP + 1), adjTo: new Int32Array(nL * 2), adjLink: new Int32Array(nL * 2), gap: new Float32Array(nL), min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), storeys: [], storeyMass: 0, mass: 0, rest: nP, mat: 0, sore: false, dirty: false, hot: 0, pending: 0, releasedAt: -1, car: false, cells: [], push: { n: 0, x: 0, y: 0, z: 0 }, trem: 0 };
+    const b: Bld = { id, name: def.name, def, base, nP, nParts, fixed, pose, linkBase: this.nLinks, adj0: new Int32Array(nP + 1), adjTo: new Int32Array(nL * 2), adjLink: new Int32Array(nL * 2), gap: new Float32Array(nL), min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), storeys: [], storeyMass: 0, mass: 0, rest: nP, mat: 0, sore: false, dirty: false, hot: 0, pending: 0, releasedAt: -1, car: false, cells: [], co: new Uint16Array(nP), push: { n: 0, x: 0, y: 0, z: 0 }, trem: 0 };
     this.nLinks += nL; this.blds[id] = b; let c = base + nP;
     for (let i = 0; i < nP; i++) {
       const p = base + i, pr = def.protos[def.pieces[i * 9]]; for (let k = 0; k < 7; k++) this.loc[p * 7 + k] = def.pieces[i * 9 + 1 + k];
-      this.set(p, pr.kind, pr.mat, pr.half, pr.mass, pr.toughness, pr.collider, id); this.floor[p] = def.pieces[i * 9 + 8]; this.anchored[p] = def.anchored[i]; this.parent[p] = -1; this.chunk0[p] = c; this.chunkN[p] = pr.chunks.length; this.hull[p] = pr.hull;
+      this.set(p, pr.kind, pr.mat, pr.half, pr.mass, pr.toughness, pr.collider, id); this.floor[p] = def.pieces[i * 9 + 8] % 100 /* 百位只给画面分临街和里间 */; this.anchored[p] = def.anchored[i]; this.parent[p] = -1; this.chunk0[p] = c; this.chunkN[p] = pr.chunks.length; this.hull[p] = pr.hull;
       this.owner[p] = REST; this.colOwner[p] = HIDDEN; pmul(this.rest, p * 7, pose, 0, this.loc, p * 7); this.touchPart(p); b.mass += pr.mass;
       for (const ch of pr.chunks) {
         const L = [ch.pos[0], ch.pos[1], ch.pos[2], 0, 0, 0, 1]; pmul(this.loc, c * 7, this.loc, p * 7, L, 0); pmul(this.rest, c * 7, pose, 0, this.loc, c * 7);
         this.set(c, pr.kind, pr.mat, ch.half, ch.mass, pr.toughness * 0.7, 0, id); this.shr[c] = Math.max(0.5, Math.min(0.96, 0.97 * Math.cbrt(ch.mass / pr.mass * (pr.half[0] * pr.half[1] * pr.half[2]) / Math.max(1e-6, ch.half[0] * ch.half[1] * ch.half[2])))); this.floor[c] = this.floor[p]; this.anchored[c] = 0; this.parent[c] = p; this.chunkN[c] = 0; this.owner[c] = HIDDEN; this.colOwner[c] = HIDDEN; this.col[c] = null; c++;
       }
-      obbExt(E3, this.loc, p * 7 + 3, pr.half[0], pr.half[1], pr.half[2]); this.lbox.set(E3, p * 3); for (let k = this.chunk0[p]; k < c; k++) { obbExt(D3, this.loc, k * 7 + 3, this.half[k * 3], this.half[k * 3 + 1], this.half[k * 3 + 2]); this.lbox.set(D3, k * 3); } this.skin[p] = Math.abs(this.loc[p * 7]) + E3[0] > def.size[0] / 2 - 0.5 || Math.abs(this.loc[p * 7 + 2]) + E3[2] > def.size[2] / 2 - 0.5 ? 1 : 0; for (let k = this.chunk0[p]; k < c; k++) this.skin[k] = this.skin[p];
+      obbExt(E3, this.loc, p * 7 + 3, pr.half[0], pr.half[1], pr.half[2]); this.lbox.set(E3, p * 3); for (let k = this.chunk0[p]; k < c; k++) { obbExt(D3, this.loc, k * 7 + 3, this.half[k * 3], this.half[k * 3 + 1], this.half[k * 3 + 2]); this.lbox.set(D3, k * 3); } const mg = pr.kind <= K.beam ? 0.75 : 0.5 /* 大楼临街的柱子缩在窗后 .67 米，也算外皮，不然塌的时候质心偏、临街一侧没有碰撞盒 */; this.skin[p] = Math.abs(this.loc[p * 7]) + E3[0] > def.size[0] / 2 - mg || Math.abs(this.loc[p * 7 + 2]) + E3[2] > def.size[2] / 2 - mg ? 1 : 0; for (let k = this.chunk0[p]; k < c; k++) this.skin[k] = this.skin[p];
       const e = E3; obbExt(e, this.rest, p * 7 + 3, pr.half[0], pr.half[1], pr.half[2]);
-      let cl = b.cells.find(q => q.floor === this.floor[p]); if (!cl) b.cells.push(cl = { floor: this.floor[p], parts: [], min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9], near: -1 }); cl.parts.push(p); for (let k = 0; k < 3; k++) { cl.min[k] = Math.min(cl.min[k], this.rest[p * 7 + k] - e[k]); cl.max[k] = Math.max(cl.max[k], this.rest[p * 7 + k] + e[k]); }
+      const ck = quad ? this.floor[p] * 4 + (this.loc[p * 7] > 0 ? 1 : 0) + (this.loc[p * 7 + 2] > 0 ? 2 : 0) : this.floor[p]; let ci = cellAt.get(ck); // 件多的楼一层再分四个象限
+      if (ci === undefined) { cellAt.set(ck, ci = b.cells.length); b.cells.push({ floor: this.floor[p], parts: [], min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9], near: -1 }); } const cl = b.cells[ci]; b.co[i] = ci; cl.parts.push(p); for (let k = 0; k < 3; k++) { cl.min[k] = Math.min(cl.min[k], this.rest[p * 7 + k] - e[k]); cl.max[k] = Math.max(cl.max[k], this.rest[p * 7 + k] + e[k]); }
       for (let k = 0; k < 3; k++) { b.min[k] = Math.min(b.min[k], this.rest[p * 7 + k] - e[k]); b.max[k] = Math.max(b.max[k], this.rest[p * 7 + k] + e[k]); }
     }
     for (let i = 0; i < nL; i++) { this.linkOk[b.linkBase + i] = 1; this.linkKN[b.linkBase + i] = def.links[i * 3 + 2]; b.adj0[def.links[i * 3] + 1]++; b.adj0[def.links[i * 3 + 1] + 1]++; }
