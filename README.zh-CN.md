@@ -6,6 +6,8 @@
 
 **[点这里在线玩](https://yolow92.github.io/ayubihs-magic/)**（电脑上的 Chrome 或 Edge，要有显卡，第一次大约下载 160 MB）
 
+**[下载 Windows 版](https://github.com/YOLOW92/ayubihs-magic/releases/latest/download/ayubihs-magic-windows.zip)**（243 MB 压缩包：全部解压，双击 `启动.bat`，不用安装）
+
 ![开局的街，对面楼上挂着 YOLOW92 的招牌](media/opening.jpg)
 
 傍晚，雨刚停，你是一个穿雨衣的人。没有关卡，没有敌人，没有分数，随便拆。
@@ -92,13 +94,14 @@ npx vite preview
 
 `python3 tools/pages.py dist` 会照 GitHub Pages 的样子开一个测试服务器。
 
-网址后面可以加：`?q=high`、`medium`、`low` 固定画质，`?scale=1` 用原生分辨率，`?phys=old` 把物理从默认的自写解算器换成 Rapier。
+网址后面可以加：`?q=ultra`、`high`、`medium`、`low` 固定画质，`?scale=1` 用原生分辨率，`?phys=old` 把物理从默认的自写解算器换成 Rapier。
 
 ## 性能
 
 - 在带独立显卡的测试机上量的，1080p、高画质、不限帧率：九个魔法加连塌两栋楼，平均每帧约 6 毫秒，99 分位 11 到 13 毫秒。从本机服务器载入约 14 秒。这组数是用 Rapier 算物理时量的。
 - 处理器核数影响很大，核越多越顺。
 - 建议有独立显卡，没有的话选低画质。
+- **极高**：最多按屏幕分辨率的一倍半渲染再缩小，特效、倒影和影子的精度也更高。给好显卡用的，“自动”不会选到它。
 - 卡的话按 Tab 把画质改成“中”或“低”，再刷新页面。“低”还会关掉车站、街上的人偶和新一版特效。
 - 画面写着“浏览器没有用上显卡”：在浏览器设置里（`chrome://settings/system`）打开图形加速，重启浏览器。
 

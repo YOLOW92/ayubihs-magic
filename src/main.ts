@@ -1,3 +1,4 @@
+import './core/net';
 import './core/hypot';
 import type { Ctx, System, Render, Destruction, Fx, Lights, Player, Audio3, Quality, V3 } from './core/contracts';
 import { createBus, mulberry } from './core/bus';
