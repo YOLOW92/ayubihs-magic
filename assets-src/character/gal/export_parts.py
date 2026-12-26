@@ -14,8 +14,8 @@ from os import environ
 SRC = dict(cloth=('sim', environ.get('CLOTH', '/content/gal/work_top/')), hair=('fxb', '/content/gal/work/'), head=('fxb', '/content/head/a/'))      # 机器别名（ssh_config 里的）、目录
 BASE = ['body.npz', 'groups.npz']            # 身体必须和衣服是同一版，跟着 cloth 取
 LEATHER, SOLE, RUBBER = (.012, .012, .013), (.010, .010, .011), (.02, .02, .022)
-HEAD = environ.get('HEAD', 'shino')         # 头：shino 定稿的动漫头（经 export_head.py 换算到现在的身体）；dummy 素色假人头 + 旧长发占位；a / b 作废的写实款
-HEADFILES = dict(shino=('fxb', '/content/head/dl/vroid/', 'Sendagaya_Shino.glb'), a=('fxb', '/content/head/a/', 'mh0.npz face.npz uv.npz eyes.npz scene.npz hair.npz x_clip1.npz x_clip2.npz hair_a.png skin_c.png skin_n.png eye_c.png src/loops.py src/asm.py'), b=('fxb', '/content/head/b/w/', 'scene.npz face.npz morph.npz skin_c.png iris.png hairsrc/dense_a.png hairsrc/sparse_a.png'))
+HEAD = environ.get('HEAD', 'selunae')       # 头：selunae 定稿（头组接好身体的数据，经 export_sel.py 拆件）；shino 作废的动漫头；dummy 素色假人头 + 旧长发占位；a / b 作废的写实款
+HEADFILES = dict(selunae=('bench', '/content/gal/st7n/pack/', ' '.join(['hd_meta.npz', 'hd_hair.npz', 'hd_hair.png', 'hd_skin.png', 'hd_skin_n.png', 'hd_skin_r.png'] + [f'hd_{k}.npz' for k in ('face', 'mouth', 'lash', 'brow', 'eye', 'collar', 'chain', 'stud', 'ear', 'gem')] + [f'hd_{k}.png' for k in ('mouth', 'lash', 'brow', 'eye')])), shino=('fxb', '/content/head/dl/vroid/', 'Sendagaya_Shino.glb'), a=('fxb', '/content/head/a/', 'mh0.npz face.npz uv.npz eyes.npz scene.npz hair.npz x_clip1.npz x_clip2.npz hair_a.png skin_c.png skin_n.png eye_c.png src/loops.py src/asm.py'), b=('fxb', '/content/head/b/w/', 'scene.npz face.npz morph.npz skin_c.png iris.png hairsrc/dense_a.png hairsrc/sparse_a.png'))
 ART = environ.get('ART', 'rt')               # 上身：rl = 占位衬衫；rt = 参考图衬衫加蝴蝶结
 PARTS = {
     'skirt': dict(npz='w_rl_skirt.npz', mesh='coat', grid=(288, (0, .04, .08, .14, .24, .36, .49, .62, .75, .88, 1)), tex='w_rl_plaid', bump='w_rl_plaid', cloth=2, rough=.82, fuzz=.04, w='skirt', split=3, per=.196, dens=.8),
@@ -23,7 +23,7 @@ PARTS = {
     'sockL': dict(npz='w_rl_sockL.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
     'sockR': dict(npz='w_rl_sockR.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
     'shorts': dict(npz='w_shorts.npz', mesh='gear', tri=1300, color=(.012, .012, .014), rough=.75, kind=0, w='shorts', tuck=(.90, 1.0, .008), trim=(0, .985)),
-    'shoe': dict(npz='w_rl_upper.npz', mesh='gear', tri=7000, bump='w_rl_shoe', color=LEATHER, rough=.24, kind=1, w='foot'),
+    'shoe': dict(npz='w_rl_upper.npz', mesh='gear', tri=5600, bump='w_rl_shoe', color=LEATHER, rough=.24, kind=1, w='foot'),
     'strap': dict(npz='w_rl_strap.npz', mesh='gear', tri=1200, bump='w_rl_shoe', color=LEATHER, rough=.24, kind=1, w='foot'),
     'sole': dict(npz='w_rl_sole.npz', mesh='gear', tri=2200, bump='w_rl_shoe', color=SOLE, rough=.55, kind=2, w='foot'),
     'legs': dict(npz='w_skin_ref_top.npz', mesh='skin', tri=9000, mask='vis', vcol='c', rough=.48, w='body', grow=1),
@@ -50,11 +50,18 @@ if HEAD != 'dummy':      # 件由 export_head.py 写好放在 stage/head/ 下；
     for k in ('head', 'hair') + (() if HEAD == 'shino' else ('neck',)): PARTS.pop(k)
     SRC['pack'] = ('head', '/')
     PARTS['hair'] = dict(npz='hd_hair.npz', src='pack', mesh='hair', tri=19000, tex='hd_hair.png', w='strand', solid=HEAD == 'shino')
-    PARTS['clips'] = dict(npz='hd_clips.npz', src='pack', mesh='gear', tri=200, color=(.10, .42, .66), rough=.45, kind=1, w='head')
+    if HEAD != 'selunae': PARTS['clips'] = dict(npz='hd_clips.npz', src='pack', mesh='gear', tri=200, color=(.10, .42, .66), rough=.45, kind=1, w='head')
 if HEAD == 'shino': PARTS['neck'] = dict(npz='body.npz', make='neck', mesh='skin', tri=900, color=(.80, .56, .46), rough=.55, w='neck', part=0)
 if HEAD == 'shino':      # part 部位号：0 皮肤 .75 会转的虹膜 1 睫毛眉；alpha = 贴图带镂空
     for k, dens, part, tri in (('face', 1.6, 0, 9999), ('mouth', .5, 0, 9999), ('white', .8, 0, 9999), ('iris', 2.2, .75, 9999), ('line', 1.6, 1, 9999), ('lash', 1.6, 1, 9999), ('brow', 1.2, 1, 9999)):
         PARTS[k] = dict(npz=f'hd_{k}.npz', src='pack', mesh='skin', tri=tri, tex=f'hd_{k}.png', rough=.30 if k == 'iris' else .55, w='given', dens=dens, part=part, alpha=k not in ('face', 'mouth', 'white'), flat=1, **(dict(tone=1) if k == 'face' else {}))
+elif HEAD == 'selunae':      # share 整件共用一块多大（米）的贴图，发丝片互相叠着用；kind 1.6 金属；under 藏在头自带的脖子底下的身体皮肤不要
+    PARTS['hair'].update(tri=99999, solid=False, card=.35); PARTS['legs']['under'] = 1; G_ = dict(src='pack', w='given')
+    PARTS['face'] = dict(npz='hd_face.npz', mesh='skin', tri=7800, tex='hd_skin.png', nmap='hd_skin_n.png', rmap='hd_skin_r.png', rough=.5, dens=2.4, part=0, tone=1, maxlen=.02, **G_)
+    PARTS['mouth'] = dict(npz='hd_mouth.npz', mesh='skin', tri=900, tex='hd_mouth.png', mul=.5, rough=.3, share=(.09, .09), part=0, **G_)
+    PARTS['eye'] = dict(npz='hd_eye.npz', mesh='skin', tri=9999, tex='hd_eye.png', rough=.08, share=(.17, .17), part=.75, **G_)
+    for k, s in (('lash', .16), ('brow', .12)): PARTS[k] = dict(npz=f'hd_{k}.npz', mesh='skin', tri=9999, tex=f'hd_{k}.png', rough=.6, share=(s, s), part=1, alpha=1, **G_)
+    for k, t, c, r, q in (('collar', 500, (.012, .012, .013), .42, 1), ('chain', 1500, (.62, .62, .64), .22, 1.6), ('stud', 1000, (.10, .10, .11), .25, 1.6), ('ear', 700, (.62, .62, .64), .20, 1.6), ('gem', 60, (.55, .40, .50), .12, 1.6)): PARTS[k] = dict(npz=f'hd_{k}.npz', mesh='gear', tri=t, color=c, rough=r, kind=q, **G_)
 elif HEAD != 'dummy':
     PARTS['face'] = dict(npz='hd_face.npz', src='pack', mesh='skin', tri=7000, tex='hd_skin.png', rough=.46, w='given', dens=2.6, part=0, tone=1, maxlen=.02)
     for s in 'LR':

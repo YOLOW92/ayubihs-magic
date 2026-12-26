@@ -22,18 +22,19 @@ SH = ['shirt', 'cuffL', 'cuffR']; X = lambda p: (REST if PT[p][0] == 'gear' else
 hem = np.percentile(X('skirt')[:, 1], 2); hip = X('shorts')[:, 1].min(); waist = np.percentile(X('shirt')[:, 1], 2); col = X('shirt')[:, 1].max()
 def pick(p, f): m, i = rng(p); return m, i[f(D[m]['x'][i])]
 def hands(): m, t = tris(['legs']); x = D[m]['x'][t]; return m, t[(np.abs(x[:, :, 0]) > .2).all(1) & (x[:, :, 1] < z['P0'][9, 1] + .02).all(1) & (x[:, :, 1] > .6).all(1)]
+NECK = 'neck' if 'neck' in PT else 'face'      # 现在的头自带脖子
 # 名字: (里层的点, 外层的面, 射线：in 往法线反方向 / out 沿法线往外（里外反过来：外层件陷进里层）, 多深以内算)
 C = {
     '大腿顶出裙子': (pick('legs', lambda x: (x[:, 1] > hem + .015) & (np.abs(x[:, 0]) < .2) & (x[:, 1] < 1)), tris(['skirt']), 'in', .05),
     '安全裤顶出裙子': (pick('shorts', lambda x: x[:, 1] > hem + .01), tris(['skirt']), 'in', .05),
     '裙腰顶出衬衫': (pick('skirt', lambda x: x[:, 1] > waist + .015), tris(['shirt']), 'in', .04),
     '手臂顶出袖子': (pick('legs', lambda x: (np.abs(x[:, 0]) > .13) & (x[:, 1] > X('cuffL')[:, 1].min() + .012)), tris(SH), 'in', .03),
-    '脖子顶出领子': (pick('neck', lambda x: x[:, 1] < col - .012), tris(['shirt']), 'in', .03),
+    '脖子顶出领子': (pick(NECK, lambda x: x[:, 1] < col - .012), tris(['shirt']), 'in', .03),
     '腿顶出袜口': (pick('legs', lambda x: x[:, 1] < X('sockL')[:, 1].max() - .004), tris(['sockL', 'sockR']), 'in', .02),
     '袜子顶出鞋': (pick('sockL', lambda x: x[:, 1] < .055), tris(['shoe', 'strap']), 'in', .02),
     '领带陷进衬衫': (pick('tie', lambda x: x[:, 1] < 9), tris(['shirt']), 'out', .05),
     '头发陷进衬衫': (('hair', np.arange(len(D['hair']['x']))), tris(SH), 'out', .05),
-    '头发陷进脸和脖子': (('hair', np.where(D['hair']['x'][:, 1] < z['P0'][5, 1] + .02)[0]), tris(['neck', 'face']), 'out', .05),
+    '头发陷进脸和脖子': (('hair', np.where(D['hair']['x'][:, 1] < z['P0'][5, 1] + .02)[0]), tris([NECK] + ['face'] * (NECK != 'face')), 'out', .05),
     '头发陷进手臂': (('hair', np.arange(len(D['hair']['x']))), tris(['legs']), 'out', .05),
     '裙子陷进手': (pick('skirt', lambda x: x[:, 1] < 9), hands(), 'out', .06),
 }

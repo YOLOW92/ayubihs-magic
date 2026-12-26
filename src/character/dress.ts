@@ -12,7 +12,7 @@ const S = 3, RAD = Math.PI / 180, UP = 52 * RAD, DOWN = 32 * RAD, LEG = 30 * RAD
 /** 大腿抬起来时搭在腿上的列（后中→前中）和行 */
 const KN = [0, 0, 0, .25, .65, 1, 1, 1, .9], KF = [.4, 1, 1];
 /** 各行：随阵风甩动的幅度、跟着大腿往外走几成、保形刚度。前三个裙子，后三个头发 */
-const FL = [0, .4, .9, 0, .7, 1.5], FOL = [.3, .75, .9], HIP = [1, .75, .6], HOLD = [1, .22, .09, 1, .10, .025];
+const FL = [0, .4, .9, 0, .7, 1.5], FOL = [.3, .75, .9], HIP = [1, .75, .6], HOLD = [1, .22, .09, 1, .10, .025], /** 短发（发束根到梢不到 20 厘米）：硬一些，自己弹回来 */ BOB = [1, .20, .11];
 /** 腿的四根胶囊：左大腿 左小腿 右大腿 右小腿，两端半径（带一层布的余量）。关节不在腿的正中：大腿的肉偏前、小腿的偏后，轴线往前（正）往后（负）挪这么多 */
 const LR = [[.088, .062], [.062, .045]], LZ = [[.019, .014], [-.018, -.010]];
 /** 手和小臂多粗 */
@@ -34,7 +34,7 @@ class Edges {
 export class Dress extends Sheet {
   private skE = new Edges(); private hrE = new Edges(); /** 会动的点：裙子 1–2 行、头发 4–5 行 */ private skI: Uint16Array; private hrI: Uint16Array; /** 边中点：a b，都查 .5 处 */ private skM: Uint16Array; private hrM: Uint16Array;
   private legs: number[]; private lim: F32; private slack: F32; private hl: F32; private rd = new Float32Array(12); private dev = new Float32Array(4); private cap = new Float32Array(32); private ct = new Float32Array(16); /** 左右小臂加手：起点 方向 1/长平方，在裙子边上才算 */ private hv = new Float32Array(14); private near = [false, false]; /** 两个大腿关节的正中 */ private hj = new Float64Array(3); /** 离骨盆那根的静止距离；骨盆的端点和方向 */ private pl: F32; private pv = new Float32Array(7); private hc = new Float32Array(HN * 8); private hb = new Float32Array(HN * 6); private hd = new Float32Array(HN);
-  /** 每一点离腰至少这么远（静止长度的八成八） */ private drop: F32; private lap = new Float32Array(2); private T = new Float32Array(6); private sit = false; private wn: F32; private gk = new Float32Array(6); private hit = new Float64Array(3); private time = 0; private wave = 0; private wf = 2; private loose = 0; private qs = 0; private qh = 0; /** 人正着时的上限 */ private up = UP; private cos0 = 1;
+  /** 每一点离腰至少这么远（静止长度的八成八） */ private drop: F32; private lap = new Float32Array(2); private T = new Float32Array(6); /** 每个头发点跟胸口走几成（其余跟头）：长发越往下越跟身子，短发到不了肩，全跟头 */ private torso: F32; private hold = HOLD; private sit = false; private wn: F32; private gk = new Float32Array(6); private hit = new Float64Array(3); private time = 0; private wave = 0; private wf = 2; private loose = 0; private qs = 0; private qh = 0; /** 人正着时的上限 */ private up = UP; private cos0 = 1;
   /** 头发相对身体飘得多快，米/秒，给抗锯齿那层看 */ hairV = 0; private was = new Float64Array(3);
   constructor(m: ModelJson, rig: Rig, first: number) {
     const cut = parting(m); super(m, rig, first, j => j !== S, (j, c) => j < S || c !== cut); const { C, R, n, rest: r } = this, id = (s: number, c: number, j: number) => (s * C + c) * R + j, free = (i: number) => +(i % R % S > 0), len = (a: number, b: number) => Math.hypot(r[a * 3] - r[b * 3], r[a * 3 + 1] - r[b * 3 + 1], r[a * 3 + 2] - r[b * 3 + 2]), sk = (a: number, b: number, lo: number, hi: number, w: number) => this.skE.add(a, b, len(a, b), lo, hi, w, free), hr = (a: number, b: number, lo: number, hi: number, w: number) => this.hrE.add(a, b, len(a, b), lo, hi, w, free);
@@ -54,6 +54,7 @@ export class Dress extends Sheet {
     const nz = bp[I.neck * 3 + 2]; for (let i = 0; i < n; i++) { const x = r[i * 3], z = r[i * 3 + 2] - (i % R < S ? 0 : nz), d = Math.hypot(x, z) || 1; this.out[i * 3] = x / d; this.out[i * 3 + 2] = z / d; }
     this.drop = new Float32Array(n); for (let i = 0; i < n; i++) if (i % R > 0 && i % R < S) this.drop[i] = len(i, i - i % R) * .88;
     { let up = UP; for (let c = 0; c < 2 * C; c++) { const a = c * R, y = r[a * 3 + 1] - bp[legs0 * 3 + 1]; up = Math.min(up, Math.acos(clamp((y + .13) / len(a, a + 2), .3, .95))); } this.up = up; }
+    { const y0 = bp[I.neck * 3 + 1] - .02; this.torso = new Float32Array(n); for (let i = 0; i < n; i++) if (i % R > S) this.torso[i] = (i % R === S + 1 ? .5 : 1) * smooth(y0, y0 - .09, r[i * 3 + 1]); if (r[S * 3 + 1] - r[(R - 1) * 3 + 1] < .2) this.hold = [...HOLD.slice(0, S), ...BOB]; }
     this.p.set(r); this.frames(this.rf);
   }
   reset() { super.reset(); this.qs = this.qh = 0; this.loose = 0; }
@@ -70,7 +71,7 @@ export class Dress extends Sheet {
     const hx = P[h0] + px, hy = P[h0 + 1] + py, hz = P[h0 + 2] + pz, bx = rig.bp[h0], by = rig.bp[h0 + 1], bz = rig.bp[h0 + 2];
     for (let i = 0; i < n; i++) {
       const o = i * 3, j = i % R, rx = rest[o], ry = rest[o + 1], rz = rest[o + 2];
-      if (j >= S) { this.put(j === S ? 48 : 60, rx, ry, rz, a, 0); if (j === S + 1) { this.put(48, rx, ry, rz, a, 3); for (let k = 0; k < 3; k++) a[k] = (a[k] + a[3 + k]) / 2; } goal[o] = a[0] + px; goal[o + 1] = a[1] + py; goal[o + 2] = a[2] + pz; continue; }
+      if (j >= S) { const u = this.torso[i]; this.put(48, rx, ry, rz, a, 0); if (u > 0) { this.put(60, rx, ry, rz, a, 3); for (let k = 0; k < 3; k++) a[k] += (a[3 + k] - a[k]) * u; } goal[o] = a[0] + px; goal[o + 1] = a[1] + py; goal[o + 2] = a[2] + pz; continue; }
       if (j === 0) { this.put(0, rx, ry, rz, a, 0); this.put(36, rx, ry, rz, a, 3); for (let k = 0; k < 3; k++) goal[o + k] = a[k] + (a[3 + k] - a[k]) * .25; goal[o] += px; goal[o + 1] += py; goal[o + 2] += pz; continue; } // 腰线跟着腰椎弯一部分，前倾时不塌
       const fx = rx * FLARE[j], fz = rz * FLARE[j], x = fx - bx, y = ry - by, z = fz - bz; let gx = hx + x * M[0] + y * M[1] + z * M[2], gy = hy + x * M[3] + y * M[4] + z * M[5], gz = hz + x * M[6] + y * M[7] + z * M[8];
       { const k = HIP[j]; this.put(0, fx, ry, fz, a, 0); gx += (a[0] + px - gx) * k; gy += (a[1] + py - gy) * k; gz += (a[2] + pz - gz) * k; } // 胯前后倾时，中段跟着胯走（不然臀部从后面顶出来），裙边也跟六成，保持上窄下宽
@@ -104,7 +105,7 @@ export class Dress extends Sheet {
       let g = gk[j]; if (j < S) { const lp = lap[i < half ? 0 : 1]; if (lp > .01) g += (1 - g) * lp * KN[(i / R | 0) % C] * KF[j] * .55; } p[o] = x + (goal[o] - x) * g; p[o + 1] = y + (goal[o + 1] - y) * g; p[o + 2] = z + (goal[o + 2] - z) * g;
     }
   }
-  private stiff(from: number, h: number) { const lo = this.loose; for (let j = from; j < from + S; j++) this.gk[j] = 1 - Math.pow(1 - HOLD[j] * (1 - (j % S === 1 ? .6 : .92) * lo), h * 60); }
+  private stiff(from: number, h: number) { const lo = this.loose; for (let j = from; j < from + S; j++) this.gk[j] = 1 - Math.pow(1 - this.hold[j] * (1 - (j % S === 1 ? .6 : .92) * lo), h * 60); }
   /** 不穿地面 */
   private land(I: Uint16Array, py: number) { const { p, q } = this; for (let m = 0; m < I.length; m++) { const o = I[m] * 3; if (p[o + 1] < py + .02) { p[o + 1] = py + .02; p[o] += (q[o] - p[o]) * .5; p[o + 2] += (q[o + 2] - p[o + 2]) * .5; } } }
   /** 速度由位置差来 */

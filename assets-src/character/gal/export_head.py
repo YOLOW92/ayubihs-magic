@@ -1,5 +1,5 @@
-"""把头组的头和头发换算到现在的身体上（立裁姿势、含鞋底，和衣服件同一套坐标），写成导出认得的件：hd_*.npz + 贴图。由 export.py 按 HEAD=shino|a|b 调用。
-只读他们的产物：定稿用 shino（VRoid 官方样例 Sendagaya Shino，CC0）；a 款 /content/head/a、b 款 /content/head/b/w 已作废，留着备查。"""
+"""把头组的头和头发换算到现在的身体上（立裁姿势、含鞋底，和衣服件同一套坐标），写成导出认得的件：hd_*.npz + 贴图。由 export.py 按 HEAD=selunae|shino|a|b 调用。
+只读他们的产物：定稿用 selunae（作者 Muhammed Ismayil，BlenderKit，CC0；拆件在 export_sel.py）；shino（VRoid 官方样例，CC0）、a 款 /content/head/a、b 款 /content/head/b/w 已作废，留着备查。"""
 import sys, os
 import numpy as np
 from lib import *
@@ -39,6 +39,9 @@ def ball_center(x):
     A = np.hstack([2 * x, np.ones((len(x), 1))]); return np.linalg.lstsq(A, (x ** 2).sum(1), rcond=None)[0][:3]
 def put_plain(O, name, vs, fs):
     o = np.cumsum([0] + [len(v) for v in vs]); np.savez(O + f'hd_{name}.npz', v_rest=np.vstack(vs), f=np.vstack([f + a for f, a in zip(fs, o)]))
+def head_selunae(B, S, O):
+    """头组已经接好身体，export_sel.py 拆成了件，这里只搬过来"""
+    import shutil; [shutil.copy(S + n, O + n) for n in os.listdir(S) if n.startswith('hd_')]; return list(np.load(S + 'hd_meta.npz')['eye'])
 def head_b(B, S, O):
     z = np.load(S + 'scene.npz', allow_pickle=True); fa = np.load(S + 'face.npz'); mo = np.load(S + 'morph.npz'); HV = fa['head_v']; hi = HV[:, 1] > -1.; s1, R1, t1 = similarity(HV[hi], z['head_v'][hi]); inv = lambda q: (q - t1) @ R1 / s1      # 世界 → 他们的头坐标
     y = B.pose(rest())[2][:B.nb]; hr = y[B.groups['head']]; crown = hr[:, 1].max(); chy = y[B.groups['chin']][:, 1].min(); fz = hr[hr[:, 1] > (crown + chy) / 2][:, 2]; q = HV[(HV[:, 2] > .6) & (np.abs(HV[:, 0]) < .3)]; top, cy = HV[:, 1].max(), q[:, 1].min(); s = (crown - chy) / (top - cy) * 1.08; up = HV[HV[:, 1] > (top + cy) / 2]; zc = (up[:, 2].min() + up[:, 2].max()) / 2; off = np.array([0, chy - cy * s + .002, (fz.min() + fz.max()) / 2 - zc * s + .004]); put_ = lambda p: p * s + off

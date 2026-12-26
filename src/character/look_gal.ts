@@ -14,7 +14,7 @@ interface Opt { /** 贴得太近的灯压到多亮，越大压得越狠 */ cap?:
 function dress(s: S, o: Opt) {
   base(s); Object.assign(s.uniforms, GU); let f = s.fragmentShader;
   f = swap(f, /getPointLightInfo\(([^;]*)\);/g, `$& directLight.color/=1.+max(directLight.color.r,max(directLight.color.g,directLight.color.b))*${o.cap ? '.016' : '.010'};`, '爆炸灯压亮度'); if (o.cap) f = swap(f, '*.055);', `*${o.cap.toFixed(3)});`, '亮度上限');
-  f = f.replace('#include <tonemapping_fragment>', 'if(uPass>.5) gl_FragColor.a=distance(cameraPosition,wP);\n#include <tonemapping_fragment>');
+  f = f.replace('#include <tonemapping_fragment>', `gl_FragColor.a=uPass>.5?distance(cameraPosition,wP):${o.hair ? '4.+.25*uHairV' : '6.'}; /* 合成那步认这个标记：少吃屏幕空间遮蔽；头发动得快时让抗锯齿少信历史，不拖影 */\n#include <tonemapping_fragment>`);
   f = swap(f, 'if(y>-.95&&y<.80) s*=smoothstep(R*.5,R*1.3,length(c-L.xz*t));', 's*=mix(1.,smoothstep(R*.5,R*1.3,length(c-L.xz*t)),smoothstep(-.36,-.16,y)*smoothstep(.66,.52,y));', '躯干挡光'); /* 旧的一直挡到脚，腿露出来就在膝盖上切出一道硬边 */
   {
     const [dark, lit, from, to] = o.tone, m = Math.max(.001, -from).toFixed(3), fn = `\nvec3 chTone(float c){ return mix(vec3(${dark.map(x => x.toFixed(3)).join(',')})*smoothstep(-1.,.0,c),vec3(${lit.toFixed(3)}),smoothstep(${from.toFixed(3)},${to.toFixed(3)},c)); }\n`; f = swap(f, 'nl=dot(Nw,L);', `nl=dot(Nw,L)+${m}*sqrt(d2);`, '格子灯绕射');
@@ -61,12 +61,13 @@ export function tuck(p: number[], n: number[], sitL: number, sitR: number) {
 const TUCK = /* glsl */`
 vec3 chTuck(vec3 p,vec3 n){ float y=p.y, z0=p.z, c=p.x>0.?.085:-.085, k=.45*smoothstep(.73,.82,y)*(1.-smoothstep(.90,.95,y))*(p.x>0.?uSit.x:uSit.y)*smoothstep(.01,.06,abs(p.x)), s=1.-.40*smoothstep(.80,.93,y); s=mix(s,1.24,smoothstep(.97,1.08,y)); p-=n*.009*smoothstep(.77,.84,y); p.xz*=s; p.x-=(p.x-c)*k; p.z*=1.-k; p.y=min(p.y,.94+.045*smoothstep(-.02,.08,z0)); return p; }
 `;
-/** gcol = 颜色、遮蔽；aux = 粗糙/2、料子（0 布 .5 皮 1 鞋底） */
+/** gcol = 颜色、遮蔽；aux = 粗糙/2、料子（0 布 .5 皮 .8 金属 1 鞋底） */
 export function shoeMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   m.onBeforeCompile = q => { const s = q as S; dress(s, { tone: [[.02, .02, .02], .9, -.02, .7] }); vert(s, 'uniform vec2 uSit; attribute vec4 gcol; attribute vec3 metre; attribute vec2 aux; varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;' + TUCK, 'vGc=gcol; vMe=metre; vAx=aux; if(aux.y<.2) transformed=chTuck(position,objectNormal);');
     frag(s, 'varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;', {
-      color_fragment: 'float cL=step(.25,vAx.y)*step(vAx.y,.75), cN=chN(vMe.xz*34.+vMe.y*21.)*.6+chN(vMe.zy*110.)*.4, cD=cL*step(vMe.y,.09)*uWet*smoothstep(.62,.80,cN+smoothstep(.05,-.02,vMe.y)*.18); diffuseColor.rgb*=vGc.rgb*(.90+.20*cN);',
+      metalnessmap_fragment: 'float metalnessFactor=cM*.9;',
+      color_fragment: 'float cM=1.-smoothstep(.03,.08,abs(vAx.y-.8)), cL=step(.25,vAx.y)*step(vAx.y,.7), cN=chN(vMe.xz*34.+vMe.y*21.)*.6+chN(vMe.zy*110.)*.4, cD=cL*step(vMe.y,.09)*uWet*smoothstep(.62,.80,cN+smoothstep(.05,-.02,vMe.y)*.18); diffuseColor.rgb*=vGc.rgb*(.90+.20*cN);',
       roughnessmap_fragment: 'float roughnessFactor=clamp(vAx.x*2.*mix(1.,.55,cD)+(cN-.5)*.10,.12,1.);', // 鞋面沾了点水，湿的地方更亮
       normal_fragment_maps: '{ float px=max(length(dFdx(vMe)),length(dFdy(vMe))), k=(1.-smoothstep(.0005,.0015,px))*(1.-uLow)*step(uPass,.5); if(k>.01){ vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition); float h=chN(vMe.xz*700.+vMe.y*500.)*.00005; vec3 r1=cross(dy,normal),r2=cross(normal,dx); float d=dot(dx,r1); normal=normalize(abs(d)*normal-sign(d)*(dFdx(h)*r1+dFdy(h)*r2)*k); } }',
       aomap_fragment: shade('vGc.a', '.65') }); };
@@ -78,7 +79,7 @@ export function faceMaterial(map: THREE.Texture, nrm: THREE.Texture, morph: bool
   m.onBeforeCompile = q => { const s = q as S; dress(s, { cap: .11, tone: real ? [[.11, .055, .05], .96, -.24, .84] : [[.17, .075, .065], .80, -.16, .22] }); vert(s, `attribute vec2 aux; varying vec2 vAx; uniform vec4 uFace; uniform vec2 uGaze;${MOODS.filter((_, k) => morph[k]).map(n => ` attribute vec4 ${n};`).join('')}`, `vAx=aux; if(position.y<1.&&abs(position.x)<.19){ float c=position.x>0.?.085:-.085, k=.62*smoothstep(${hem.toFixed(4)},${(hem + .035).toFixed(4)},position.y); transformed.x-=(transformed.x-c)*k; transformed.z*=1.-k; } /* 安全裤里面的那截腿收到最里头，怎么动都不会从裤子里露出来 */${MOODS.map((n, k) => (morph[k] ? ` transformed+=${n}.xyz*(uFace.${'xyzw'[k]}*.02);` : '')).join('')}${eyes ? ` if(aux.y>.66&&aux.y<.84){ vec3 e=position.x>0.?${E(0)}:${E(1)}, d=transformed-e; float a=sin(uGaze.x),b=cos(uGaze.x),c=sin(uGaze.y),g=cos(uGaze.y); d=vec3(d.x,d.y*g+d.z*c,d.z*g-d.y*c); transformed=e+vec3(d.x*b+d.z*a,d.y,d.z*b-d.x*a); }` : ''}`);
     frag(s, 'varying vec2 vAx;', {
       color_fragment: 'float cLip=1.-smoothstep(.06,.12,abs(vAx.y-.25)), cNail=1.-smoothstep(.06,.12,abs(vAx.y-.5)), cEye=1.-smoothstep(.06,.12,abs(vAx.y-.75)), cR=texture2D(normalMap,vNormalMapUv).b; diffuseColor.rgb*=mix(min(1.,.82/max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))),1.,cEye);', // 眼白、皮肤最亮 .82，再白就像在发光（整体压，不改色相）；虹膜的亮斑画在贴图里，不动
-      roughnessmap_fragment: `float roughnessFactor=clamp(mix(mix(mix(${real ? 'cR' : 'max(cR,.55)'},.38,cLip),.25,cNail),.22,cEye),.06,1.);`,
+      roughnessmap_fragment: `float roughnessFactor=clamp(mix(mix(mix(${real ? 'cR' : 'max(cR,.55)'},.38,cLip),.25,cNail),${real ? '.10' : '.22'},cEye),.06,1.);`,
       normal_fragment_maps: '{ vec3 n=vec3(texture2D(normalMap,vNormalMapUv).xy*2.-1.,0.); n.xy*=1.-cEye; n.z=sqrt(max(.05,1.-dot(n.xy,n.xy))); normal=normalize(tbn*n); }',
       // 平涂：高光只留一点点；天光垫亮一成多、偏一点粉，店招的冷光也收一半颜色，暮色里脸不发青；遮蔽放轻，掌心的火从下往上照也不成鬼脸；环境光收一点饱和度，天光很蓝时肉色不发灰
       aomap_fragment: '#include <aomap_fragment>\n' + calm('.12', '.55') + '\n{ float a=mix(.66,1.,smoothstep(.0,.8,vAx.x)), g=max(cNail,cEye*.6); vec3 t=vec3(a,mix(a*a,a,.75),mix(a*a,a,.80)); reflectedLight.indirectDiffuse*=t*vec3(1.36,1.25,1.27); reflectedLight.directDiffuse*=t; reflectedLight.directSpecular=min(reflectedLight.directSpecular*mix(' + (real ? '.75' : '.22') + ',1.,g)*a,vec3(mix(' + (real ? '1.1' : '.35') + ',6.,g))); reflectedLight.indirectSpecular*=mix(.45,1.,g)*a; }' }); };
@@ -93,10 +94,9 @@ export function hairMaterial(tex: THREE.Texture, low = false, real = false) {
       map_fragment: `vec4 cH=texture2D(tHair,vHu); { float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFrame*5.588,vec2(.06711056,.00583715)))); if(cH.a<${low ? '.5' : 'mix(.5,mix(.12,.88,ign),step(uPass,.5)*smoothstep(.25,.6,vAx.w))'}) discard; }`, // 外层按覆盖率抖动着丢，交给抗锯齿抹平；内层和倒影里硬切
       color_fragment: /* glsl */`
       { float t=vAx.y, r=(vAx.z-.5)*2., k=cH.g-.5; vec3 root=vec3(.400,.150,.195), mid=vec3(.640,.300,.365), tip=vec3(.760,.430,.490); // 樱花粉：发根深一点，往梢变浅
-        vec3 c=mix(root,mid,smoothstep(.0,.22,t)); c=mix(c,tip,smoothstep(.35,1.,t+k*.25)); c*=(1.+.09*r)*(.72+.52*cH.r); c=mix(c,c*vec3(1.02,.93,.96),smoothstep(.2,.8,vAx.z)); diffuseColor.rgb=c; }`,
+        vec3 c=mix(root,mid,smoothstep(.0,.22,t)); c=mix(c,tip,smoothstep(.35,1.,t+k*.25)); c*=(1.+${real ? '.17' : '.09'}*r)*${real ? '(.50+.92*cH.r)*mix(.74,1.,smoothstep(.45,.95,vAx.x))' : '(.72+.52*cH.r)'}; c=mix(c,c*vec3(1.02,.93,.96),smoothstep(.2,.8,vAx.z)); diffuseColor.rgb=c; }`,
       normal_fragment_maps: 'normal=normalize(vNormal); { vec3 n=transformNormalByInverseViewMatrix(normal,viewMatrix), t=normalize(vHt); float j=(cH.g-.5)*.16; cT1=normalize(t+n*(j-.07)); cT2=normalize(t+n*(j+.10)); }',
       lights_physical_fragment: '#include <lights_physical_fragment>\n material.specularColorBlended=mix(vec3(.045),diffuseColor.rgb*.16,.6);',
-      aomap_fragment: shade('mix(.50,1.,vAx.x)*(.75+.25*cH.b)', '.35') + `\nreflectedLight.indirectSpecular*=${real ? '.5' : '.35'}; reflectedLight.directSpecular*=${real ? '1.1' : '.6'};` });
-    s.fragmentShader = s.fragmentShader.replace('#include <tonemapping_fragment>', 'if(uPass<.5&&uHairV>.02) gl_FragColor.a=2.+.25*uHairV; /* 头发动得快：让抗锯齿少信历史，不拖影 */\n#include <tonemapping_fragment>'); };
+      aomap_fragment: shade('mix(.50,1.,vAx.x)*(.75+.25*cH.b)', '.35') + `\nreflectedLight.indirectSpecular*=${real ? '.5' : '.35'}; reflectedLight.directSpecular*=${real ? '1.1' : '.6'};` }); };
   return mark(m, 'gal-hair' + +low + +real);
 }

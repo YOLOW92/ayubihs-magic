@@ -148,6 +148,7 @@ def load(name):
     if 'grid' in p: d['quad'] = quad; d['quv'] = vt[z['ft'].astype(int)]
     if p.get('main'): cc = sp.csgraph.connected_components(sp.coo_matrix((np.ones(2 * len(s)), (np.r_[s[:, 0], s[:, 0]], np.r_[s[:, 1], s[:, 2]])), shape=(len(v),) * 2), directed=False)[1][s[:, 0]]; a = np.bincount(cc, np.linalg.norm(np.cross(v[s[:, 1]] - v[s[:, 0]], v[s[:, 2]] - v[s[:, 0]]), axis=1)); k = cc == a.argmax(); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
     if 'trim' in p: k = (v[s][..., 1] < p['trim'][1]).any(1) & (v[s][..., 1] > p['trim'][0]).any(1); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
+    if p.get('under') and X.HEAD == 'selunae': bot = float(np.load(ROOT + 'stage/head/hd_meta.npz')['bottom']) - SOLE_; q = v[s]; k = ~((q[..., 1].min(1) > bot + .014) & (np.abs(q[..., 0]).max(1) < .10)); say('    脖子底下去掉的皮肤', int((~k).sum()), '头的脖子下沿 %.3f' % bot); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
     d['n'] = vnormals(v, s); return d
 def outward(d):
     """面朝外：和最近的身体点的朝外方向比；整件一起翻"""
@@ -224,10 +225,10 @@ def weights(d):
 def charts(d):
     """逐角贴图坐标 → 米；分出一片片（岛）。输出 楔：点号 wv、米坐标 wq、片号 wc，逐角楔号 F"""
     p, v, t, uv = d['p'], d['v'], d['t'], d['uv']; e1, e2 = v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]; d1, d2 = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; g = np.abs(den) > 1e-12; r = 1 / np.where(g, den, 1); du = np.linalg.norm((e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * r[:, None], axis=1)[g]; dv = np.linalg.norm((e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * r[:, None], axis=1)[g]
-    mu = np.array([np.median(du), np.median(dv)]); mu = np.array([p['per']] * 2) if 'per' in p else mu; mu = np.array([1., 1.]) if p.get('uv') == 'sph' else mu; q = uv * mu; d['mu'] = mu; sec = np.zeros(len(t), int)
+    mu = np.array([np.median(du), np.median(dv)]); mu = np.array([p['per']] * 2) if 'per' in p else mu; mu = np.array([1., 1.]) if p.get('uv') == 'sph' else np.array(p['share']) if 'share' in p else mu; q = uv * mu; d['mu'] = mu; sec = np.zeros(len(t), int)
     if 'split' in p: u = q[..., 0].mean(1); a, b = q[..., 0].min(), q[..., 0].max(); sec = np.minimum(((u - a) / (b - a) * p['split']).astype(int), p['split'] - 1)
     key = np.stack([t.ravel(), np.round(q[..., 0].ravel() / 2e-5), np.round(q[..., 1].ravel() / 2e-5), np.repeat(sec, 3)], 1).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); FW = inv.ravel().reshape(-1, 3); wv = t.ravel()[i]; wq = q.reshape(-1, 2)[i]; wu = uv.reshape(-1, 2)[i]
-    G = sp.coo_matrix((np.ones(len(FW) * 2), (np.r_[FW[:, 0], FW[:, 0]], np.r_[FW[:, 1], FW[:, 2]])), shape=(len(wv),) * 2); wc = sp.csgraph.connected_components(G, directed=False)[1]; wc = wc * 0 if p.get('part') == 1 else wc; d.update(F=FW, wv=wv, wq=wq, wu=wu, wc=wc); return d
+    G = sp.coo_matrix((np.ones(len(FW) * 2), (np.r_[FW[:, 0], FW[:, 0]], np.r_[FW[:, 1], FW[:, 2]])), shape=(len(wv),) * 2); wc = sp.csgraph.connected_components(G, directed=False)[1]; wc = wc * 0 if p.get('part') == 1 or 'share' in p else wc; d.update(F=FW, wv=wv, wq=wq, wu=wu, wc=wc); return d
 def reduce_(d):
     p = d['p']
     if 'grid' in p:      # 规整网格：按行抽
@@ -353,26 +354,27 @@ def hair_part():
 
 def strand_part():
     """头发片（v f uv len isl）→ 减面、控制点、权重。一片头发整条归同一列位置，不会左右撕开；行按高度分"""
-    p = X.PARTS['hair']; dd = dirof(p); z = np.load(dd + p['npz']); v, f, uv, ln, isl = z['v'] - [0, SOLE_, 0], z['f'].astype(int), z['uv'], z['len'], z['isl']; ui, sid = np.unique(isl, return_inverse=True); sid = sid.ravel(); ns = len(ui); H, Nk = P0[AI['head']], P0[AI['neck']]; YR = np.array([H[1] - .050, H[1] - .200, 0.])
+    p = X.PARTS['hair']; dd = dirof(p); z = np.load(dd + p['npz']); v, f, uv, ln, isl = z['v'] - [0, SOLE_, 0], z['f'].astype(int), z['uv'], z['len'], z['isl']; ui, sid = np.unique(isl, return_inverse=True); sid = sid.ravel(); ns = len(ui); H, Nk = P0[AI['head']], P0[AI['neck']]; bob = np.median(np.minimum.reduceat(v[np.argsort(sid, kind='stable'), 1], np.searchsorted(np.sort(sid), np.arange(ns)))) > H[1] - .25; YR = np.array([H[1] - .010, H[1] - .075, 0.]) if bob else np.array([H[1] - .050, H[1] - .200, 0.])
     # 减面：几十片一组并行
     lens = np.bincount(sid[f[:, 0]], minlength=ns); g = np.minimum((np.cumsum(lens) * 12 // lens.sum()), 11); keep = p['tri'] / len(f); jobs = [(v, f[g[sid[f[:, 0]]] == q], keep) for q in range(12)]
     if keep < .98:
         with ProcessPoolExecutor(6) as ex: f = np.vstack(list(ex.map(strand_cut, jobs)))
-    ax_z = lambda y: np.interp(y, [Nk[1] - .10, Nk[1], H[1]], [Nk[2] - .015, Nk[2] - .005, H[2] + .015]); th = np.arctan2(np.abs(v[:, 0]), -(v[:, 2] - ax_z(v[:, 1]))); tip = np.full(ns, 9.); np.minimum.at(tip, sid, v[:, 1]); long = tip < YR[1] + .03; YR[2] = np.percentile(tip[long], 40) + .015
+    ax_z = lambda y: np.interp(y, [Nk[1] - .10, Nk[1], H[1]], [Nk[2] - .015, Nk[2] - .005, H[2] + .015]); th = np.arctan2(np.abs(v[:, 0]), -(v[:, 2] - ax_z(v[:, 1]))); tip = np.full(ns, 9.); np.minimum.at(tip, sid, v[:, 1]); long = tip < YR[1] + (0 if bob else .03); YR[2] = np.percentile(tip[long], 14) if bob else np.percentile(tip[long], 40) + .015; say('短发' if bob else '长发', '行高', YR.round(3))
     def at(y):      # 每片在高度 y 附近的中心
         w = np.exp(-((v[:, 1] - y) / .018) ** 2) + 1e-9; o = np.zeros((ns, 3)); [np.add.at(o[:, k], sid, v[:, k] * w) for k in range(3)]; s = np.bincount(sid, w, ns); return o / s[:, None], s > .5
-    PT = [at(y) for y in YR]; mid = PT[1][0]; a0 = np.arctan2(np.abs(mid[:, 0]), -(mid[:, 2] - ax_z(YR[1]))); L = mid[:, 0] >= 0; KN = np.array([0, .30, .60, .92, 1.25, 1.62, 2.10, 2.45, 2.80]); col = np.interp(a0, KN, np.arange(NC)); gap = (col > 5) & (col < 6); col[gap] = np.round(col[gap]); N = np.zeros((2, NC, 3, 3))
+    PT = [at(y) for y in YR]; mid = PT[1][0]; a0 = np.arctan2(np.abs(mid[:, 0]), -(mid[:, 2] - ax_z(YR[1]))); L = mid[:, 0] >= 0; KN = np.array([0, .30, .60, .92, 1.25, 1.62, 2.10, 2.45, 2.80]); col = np.interp(a0, KN, np.arange(NC)); gap = (col > 5) & (col < 6) & (not bob); col[gap] = np.round(col[gap]); N = np.zeros((2, NC, 3, 3))
     for s_ in range(2):
         for c in range(NC):
             for r in range(3):
-                P, ok = PT[r]; m = long & ok & ((L == (s_ == 0)) | (c == 0)); m = m if m.any() else long; Q = P[m] * ([0, 1, 1] if c == 0 else [1, 1, 1]); w = np.exp(-((col[m] - c) / .55) ** 2) * np.where((col[m] < 5.5) == (c < 5.5), 1, 1e-4) + 1e-12; N[s_, c, r] = (Q * w[:, None]).sum(0) / w.sum(); N[s_, c, r, 1] = YR[r]
-    w = np.zeros((len(v), NW)); w[:, AI['head']] = 1; r = np.interp(-v[:, 1], -YR, [0, 1, 2]); k = sm((YR[0] + .045 - v[:, 1]) / .045) * (long[sid] | (tip[sid] < YR[0] - .02)); w[:, AI['head']] = 1 - k; bilinear(w, col[sid], r, L[sid], k, 3)
-    fr = (tip[sid] > YR[0]) & (v[:, 2] > H[2] + .03); hk = np.where(fr, np.clip((ln - .25) / .75, 0, 1) ** 1.4, 0) * w[:, AI['head']]; w[:, AI['hood']] = hk; w[:, AI['head']] -= hk
+                P, ok = PT[r]; m = long & ok & ((L == (s_ == 0)) | (c == 0)); m = m if m.any() else long; Q = P[m] * ([0, 1, 1] if c == 0 else [1, 1, 1]); w = np.exp(-((col[m] - c) / .55) ** 2) * np.where(((col[m] < 5.5) == (c < 5.5)) | bob, 1, 1e-4) + 1e-12; N[s_, c, r] = (Q * w[:, None]).sum(0) / w.sum(); N[s_, c, r, 1] = YR[r]
+    w = np.zeros((len(v), NW)); w[:, AI['head']] = 1; r = np.interp(-v[:, 1], -YR, [0, 1, 2]); zc_ = np.bincount(sid, v[:, 2], ns) / np.bincount(sid, minlength=ns); bang = (tip > YR[1] + .02) & (zc_ > H[2] + .055) if bob else tip > YR[0]; k = sm((YR[0] + .045 - v[:, 1]) / .045) * (long[sid] | (tip[sid] < YR[0] - .02)) * ~(bang[sid] & bob); w[:, AI['head']] = 1 - k; bilinear(w, col[sid], r, L[sid], k, 3)
+    fr = bang[sid] & (v[:, 2] > H[2] + .03); hk = np.where(fr, np.clip((ln - .25) / .75, 0, 1) ** 1.4, 0) * w[:, AI['head']]; w[:, AI['hood']] = hk; w[:, AI['head']] -= hk
     # 整团外形的法线、遮蔽、内外层
     yc = np.maximum(v[:, 1] - H[1] - .06, 0); n = norm(np.stack([v[:, 0], yc * 1.0 + .012, v[:, 2] - ax_z(v[:, 1])], 1)); cn = np.zeros((ns, 3)); [np.add.at(cn[:, q], sid, v[:, q] / np.bincount(sid, minlength=ns)[sid]) for q in range(3)]; rad = np.linalg.norm((v - np.stack([0 * yc, np.minimum(v[:, 1], H[1] + .06), ax_z(v[:, 1])], 1)), axis=1); bins = (np.digitize(th, np.linspace(0, np.pi, 9)) * 40 + np.clip(((v[:, 1] - 1.0) / .02).astype(int), 0, 39)) * 2 + (v[:, 0] > 0); order = np.argsort(rad); rk = np.zeros(len(v)); 
     for b in np.unique(bins): m = order[bins[order] == b]; rk[m] = np.linspace(0, 1, len(m)) if len(m) > 1 else 1
     lay = np.bincount(sid, rk, ns) / np.bincount(sid, minlength=ns); ao = np.clip(.42 + .62 * rk, 0, 1) * np.clip(aof(v + n * .004, n) * .5 + .5, 0, 1)
     if p.get('solid'): n = norm(n * .55 + z['n'] * .45)
+    if p.get('card'): q = z['n'] * np.where((z['n'] * n).sum(1) < 0, -1, 1)[:, None]; n = norm(n * (1 - p['card']) + q * p['card'])
     e1, e2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; Bt = -(e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * np.sign(den)[:, None]; tg = np.zeros_like(v); [np.add.at(tg, f[:, q], Bt) for q in range(3)]; tg = norm(tg)
     v, N = settle(v, w, N, sid)
     out = lay[sid[f[:, 0]]] > np.quantile(lay[sid[f[:, 0]]], .62); f = np.vstack([f[~out], f[out]]); u = np.unique(f); re = -np.ones(len(v), int); re[u] = np.arange(len(u)); shutil.copy(dd + p['tex'], OUT + 'h.png'); Image.open(OUT + 'h.png').save(OUT + 'gal_hair.webp', quality=88, method=6, exact=True); os.remove(OUT + 'h.png')
@@ -409,12 +411,16 @@ if __name__ == '__main__':
         else:
             C, SN, full = np.zeros((res, res, 3), np.float32), np.zeros((res, res, 3), np.float32), np.zeros((res, res), bool); SN[:] = (0, 0, 1); C[:] = (.8, .56, .46); ALF = np.ones((res, res), np.float32)
             for d in D:
-                p = d['p']; wv = d['wv']; col = np.asarray(d['vcol'], float) if d['vcol'] is not None else np.tile(np.array(p.get('color', (.8, .56, .46)), float), (len(d['v']), 1)); H, a = draw(d['wuv'], d['F'], np.hstack([d['nh'][wv], col[wv], d['wu']]), res); L, b = draw(d['wuv'], d['L'], np.hstack([d['nl'][wv], d['tl']]), res); m = a & b; h, l = H[m], L[m]; N = norm(l[:, :3]); T = l[:, 3:6]; T = norm(T - N * (N * T).sum(1, keepdims=True)); Bn = np.cross(N, T) * np.sign(l[:, 6:7]); n = N if p.get('part') == 1 else norm(h[:, :3]); SN[m] = np.stack([(n * T).sum(1) * .5 + .5, (n * Bn).sum(1) * .5 + .5, np.full(len(n), p['rough'])], 1); C[m] = h[:, 3:6]; full |= m
+                p = d['p']; wv = d['wv']; col = np.asarray(d['vcol'], float) if d['vcol'] is not None else np.tile(np.array(p.get('color', (.8, .56, .46)), float), (len(d['v']), 1)); H, a = draw(d['wuv'], d['F'], np.hstack([d['nh'][wv], col[wv], d['wu']]), res); L, b = draw(d['wuv'], d['L'], np.hstack([d['nl'][wv], d['tl']]), res); m = a & b; h, l = H[m], L[m]; N = norm(l[:, :3]); T = l[:, 3:6]; T = norm(T - N * (N * T).sum(1, keepdims=True)); Bn = np.cross(N, T) * np.sign(l[:, 6:7]); n = N if p.get('part') == 1 else norm(h[:, :3]); rr = np.full(len(n), float(p['rough'])); rd = lambda k: np.asarray(Image.open(dirof(p) + p[k]), np.float32) / 255
+                if 'nmap' in p: Q, _ = draw(d['wuv'], d['F'], tangents(d['v'][wv], d['nh'][wv], d['wu'], d['F']), res); Q = Q[m]; t1 = norm(Q[:, :3] - n * (n * Q[:, :3]).sum(1, keepdims=True)); t2 = np.cross(n, t1) * np.sign(Q[:, 3:4]); x_ = texel(rd('nmap'), h[:, 6:8]) * 2 - 1; n = norm(n * np.maximum(x_[:, 2:3], .3) + (t1 * x_[:, :1] + t2 * x_[:, 1:2]) * .8)
+                if 'rmap' in p: x_ = texel(rd('rmap'), h[:, 6:8]); rr = np.clip(p['rough'] + (x_ - np.median(x_)) * .8, .25, .8)
+                SN[m] = np.stack([(n * T).sum(1) * .5 + .5, (n * Bn).sum(1) * .5 + .5, rr], 1); C[m] = h[:, 3:6]; full |= m
                 if p.get('tex'):
-                    im = np.asarray(Image.open(dirof(p) + p['tex']).convert('RGBA'), np.float32) / 255; al = im[..., 3]; im = unsrgb(im[..., :3]); im = dilate(im, al > .3, 40) if p.get('alpha') else im; C[m] = texel(im, h[:, 6:8])
+                    im = np.asarray(Image.open(dirof(p) + p['tex']).convert('RGBA'), np.float32) / 255; al = im[..., 3]; im = unsrgb(im[..., :3]); im = dilate(im, al > .3, 40) if p.get('alpha') else im; C[m] = texel(im, h[:, 6:8]) * p.get('mul', 1.)
                     if p.get('alpha'): ALF[a] = 0; ALF[m] = texel(al, h[:, 6:8])
             tone = [d for d in D if d['p'].get('tone')]
-            if tone:      # 身体别处的肤色调到和脸的脖子一样
+            if tone and X.HEAD == 'selunae': T_ = np.load(ROOT + 'stage/head/hd_meta.npz')['tone']; d2 = by['legs']; H, a = draw(d2['wuv'], d2['F'], np.ones((len(d2['wv']), 1)), res); C[a] = T_ * np.clip(C[a] / np.median(C[a], 0), .5, 1.6) ** .55; say('肤色', T_.round(3))
+            elif tone:      # 身体别处的肤色调到和脸的脖子一样
                 d = tone[0]; yv = d['v'][d['wv']]; q = d['wuv'][(yv[:, 1] < np.quantile(yv[:, 1], .30)) & (yv[:, 1] > np.quantile(yv[:, 1], .05)) & (d['n'][d['wv'], 2] > .3)] if X.HEAD == 'shino' else d['wuv'][(d['gw'][d['wv']][:, IDX['neck']] > .3) & (yv[:, 2] > P0[IDX['neck'], 2] + .02)]; at_ = lambda q: np.median(C[np.clip((q[:, 1] * res).astype(int), 0, res - 1), np.clip((q[:, 0] * res).astype(int), 0, res - 1)], 0); T_ = at_(q); 
                 for d2 in (x for x in D if x['name'] in ('legs', 'neck')): m0 = at_(d2['wuv']); H, a = draw(d2['wuv'], d2['F'], np.ones((len(d2['wv']), 1)), res); C[a] = T_ * np.clip(C[a] / m0, .5, 1.6) ** (.45 if X.HEAD == 'shino' else 1.)      # 动漫脸：身上的深浅只留一半，平涂
                 say('肤色', T_.round(3))

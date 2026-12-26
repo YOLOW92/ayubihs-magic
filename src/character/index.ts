@@ -72,7 +72,7 @@ export function create(ctx: Ctx): P2 {
     const dx = pos.x - x0, dz = pos.z - z0, d = Math.hypot(dx, dz), own = Math.hypot(vel.x, vel.z) * dt + .002, k = d > own ? own / d : 1, ex = dx * (1 - k) / dt, ez = dz * (1 - k) / dt, m = Math.hypot(ex, ez), c = m > 2.6 ? 2.6 / m : 1, a = 1 - Math.exp(-14 * dt); nx += (ex * c - nx) * a; nz += (ez * c - nz) * a;
     if (!back && m < .05 && Math.hypot(nx, nz) < .05) { ease = nx = nz = 0; return; } pos.x = x0 + dx * k + nx * dt; pos.z = z0 + dz * k + nz * dt; const v = Math.abs(vel.y); pos.y = clamp(pos.y, y0 - Math.max(5, v + 1) * dt, y0 + Math.max(3, v + 1) * dt);
   }
-  const step1 = (x: number, z: number, g: number) => { if (!ctx.time.rewinding && !muted) ctx.audio?.play('step_wet', { pos: [x, pos.y + .05, z], gain: g, rate: .94 + .12 * Math.abs(noise1(clock * 3, 5)) }); };
+  const step1 = (x: number, z: number, g: number) => { if (!ctx.time.rewinding && !muted) ctx.audio?.play('step_wet', { pos: [x, pos.y + .05, z], gain: rig.gal ? g * .85 : g, rate: (rig.gal ? 1.08 : .94) + .12 * Math.abs(noise1(clock * 3, 5)) }); };
   const splash = (k: number) => { if (!ctx.time.rewinding && !muted) ctx.fx?.spawn('waterSplash', { pos: [pos.x, pos.y + .03, pos.z], radius: .9 * k + .3, intensity: .5 * k, duration: .8, seed: (clock * 997) % 1000 | 0 }); };
   // ---------------------------------------------------------------- 动作
   const SP = ['spine1', 'spine2', 'chest'], SK = [.3, .33, .37], NK = ['neck', 'head'];
