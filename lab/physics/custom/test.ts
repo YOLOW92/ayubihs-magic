@@ -159,8 +159,9 @@ type Shot = '球' | '小球' | '盒子' | '圆凸包' | '扁凸包';
 /** 每秒 60 米打一面 10 厘米厚的墙，最斜偏 29 度，乱转着，数穿过去几个。彼此不碰，只碰墙。凸包先做好 60 种轮着用：每发都新做，做满 768 种以后全变成盒子，量的就不是凸包了 */
 function pierce(kind: Shot, total: number) {
   const r = new Rnd(11), N = 45, per = N * N, speed = 60; let through = 0, shots = 0;
-  const flat = (n: number) => { const p = blob(r, n, 1), s = [r.in(0.15, 0.5), r.in(0.04, 0.15), r.in(0.1, 0.4)]; for (let i = 0; i < p.length; i++) p[i] *= s[i % 3]; return p; };
-  const hulls = kind === '圆凸包' ? Array.from({ length: 60 }, () => blob(r, 8 + r.int(9), r.in(0.1, 0.4))) : kind === '扁凸包' ? Array.from({ length: 60 }, () => flat(8 + r.int(9))) : [];
+  /** 把点挪到重心在原点：随机撒的点常把原点（质心）甩在凸包外头，那种东西现实里没有，也拦不住 */ const mid = (p: Float32Array) => { for (let k = 0; k < 3; k++) { let m = 0; for (let i = k; i < p.length; i += 3) m += p[i] * 3 / p.length; for (let i = k; i < p.length; i += 3) p[i] -= m; } return p; };
+  const flat = (n: number) => { const p = blob(r, n, 1), s = [r.in(0.15, 0.5), r.in(0.04, 0.15), r.in(0.1, 0.4)]; for (let i = 0; i < p.length; i++) p[i] *= s[i % 3]; return mid(p); };
+  const hulls = kind === '圆凸包' ? Array.from({ length: 60 }, () => mid(blob(r, 8 + r.int(9), r.in(0.1, 0.4)))) : kind === '扁凸包' ? Array.from({ length: 60 }, () => flat(8 + r.int(9))) : [];
   while (shots < total) {
     const L = single(), all: Body[] = []; L.wall([60, 60, 0.05], [0, 62, 0], 0.6, ID, 0x0002_0001);
     for (let i = 0; i < per && shots < total; i++, shots++) {
@@ -205,8 +206,6 @@ const KNOWN: Record<string, Known> = {
   '摞：18 个一米方块': { at: '9.8 秒倒', max: 11 }, '摞：20 个一米方块': { at: '8.5 秒倒', max: 12 },
   '重压轻：100 倍': { at: '陷 3.49 厘米', max: 3.7 }, '重压轻：300 倍': { at: '陷 10.4 厘米', max: 11 },
   '空中自转 10 秒：每秒 15 到 30 弧度': { at: '动能多 34%，方向偏 7.2 度', max: 37 },
-  '打墙：球，半径 10 到 30 厘米': { at: '12000 发穿 1', max: 3 }, '打墙：小球，半径 5 到 10 厘米': { at: '12000 发穿 1330', max: 1450 },
-  '打墙：盒子，半边长 3 到 40 厘米': { at: '24000 发穿 2', max: 5 }, '打墙：圆凸包，半径 10 到 40 厘米': { at: '12000 发穿 107', max: 130 }, '打墙：扁凸包，半厚 4 到 15 厘米': { at: '12000 发穿 569', max: 630 },
 };
 const cases: Case[] = [
   { name: '线程：单线程版走两遍', want: '逐位相同', run: () => { const a = reference(), b = churn(single(), ...CHURN), k = firstDiff(a, b); return { ok: k < 0, bad: k < 0 ? 0 : 1, text: k < 0 ? `${a.length} 步，${CHURN[1]} 件边走边增删，单线程连测试自己的开销每步 ${num(stepMs)} 毫秒` : `第 ${k} 步开始不同` }; } },
