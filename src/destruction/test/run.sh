@@ -9,4 +9,4 @@ set -e; cd "$(dirname "$0")/../../.."; n=$1; shift
 npx rolldown ./src/destruction/test/$n.ts -o .run/destr/$n.mjs --platform node 2>&1 | grep -iE 'error|cannot|unresolved' || true
 mkdir -p .run/destr; tools/gpu.sh ssh ${ON:-sim} "mkdir -p /content/destr/city"; [ $n = assets ] && rsync -e "ssh -F .run/ssh_config" -a --include="*.json" --exclude="*" public/assets/city/ ${ON:-sim}:/content/destr/city/; tools/gpu.sh push ${ON:-sim} .run/destr/$n.mjs /content/destr/$n.mjs; for w in mt st; do tools/gpu.sh push ${ON:-sim} src/destruction/engine/$w.wasm /content/destr/$w.wasm; done; [ "${ON:-sim}" = bench ] && N=/tools/node/bin/node || N=/content/destr/node
 [ -n "$A" ] && tools/gpu.sh push ${ON:-sim} public/assets/city/$A.json /content/destr/$A.json
-tools/gpu.sh ssh ${ON:-sim} "cd /content/destr && A=$A WASM=. $ENVS timeout ${T:-120} $N $NODEFLAGS $n.mjs $*"
+tools/gpu.sh ssh ${ON:-sim} "cd /content/destr && A=$A WASM=. PHYS=${PHYS:-new} $ENVS timeout ${T:-120} $N $NODEFLAGS $n.mjs $*"

@@ -5,7 +5,7 @@
 #include "simd.h"
 typedef void (*Fn)(int block, int tid);
 struct alignas(64) Line { u64 v; char pad[56]; };
-static Line gWord, gDone, gSleep, gSeq, gLive, gPark; static Fn gJob; static int gT = 1, gMax = 1, gBase = 1; static u32 gStage;
+static Line gWord, gDone, gSleep, gSeq, gLive, gPark, gWait; static Fn gJob; static int gT = 1, gMax = 1, gBase = 1; static u32 gStage;
 #define LD(x) __atomic_load_n(&(x).v, __ATOMIC_SEQ_CST)
 #define ST(x, y) __atomic_store_n(&(x).v, (u64)(y), __ATOMIC_SEQ_CST)
 #define ADD(x, y) __atomic_fetch_add(&(x).v, (u64)(y), __ATOMIC_SEQ_CST)
@@ -19,9 +19,10 @@ static void run(Fn f, int n) {
   if (n <= 0) return; if (gT == 1 || n == 1) { for (int i = 0; i < n; i++) f(i, 0); return; }
   gJob = f; ST(gDone, 0); gStage++; ST(gWord, (u64)gStage << 40 | (u64)n << 20); wakeAll();
   u32 mine = 0; for (;;) { u32 i = wi(ADD(gWord, 1)); if (i >= (u32)n) break; f(i, 0); mine++; } if (mine) ADD(gDone, mine);
-  for (int k = 0; LD(gDone) != (u64)n;) if (++k > 20000) { k = 0; // 帮手被系统换下去了（核不够、别的程序在抢）：让出一小会儿，好让它把手里那块做完
+  for (int k = 0; LD(gDone) != (u64)n;) if (++k > 20000) { k = 0; // 帮手被系统换下去了（核不够、别的程序在抢）：睡下让出核，它报完数就来叫醒
 #if defined(__wasm__) && defined(THREADS)
-    __builtin_wasm_memory_atomic_wait32((int*)&gSleep.pad, 0, 50000);
+    // 不能靠“睡 50 微秒”：Windows 的定时睡眠一格 15.6 毫秒，一睡就是一帧（真 Windows 上量过）；叫醒只要 0.02 毫秒。先举牌再看一眼数，和帮手的“先报数再看牌”对上，不会漏叫。4 毫秒只是保险
+    ST(gWait, 1); const u64 d = LD(gDone); if (d != (u64)n) __builtin_wasm_memory_atomic_wait32((int*)&gDone.v, (int)(u32)d, 4000000); ST(gWait, 0);
 #endif
   }
 }
@@ -29,7 +30,7 @@ static void run(Fn f, int n) {
 extern "C" __attribute__((export_name("helper"))) void helper(int tid) {
   int spin = 0; for (;;) {
     if (tid >= __atomic_load_n(&gT, __ATOMIC_RELAXED) && LD(gLive) != 2) { const u32 q = (u32)LD(gPark); if (tid >= __atomic_load_n(&gT, __ATOMIC_SEQ_CST)) __builtin_wasm_memory_atomic_wait32((int*)&gPark.v, (int)q, -1); continue; } // 这会儿用不着这么多人
-    u64 w = LD(gWord); if (wi(w) < wn(w)) { w = ADD(gWord, 1); if (wi(w) < wn(w)) { const Fn f = gJob; u32 mine = 0; const u32 n = wn(w); do { f(wi(w), tid); mine++; w = LD(gWord); if (wi(w) >= n) break; w = ADD(gWord, 1); } while (wi(w) < n); ADD(gDone, mine); } spin = 0; continue; }
+    u64 w = LD(gWord); if (wi(w) < wn(w)) { w = ADD(gWord, 1); if (wi(w) < wn(w)) { const Fn f = gJob; u32 mine = 0; const u32 n = wn(w); do { f(wi(w), tid); mine++; w = LD(gWord); if (wi(w) >= n) break; w = ADD(gWord, 1); } while (wi(w) < n); ADD(gDone, mine); if (LD(gWait)) __builtin_wasm_memory_atomic_notify((int*)&gDone.v, 1); } spin = 0; continue; }
     if (++spin < (LD(gLive) ? 200000 : 2000)) continue;
     if (LD(gLive) == 2) return; u32 q = (u32)LD(gSeq); ADD(gSleep, 1); w = LD(gWord); if (wi(w) >= wn(w)) __builtin_wasm_memory_atomic_wait32((int*)&gSeq.v, (int)q, -1); ADD(gSleep, -1); spin = 0; if (LD(gLive) == 2) return;
   }
