@@ -286,7 +286,7 @@ class Proto:
         s.name, s.kind, s.mat, s.tough, s.collider, s.nchunk, s.bars, s.mass, s.bar_r, s.amp, s.cells = name, kind, mat, tough, collider, chunks, list(bars), mass, bar_r, amp, cells
         s.brk = brk or ('vor' if mat in ('concrete', 'tile', 'brick', 'soil', 'wood', 'plastic') else 'bend'); s.bend = bend; s.cap = cap if cap is not None else {'wood': WOOD, 'plastic': PLASTIC, 'steel': PAINT, 'car': PAINT, 'fabric': FABRIC, 'soil': SOIL}.get(mat, BROKEN); s.groups = groups  # groups：每块由哪些零件组成（桌子一块、椅子一块），不切
         if brk is None and mat not in ('concrete', 'tile', 'brick', 'soil') and chunks == 0 and mat in BREAK: s.nchunk = BREAK[mat]
-        s.comps = []
+        s.comps = []; s.c = np.zeros(3); s.solid = None  # 主角碰撞用的小盒子 [(x0, x1, y0, y1, z0, z1)…]，不给就用整件的外框。有门洞的墙、楼梯才要
         def flat(c):
             if isinstance(c, Comp): c.f and s.comps.append(c)
             elif c is not None:
@@ -666,6 +666,7 @@ class Asset:
             g.mesh(p.name, p.faces()); tot = sum(c['vol'] for c in p.chunks) or 1; ch = []
             for i, c in enumerate(p.chunks): nm = f'{p.name}_c{i}'; g.mesh(nm, c['faces']); ch.append(dict(mesh=nm, pos=r4(c['pos']), half=r4(c['half']), mass=round(p.m * c['vol'] / tot, 3)))
             J['protos'][p.name] = dict(mesh=p.name, kind=p.kind, mat=p.mat, half=r4(p.half), mass=round(p.m, 3), toughness=p.tough, collider=p.collider, chunks=ch)
+            if p.solid: J['protos'][p.name]['solid'] = [r4([*((lo + hi) / 2 - p.c), *(hi - lo) / 2]) for lo, hi in (np.array(b, float).reshape(3, 2).T for b in p.solid)]
             if getattr(p, 'low', None): g.mesh(p.name + '_l', p.low); J['protos'][p.name]['lod'] = p.name + '_l'
         lo, hi = np.full(3, 1e9), np.full(3, -1e9)
         for q in s.pieces:

@@ -200,6 +200,8 @@ export interface BuildingAsset {
     chunks: { mesh: string; pos: V3; half: V3; mass: number }[];
     /** 远处用的低面数网格名（可选，约原来的 15%），层号、颜色、包围盒和 mesh 一致，25 米外换上去看不出来 */
     lod?: string;
+    /** 主角、镜头、准星用的小盒子（可选，中心和半尺寸各三个数）：有门洞的墙拆成门垛门楣，楼梯一级一个。没有就用 half 那个外框；物理线程不看这个 */
+    solid?: number[][];
   }>;
   pieces: { p: string; t: V3; q?: Q4; floor: number; anchored?: boolean }[];
   /** 连接：[构件a, 构件b, 强度]。塌落由它和 anchored 决定 */

@@ -96,6 +96,12 @@ for f in range(n):
 
 # ================= 井筒：剪力墙、楼梯、电梯 =================
 TW = .2; bare = lambda c, y: [setattr(q, 'lay', ROUGH) for q in c.f if q.lay == IWALL and q.A[:, 1].mean() > y]  # 吊顶以上没刷过漆
+def around(x0, x1, h, z0, z1, holes, top=2.1):
+    """主角碰撞用：带门洞的墙拆成门垛和门楣。holes [(中心, 宽)]，没有洞返回 None（用整件外框）。门框让出两厘米，好走"""
+    if not holes: return None
+    o, x = [], x0
+    for m, q in sorted(holes): o += [(x, m - q / 2 + .04, 0, h, z0, z1), (m - q / 2 + .04, m + q / 2 - .04, top, h, z0, z1)]; x = m + q / 2 - .04
+    return o + [(x, x1, 0, h, z0, z1)]
 def shear(name, w, hh, doors=(), out=IWALL, inn=CON):
     """剪力墙：x 居中，外脸 z=0，厚度向 -Z。doors [(中心, 宽, 电梯门?)]，洞高 2.1"""
     h = hh - .001; fc = {'+z': out, '-z': inn, '+x': BROKEN, '-x': BROKEN, '+y': BROKEN, '-y': BROKEN}; c = []; x = -w / 2; ex = []; k = dict(lay=CON, bev=0, faces=fc, seed=CT[1])
@@ -106,13 +112,14 @@ def shear(name, w, hh, doors=(), out=IWALL, inn=CON):
         if el: ex += [box(m + a, m + b, .01, 2.1, -.09, -.06, CAR, 0, seed=sd(2)).detail() for a, b in ((-q / 2 + .06, -.004), (.004, q / 2 - .06))]
     for q in c: bare(q.split('x', np.arange(-w / 2 + 1.2, w / 2 - .4, 1.4)), hh - .7)
     y1 = 2.2 if doors else .13; bars = [((v, y1 if any(abs(v - m) < q / 2 + .05 for m, q, _ in doors) else .1, z), (v, h - .1, z)) for z in (-TW / 2 - .02,) for v in np.linspace(-w / 2 + .15, w / 2 - .15, 6)] + [((-w / 2 + .05, y, -TW / 2), (w / 2 - .05, y, -TW / 2)) for y in np.linspace(y1, h - .15, 2 if doors else 4)]
-    A.proto(name, 'core', 'concrete', c + ex, 2.6, 'box', 6, bars, bar_r=.009, amp=.05, cells=2)
+    A.proto(name, 'core', 'concrete', c + ex, 2.6, 'box', 6, bars, bar_r=.009, amp=.05, cells=2).solid = around(-w / 2, w / 2, h, -TW, 0, [(m, q) for m, q, el in doors if not el])  # 电梯门画的是关着的，不留洞
 mx = (hx0 + hx1) / 2; hmz = (hz0 + hz1) / 2; SX0, SX1 = hx0 + TW, mx - TW / 2; SW, SD = SX1 - SX0, hz1 - hz0 - 2 * TW; lx, lz = XS[HOLE[0] + 1] - XS[HOLE[0]] - CW_, ZS[HOLE[1]] - ZS[HOLE[1] + 1] - CW_
 cx_, cz_ = (XS[HOLE[0]] + XS[HOLE[0] + 1]) / 2, (ZS[HOLE[1]] + ZS[HOLE[1] + 1]) / 2; LX = (mx + TW / 2 + hx1 - TW) / 2; LAND = 1.1
 def stairs(name, hh):
     """一层一件的双跑梯段：左边一跑上到后墙的半层平台，右边一跑折回来，接住上一层门口的踏板。原点在左前角的本层楼面"""
     w = min(1.15, (SW - .12) / 2); up = hh / 2; k = round(up / .2 - .01); run = (SD - 2 * LAND - .02) / k; L_ = k * run
-    A.proto(name, 'stair', 'steel', [[q.xf(t=(.01, 0, -LAND)) for q in flight(w, up, k, run)], [q.xf(rot('y', 180), (SW - .01, up, -LAND - L_)) for q in flight(w, up, k, run)], [q.xf(t=(.01, hh, -.01)) for q in landing(SW - .02, LAND - .01, 0, rail='', posts=0)] + [box(SW / 2 - .3, SW / 2 + .3, hh - .17, hh - .13, -.62, -.50, PLASTIC, 0, {'-y': S(None, 1., BLANK, [0, 0, .6, .12])}, seed=sd(0), hide='+y').detail()]], 1., 'box', 3, mass=380)
+    A.proto(name, 'stair', 'steel', [[q.xf(t=(.01, 0, -LAND)) for q in flight(w, up, k, run)], [q.xf(rot('y', 180), (SW - .01, up, -LAND - L_)) for q in flight(w, up, k, run)], [q.xf(t=(.01, hh, -.01)) for q in landing(SW - .02, LAND - .01, 0, rail='', posts=0)] + [box(SW / 2 - .3, SW / 2 + .3, hh - .17, hh - .13, -.62, -.50, PLASTIC, 0, {'-y': S(None, 1., BLANK, [0, 0, .6, .12])}, seed=sd(0), hide='+y').detail()]], 1., 'box', 3, mass=380).solid = \
+        [(.01 + a, .01 + a + w, y0 + up / k * (i + 1) - .1, y0 + up / k * (i + 1), *((-LAND - run * (i + 1), -LAND - run * i) if not a else (-LAND - L_ + run * i, -LAND - L_ + run * (i + 1)))) for a, y0 in ((0, 0), (SW - .02 - w, up)) for i in range(k)] + [(.01, SW - .01, hh - .13, hh, -LAND, -.01)]  # 一级一个盒子，主角踩着走
 for q, hh in (('0', H1), ('', H)):
     shear('core_d' + q, lx, hh, ((SX0 + SW / 2 - cx_, .9, 0), (LX - cx_, 1., 1))); shear('core_x' + q, lx, hh); shear('core_m' + q, SD, hh, out=ROUGH); stairs('stair' + q, hh)
     if abs(lx - lz) > .005: shear('core_z' + q, lz, hh)
@@ -141,7 +148,7 @@ def fwall(name, hh, on=(), holes=()):
         c.append(box(b, x, 2.1, hh, -.1, 0, **k).split('y', [hh - .52])); ex += [box(a, a + .06, 0, 2.1, -.115, .015, WOOD, 0, seed=sd(4)) for a in (b, x - .06)] + [box(b + .06, x - .06, 2.04, 2.1, -.115, .015, WOOD, 0, seed=sd(4))]
     for q in c: q.split('x', np.arange(-w / 2 + 1.2, w / 2 - .5, 1.4))
     for q in c: bare(q, hh - .52)
-    A.proto(name, 'wall', 'wood', c + ex + list(on), .35, 'box', 3, mass=260, cap=IWALL)
+    A.proto(name, 'wall', 'wood', c + ex + list(on), .35, 'box', 3, mass=260, cap=IWALL).solid = around(-w / 2, w / 2, hh, -.1, 0, holes)
 FW = [('f', (XS[i] + XS[i + 1]) / 2 + W / 2) for i in range(len(XS) - 1)] + ([('r', D / 2 - (ZS[i] + ZS[i + 1]) / 2) for i in range(len(ZS) - 1)] if two else []); fwall('fw0', H1 - ST_); fwall('fw', H - ST_)
 
 # ================= 窗后的假室内：谁租了哪几格 =================
@@ -297,7 +304,7 @@ def cluster():
 cl = slim(slim(cluster(), .9, ('-y',)), .3, ('-z',)); A.proto('cluster', 'prop', 'wood', cl, .5, 'box', 2, mass=160, groups=[cl[:2] + cl[4:], cl[2:4]])
 def partition(name, L_, door=True, seed=sd(1), hh=2.5):
     x = L_ * .62; c = [box(0, x - .45, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('x', [L_ * .3]).split('y', [.4, 2.]), box(x + .45, L_, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('y', [.4, 2.]), box(x - .45, x + .45, 2.1, hh, -.05, .05, IWALL, 0, seed=seed)] + [box(a, a + .07, 0, 2.1, -.065, .065, WOOD, 0, seed=sd(4)) for a in (x - .45, x + .38)] + [box(x - .45, x + .45, 2.1, 2.17, -.065, .065, WOOD, 0, seed=sd(4))] if door else [box(0, L_, 0, hh, -.05, .05, IWALL, 0, seed=seed).split('x', [L_ / 3, L_ * .66]).split('y', [.4, 2.])]
-    A.proto(name, 'wall', 'wood', c, .35, 'box', 3, mass=170, cap=IWALL)
+    A.proto(name, 'wall', 'wood', c, .35, 'box', 3, mass=170, cap=IWALL).solid = around(0, L_, hh, -.05, .05, [(x, .9)] if door else ())
 PL_ = DP - GAP - CW_ - .75; partition('part', PL_ + .35); partition('part_s', PL_ + .35, False, sd(3)); A.proto('part_w', 'wall', 'wood', [box(0, PL_ + .35, 0, 2.7, -.05, .05, IWALL, 0, {'+z': WOOD, '-z': WOOD}, seed=sd(4)).split('x', [1.4, 2.8]).split('y', [.95, 2.])], .35, 'box', 4, mass=190, cap=WOOD)
 drs = [box(-.5, .5, 0, 2.15, 0, .05, PAINT, 0, seed=sd(7)), box(-.58, -.5, 0, 2.23, 0, .08, PAINT, 0, seed=sd(5)), box(.5, .58, 0, 2.23, 0, .08, PAINT, 0, seed=sd(5)), box(-.5, .5, 2.15, 2.23, 0, .08, PAINT, 0, seed=sd(5)), box(.30, .42, 1.0, 1.03, .05, .09, CAR, 0, seed=sd(2), hide='-z'), box(-.22, .22, 2.32, 2.5, 0, .06, PLASTIC, 0, {'+z': S(None, 1., BLANK, [0, 0, .4, .2])}, seed=sd(6))]
 A.proto('door', 'prop', 'steel', drs, .5, 'box', 1, mass=48, bend=24)
