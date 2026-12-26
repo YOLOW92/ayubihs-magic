@@ -3,6 +3,8 @@ declare const process: { argv: string[]; exit(n: number): never };
 import { HIDDEN, REST } from '../defs';
 import { GONE, INTACT } from '../sim/state';
 import { floating } from './check-util';
+import { clearEvents } from '../sim/events';
+import { clearImpacts } from '../sim/impact';
 import type { Sim } from '../sim/sim';
 import { blast, cut, make, report, run } from './harness';
 
@@ -25,6 +27,6 @@ const back = (sim: Sim, to: number, speed = 3) => { while (sim.s.t > to + 1e-9) 
   const sim = await make(), s = sim.s, s0 = poses(sim); run(sim, 0.5); const base = { bodies: s.nAlive, rb: s.world.bodies.len() }; let worst = 0, mis = 0, fall = 0; const top = report(sim).top;
   for (let k = 0; k < 10; k++) { const t0 = s.t; if (k % 3 === 2) sim.push(blast({ pos: [0, 8, s.blds[0].max[2]], radius: 5, amount: 3, impulse: 16 })); else cut(sim, (_x, z, f) => f === 0 && (k % 2 ? z > 0 : true)); run(sim, 3 + (k % 3)); if (report(sim).top < top - 2) fall++; if (k % 2) { back(sim, s.t - 1); run(sim, 0.7); } back(sim, t0 - 0.02, 5); const d = diff(s0, poses(sim)); worst = Math.max(worst, d.mm); mis += d.mismatch; run(sim, 0.4); }
   ok('十次倒放后归位（毫米）', worst < 1 && mis === 0, { worst, mis, fall }); ok('十次倒放不漏刚体', s.nAlive === base.bodies && s.world.bodies.len() <= base.rb, { bodies: s.nAlive, rb: s.world.bodies.len(), base, slots: s.nb - s.freeB.length }); ok('楼照样站着', report(sim).top > top - 0.05);
-  const A = await make(), B = await make(); for (const q of [A, B]) { run(q, 0.3); cut(q, (_x, z, f) => f === 0 && z > 0); run(q, 4); } ok('同样的输入同样的结果', diff(poses(A), poses(B)).mm === 0, diff(poses(A), poses(B)));
+  const A = await make(), B = await make(); for (const q of [A, B]) { clearImpacts(); clearEvents(); /* 这两样整个模块共用，上一局剩下的会漏进来；游戏里重来会清 */ run(q, 0.3); cut(q, (_x, z, f) => f === 0 && z > 0); run(q, 4); } ok('同样的输入同样的结果', diff(poses(A), poses(B)).mm === 0, diff(poses(A), poses(B)));
 }
 console.log(bad ? `有 ${bad} 项不过` : '全部通过'); process.exit(bad ? 1 : 0);
