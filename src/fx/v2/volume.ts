@@ -79,11 +79,11 @@ export class FireVolumes implements Volumes {
     const cam = this.S.ctx.render.camera, L = this.order, f = cam.projectionMatrix.elements[5], as = cam.aspect; L.length = 0;
     for (const s of this.slots) s.mesh.visible = false;
     for (let i = 0; i < this.n; i++) { const a = this.asks[i], b = a.m.box[seek(a.m.times, a.t, false, Q)[1]], h = (b[4] - b[1]) * a.size, w = Math.max(b[3] - b[0], b[5] - b[2]) * a.size, dx = a.x - cam.position.x, dy = a.y + (b[1] + b[4]) * .5 * a.size - cam.position.y, dz = a.z - cam.position.z; a.d = Math.sqrt(dx * dx + dy * dy + dz * dz); const e = cam.matrixWorldInverse.elements, vz = -(e[2] * a.x + e[6] * (a.y + h * .5) + e[10] * a.z + e[14]), r = Math.max(w, h) * .75; if (vz < -r) continue; const near = Math.max(a.d - r * .6, .6); a.px = Math.min(1, h * f / near * .5) * Math.min(1, w * f / as / near * .5); L.push(a); }
-    L.sort((p, q) => q.px * q.opacity - p.px * p.opacity); if (L.length > MAX) L.length = MAX; let want = 0, sum = 0; const lv = this.S.ctx.quality.level, room = lv === 'high' ? 1.5 : lv === 'medium' ? 1.1 : .8; // 连着放好几发时旧烟叠满屏：总面积有数，排在后面的先变淡再不画
+    L.sort((p, q) => q.px * q.opacity - p.px * p.opacity); if (L.length > MAX) L.length = MAX; let want = 0, sum = 0; const lv = this.S.ctx.quality.level, fine = this.S.ctx.quality.ultra, room = fine ? 2.4 : lv === 'high' ? 1.5 : lv === 'medium' ? 1.1 : .8; // 连着放好几发时旧烟叠满屏：总面积有数，排在后面的先变淡再不画
     for (let i = 0; i < L.length; i++) { const a = L[i], k = clamp01((room - sum) / Math.max(a.px, 1e-3)); sum += a.px; a.opacity *= Math.min(1, k * 1.5); if (a.opacity <= .02) { L.length = i; break; } } for (const a of L) want += a.px * this.stepsFor(a) * .7; const q = this.S.fill('火球体积', want); L.sort((p, r) => r.d - p.d); this.drawn = L.length; this.steps = 0;
     for (let i = 0; i < L.length; i++) this.show(this.slots[i], L[i], i, q, L[i].d > column);
   }
-  private stepsFor(a: Ask) { return a.px > .12 ? 40 : a.px > .03 ? 32 : 24; }
+  private stepsFor(a: Ask) { const n = a.px > .12 ? 40 : a.px > .03 ? 32 : 24; return this.S.ctx.quality.ultra ? n * 1.5 : n; }
   private show(s: Slot, a: Ask, i: number, quota: number, back: boolean) {
     const m = a.m, u = s.u, T = this.tex[a.k]; seek(m.times, a.t, false, Q); const f = Q[0], g = Q[1], w = Q[2], A = m.box[f], B = m.box[g], ca = m.com[f], cb = m.com[g], n = Math.max(16, Math.round(this.stepsFor(a) * quota)); this.steps += n * a.px;
     s.mesh.visible = true; s.mesh.renderOrder = (back ? 10.5 : 11.5) + i * .01; u.t0.value = T.d[f]; u.t1.value = T.d[g]; u.tV.value = T.v[f];

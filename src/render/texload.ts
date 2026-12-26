@@ -36,7 +36,7 @@ void main(){ ivec2 bp=(ivec2(gl_FragCoord.xy)-org)*4; float x[16],y[16]; for(int
 
 export type Kind = 'bc7srgb' | 'bc7' | 'bc5' | 'bc4';
 export class Baker {
-  gl: WebGL2RenderingContext; bptc: { COMPRESSED_RGBA_BPTC_UNORM_EXT: number; COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT: number } | null; rgtc: unknown; aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null; bytes = 0;
+  gl: WebGL2RenderingContext; bptc: { COMPRESSED_RGBA_BPTC_UNORM_EXT: number; COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT: number } | null; rgtc: unknown; /** 极高画质时 2：斜着看的墙和地更清楚 */ fine = 1; aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null; bytes = 0;
   private prog = new Map<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }>(); private fbo: WebGLFramebuffer; private vao: WebGLVertexArrayObject; private rt = new Map<number, WebGLTexture>(); private buf = new Uint32Array(0);
   private two = false; /** BC7、BC5/BC4 能不能用在数组贴图上 */ private bstack = true; private stack = true; private pbo: WebGLBuffer; /** 网址加 ?cpubc 走老路（读回处理器再传），核对用 */ direct = !new URLSearchParams(location.search).has('cpubc');
   constructor(private r: THREE.WebGLRenderer) {
@@ -82,7 +82,7 @@ export class Baker {
     const f = ok ? { bc7srgb: 0x8e8d, bc7: 0x8e8c, bc5: 0x8dbd, bc4: 0x8dbb }[kind] : { bc7srgb: g.SRGB8_ALPHA8, bc7: g.RGBA8, bc5: g.RGBA8, bc4: g.RGBA8 }[kind];
     g.bindTexture(T, t); if (layers) g.texStorage3D(T, n, f, w, h, layers); else g.texStorage2D(T, n, f, w, h);
     g.texParameteri(T, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.texParameteri(T, g.TEXTURE_MAG_FILTER, g.LINEAR); g.texParameteri(T, g.TEXTURE_WRAP_S, wrap ? g.REPEAT : g.CLAMP_TO_EDGE); g.texParameteri(T, g.TEXTURE_WRAP_T, wrap ? g.REPEAT : g.CLAMP_TO_EDGE);
-    if (this.aniso) g.texParameterf(T, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, kind === 'bc7srgb' ? 8 : kind === 'bc5' ? 4 : 2);
+    if (this.aniso) g.texParameterf(T, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, (kind === 'bc7srgb' ? 8 : kind === 'bc5' ? 4 : 2) * this.fine);
     this.bytes += w * h * Math.max(layers, 1) * 1.33 * (ok ? (kind === 'bc4' ? .5 : 1) : 4); return { t, n, f, ok, w, h, layers, kind, T };
   }
   /** 把一张带 mip 的源贴图压进目标的某一层。所有 mip 画进同一块画布，只回读一次 */

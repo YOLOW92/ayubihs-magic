@@ -48,4 +48,5 @@ export interface Shared {
   swept(x: number, z: number, born: number): number;
   /** 同类、同地、within 秒内只出一次 */
   once(kind: string, pos: V3, dist: number, within: number): boolean;
+  /** 把这几个场景里现在看得见的着色器交出去编。当场交完就能把东西藏回去，不用等；都交完了由总管一起等 */ compile(...scenes: THREE.Scene[]): void;
 }

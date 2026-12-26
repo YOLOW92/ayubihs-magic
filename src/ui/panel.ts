@@ -3,16 +3,16 @@ import type { Ctx } from '../core/contracts';
 import { ORDER, defaultOf, groupOf, resetAll, saved, save, scan, setKnob, setQuality, type QualityChoice } from './settings';
 
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const QS: [QualityChoice, string][] = [['auto', '自动'], ['high', '高'], ['medium', '中'], ['low', '低']];
+const QS: [QualityChoice, string][] = [['auto', '自动'], ['ultra', '极高'], ['high', '高'], ['medium', '中'], ['low', '低']];
 
 export function createPanel(ctx: Ctx, root: HTMLElement, onClose: () => void) {
-  const box = el('section', 'panel'), body = el('div', 'body'), note = el('p', 'note'), boot = ctx.quality.level; let open = false; const rows: { k: string; paint(): void }[] = [];
+  const box = el('section', 'panel'), body = el('div', 'body'), note = el('p', 'note'), boot = ctx.quality.ultra ? 'ultra' : ctx.quality.level; let open = false; const rows: { k: string; paint(): void }[] = [];
   const head = el('header', '', '调节'), x = el('button', 'x', '关闭'); x.onclick = () => onClose(); head.append(x); box.append(head, body); root.append(box);
   const foot = el('footer'), back = el('button', '', '恢复默认'); back.onclick = () => { resetAll(ctx); for (const r of rows) r.paint(); }; foot.append(back, el('span', '', '双击一行恢复那一项')); box.append(foot);
 
   function quality() {
     const f = el('fieldset'); f.append(el('legend', '', '画质')); const seg = el('div', 'seg');
-    const paint = () => { [...seg.children].forEach((c, i) => c.classList.toggle('on', QS[i][0] === saved.q)); const lv = saved.q === 'auto' ? 'high' : saved.q; note.textContent = lv === boot ? '' : '阴影精细度、碎块数量要刷新页面才换；低档还会关掉人偶、车站、新特效和细碎断口。'; };
+    const paint = () => { [...seg.children].forEach((c, i) => c.classList.toggle('on', QS[i][0] === saved.q)); const lv = saved.q === 'auto' ? 'high' : saved.q; note.textContent = lv === 'ultra' ? '极高要一块好显卡，卡就换回自动。' + (boot === 'ultra' ? '' : '刷新页面后全部生效。') : lv === boot ? '' : '阴影精细度、碎块数量要刷新页面才换；低档还会关掉人偶、车站、新特效和细碎断口。'; };
     for (const [q, t] of QS) { const b = el('button', '', t); b.onclick = () => { setQuality(ctx, q); paint(); }; seg.append(b); }
     const l = el('label', 'check'), c = el('input') as HTMLInputElement; c.type = 'checkbox'; c.checked = saved.fps; c.onchange = () => { saved.fps = c.checked; save(); c.blur(); }; l.append(el('span', '', '显示帧率'), c); f.append(seg, note, l); paint(); return f;
   }

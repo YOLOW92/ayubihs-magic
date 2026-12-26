@@ -6,6 +6,8 @@ A Shibuya crossing you can tear down with magic, then hold R and watch it put it
 
 **[Play it here](https://yolow92.github.io/ayubihs-magic/)** (desktop Chrome or Edge, a real graphics card, about 160 MB on the first visit)
 
+**[Download for Windows](https://github.com/YOLOW92/ayubihs-magic/releases/latest/download/ayubihs-magic-windows.zip)** (243 MB zip: extract it all, double-click `启动.bat`, nothing to install)
+
 ![The street at the start, with the YOLOW92 billboard](media/opening.jpg)
 
 It is dusk, the rain has just stopped, and you are a figure in a raincoat. There are no levels, no enemies and no score. Knock down whatever you like.
@@ -94,13 +96,14 @@ npx vite preview
 
 `python3 tools/pages.py dist` serves the build the way GitHub Pages does.
 
-Things you can add to the address: `?q=high`, `medium` or `low` sets the quality, `?scale=1` keeps native resolution, `?phys=old` switches physics from the default custom solver to Rapier.
+Things you can add to the address: `?q=ultra`, `high`, `medium` or `low` sets the quality, `?scale=1` keeps native resolution, `?phys=old` switches physics from the default custom solver to Rapier.
 
 ## Performance
 
 - Measured on a test machine with a dedicated graphics card, 1080p, high quality, no frame cap: about 6 ms per frame on average with all nine spells and two collapsing buildings, 11 to 13 ms at the 99th percentile. Loading from a local server takes about 14 seconds. These numbers were taken with Rapier doing the physics.
 - CPU cores matter a lot. More cores, smoother collapses.
 - A dedicated graphics card is recommended. Without one, choose low quality.
+- **Ultra** (极高) renders at up to 1.5 times the screen resolution and draws effects, reflections and shadows at higher precision. It is for strong graphics cards, and automatic quality never picks it.
 - If it stutters, press Tab, set the quality to medium or low, and reload the page. Low also turns off the station, the street mannequins and the newer effects.
 - If the game says the browser is not using your graphics card, turn on graphics acceleration in the browser settings (`chrome://settings/system`) and restart it.
 

@@ -16,7 +16,7 @@ import { shareUniforms, touch } from './shareu';
 import { dropTargets, fitTarget } from './pool';
 import { mergeStatics } from './merge';
 import { Pass, Raw, AO, FXDEPTH, REFLZ, COMP, TAA, DOWN, UP, EXPO, FINAL, VIS, LVIS } from './post';
-import { GpuTimer, AutoQuality, STEPS } from './quality';
+import { GpuTimer, AutoQuality, STEPS, MAXW } from './quality';
 
 export { U, SKY, LIGHTS_PARS, SKYVIS, HASH } from './shared';
 export { patchStandard } from './material';
@@ -31,9 +31,11 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const infoP = fetch('assets/mat/layers.json').then(r => r.json()) as Promise<LayerInfo[]>, early = Promise.all([pixels('assets/env/sky.avif'), fetch('assets/env/sky.json').then(r => r.json()), pixels('assets/mat/decals.avif')]), cityP = loadCity(infoP);
   const Q = ctx.quality, renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false }), scene = new THREE.Scene(), fxScene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .1, 1500);
   const gl = renderer.getContext() as WebGL2RenderingContext, _t = Raw.track(gl), gpu = new GpuTimer(gl), auto = new AutoQuality(Q), prof = ctx.params.has('prof');
+  // three 拿像素着色器的上限（Windows 上是 16）去管顶点加像素的总数，超了每帧刷十几条警告；真正的总数上限是另一个（Windows 上 32）
+  (renderer.capabilities as { maxTextures: number }).maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
   renderer.info.autoReset = false; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; scene.matrixWorldAutoUpdate = false; renderer.setPixelRatio(1);
   document.getElementById('app')!.append(renderer.domElement);
-  const tune: Record<string, number> = { grey: .10, expLo: .10, expHi: .85, bloom: .055, grain: .014, sharp: .75, fog: .0024, fogFall: .022, fogSky: .7, sun: .9, wet: 1, bolt: 7, kick: 1.5, band: 0 };
+  const tune: Record<string, number> = { grey: .10, expLo: .10, expHi: .85, bloom: .055, grain: .014, sharp: .95, fog: .0024, fogFall: .022, fogSky: .7, sun: .9, wet: 1, bolt: 7, kick: 1.5, band: 0 };
 
   // 调节面板：直接改 tune 里的数，下一帧生效
   const knob = (k: string, label: string, min: number, max: number) => { const o = { min, max, label } as unknown as { value: number }; Object.defineProperty(o, 'value', { get: () => tune[k], set: (x: number) => { tune[k] = x; }, enumerable: true }); (ctx.tuning as Record<string, unknown>)['画面.' + k] = o; };
@@ -133,7 +135,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       gl.finish();
     } catch (e) { console.warn('预热没跑完：' + e); }
     // 自动画质用得到的每一档缓冲先开好、清一遍，运行中换档只是换个指针
-    if (Q.auto || ctx.params.has('test') || Q.level === 'high') { const [a, b] = [Q.scale, Q.fxScale]; for (const [x, y] of STEPS) { Q.scale = x; Q.fxScale = y; resize(); for (const t of [main, comp, ao, fx, refl, reflZ]) { renderer.setRenderTarget(t); renderer.clear(); } } Q.scale = a; Q.fxScale = b; resize(); }
+    if (!Q.ultra && (Q.auto || ctx.params.has('test') || Q.level === 'high')) { const [a, b] = [Q.scale, Q.fxScale]; for (const [x, y] of STEPS) { Q.scale = x; Q.fxScale = y; resize(); for (const t of [main, comp, ao, fx, refl, reflZ]) { renderer.setRenderTarget(t); renderer.clear(); } } Q.scale = a; Q.fxScale = b; resize(); }
     scene.visible = true; cube.todo = cube.valid = 0; for (const o of off) o.visible = false; for (const o of cull) o.frustumCulled = true; for (const [o, n] of one) o.count = n; camera.layers.mask = m; warmN = -1;
   }
   let warmFx = false;
@@ -144,8 +146,9 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
 
   // 尺寸
   let W = 0, H = 0, reset = 2, dirty = true;
-  function fit() { W = Math.max(8, innerWidth); H = Math.max(8, innerHeight); renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }
-  function resize() { dirty = false; const same = hist[0].width === W && hist[0].height === H; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); fitTarget(renderer, main, w, h); fitTarget(renderer, comp, w, h); aoSize.set(w >> 1, h >> 1); fitTarget(renderer, ao, w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fitTarget(renderer, fx, fxSize.x, fxSize.y); fitTarget(renderer, refl, w >> 1, h >> 1); fitTarget(renderer, reflZ, w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); if (!same) { reset = 2; dropTargets(renderer); } } // 只换渲染比例时历史还能用，不会闪
+  /** 按屏幕的真实像素出图。系统缩放 125%、150% 时 innerWidth 比真实像素少，照它画再由浏览器拉大就是一片糊。最多两倍，横向不超过 3840 */
+  function fit() { const k = Math.max(1, Math.min(devicePixelRatio || 1, 2, 3840 / innerWidth)); W = Math.max(8, Math.round(innerWidth * k)); H = Math.max(8, Math.round(innerHeight * k)); renderer.setSize(W, H, false); const st = renderer.domElement.style; st.width = '100vw'; st.height = '100vh'; camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }
+  function resize() { dirty = false; const same = hist[0].width === W && hist[0].height === H; const sc = Q.scale > 1 ? Math.max(1, Math.min(Q.scale, MAXW / W)) : Q.scale, w = Math.round(W * sc), h = Math.round(H * sc), rw = Q.ultra ? Math.round(w * .67) : w >> 1, rh = Q.ultra ? Math.round(h * .67) : h >> 1; size.set(w, h); out.set(W, H); fitTarget(renderer, main, w, h); fitTarget(renderer, comp, w, h); aoSize.set(w >> 1, h >> 1); fitTarget(renderer, ao, w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fitTarget(renderer, fx, fxSize.x, fxSize.y); fitTarget(renderer, refl, rw, rh); fitTarget(renderer, reflZ, rw, rh); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); if (!same) { reset = 2; dropTargets(renderer); } } // 只换渲染比例时历史还能用，不会闪
   addEventListener('resize', fit); fit(); let key = '';
 
   // 贴花
@@ -176,7 +179,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
     name: 'render', renderer, scene, fxScene, camera, depth, layers, tune, bakeEnv, resetLights: clearLights, refreshSkyVis() { visAt = -1; activeVis = 4; },
     async init() {
       const t0 = performance.now(), mark = (n: string) => { if (ctx.params.has('test')) console.log(`@渲染 ${n} ${(performance.now() - t0).toFixed(0)}ms`); }; if (ctx.params.has('auto')) Q.auto = true; auto.apply(); if (ctx.params.has('scale')) { Q.auto = false; Q.scale = +ctx.params.get('scale')!; }
-      const bk = new Baker(renderer), info = await infoP; layers.push(...info);
+      const bk = new Baker(renderer), info = await infoP; if (Q.ultra) { bk.fine = 2; hero.shadow.mapSize.set(2048, 2048); } layers.push(...info);
       const por: Record<string, number> = { concrete: .85, tile: .12, brick: .85, steel: 0, glass: 0, wood: .6, asphalt: .72, plastic: 0, car: 0, fabric: .9, soil: .95 }, pal = new Uint8Array(8 * 32 * 4), c = new THREE.Color();
       info.forEach((l, i) => { U.uLay.value[i].set(1 / l.metres, l.metal, l.rough, por[l.mat] ?? .5); for (let k = 0; k < 8; k++) { c.set('#' + l.palette[k]); pal.set([c.r * 255, c.g * 255, c.b * 255, 255].map(Math.round), (i * 8 + k) * 4); } });
       const pf = new Float32Array(8 * 32 * 4); info.forEach((l, i) => { for (let k = 0; k < 8; k++) { c.set('#' + l.palette[k]); pf.set([c.r, c.g, c.b, 1], (i * 8 + k) * 4); } }); const pt = new THREE.DataTexture(pf, 8, 32, THREE.RGBAFormat, THREE.FloatType); pt.needsUpdate = true; U.tPal.value = pt;
@@ -205,8 +208,8 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
       if (!ctx.destruction?.settled()) activeVis = 3; if (tm.rewinding && tm.dt < 0) visAt = tm.real + .1; /* 正往回倒：半空的碎块在俯视图里会当成顶天立地的柱子，把楼面压黑，停住了再重画 */ if (activeVis > 0 && slice < 0 && tm.real > visAt) { visAt = tm.real + 1.5 + (Q.lite ?? 0); activeVis--; pass('top', renderTop); slice = 0; lowNext = true; } else if (lowNext) { lowNext = false; pass('low', () => renderTop(lcam, low)); slotDirty.fill(1); } else if (slice >= 0) pass('vis', () => visStep(false));
       if (U.uSkyVisOn.value && cube.fresh) pass('lvis', () => { Raw.begin(renderer); lightSlots(0); Raw.end(renderer); }); cube.fresh = false; // 只有刚亮起来的灯要当帧画，其余的留到帧尾一起
       // 阴影：有东西在动就四帧画一次（余晖很弱、影子很软，一秒十五次看不出；落雷当帧重画），只有人在走四帧一次，全静止十二帧一次；中心按 6 米一格跳，转头不用重画。反射放在另一帧
-      const still = (self as { calm?: number }).calm ?? 0; if (still > 0) (self as { calm?: number }).calm = still - 1; /* 全屏强光的头几帧（陨石落地）：太阳阴影和倒影先用旧的，看不出 */ const every = 2 + (Q.lite ?? 0), turn = fresh % every, first = reset > 0; const pp = ctx.player?.pos, moved = pp ? pp.distanceToSquared(lastP) > 1e-6 : false; if (pp) lastP.copy(pp); const cx = sun.target.position.distanceToSquared(lastC) > .01, busy = ctx.destruction && !ctx.destruction.settled();
-      hs.needsUpdate = cube.todo !== 0; if (first || !still && (cx || (busy ? fresh % (every * 2) === 0 : moved ? fresh % 4 === 0 : fresh % 12 === 0))) { sun.shadow.needsUpdate = true; lastC.copy(sun.target.position); for (const b of big) b.shadowMin = busy ? .6 : .2; /* 乱飞的小碎块在余晖里本来就没有影子，全画一遍要四五毫秒 */ } touch(); reflK += Math.sign((Q.reflections ? 1 : 0) - reflK) * Math.min(.03, Math.abs((Q.reflections ? 1 : 0) - reflK)); U.uReflK.value = reflK; const wantRefl = reflK > 0 && camera.position.y > .15; if (wantRefl && (turn === 1 && !still || first)) { renderer.shadowMap.autoUpdate = false; pass('refl', renderReflection); renderer.shadowMap.autoUpdate = true; } if (!wantRefl) U.uReflCam.value.w = 0; touch();
+      const still = (self as { calm?: number }).calm ?? 0; if (still > 0) (self as { calm?: number }).calm = still - 1; /* 全屏强光的头几帧（陨石落地）：太阳阴影和倒影先用旧的，看不出 */ const every = (Q.ultra ? 1 : 2) + (Q.lite ?? 0), turn = fresh % every, first = reset > 0; const pp = ctx.player?.pos, moved = pp ? pp.distanceToSquared(lastP) > 1e-6 : false; if (pp) lastP.copy(pp); const cx = sun.target.position.distanceToSquared(lastC) > .01, busy = ctx.destruction && !ctx.destruction.settled();
+      hs.needsUpdate = cube.todo !== 0; if (first || !still && (cx || (busy ? fresh % (every * 2) === 0 : moved ? fresh % 4 === 0 : fresh % 12 === 0))) { sun.shadow.needsUpdate = true; lastC.copy(sun.target.position); for (const b of big) b.shadowMin = busy ? .6 : .2; /* 乱飞的小碎块在余晖里本来就没有影子，全画一遍要四五毫秒 */ } touch(); reflK += Math.sign((Q.reflections ? 1 : 0) - reflK) * Math.min(.03, Math.abs((Q.reflections ? 1 : 0) - reflK)); U.uReflK.value = reflK; const wantRefl = reflK > 0 && camera.position.y > .15; if (wantRefl && ((turn === 1 || every === 1) && !still || first)) { renderer.shadowMap.autoUpdate = false; pass('refl', renderReflection); renderer.shadowMap.autoUpdate = true; } if (!wantRefl) U.uReflCam.value.w = 0; touch();
       // 主场景，带亚像素抖动
       const pe = camera.projectionMatrix.elements; nf.set(camera.near, camera.far); const ji = fresh % 16 + 1; jit.set(jv(ji, 2) - .5, jv(ji, 3) - .5); curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); invVP.copy(curVP).invert(); invV.copy(camera.matrixWorld);
       pe[8] = -2 * jit.x / size.x; pe[9] = -2 * jit.y / size.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();

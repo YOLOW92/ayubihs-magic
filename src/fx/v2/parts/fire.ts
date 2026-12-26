@@ -140,7 +140,7 @@ export function create(): Part {
       if (vol.has('G1')) self.kinds.push('fireball'); if (cards.has('fs') && cards.has('fb')) self.kinds.push('fire'); self.kinds.push('meteorTrail', 'heatHaze');
       const F = ctx.render.fxScene, was = F.onBeforeRender; F.onBeforeRender = (...a) => { was.apply(F, a); flush(); };
       ctx.bus.on('fracture', e => { if (e.mat === 'car' && e.size > 1.3 && !ctx.time.rewinding) { if (wrecks.length > 60) wrecks.splice(0, 4); wrecks.push(ctx.time.now, e.pos[0], e.pos[1], e.pos[2]); } });
-      const all: THREE.Object3D[] = []; for (const o of [...S.layer.children, rock.mesh]) if (o.name.startsWith('fx2.')) all.push(o); const v = all.map(o => o.visible); for (const o of all) o.visible = true; await Promise.all([ctx.render.renderer.compileAsync(S.layer, ctx.render.camera), ctx.render.renderer.compileAsync(ctx.render.scene, ctx.render.camera)]).catch(() => 0); all.forEach((o, i) => { o.visible = v[i]; });
+      const all: THREE.Object3D[] = []; for (const o of [...S.layer.children, rock.mesh]) if (o.name.startsWith('fx2.')) all.push(o); const v = all.map(o => o.visible); for (const o of all) o.visible = true; S.compile(S.layer, ctx.render.scene); all.forEach((o, i) => { o.visible = v[i]; });
     },
     spawn(kind, p, delay) {
       if (kind === 'fireball') { if (p.seed === undefined && !S.once('火球', p.pos, Math.max(p.radius * .4, .5), .06)) return DEAD; }

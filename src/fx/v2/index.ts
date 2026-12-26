@@ -16,9 +16,9 @@ async function noise3(): Promise<THREE.Data3DTexture> {
 }
 
 export function wrap(ctx: Ctx, old: Fx, hooks: Hooks): Fx {
-  const parts: Part[] = [], own = new Map<FxKind, Part>(), seen: { k: string; x: number; y: number; z: number; t: number }[] = [], want = new Map<string, number>(), odd = new Set<string>(); let S: Shared, total = 0;
+  const parts: Part[] = [], own = new Map<FxKind, Part>(), seen: { k: string; x: number; y: number; z: number; t: number }[] = [], want = new Map<string, number>(), odd = new Set<string>(), made: Promise<unknown>[] = []; let S: Shared, total = 0;
   /** 满屏层数的上限，和 src/fx/index.ts 的 28 是同一把尺子；步进一次按步数折算 */
-  const cap = () => (ctx.quality.level === 'high' ? 28 : ctx.quality.level === 'medium' ? 17 : 10) * (1 - .2 * (ctx.quality.lite ?? 0));
+  const cap = () => (ctx.quality.ultra ? 64 : ctx.quality.level === 'high' ? 28 : ctx.quality.level === 'medium' ? 17 : 10) * (1 - .2 * (ctx.quality.lite ?? 0));
   const cut = (now: number) => { for (const p of parts) p.cut(now); for (let i = seen.length - 1; i >= 0; i--) if (seen[i].t > now) seen.splice(i, 1); };
   const self: Fx = {
     name: 'fx',
@@ -27,9 +27,13 @@ export function wrap(ctx: Ctx, old: Fx, hooks: Hooks): Fx {
       S = { ctx, layer: ctx.render.fxScene, noise3: await noise3(), dust: null, cards: null, volumes: null, swept: hooks.swept,
         u: { tDepth: { value: null }, uHasDepth: { value: 0 }, uNow: U.uNow, tSky: U.tSky, uSkyR: U.uSkyR, uFlash: U.uFlash, tSkyVis: U.tSkyVis, uSkyVisOn: U.uSkyVisOn, tLights: U.tLights, tGrid: U.tGrid, tNoise: U.tNoise },
         fill(n, w) { if (!isFinite(w)) { if (!odd.has(n)) odd.add(n), console.warn('@特效 面积算坏了：' + n, w); w = want.get(n) ?? 0; } /* 一路算出坏数，别把几路的预算全带坏 */ want.set(n, w); return Math.min(1, cap() / Math.max(total, 1e-3)); },
+        // 画布要指定成线性的缓冲：空着交，整个场景会按直接上屏的那一版再白编一遍（Windows 上十几秒）
+        compile(...scenes) { const R = ctx.render.renderer, at = R.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); R.setRenderTarget(rt); for (const s of scenes) made.push(R.compileAsync(s, ctx.render.camera).catch(() => 0)); R.setRenderTarget(at); rt.dispose(); },
         once(k, p: V3, dist, within) { const t = ctx.time.now; for (const s of seen) if (s.k === k && t - s.t <= within && (s.x - p[0]) ** 2 + (s.y - p[1]) ** 2 + (s.z - p[2]) ** 2 < dist * dist) return false; if (seen.length > 64) seen.shift(); seen.push({ k, x: p[0], y: p[1], z: p[2], t }); return true; } };
       S.u.tNoise3 = { value: S.noise3 };
-      for (const f of Object.keys(files).sort()) { const p = (await files[f]()).create(); await p.init(S); parts.push(p); for (const k of p.kinds) own.set(k, p); }
+      const L = Object.keys(files).sort().map(f => files[f]()); for (const l of L) l.catch(() => 0);
+      for (const l of L) { const p = (await l).create(); await p.init(S); parts.push(p); for (const k of p.kinds) own.set(k, p); }
+      performance.mark('细 新特效交编译'); await Promise.all(made); performance.mark('细 新特效编完');
       ctx.bus.on('rewind', e => { if (!e.active) cut(ctx.time.now); }); ctx.bus.on('reset', () => cut(-1e8));
     },
     spawn(k, p) { const h = own.get(k)?.spawn(k, p, 0); if (h) { hooks.mark(k, p); return h; } return old.spawn(k, p); },

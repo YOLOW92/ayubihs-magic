@@ -35,7 +35,7 @@ void main() {
     // 贴地外翻的尘环：里低外高，往外撕成一绺一绺
     float e = 0.; if (yy < 5. && uG.w > 0.) { float g = l / uF.w; vec3 a3 = texture(tNoise, vec2(th * 2. - uNow * .85 - log(l + .3) * .42, l * .055 - t * .30 + yy * .05)).rgb; float z = a3.r * .6 + a3.b * .4, hh = .35 + 1.05 * smoothstep(.3, 2., g) * uF.w * .33 * (.4 + z * 1.3); e = smoothstep(.18, .60, g) * smoothstep(2.45, 1.35, g + (z - .5) * 1.5) * exp(-yy * yy / (hh * hh)) * smoothstep(.30, .62, z) * 1.15 * uG.w; }
     float od = (d + e) * uF.y * len; if (od < 1e-3) continue; float al = 1. - exp(-od);
-    float nv = dot(n, V), lam = .5 + .5 * dot(vec3(n.x, .15, n.y), sun); float yk = clamp(y / .3, 0., 2.99); int j = int(yk); vec3 lit = mix(vL[j], vL[j + 1], fract(yk)) * (.45 + .55 * max(nv, 0.));
+    float nv = dot(n, V), lam = .5 + .5 * dot(vec3(n.x, .15, n.y), sun); float yk = clamp(y / .3, 0., 2.99); int j = int(yk); /* 逐个挑，不写 vL[j]：D3D 不许像素着色器按变量取插值进来的数组，编不过就退到不优化的版本 */ vec3 l0 = j == 0 ? vL[0] : j == 1 ? vL[1] : vL[2], l1 = j == 0 ? vL[1] : j == 1 ? vL[2] : vL[3], lit = mix(l0, l1, fract(yk)) * (.45 + .55 * max(nv, 0.));
     vec3 L = mix(vA1, vA0, clamp(.30 + y * .9, 0., 1.)) * (.55 + .30 * lam) + vec3(.62, .40, .25) * lam * lam * (.4 + .6 * smoothstep(.0, .5, y)) + lit; if (uFlash.w > .01) L += vec3(.72, .82, 1.) * uFlash.w * 4. * (.35 + .65 * max(dot(vec3(n.x, 0., n.y), uFlash.xyz), 0.));
     vec3 c = mix(mix(vec3(.225, .188, .142), vec3(.185, .176, .166), smoothstep(.05, .5, y)), vec3(.30, .32, .33), uG.z * e / (d + e + 1e-4) * .8) * mix(.30, 1.45, clamp(band * .66 + (fine - .5) * 1.0 + .18, 0., 1.));
     C += T * al * c * L; T *= 1. - al; if (T < .02) { T = 0.; break; } }

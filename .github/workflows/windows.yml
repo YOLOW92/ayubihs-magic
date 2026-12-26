@@ -1,0 +1,55 @@
+# Plays the game on real Windows runners (Chrome and Edge, Direct3D 11 through WARP): shaders, textures, errors, timers and thread wake-ups.
+name: Windows check
+on:
+  push: { branches: [main], paths: ['src/**', 'public/**', 'lab/physics/**', '.github/workflows/windows.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npx tsc --noEmit && npm run build && cp -r public/. dist/ && SLIM=1 bash tools/pack.sh . dist
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, compression-level: 1 }
+  play:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: low, q: 'q=low', b: chrome, d: '1' }
+          - { n: high, q: 'q=high', b: chrome, d: '1' }
+          - { n: ultra, q: 'q=ultra', b: chrome, d: '1' }
+          - { n: edge-150, q: 'q=medium', b: msedge, d: '1.5' }
+    defaults: { run: { shell: bash } }
+    env: { BROWSER: '${{ matrix.b }}', DPR: '${{ matrix.d }}', PYTHONUTF8: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: pip install -q playwright && python tools/ci/windows.py dist out "${{ matrix.q }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'windows-${{ matrix.n }}', path: out }
+  speed:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    env: { PYTHONUTF8: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: pip install -q playwright && python tools/ci/windows_speed.py dist out
