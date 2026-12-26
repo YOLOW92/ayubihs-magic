@@ -5,8 +5,8 @@ import { clamp, noise1, smooth, type F32 } from './qmath';
 import type { ModelJson, Rig } from './rig';
 import { Sheet, type Gust, type GustAt } from './sheet';
 
-/** 头发前面那几列搭在锁骨前，和后面的不连：相邻两列离得最远的地方就是断口 */
-const parting = (m: ModelJson) => { const N = m.skirt.nodes[0]; let k = 0, d = 0; for (let c = 0; c < N.length - 1; c++) { const a = N[c][S + 1], b = N[c + 1][S + 1], l = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (l > d) { d = l; k = c; } } return k; };
+/** 头发前面那几列搭在锁骨前，和后面的不连：相邻两列离得最远的地方就是断口，都挨着就没有断口（-1） */
+const parting = (m: ModelJson) => { const N = m.skirt.nodes[0]; let k = 0, d = 0; for (let c = 0; c < N.length - 1; c++) { const a = N[c][S + 1], b = N[c + 1][S + 1], l = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (l > d) { d = l; k = c; } } return d > .09 ? k : -1; };
 const S = 3, RAD = Math.PI / 180, UP = 52 * RAD, DOWN = 32 * RAD, LEG = 30 * RAD, CL = Math.cos(LEG), SL = Math.sin(LEG);
 /** 大腿抬起来时搭在腿上的列（后中→前中）和行 */
 const KN = [0, 0, 0, .25, .65, 1, 1, 1, .9], KF = [.4, 1, 1];

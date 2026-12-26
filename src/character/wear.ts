@@ -9,7 +9,7 @@ import { capeAngles, hoodSag } from './cape';
 import { Dress } from './dress';
 import { Face } from './face';
 import { CU, coatMaterial, gearMaterial, skinMaterial } from './look';
-import { clothMaterial, hairMaterial, faceMaterial, shoeMaterial } from './look_gal';
+import { MOODS, clothMaterial, hairMaterial, faceMaterial, shoeMaterial } from './look_gal';
 import { clamp, noise1, qarc, qaxis, qmul, qnlerp, qrot, smooth, type F32 } from './qmath';
 import type { React } from './react';
 import { putMat, type ModelJson, type Rig } from './rig';
@@ -35,7 +35,7 @@ export class Wear {
   constructor(private ctx: Ctx, { mj, mb, tex }: Files, private rig: Rig, group: THREE.Group, private react: React, private B: Body) {
     const low = ctx.quality?.level === 'low'; this.gal = rig.gal; this.iHood = rig.nB; this.iYoke = this.iHood + 1; this.hoodPv = mj.hoodPivot; this.yokePv = mj.yokePivot; this.cloth = this.gal ? new Dress(mj, rig, this.iHood + 2) : new Skirt(mj, rig, this.iHood + 2); this.face = this.gal ? new Face(ctx, rig) : null;
     const skel = this.skel = new THREE.Skeleton(mj.bones.map(() => new THREE.Bone())); skel.computeBoneTexture(); this.mats = skel.boneMatrices as Float32Array; skel.update = () => { skel.boneTexture!.needsUpdate = true; };
-    const M: Record<string, THREE.Material> = this.gal ? { coat: clothMaterial(tex.c, tex.n, tex.orm), gear: shoeMaterial(), skin: faceMaterial(tex.skin, tex.skin_n, !!mj.meshes.skin?.attr.blink, mj.eyes), hair: hairMaterial(tex.hair, low) } : { coat: coatMaterial(tex.n, tex.orm, tex.f, low), gear: gearMaterial(), skin: skinMaterial(tex.skin) }, I = new THREE.Matrix4();
+    const M: Record<string, THREE.Material> = this.gal ? { coat: clothMaterial(tex.c, tex.n, tex.orm), gear: shoeMaterial(), skin: faceMaterial(tex.skin, tex.skin_n, MOODS.map(k => !!mj.meshes.skin?.attr[k]), mj.eyes), hair: hairMaterial(tex.hair, low) } : { coat: coatMaterial(tex.n, tex.orm, tex.f, low), gear: gearMaterial(), skin: skinMaterial(tex.skin) }, I = new THREE.Matrix4();
     for (const [k, m] of Object.entries(mj.meshes)) {
       const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(m.attr)) { const [K] = T[a.type], arr = new K(mb, a.off, a.n) as never, at = new THREE.BufferAttribute(arr, a.size, a.norm); if (n === 'index') g.setIndex(at); else g.setAttribute(n === 'color' ? 'gcol' : n, at); }
       const o = new THREE.SkinnedMesh(g, M[k]); o.bindMode = THREE.DetachedBindMode; o.bind(skel, I); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.reflect = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5); o.name = 'char_' + k; group.add(o); this.meshes[k] = o;
