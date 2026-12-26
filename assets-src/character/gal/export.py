@@ -119,17 +119,8 @@ def qem(v, F, wv, target, maxlen=9., minlen=0.):
     return np.array([f for f, l in zip(F, live) if l])
 
 # ---------- 读一件 ----------
-def neck_part(p, n=28):
-    """脖子：照身体脖子的截面放样一根管子，下端藏进领子，上端伸进动漫头的下巴里面"""
-    y = YB; nk, hd = P0[IDX['neck']], P0[IDX['head']]; chin = y[B.groups['chin']][:, 1].min(); w = B.w[:B.nb]; ok = (w[:, IDX['uparmL']] + w[:, IDX['uparmR']] + w[:, IDX['clavL']] + w[:, IDX['clavR']] < .5) & (w[:, IDX['neck']] + w[:, IDX['chest']] + w[:, IDX['head']] > .4); th = np.linspace(-np.pi, np.pi, n + 1)[:-1]; ax = lambda h: np.array([0, h, np.interp(h, [nk[1], hd[1]], [nk[2], hd[2]]) + .004])
-    def ring(h):
-        c = ax(h); m = ok & (np.abs(y[:, 1] - h) < .011); q = y[m] - c; a = np.arctan2(q[:, 0], q[:, 2]); r = np.hypot(q[:, 0], q[:, 2]); R = np.array([np.average(r, weights=np.exp(-(((a - t + np.pi) % (2 * np.pi) - np.pi) / .22) ** 2) + 1e-9) for t in th]); return (R + R[(-np.arange(n) + 0) % n]) / 2
-    base = ring(chin - .022); hs = np.r_[np.linspace(nk[1] - .062, chin - .022, 12), chin - .004, chin + .016, chin + .034]; V = []
-    for h in hs: R = np.minimum(ring(h), base * 1.9) if h < chin - .022 else base * (1 - .22 * sm((h - chin + .022) / .055)); R = R - .0022 * sm((nk[1] + .022 - h) / .02) - .002 * sm((nk[1] - .015 - h) / .03) - .0012 * sm((nk[1] + .045 - h) / .02); c = ax(h); V.append(np.stack([R * np.sin(th), np.full(n, h), c[2] + R * np.cos(th)], 1))
-    k = len(hs); I = np.arange(k * n).reshape(k, n); f = np.stack([I[:-1], np.roll(I[:-1], -1, 1), np.roll(I[1:], -1, 1), I[1:]], 2).reshape(-1, 4); return np.vstack(V), f
 def load(name):
     p = X.PARTS[name]
-    if p.get('make') == 'neck': v, f = neck_part(p); s = tris(f); s = s[(s[:, 0] != s[:, 1]) & (s[:, 1] != s[:, 2]) & (s[:, 0] != s[:, 2])]; vu = v[np.unique(s)]; c = vu.mean(0); th = np.arctan2(v[:, 0] - c[0], -(v[:, 2] - c[2])) / (2 * np.pi); q = th[s]; q = np.where(np.ptp(q, axis=1)[:, None] > .5, np.where(q < 0, q + 1, q), q); return dict(name=name, p={**p, 'uv': 'sph'}, v=v, t=s, uv=np.stack([q * 2 * np.pi * .05, v[s][..., 1]], 2), n=vnormals(v, s), **{k: None for k in ('vcol', 'thk', 'gw', 'blink', 'smile', 'angry', 'open', 'gn')})
     z = np.load(dirof(p) + p['npz']); v = z['v_rest'].astype(float) - [0, SOLE_, 0]; f = z['f'].astype(int); ft = z['ft'].astype(int) if 'ft' in z.files else None; vt = z['vt'].astype(float) if 'vt' in z.files else None; quad = f
     if 'mask' in p:
         m = z[p['mask']].astype(bool); g = p.get('grow', 0)
@@ -149,7 +140,7 @@ def load(name):
     if p.get('main'): cc = sp.csgraph.connected_components(sp.coo_matrix((np.ones(2 * len(s)), (np.r_[s[:, 0], s[:, 0]], np.r_[s[:, 1], s[:, 2]])), shape=(len(v),) * 2), directed=False)[1][s[:, 0]]; a = np.bincount(cc, np.linalg.norm(np.cross(v[s[:, 1]] - v[s[:, 0]], v[s[:, 2]] - v[s[:, 0]]), axis=1)); k = cc == a.argmax(); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
     if p.get('nape'): bot = float(np.load(ROOT + 'stage/head/hd_meta.npz')['bottom']) - SOLE_; c = np.array([0, 0, np.interp(1., [0, 1], [0, P0[IDX['neck'], 2]])]); r = (v - c) * [1, 0, 1]; v = v - norm(r) * (p['nape'] * sm((bot + .075 - v[:, 1]) / .035))[:, None]; d['v'] = v      # 领子里面那截脖子收细一点，低头、挨炸时不从领口戳出来
     if 'trim' in p: k = (v[s][..., 1] < p['trim'][1]).any(1) & (v[s][..., 1] > p['trim'][0]).any(1); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
-    if p.get('under') and X.HEAD == 'selunae': bot = float(np.load(ROOT + 'stage/head/hd_meta.npz')['bottom']) - SOLE_; q = v[s]; k = ~((q[..., 1].min(1) > bot + .014) & (np.abs(q[..., 0]).max(1) < .10)); say('    脖子底下去掉的皮肤', int((~k).sum()), '头的脖子下沿 %.3f' % bot); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
+    if p.get('under'): bot = float(np.load(ROOT + 'stage/head/hd_meta.npz')['bottom']) - SOLE_; q = v[s]; k = ~((q[..., 1].min(1) > bot + .014) & (np.abs(q[..., 0]).max(1) < .10)); say('    脖子底下去掉的皮肤', int((~k).sum()), '头的脖子下沿 %.3f' % bot); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
     d['n'] = vnormals(v, s); return d
 def outward(d):
     """面朝外：和最近的身体点的朝外方向比；整件一起翻"""
@@ -198,7 +189,6 @@ def weights(d):
     if k == 'shirt': q = by['shirt']; pool = np.where(q['sl'])[0] if d['name'][:4] == 'cuff' and q.get('sl') is not None and q['sl'].any() else np.arange(len(q['v'])); di, i = cKDTree(q['v'][pool]).query(v, k=4); i = pool[i]; a = 1 / (di + 1e-4); a /= a.sum(1, keepdims=True); return (q['w'][i] * a[..., None]).sum(1)
     if k == 'tie': c = d['pivot']; w = near(v, n, (leg_ < .2) & (arm_ < .1), 16); w = wide(w); a = .92 * sm((c[1] - .012 - v[:, 1]) / .085); w = w * (1 - a)[:, None]; w[:, AI['yoke']] += a; return w
     if k == 'given': return wide(d['gw'].copy())
-    if k == 'neck': w = near(v, n, gw('uparm', 'clav', 'thigh') < .2, 8); a = sm((v[:, 1] - P0[AI['head'], 1] + .045) / .05)[:, None]; w = w * (1 - a); w[:, AI['head']] += a[:, 0]; return wide(w)
     if k == 'body':      # 身体自己的点，号没变
         return wide(B.w[:B.nb].copy())
     if k == 'torso':
@@ -376,7 +366,6 @@ def strand_part():
     yc = np.maximum(v[:, 1] - H[1] - .06, 0); n = norm(np.stack([v[:, 0], yc * 1.0 + .012, v[:, 2] - ax_z(v[:, 1])], 1)); cn = np.zeros((ns, 3)); [np.add.at(cn[:, q], sid, v[:, q] / np.bincount(sid, minlength=ns)[sid]) for q in range(3)]; rad = np.linalg.norm((v - np.stack([0 * yc, np.minimum(v[:, 1], H[1] + .06), ax_z(v[:, 1])], 1)), axis=1); bins = (np.digitize(th, np.linspace(0, np.pi, 9)) * 40 + np.clip(((v[:, 1] - 1.0) / .02).astype(int), 0, 39)) * 2 + (v[:, 0] > 0); order = np.argsort(rad); rk = np.zeros(len(v)); 
     for b in np.unique(bins): m = order[bins[order] == b]; rk[m] = np.linspace(0, 1, len(m)) if len(m) > 1 else 1
     lay = np.bincount(sid, rk, ns) / np.bincount(sid, minlength=ns); ao = np.clip(.42 + .62 * rk, 0, 1) * np.clip(aof(v + n * .004, n) * .5 + .5, 0, 1)
-    if p.get('solid'): n = norm(n * .55 + z['n'] * .45)
     if p.get('card'): q = z['n'] * np.where((z['n'] * n).sum(1) < 0, -1, 1)[:, None]; n = norm(n * (1 - p['card']) + q * p['card'])
     e1, e2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; Bt = -(e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * np.sign(den)[:, None]; tg = np.zeros_like(v); [np.add.at(tg, f[:, q], Bt) for q in range(3)]; tg = norm(tg)
     v, N = settle(v, w, N, sid)
@@ -415,19 +404,15 @@ if __name__ == '__main__':
             C, SN, full = np.zeros((res, res, 3), np.float32), np.zeros((res, res, 3), np.float32), np.zeros((res, res), bool); SN[:] = (0, 0, 1); C[:] = (.8, .56, .46); ALF = np.ones((res, res), np.float32)
             for d in D:
                 p = d['p']; wv = d['wv']; col = np.asarray(d['vcol'], float) if d['vcol'] is not None else np.tile(np.array(p.get('color', (.8, .56, .46)), float), (len(d['v']), 1)); H, a = draw(d['wuv'], d['F'], np.hstack([d['nh'][wv], col[wv], d['wu']]), res); L, b = draw(d['wuv'], d['L'], np.hstack([d['nl'][wv], d['tl']]), res); m = a & b; h, l = H[m], L[m]; N = norm(l[:, :3]); T = l[:, 3:6]; T = norm(T - N * (N * T).sum(1, keepdims=True)); Bn = np.cross(N, T) * np.sign(l[:, 6:7]); n = N if p.get('part') == 1 else norm(h[:, :3]); rr = np.full(len(n), float(p['rough'])); rd = lambda k: np.asarray(Image.open(dirof(p) + p[k]), np.float32) / 255
-                if 'nmap' in p: Q, _ = draw(d['wuv'], d['F'], tangents(d['v'][wv], d['nh'][wv], d['wu'], d['F']), res); Q = Q[m]; t1 = norm(Q[:, :3] - n * (n * Q[:, :3]).sum(1, keepdims=True)); t2 = np.cross(n, t1) * np.sign(Q[:, 3:4]); x_ = texel(rd('nmap'), h[:, 6:8]) * 2 - 1; n = norm(n * np.maximum(x_[:, 2:3], .3) + (t1 * x_[:, :1] + t2 * x_[:, 1:2]) * .8)
-                if 'rmap' in p: x_ = texel(rd('rmap'), h[:, 6:8]); rr = np.clip(p['rough'] + (x_ - np.median(x_)) * .8, .25, .8)
+                if 'nmap' in p: Q, _ = draw(d['wuv'], d['F'], tangents(d['v'][wv], d['nh'][wv], d['wu'], d['F']), res); Q = Q[m]; t1 = norm(Q[:, :3] - n * (n * Q[:, :3]).sum(1, keepdims=True)); t2 = np.cross(n, t1) * np.sign(Q[:, 3:4]); x_ = texel(rd('nmap'), h[:, 6:8]) * 2 - 1; n = norm(n * np.maximum(x_[:, 2:3], .3) + (t1 * x_[:, :1] + t2 * x_[:, 1:2]) * p.get('nk', .8))
+                if 'rmap' in p: x_ = texel(rd('rmap'), h[:, 6:8]); rr = np.clip(x_, .14, .9) if p.get('rabs') else np.clip(p['rough'] + (x_ - np.median(x_)) * .8, .25, .8)
                 SN[m] = np.stack([(n * T).sum(1) * .5 + .5, (n * Bn).sum(1) * .5 + .5, rr], 1); C[m] = h[:, 3:6]; full |= m
                 if p.get('tex'):
                     im = np.asarray(Image.open(dirof(p) + p['tex']).convert('RGBA'), np.float32) / 255; al = im[..., 3]; im = unsrgb(im[..., :3]); im = dilate(im, al > .3, 40) if p.get('alpha') else im; C[m] = texel(im, h[:, 6:8]) * p.get('mul', 1.)
                     if p.get('alpha'): ALF[a] = 0; ALF[m] = texel(al, h[:, 6:8])
             tone = [d for d in D if d['p'].get('tone')]
-            if tone and X.HEAD == 'selunae': T_ = np.load(ROOT + 'stage/head/hd_meta.npz')['tone']; d2 = by['legs']; H, a = draw(d2['wuv'], d2['F'], np.ones((len(d2['wv']), 1)), res); C[a] = T_ * np.clip(C[a] / np.median(C[a], 0), .5, 1.6) ** .55; say('肤色', T_.round(3))
-            elif tone:      # 身体别处的肤色调到和脸的脖子一样
-                d = tone[0]; yv = d['v'][d['wv']]; q = d['wuv'][(yv[:, 1] < np.quantile(yv[:, 1], .30)) & (yv[:, 1] > np.quantile(yv[:, 1], .05)) & (d['n'][d['wv'], 2] > .3)] if X.HEAD == 'shino' else d['wuv'][(d['gw'][d['wv']][:, IDX['neck']] > .3) & (yv[:, 2] > P0[IDX['neck'], 2] + .02)]; at_ = lambda q: np.median(C[np.clip((q[:, 1] * res).astype(int), 0, res - 1), np.clip((q[:, 0] * res).astype(int), 0, res - 1)], 0); T_ = at_(q); 
-                for d2 in (x for x in D if x['name'] in ('legs', 'neck')): m0 = at_(d2['wuv']); H, a = draw(d2['wuv'], d2['F'], np.ones((len(d2['wv']), 1)), res); C[a] = T_ * np.clip(C[a] / m0, .5, 1.6) ** (.45 if X.HEAD == 'shino' else 1.)      # 动漫脸：身上的深浅只留一半，平涂
-                say('肤色', T_.round(3))
-            C = dilate(C, full, 12); SN = np.where(full[..., None], SN, (.5, .5, .48)); SN = dilate(SN, full, 12); save(np.dstack([srgb(C), ALF]) if any(d['p'].get('alpha') for d in D) else srgb(C), 'gal_skin', 90); save(SN.reshape(res // 2, 2, res // 2, 2, 3).mean((1, 3)), 'gal_skin_n', 90); say('皮贴图，占用 %.2f' % full.mean())
+            if tone: T_ = np.load(ROOT + 'stage/head/hd_meta.npz')['tone']; d2 = by['legs']; H, a = draw(d2['wuv'], d2['F'], np.ones((len(d2['wv']), 1)), res); C[a] = T_ * np.clip(C[a] / np.median(C[a], 0), .5, 1.6) ** .55; say('肤色', T_.round(3))
+            C = dilate(C, full, 12); SN = np.where(full[..., None], SN, (.5, .5, .48)); SN = dilate(SN, full, 12); save(np.dstack([srgb(C), ALF]) if any(d['p'].get('alpha') for d in D) else srgb(C), 'gal_skin', 94); save(SN, 'gal_skin_n', 90); say('皮贴图，占用 %.2f' % full.mean())
     g = {k: [] for k in ('x', 'n', 'w', 'c', 'q', 'm')}; tri = []; o = 0
     for d in S:
         p = d['p']
@@ -452,7 +437,7 @@ if __name__ == '__main__':
         if k == 'skin':
             put(k, 'aux', M['aux'], '<u2', True)
             for q in ('blink', 'smile', 'angry', 'open'):
-                if q in M: a = M[q] / .02; put(k, q, a, '<f4') if np.abs(a).max() > 1 else put(k, q, p4(a), '|i1', True)      # 单位 2 厘米；动漫眼睛大，闭眼走 2.8 厘米，超出就用浮点
+                if q in M: a = M[q] / .02; put(k, q, a, '<f4') if np.abs(a).max() > 1 else put(k, q, p4(a), '|i1', True)      # 单位 2 厘米；超出就用浮点
         if k == 'hair': put(k, 'aux', M['aux'], '|u1', True); js['meshes'][k]['core'] = core
         assert np.isfinite(M['x']).all() and np.isfinite(M['n']).all() and M['tri'].max() < len(M['x']); say(k, '点', len(M['x']), '三角', len(M['tri']))
     open(OUT + 'gal.bin', 'wb').write(blob); json.dump(js, open(OUT + 'gal.json', 'w')); np.savez(ROOT + 'mesh.npz', parts=json.dumps(PARTAT), **{f'{k}_{a}': M[a] for k, M in MESH.items() for a in ('x', 'tri', 'w', 'n') + (('uv',) if k != 'gear' else ('c',))}, P0=P0, nodes=nodes)

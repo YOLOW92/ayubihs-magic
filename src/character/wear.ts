@@ -35,9 +35,9 @@ export class Wear {
   private skel: THREE.Skeleton; private iHood: number; private iYoke: number; private hoodPv: number[]; private yokePv: number[]; private core = 0; private t = new Float32Array(64); private qd = new Float32Array(24); private capeV = new Float32Array(4); private sagV = new Float32Array(2); private wind = { x: 1.0, y: 0, z: .45 };
   private hoodS = { x: 0, z: 0, vx: 0, vz: 0, px: 0, py: 0, pz: 0, ux: 0, uz: 0, uy: 0 }; private yokeS = { o: 0, s: 0, vo: 0, vs: 0 };
   constructor(private ctx: Ctx, { mj, mb, tex }: Files, private rig: Rig, group: THREE.Group, private react: React, private B: Body) {
-    const low = ctx.quality?.level === 'low'; this.gal = rig.gal; this.iHood = rig.nB; this.iYoke = this.iHood + 1; this.hoodPv = mj.hoodPivot; this.yokePv = mj.yokePivot; this.cloth = this.gal ? new Dress(mj, rig, this.iHood + 2) : new Skirt(mj, rig, this.iHood + 2); this.face = this.gal ? new Face(ctx, rig, mj.style !== 'anime') : null;
+    const low = ctx.quality?.level === 'low'; this.gal = rig.gal; this.iHood = rig.nB; this.iYoke = this.iHood + 1; this.hoodPv = mj.hoodPivot; this.yokePv = mj.yokePivot; this.cloth = this.gal ? new Dress(mj, rig, this.iHood + 2) : new Skirt(mj, rig, this.iHood + 2); this.face = this.gal ? new Face(ctx, rig) : null;
     const skel = this.skel = new THREE.Skeleton(mj.bones.map(() => new THREE.Bone())); skel.computeBoneTexture(); this.mats = skel.boneMatrices as Float32Array; skel.update = () => { skel.boneTexture!.needsUpdate = true; };
-    const real = mj.style !== 'anime', M: Record<string, THREE.Material> = this.gal ? { coat: clothMaterial(tex.c, tex.n, tex.orm, real), gear: shoeMaterial(), skin: faceMaterial(tex.skin, tex.skin_n, MOODS.map(k => !!mj.meshes.skin?.attr[k]), shorts(mj, mb), mj.eyes, real), hair: hairMaterial(tex.hair, low, real) } : { coat: coatMaterial(tex.n, tex.orm, tex.f, low), gear: gearMaterial(), skin: skinMaterial(tex.skin) }, I = new THREE.Matrix4();
+    const M: Record<string, THREE.Material> = this.gal ? { coat: clothMaterial(tex.c, tex.n, tex.orm), gear: shoeMaterial(), skin: faceMaterial(tex.skin, tex.skin_n, MOODS.map(k => !!mj.meshes.skin?.attr[k]), shorts(mj, mb), mj.eyes), hair: hairMaterial(tex.hair, low) } : { coat: coatMaterial(tex.n, tex.orm, tex.f, low), gear: gearMaterial(), skin: skinMaterial(tex.skin) }, I = new THREE.Matrix4();
     for (const [k, m] of Object.entries(mj.meshes)) {
       const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(m.attr)) { const [K] = T[a.type], arr = new K(mb, a.off, a.n) as never, at = new THREE.BufferAttribute(arr, a.size, a.norm); if (n === 'index') g.setIndex(at); else g.setAttribute(n === 'color' ? 'gcol' : n, at); }
       const o = new THREE.SkinnedMesh(g, M[k]); o.bindMode = THREE.DetachedBindMode; o.bind(skel, I); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.reflect = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5); o.name = 'char_' + k; group.add(o); this.meshes[k] = o;
@@ -47,7 +47,7 @@ export class Wear {
   reset() { this.cloth.reset(); }
   /** 骨架算好以后叫一次：写骨头矩阵，再摆不跟骨头走的那些。visY 画面上脚底的高度，kneel 单膝跪地几成；后三个给脸：准星朝向、俯仰、施法几成 */
   step(dt: number, clock: number, visY: number, kneel: number, aimY: number, aimP: number, busy: number) {
-    const low = this.ctx.quality?.level === 'low'; this.cloth.low = low; if (this.core) this.meshes.hair.geometry.setDrawRange(0, low ? this.core : Infinity);
+    const low = this.ctx.quality?.level === 'low'; if (this.core) this.meshes.hair.geometry.setDrawRange(0, low ? this.core : Infinity);
     this.rig.write(this.mats); if (!this.gal) this.slim(); this.hang(dt, clock, visY, kneel); if (!this.gal) this.creases(); this.face?.step(dt, clock, low, aimY, aimP, busy, (this.cloth as Dress).hairV);
   }
   // ---------------------------------------------------------------- 帽子、挡雨片、下摆
