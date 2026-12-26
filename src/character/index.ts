@@ -5,6 +5,7 @@ import type { Ctx, Hit, Player, V3 } from '../core/contracts';
 import { BI, Inert, SLOT, Tape, loadPack, type Body, type Cast, type Feel, type Kit, type Move, type Out, type PackJson, type Sense } from './act';
 import { CameraRig } from './camera';
 import { createCast } from './cast';
+import { Clear } from './clear';
 import { createFeel } from './feel';
 import { St, createMove } from './move';
 import { GN, Gestures, type PoseName } from './gesture';
@@ -26,7 +27,7 @@ type P2 = Player & { gait: Gait; warp(p: V3, yaw?: number, pitch?: number): void
 
 export function create(ctx: Ctx): P2 {
   const pos = new THREE.Vector3(...SPAWN), vel = new THREE.Vector3(), group = new THREE.Group(), gest = new Gestures(), cam = new CameraRig(ctx), contact = new Contact(), veil = new Veil(), react = new React(ctx, pos), D = () => ctx.destruction;
-  let rig: Rig, legs: Legs, wear: Wear, ready = false; /** 新主角的肩窄、臂短，动作里的双手目标是照旧身材定的：[旧肩宽一半, 新肩宽一半, 臂长之比]，旧模型是 null */ let fit: [number, number, number] | null = null;
+  let rig: Rig, legs: Legs, wear: Wear, clear: Clear | null = null, ready = false; /** 新主角的肩窄、臂短，动作里的双手目标是照旧身材定的：[旧肩宽一半, 新肩宽一半, 臂长之比]，旧模型是 null */ let fit: [number, number, number] | null = null;
   const C = newPose(), idle0 = newPose(), t = new Float32Array(64), tw = new Float32Array(24), v3 = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
   /** 身体的运动状态，三层都改它 */
   const B: Body = { pos, vel, visY: 0, heading: Math.PI, grounded: true, airT: 0, landT: 9, landV: 0, hovering: false, energy: 1, launch: -1, lastFoot: 0, held: false };
@@ -41,7 +42,7 @@ export function create(ctx: Ctx): P2 {
     const pack = (n: string) => Promise.all([get(n + '.json').then(r => r.json() as Promise<PackJson>), get(n + '.bin').then(r => r.arrayBuffer())]);
     const [files, cj, cb, ...packs] = await Promise.all([wearFiles(u), get('clips.json').then(r => r.json() as Promise<ClipsJson>), get('clips.bin').then(r => r.arrayBuffer()), pack('move'), pack('cast'), pack('feel')]);
     rig = new Rig(files.mj, cj, cb); wear = new Wear(ctx, files, rig, group, react, B); { const a = wear.meshes.gear.geometry.attributes; legs = new Legs(rig, a.position.array, a.skinIndex.array, a.skinWeight.array, a.position.count); }
-    if (wear.gal) fit = [.191, Math.abs(rig.bp[rig.id.uparmL * 3] - rig.bp[rig.id.uparmR * 3]) / 2, (rig.len[rig.id.loarmL] + rig.len[rig.id.handL]) / .503];
+    if (rig.gal) { clear = new Clear(files.mj, rig); fit = [.191, Math.abs(rig.bp[rig.id.uparmL * 3] - rig.bp[rig.id.uparmR * 3]) / 2, (rig.len[rig.id.loarmL] + rig.len[rig.id.handL]) / .503]; }
     group.name = 'player'; ctx.render.scene.add(group, contact.mesh); rig.sample(rig.clips.idle, 0, idle0); S.rig = rig;
     for (const [j, b] of packs) loadPack(rig, j, b); const kit: Kit = { ctx, rig, cut: h => inert.cut(h) }, m = createMove(kit), c = createCast(kit), f = createFeel(kit); if (!m || !c || !f) throw new Error('主角的动作包不全'); mv = m; ct = c; fe = f; place(); ready = true;
   }
@@ -89,7 +90,7 @@ export function create(ctx: Ctx): P2 {
     // 根：朝向 × 动捕的胯，再加整个人的倾倒
     qaxis(t, 40, 0, 1, 0, h); qmul(t, 44, t, 40, C, 3); { const tf = G[33] + O.tf, ts = O.ts; if (Math.abs(tf) + Math.abs(ts) > 1e-4) { qaxis(t, 48, ch, 0, -sh, tf); qmul(t, 52, t, 48, t, 44); qaxis(t, 48, sh, 0, ch, ts); qmul(t, 44, t, 48, t, 52); } } for (let z = 0; z < 4; z++) rig.G[z] = rig.L[z] = t[44 + z];
     const cr = Math.max(-.02, G[22]) + O.drop, kn = go < 1 && body && soft < .4 ? lastK + (G[32] - lastK) * go : G[32]; lastK = kn; P[0] = C[0] * ch + C[2] * sh; P[1] = C[1] + legs.pelvis - cr; if (go < 1 && oldOk && body) P[1] = lastY + (P[1] - lastY) * Math.max(go, 1 - Math.exp(-40 * dt)) /* 胯先起来，不然脚收回来时膝盖会从胸前戳出去 */; lastY = P[1]; P[2] = -C[0] * sh + C[2] * ch; if (cr > .2 && kn < .5) { const k = (cr - .2) * .35 * (1 - kn * 2); P[0] -= sh * k; P[2] -= ch * k; } if (keep < 1 || (up < 1 && rolling)) { const w = keep * up; /* 刚滚完就放：头也跟着身子慢慢立起来再去盯准星，不一帧拧过去 */ const n = rig.id.neck * 4, e = rig.id.head * 4; for (let k = 0; k < 4; k++) { t[56 + k] = rig.L[n + k]; t[60 + k] = rig.L[e + k]; } ct.fingers(); qnlerp(rig.L, n, t, 56, rig.L, n, w); qnlerp(rig.L, e, t, 60, rig.L, e, w); } else ct.fingers(); if (go < 1 && oldOk && body) for (let i = 0; i < 7; i++) qnlerp(rig.L, SO[i], olds, i * 4, rig.L, SO[i], go); for (let i = 0; i < 7; i++) for (let k = 0; k < 4; k++) olds[i * 4 + k] = rig.L[SO[i] + k]; rig.fk();
-    env.px = pos.x; env.py = visY; env.pz = pos.z; env.vx = vel.x; env.vz = vel.z; env.sp = Math.hypot(vel.x, vel.z); env.grounded = B.grounded; env.heading = h; env.drop = cr; env.resid = O.resid; env.warp = O.warp; env.phase = O.phase; env.kneel = B.grounded ? kn : 0; env.mode = O.foot; env.plant = O.plant; legs.step(dt, env); if (B.grounded) B.lastFoot = legs.feet[0].cw > legs.feet[1].cw ? 0 : 1; { const u = rolling ? 0 : up; armUp = u < armUp ? damp(armUp, u, 24, dt) : Math.min(u, armUp + dt / .28); } arms(dt, O.aim > .5 ? 1 : armUp * armUp * (3 - 2 * armUp)); tame(dt);
+    env.px = pos.x; env.py = visY; env.pz = pos.z; env.vx = vel.x; env.vz = vel.z; env.sp = Math.hypot(vel.x, vel.z); env.grounded = B.grounded; env.heading = h; env.drop = cr; env.resid = O.resid; env.warp = O.warp; env.phase = O.phase; env.kneel = B.grounded ? kn : 0; env.mode = O.foot; env.plant = O.plant; legs.step(dt, env); if (B.grounded) B.lastFoot = legs.feet[0].cw > legs.feet[1].cw ? 0 : 1; { const u = rolling ? 0 : up; armUp = u < armUp ? damp(armUp, u, 24, dt) : Math.min(u, armUp + dt / .28); } arms(dt, O.aim > .5 ? 1 : armUp * armUp * (3 - 2 * armUp)); clear?.step(dt, rolling ? 0 : up); tame(dt);
     slamT = gest.name === 'slam' && !gest.wait && gest.age > .29 ? gest.age - .29 : -1;
     // 接触阴影
     for (let i = 0; i < 2; i++) { const f = legs.feet[i], c = f.c * 3, gy = B.grounded ? f.gw : groundY(P[c] + pos.x, P[c + 2] + pos.z), hgt = Math.max(0, P[c + 1] + visY - gy - rig.ankle); qrot(t, 0, rig.G, f.c * 4, 0, 0, 1); contact.put(i, P[c] + pos.x + t[0] * .055, gy, P[c + 2] + pos.z + t[2] * .055, Math.atan2(t[0], t[2]), .30 + hgt * .8, .52 + hgt * .8, .80 * Math.exp(-hgt * 9)); }
@@ -121,7 +122,7 @@ export function create(ctx: Ctx): P2 {
   /** 倒带：身体照录带倒着走，双臂和躯干叠上“拧回时间”的手势。没录到、或玩家自己动了就返回 false，回到正常走法 */
   function replay(dt: number) {
     const r = row; if (!tape.at(ctx.time.now, r)) return false; pos.set(r[0], r[1], r[2]); visY = r[3]; const h = B.heading = Math.atan2(r[4], r[5]); vel.set(r[6], r[7], r[8]); const L = rig.L, G = rig.G; for (let k = 0; k < 3; k++) rig.P[k] = r[9 + k]; for (let i = 0; i < 22; i++) { const a = rig.core[i] * 4, o = 12 + i * 4, l = 1 / Math.hypot(r[o], r[o + 1], r[o + 2], r[o + 3]); for (let k = 0; k < 4; k++) L[a + k] = r[o + k] * l; } for (let k = 0; k < 4; k++) G[k] = L[k]; { const c = Math.cos(h), n = Math.sin(h); C[0] = r[9] * c - r[11] * n; C[1] = r[10]; C[2] = r[9] * n + r[11] * c; C.set(rowQ, 3); qaxis(t, 40, 0, 1, 0, -h); qmul(t, 44, t, 40, L, 0); for (let k = 0; k < 4; k++) C[3 + k] = t[44 + k]; inert.see(C, dt); } B.grounded = r[TL + SLOT * 3] % 2 > .5;
-    /* 躺着、滚着时不叠手势，手会按进地里 */ const g = gest.x, w = smooth(0, .25, gest.age) * smooth(.45, .9, 1 - 2 * (C[3] * C[3] + C[5] * C[5])); for (let i = 0; i < 3; i++) add(SP[i], 0, 1, 0, g[20] * SK[i] * w); headYaw = damp(headYaw, clamp(wrap(api.yaw + Math.PI - h), -1.05, 1.05), 6, dt); add('head', 0, 1, 0, headYaw * .6 * w); ct.fingers(); rig.fk(); O.handFree = 1; arms(dt, w); tame(dt); shade(); return true;
+    /* 躺着、滚着时不叠手势，手会按进地里 */ const g = gest.x, w = smooth(0, .25, gest.age) * smooth(.45, .9, 1 - 2 * (C[3] * C[3] + C[5] * C[5])); for (let i = 0; i < 3; i++) add(SP[i], 0, 1, 0, g[20] * SK[i] * w); headYaw = damp(headYaw, clamp(wrap(api.yaw + Math.PI - h), -1.05, 1.05), 6, dt); add('head', 0, 1, 0, headYaw * .6 * w); ct.fingers(); rig.fk(); O.handFree = 1; arms(dt, w); clear?.step(dt, w); tame(dt); shade(); return true;
   }
   /** 松开 R：从录带那一刻接着走 */
   function resume() { const r = row, f = TL + SLOT * 3; mv.load(r, TL); ct.load(r, TL + SLOT); fe.load(r, TL + SLOT * 2); B.grounded = r[f] % 2 > .5; B.lastFoot = r[f] > 1.5 ? 1 : 0; B.hovering = r[f + 1] > .5; B.energy = r[f + 2]; B.launch = r[f + 3]; B.landT = r[f + 4]; B.landV = r[f + 5]; B.airT = r[f + 6]; slow = Math.hypot(vel.x, vel.z); airW = B.grounded ? 0 : 1; owned = false; legs.adopt(pos.x, visY, pos.z); inert.cut(.12); }

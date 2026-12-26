@@ -5,6 +5,7 @@ import type { Pose } from './rig';
 import { qrot, type F32 } from './qmath';
 /** 部位离骨头多厚（连衣服） */
 const FAT: [number, number][] = [[BI.head, .13], [BI.neck, .11], [BI.chest, .15], [BI.hips, .14], [BI.loarmL, .07], [BI.loarmR, .07], [BI.calfL, .07], [BI.calfR, .07], [BI.footL, .07], [BI.footR, .07], [BI.toeL, .07], [BI.toeR, .07]];
+const THIN: [number, number][] = [[BI.head, .11], [BI.neck, .09], [BI.chest, .125], [BI.hips, .12], [BI.loarmL, .05], [BI.loarmR, .05], [BI.calfL, .065], [BI.calfR, .065], [BI.footL, .07], [BI.footR, .07], [BI.toeL, .07], [BI.toeR, .07]];
 /** 一面墙只管打中的地方左右这么宽（柱子、车头不是无限长的墙） */
 const WIDE = .55;
 export class Wall {
@@ -19,8 +20,8 @@ export class Wall {
   /** 越过墙面多深（米，≤0 是没越过） */
   private deep(o: number, x: number, z: number, r: number) { const w = this.w, dx = x - w[o], dz = z - w[o + 1], side = dx * w[o + 3] - dz * w[o + 2]; return side > WIDE || side < -WIDE ? -1 : r - dx * w[o + 2] - dz * w[o + 3]; }
   keep(s: Sense, b: Body, p: Pose, air: boolean, dt: number) {
-    this.scan(s, b); const { m, w, t } = this, { P, G } = m, { pos, vel } = b; let any = false;
-    for (let k = 0; k < 3; k++) { const o = k * 5; if (!w[o + 4]) continue; let e = 0; for (let i = 0; i < FAT.length; i++) { const q = FAT[i][0] * 3, d = this.deep(o, pos.x + P[q], pos.z + P[q + 2], FAT[i][1]); if (d > e) e = d; } if (e <= 0) continue; any = true;
+    this.scan(s, b); const { m, w, t } = this, { P, G } = m, { pos, vel } = b, F = m.gal ? THIN : FAT; let any = false;
+    for (let k = 0; k < 3; k++) { const o = k * 5; if (!w[o + 4]) continue; let e = 0; for (let i = 0; i < F.length; i++) { const q = F[i][0] * 3, d = this.deep(o, pos.x + P[q], pos.z + P[q + 2], F[i][1]); if (d > e) e = d; } if (e <= 0) continue; any = true;
       const c = Math.min(e, Math.max(.10, e * 14 * dt), .5), nx = w[o + 2], nz = w[o + 3]; pos.x += nx * c; pos.z += nz * c; const v = vel.x * nx + vel.z * nz; if (v < 0) { const u = air ? 1.12 : 1; vel.x -= nx * v * u; vel.z -= nz * v * u; } }
     for (let h = 0; h < 2; h++) { // 手
       const a = h ? BI.uparmR : BI.uparmL, i = a + 2, q = i * 3; qrot(t, 0, G, i * 4, h ? -.14 : .14, 0, 0); let x = 0, z = 0; for (let k = 0; k < 3; k++) { const o = k * 5; if (!w[o + 4]) continue; const e = Math.max(this.deep(o, pos.x + P[q] + x, pos.z + P[q + 2] + z, .05), this.deep(o, pos.x + P[q] + t[0] + x, pos.z + P[q + 2] + t[2] + z, .02)); if (e > 0) { x += w[o + 2] * e; z += w[o + 3] * e; } }

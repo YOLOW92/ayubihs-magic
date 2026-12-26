@@ -14,6 +14,8 @@ const KN = [0, 0, 0, .25, .65, 1, 1, 1, .9], KF = [.4, 1, 1];
 const FL = [0, .4, .9, 0, .7, 1.5], FOL = [.3, .75, .9], HIP = [1, .75, .6], HOLD = [1, .22, .09, 1, .10, .025];
 /** 腿的四根胶囊：左大腿 左小腿 右大腿 右小腿，两端半径（带一层布的余量）。关节不在腿的正中：大腿的肉偏前、小腿的偏后，轴线往前（正）往后（负）挪这么多 */
 const LR = [[.088, .062], [.062, .045]], LZ = [[.019, .014], [-.018, -.010]];
+/** 手和小臂多粗 */
+const HAND = .048;
 /** 骨盆：两个大腿关节之间横着的一根，往后挪一点，半径 */
 const PV = [-.03, -.022, .100];
 /** 头发的碰撞体半径：脖子 头 胸左右 锁骨左右 上臂左右 */
@@ -28,7 +30,7 @@ class Edges {
 
 export class Dress extends Sheet {
   private skE = new Edges(); private hrE = new Edges(); /** 会动的点：裙子 1–2 行、头发 4–5 行 */ private skI: Uint16Array; private hrI: Uint16Array; /** 边中点：a b，都查 .5 处 */ private skM: Uint16Array; private hrM: Uint16Array;
-  private legs: number[]; private lim: F32; private slack: F32; private hl: F32; private rd = new Float32Array(12); private dev = new Float32Array(4); private cap = new Float32Array(32); private ct = new Float32Array(16); /** 两个大腿关节的正中 */ private hj = new Float64Array(3); /** 离骨盆那根的静止距离；骨盆的端点和方向 */ private pl: F32; private pv = new Float32Array(7); private hc = new Float32Array(HN * 8); private hb = new Float32Array(HN * 6); private hd = new Float32Array(HN);
+  private legs: number[]; private lim: F32; private slack: F32; private hl: F32; private rd = new Float32Array(12); private dev = new Float32Array(4); private cap = new Float32Array(32); private ct = new Float32Array(16); /** 左右小臂加手：起点 方向 1/长平方，在裙子边上才算 */ private hv = new Float32Array(14); private near = [false, false]; /** 两个大腿关节的正中 */ private hj = new Float64Array(3); /** 离骨盆那根的静止距离；骨盆的端点和方向 */ private pl: F32; private pv = new Float32Array(7); private hc = new Float32Array(HN * 8); private hb = new Float32Array(HN * 6); private hd = new Float32Array(HN);
   /** 每一点离腰至少这么远（静止长度的八成八） */ private drop: F32; private lap = new Float32Array(2); private T = new Float32Array(6); private sit = false; private wn: F32; private gk = new Float32Array(6); private hit = new Float64Array(3); private time = 0; private wave = 0; private wf = 2; private loose = 0; private qs = 0; private qh = 0; /** 人正着时的上限 */ private up = UP; private cos0 = 1;
   /** 头发相对身体飘得多快，米/秒，给抗锯齿那层看 */ hairV = 0; private was = new Float64Array(3);
   constructor(m: ModelJson, rig: Rig, first: number) {
@@ -134,6 +136,7 @@ export class Dress extends Sheet {
   /** 点 hit 推出腿的胶囊，结果写回 hit；朝外方向取控制点 i 的 */
   private push(i: number, k2: number, left: boolean) {
     const { nw, bm: M, hit, lim, dev, ct, cap } = this, nx = nw[i * 3], ny = nw[i * 3 + 1], nz = nw[i * 3 + 2]; let X = hit[0], Y = hit[1], Z = hit[2], any = false;
+    { const g = left ? 0 : 1, h = this.hv, o = g * 7; if (this.near[g]) { let a = X - h[o], b = Y - h[o + 1], d = Z - h[o + 2], u = (a * h[o + 3] + b * h[o + 4] + d * h[o + 5]) * h[o + 6]; u = u < 0 ? 0 : u > 1 ? 1 : u; a -= h[o + 3] * u; b -= h[o + 4] * u; d -= h[o + 5] * u; const dd = a * a + b * b + d * d; if (dd < HAND * HAND) { const f = a * nx + b * ny + d * nz, e = f > 0 ? f * 2 : 0, l = HAND / (Math.sqrt(dd) || 1e-6); /* 跑到手外面去的，从手的里侧送回来 */ X += ((a - nx * e) * l - a) * .6; Y += ((b - ny * e) * l - b) * .6; Z += ((d - nz * e) * l - d) * .6; any = true; } } } // 垂着的手挡住飘过来的裙子。放在腿前面算：两头挤时听腿的
     for (let k = 0; k < 4; k++) { const c = k * 8, ex = ct[k * 4], ey = ct[k * 4 + 1], ez = ct[k * 4 + 2], il = ct[k * 4 + 3]; let a = X - cap[c], b = Y - cap[c + 1], d = Z - cap[c + 2], u = (a * ex + b * ey + d * ez) * il; u = u < 0 ? 0 : u > 1 ? 1 : u; a -= ex * u; b -= ey * u; d -= ez * u; const dd = a * a + b * b + d * d, r0 = cap[c + 3] + (cap[c + 7] - cap[c + 3]) * u; if (dd > .04) continue; const m0 = lim[i * 4 + k], m1 = lim[k2 * 4 + k], rl = (m0 < m1 ? m0 : m1) + dev[k], r = rl > r0 ? r0 : rl > r0 * .85 ? rl : r0 * .85;
       if (k < 2 === left) { // 自己这一侧的腿：布必须在腿的外面，穿过去了也要推回来
         let ux = nx, uy = ny, uz = nz; if ((k & 1) === 0) { const L = Math.sqrt(il), vt = (ex * M[1] + ey * M[4] + ez * M[7]) * L, hz = Math.sqrt(Math.max(0, 1 - vt * vt)), m = hz < .72 ? 0 : hz > .97 ? 1 : (hz - .72) * 4; if (m > 0 && ex * nx + ey * ny + ez * nz > 0) { const f = 1 - m * .75; ux = ux * f + M[1] * m; uy = uy * f + M[4] * m; uz = uz * f + M[7] * m; const l = 1 / Math.sqrt(ux * ux + uy * uy + uz * uz); ux *= l; uy *= l; uz *= l; } } // 大腿放平时，布搭在腿面上
@@ -163,6 +166,7 @@ export class Dress extends Sheet {
   private colliders(px: number, py: number, pz: number) {
     const { cap, legs: L, ct, dev, rd, bm: M, hc, hb, hd, xf: X, t: a } = this, P = this.rig.P, I = this.rig.id;
     { const A = L[0] * 3, B = L[4] * 3, j = this.hj; j[0] = (P[A] + P[B]) / 2 + px; j[1] = (P[A + 1] + P[B + 1]) / 2 + py; j[2] = (P[A + 2] + P[B + 2]) / 2 + pz; }
+    for (let g = 0; g < 2; g++) { const e = (g ? I.loarmR : I.loarmL) * 3, w = (g ? I.middle2R : I.middle2L) * 3, h = this.hv, o = g * 7, x0 = (P[e] + P[e + 3]) / 2, y0 = (P[e + 1] + P[e + 4]) / 2, z0 = (P[e + 2] + P[e + 5]) / 2, x = P[w] - x0, y = P[w + 1] - y0, z = P[w + 2] - z0, H = I.hips * 3; h[o] = x0 + px; h[o + 1] = y0 + py; h[o + 2] = z0 + pz; h[o + 3] = x; h[o + 4] = y; h[o + 5] = z; h[o + 6] = 1 / (x * x + y * y + z * z); const u = P[w] - P[H], v = P[w + 1] - P[H + 1], t = P[w + 2] - P[H + 2]; this.near[g] = u * u + v * v + t * t < .2; }
     for (let k = 0; k < 4; k++) { const A = L[k * 2], B = L[k * 2 + 1] * 3, o = k * 8, r = LR[k & 1], e = LZ[k & 1], bp = this.rig.bp; this.rig.carry(A, bp[A * 3], bp[A * 3 + 1], bp[A * 3 + 2] + e[0], a, 8); this.rig.carry(A, bp[B], bp[B + 1], bp[B + 2] + e[1], a, 11); cap[o] = a[8] + px; cap[o + 1] = a[9] + py; cap[o + 2] = a[10] + pz; cap[o + 3] = r[0]; cap[o + 4] = a[11] + px; cap[o + 5] = a[12] + py; cap[o + 6] = a[13] + pz; cap[o + 7] = r[1]; const ex = cap[o + 4] - cap[o], ey = cap[o + 5] - cap[o + 1], ez = cap[o + 6] - cap[o + 2], il = 1 / (ex * ex + ey * ey + ez * ez), l = Math.sqrt(il); ct[k * 4] = ex; ct[k * 4 + 1] = ey; ct[k * 4 + 2] = ez; ct[k * 4 + 3] = il;
       const x = rd[k * 3], y = rd[k * 3 + 1], z = rd[k * 3 + 2], u = ex * l - (x * M[0] + y * M[1] + z * M[2]), v = ey * l - (x * M[3] + y * M[4] + z * M[5]), w = ez * l - (x * M[6] + y * M[7] + z * M[8]); dev[k] = .006 + .16 * Math.sqrt(u * u + v * v + w * w); } // 腿偏离站姿越多，碰撞半径越放开
     { const { pv, rig } = this, A = L[0] * 3, B = L[4] * 3, bp = rig.bp; this.put(0, bp[A], bp[A + 1] + PV[0], bp[A + 2] + PV[1], a, 0); this.put(0, bp[B], bp[B + 1] + PV[0], bp[B + 2] + PV[1], a, 3); const x = a[3] - a[0], y = a[4] - a[1], z = a[5] - a[2]; pv[0] = a[0] + px; pv[1] = a[1] + py; pv[2] = a[2] + pz; pv[3] = x; pv[4] = y; pv[5] = z; pv[6] = 1 / (x * x + y * y + z * z); }

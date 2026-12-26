@@ -12,6 +12,7 @@ function dress(s: S, o: Opt = {}) {
   base(s); Object.assign(s.uniforms, GU); let f = s.fragmentShader;
   f = swap(f, /getPointLightInfo\(([^;]*)\);/g, '$& directLight.color=chCap(directLight.color);', '爆炸灯压亮度'); if (o.cap) f = swap(f, '*.055);', `*${o.cap.toFixed(3)});`, '亮度上限');
   f = f.replace('#include <tonemapping_fragment>', 'if(uPass>.5) gl_FragColor.a=distance(cameraPosition,wP);\n#include <tonemapping_fragment>');
+  f = swap(f, 'if(y>-.95&&y<.80) s*=smoothstep(R*.5,R*1.3,length(c-L.xz*t));', 's*=mix(1.,smoothstep(R*.5,R*1.3,length(c-L.xz*t)),smoothstep(-.36,-.16,y)*smoothstep(.66,.52,y));', '躯干挡光'); /* 旧的一直挡到脚，腿露出来就在膝盖上切出一道硬边 */
   if (o.wrap) {
     const w = `vec3(${o.wrap.map(x => x.toFixed(3)).join(',')})`, m = Math.max(...o.wrap).toFixed(3); f = swap(f, 'nl=dot(Nw,L);', `nl=dot(Nw,L)+${m}*sqrt(d2);`, '格子灯绕射');
     f = swap(f, 'col=chCap(col)*(nl*lv)*chSelf(wP,L,len,chG);', `float cN=nl-${m}; vec3 cS=chCap(col)*(lv*chSelf(wP,L,len,chG)), cL=cS*${o.hair ? 'smoothstep(-.25,.45,cN)' : 'max(cN,0.)'}; col=cS*clamp((cN+${w})/(1.+${w}),0.,1.);`, '格子灯绕射二'); f = swap(f, 'sS+=col*sp*', 'sS+=cL*sp*', '格子灯高光'); f = swap(f, 'smoothstep(.02,.34,dot(G,L))', 'smoothstep(-.28,.20,dot(G,L))', '背光收边');
