@@ -4,8 +4,8 @@ import type { Ctx, Quality } from '../core/contracts';
 export type QualityChoice = 'auto' | Quality['level'];
 interface Saved { q: QualityChoice; fps: boolean; t: Record<string, number> }
 const KEY = 'shibuya.settings.1';
-/** 能当场切的部分：[渲染比例, 特效比例, 倒影, 遮蔽]，和 render/quality.ts 的第 0、2、4 档一致 */
-const LIVE: Record<Quality['level'], [number, number, boolean, boolean]> = { high: [0.9, 0.5, true, true], medium: [0.75, 0.45, true, true], low: [0.61, 0.38, false, false] };
+/** 能当场切的部分：[渲染比例, 特效比例, 倒影, 遮蔽]，和 render/quality.ts 的第 0、3、5 档一致 */
+const LIVE: Record<Quality['level'], [number, number, boolean, boolean]> = { high: [1, 0.5, true, true], medium: [0.75, 0.45, true, true], low: [0.61, 0.38, false, false] };
 /** 每次进游戏都从默认开始的旋钮 */
 const FORGET = new Set(['时间.流速']);
 

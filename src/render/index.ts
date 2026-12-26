@@ -33,7 +33,7 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const gl = renderer.getContext() as WebGL2RenderingContext, _t = Raw.track(gl), gpu = new GpuTimer(gl), auto = new AutoQuality(Q), prof = ctx.params.has('prof');
   renderer.info.autoReset = false; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; scene.matrixWorldAutoUpdate = false; renderer.setPixelRatio(1);
   document.getElementById('app')!.append(renderer.domElement);
-  const tune: Record<string, number> = { grey: .10, expLo: .10, expHi: .85, bloom: .055, grain: .014, sharp: .75, fog: .0024, fogFall: .022, fogSky: .7, sun: .9, wet: 1, bolt: 7, kick: 1.5, band: 0 };
+  const tune: Record<string, number> = { grey: .10, expLo: .10, expHi: .85, bloom: .055, grain: .014, sharp: .95, fog: .0024, fogFall: .022, fogSky: .7, sun: .9, wet: 1, bolt: 7, kick: 1.5, band: 0 };
 
   // 调节面板：直接改 tune 里的数，下一帧生效
   const knob = (k: string, label: string, min: number, max: number) => { const o = { min, max, label } as unknown as { value: number }; Object.defineProperty(o, 'value', { get: () => tune[k], set: (x: number) => { tune[k] = x; }, enumerable: true }); (ctx.tuning as Record<string, unknown>)['画面.' + k] = o; };
@@ -144,7 +144,8 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
 
   // 尺寸
   let W = 0, H = 0, reset = 2, dirty = true;
-  function fit() { W = Math.max(8, innerWidth); H = Math.max(8, innerHeight); renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }
+  /** 按屏幕的真实像素出图。系统缩放 125%、150% 时 innerWidth 比真实像素少，照它画再由浏览器拉大就是一片糊。最多两倍，横向不超过 3840 */
+  function fit() { const k = Math.max(1, Math.min(devicePixelRatio || 1, 2, 3840 / innerWidth)); W = Math.max(8, Math.round(innerWidth * k)); H = Math.max(8, Math.round(innerHeight * k)); renderer.setSize(W, H, false); const st = renderer.domElement.style; st.width = '100vw'; st.height = '100vh'; camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }
   function resize() { dirty = false; const same = hist[0].width === W && hist[0].height === H; const w = Math.round(W * Q.scale), h = Math.round(H * Q.scale); size.set(w, h); out.set(W, H); fitTarget(renderer, main, w, h); fitTarget(renderer, comp, w, h); aoSize.set(w >> 1, h >> 1); fitTarget(renderer, ao, w >> 1, h >> 1); fxSize.set(Math.round(w * Q.fxScale), Math.round(h * Q.fxScale)); fitTarget(renderer, fx, fxSize.x, fxSize.y); fitTarget(renderer, refl, w >> 1, h >> 1); fitTarget(renderer, reflZ, w >> 1, h >> 1); for (const t of hist) t.setSize(W, H); bl.forEach((t, i) => t.setSize(Math.max(1, W >> i + 1), Math.max(1, H >> i + 1))); if (!same) { reset = 2; dropTargets(renderer); } } // 只换渲染比例时历史还能用，不会闪
   addEventListener('resize', fit); fit(); let key = '';
 

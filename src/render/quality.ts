@@ -2,11 +2,11 @@
 // 降得快、升得慢；刚升完又掉就记住，隔更久再试；余量超过四成就一秒升回去。被别的进程抢核时不降分辨率。倒影一直留着：摊到每帧只有一毫秒，关掉却一眼看得出。
 import type { Quality } from '../core/contracts';
 /** 渲染比例, 特效比例, 倒影 */
-export const STEPS: [number, number, boolean][] = [[.9, .5, true], [.82, .5, true], [.75, .45, true], [.68, .42, true], [.61, .38, true], [.54, .34, true]]; // 最高档从 0.9 上采样到满分辨率：TAA 累积后和 1.0 看不出差别，省约半毫秒；?scale=1 可强制原生
+export const STEPS: [number, number, boolean][] = [[1, .5, true], [.9, .5, true], [.82, .5, true], [.75, .45, true], [.68, .42, true], [.61, .38, true], [.54, .34, true]]; // 比例是对屏幕真实像素说的（见 index.ts 的 fit）。显卡有余量就按原生画，不够才一档档降
 const L = STEPS;
 /** 某档相对最高档大约花多少显卡：阴影、后期不随分辨率变 */
 const cost = (i: number) => .3 + .7 * (L[i][0] / .9) ** 2;
-const NINE = new Float64Array(9), SOFT = 3; // 平时最低降到第 3 档（0.68），再往下要连着超时两秒
+const NINE = new Float64Array(9), SOFT = 4; // 平时最低降到第 4 档（0.68），再往下要连着超时两秒
 const OVER = 13, AIM = 11.8, UNDER = 10.4; // 毫秒，按 60 帧一帧 16.7 留余量
 export class GpuTimer {
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; private q: { q: WebGLQuery; n: string }[] = []; private pool: WebGLQuery[] = []; ms: Record<string, number> = {}; ring: Record<string, number[]> = {}; private open = false;
@@ -24,7 +24,7 @@ export class GpuTimer {
 }
 export class AutoQuality {
   lv: number; private lo: number; private slow = 0; private fast = 0; private wait = 0; private back = 4; private upAt = -99; private t = 0; private ema = 12; private busy = 6; private hot = 0; private cool = 0; private hold = 0; private backC = 4; private upC = -99; private fight = 0; private quick = 1;
-  constructor(private Q: Quality) { this.lo = this.lv = Q.level === 'high' ? 0 : Q.level === 'medium' ? 2 : 4; }
+  constructor(private Q: Quality) { this.lo = this.lv = Q.level === 'high' ? 0 : Q.level === 'medium' ? 3 : 5; }
   apply() { const [s, f, r] = L[this.lv]; this.Q.scale = s; this.Q.fxScale = f; this.Q.reflections = r && this.Q.level !== 'low'; }
   /** gpu 毫秒（没有计时器就传 0）；busy 主线程这一帧忙了多少毫秒；dt 真实帧间隔秒。返回分辨率是否换档 */
   tick(gpu: number, busy: number, dt: number) {
