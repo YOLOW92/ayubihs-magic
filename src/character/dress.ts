@@ -1,6 +1,7 @@
 // 新主角的百褶裙和长发，共用一片控制点：左右各 9 列 x 6 行，第 0–2 行裙子（腰下、中段、裙边），第 3–5 行头发（发束根、肩、发梢），中间断开。
 // 第 0 行跟胯、第 3 行跟头，其余 72 个点受重力、惯性、风和气浪。裙子和头发各解各的，哪边静了哪边少算。
 // 裙子翻起来有上限（limit），什么姿势都不关：每列和“胯的正下方”夹角人正着时不过 52 度（裙子短就更小，保证裙边至少低于胯关节 13 厘米）、倒立时 32 度，或者搭在自己这侧抬起的大腿上（离大腿方向 30 度内）。
+import { GU } from './look_gal';
 import { clamp, noise1, smooth, type F32 } from './qmath';
 import type { ModelJson, Rig } from './rig';
 import { Sheet, type Gust, type GustAt } from './sheet';
@@ -62,7 +63,7 @@ export class Dress extends Sheet {
     this.mat(I.hips, 0); this.mat(legs[0], 12); this.mat(legs[4], 24); this.mat(I.spine1, 36); this.mat(I.head, 48); this.mat(I.chest, 60); this.lean(yaw); const warm = this.warm, lie = this.lie, half = n / 2;
     for (let i = 0; i < n; i++) if (i % R >= S) { const o = i * 3, x = this.out[o], z = this.out[o + 2]; nw[o] = x * X[60] + z * X[62]; nw[o + 1] = x * X[63] + z * X[65]; nw[o + 2] = x * X[66] + z * X[68]; }
     this.sit = false; for (let g = 0; g < 2; g++) { const A = legs[g * 4] * 3, B = legs[g * 4 + 1] * 3, x = P[B] - P[A], y = P[B + 1] - P[A + 1], z = P[B + 2] - P[A + 2], l = 1 / Math.sqrt(x * x + y * y + z * z), dn = -(x * M[1] + y * M[4] + z * M[7]) * l, fw = (x * M[2] + y * M[5] + z * M[8]) * l; T[g * 3] = x * l; T[g * 3 + 1] = y * l; T[g * 3 + 2] = z * l; if (dn < (pace < 1.5 ? .84 : .5)) this.sit = true; this.lap[g] = Math.max(g ? 0 : kneel, fw > 0 ? .9 * (1 - smooth(-.05, .46, dn)) : 0); }
-    this.cos0 = Math.cos(this.up + (Math.min(DOWN, this.up) - this.up) * smooth(.2, -.5, X[4]));
+    GU.uSit.value.set(smooth(.45, .9, this.lap[0]), smooth(.45, .9, this.lap[1])); this.cos0 = Math.cos(this.up + (Math.min(DOWN, this.up) - this.up) * smooth(.2, -.5, X[4]));
     // 目标形状
     const hx = P[h0] + px, hy = P[h0 + 1] + py, hz = P[h0 + 2] + pz, bx = rig.bp[h0], by = rig.bp[h0 + 1], bz = rig.bp[h0 + 2];
     for (let i = 0; i < n; i++) {
