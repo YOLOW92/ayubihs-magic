@@ -37,7 +37,13 @@ with sync_playwright() as p:
         g.evaluate(cam + '(null)')
         for k in range(1, 10):
             g.evaluate("(async k=>{const G=__game;G.key('Digit'+k,true);await G.step(1);G.key('Digit'+k,false);await G.step(2);G.mouse('left',true);await G.step(k<3||k===4?6:40);G.mouse('left',false);await G.step(24)})(" + str(k) + ")"); shot(f's{k}')
-        g.evaluate("(async()=>{const G=__game;G.key('KeyR',true);await G.step(30);G.key('KeyR',false);await G.step(4)})()"); shot('rewind'); r = check('玩过一遍')
+        g.evaluate("(async()=>{const G=__game;G.key('KeyR',true);await G.step(30);G.key('KeyR',false);await G.step(4)})()"); shot('rewind')
+        # 打断一栋大楼的底层，看它塌、再倒回来：断口、井筒墙、室内的着色器只有这时候才上屏
+        n = g.evaluate("(async()=>{const G=__game,D=G.ctx.destruction,v=__destr.view,n=v.insts.find(i=>i&&i.name.startsWith('tower_c')),J=n.L.json,o=n.pose;let c=0;J.pieces.forEach((p,i)=>{const k=J.protos[p.p].kind;if((k==='column'||k==='core')&&p.floor%100===0){c++;D.damage({shape:'sphere',pos:[...v.rest.subarray((n.base+i)*7,(n.base+i)*7+3)],radius:.5,amount:40,kind:'blast',impulse:2})}});const t=2*Math.atan2(o[4],o[6]),W=(x,y,z)=>[o[0]+x*Math.cos(t)+z*Math.sin(t),o[1]+y,o[2]-x*Math.sin(t)+z*Math.cos(t)];G.cam={pos:W(-36,46,30),look:W(2,10,3)};await G.step(90);return c})()"); print('断了', n, '处'); shot('tower_fall')
+        g.evaluate('(async()=>{await __game.step(240)})()'); shot('tower_pile')
+        g.evaluate("(async()=>{const G=__game;G.key('KeyR',true);await G.step(60);G.key('KeyR',false);await G.step(4)})()"); shot('tower_back'); g.evaluate(cam + '(null)')
+        if not n: bad.append('大楼一处都没打断')
+        r = check('玩过一遍')
     except Exception as e: bad.append('中途断了：' + str(e)[:600]); r = g.evaluate("(()=>{try{__spy.check()}catch{};const s=__spy;return {progs:s.progs,max:s.max,over:s.over,fail:s.fail,err:s.err,late:s.late}})()")
     if r['fail']: bad.append(f"{len(r['fail'])} 个着色器没编过")
     if r['err']: bad.append(f"画图报错 {r['err']}")

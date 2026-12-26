@@ -3,7 +3,7 @@ import type { DamageQuery } from '../../core/contracts';
 import { HIDDEN, K, M, REST } from '../defs';
 import { dust, fracture, glass, spark } from './events';
 import { CP, distObb, pmul, qrot, qrotInv } from './math';
-import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, TOTAL, type State } from './state';
+import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, TOTAL, tall, type State } from './state';
 import { touch } from './structure';
 
 const P = new Float64Array(7), V = new Float64Array(6), Q = new Float64Array(7), T = new Float64Array(3);
@@ -129,7 +129,7 @@ export function applyDamage(s: State, q: DamageQuery, near0 = 0, near1 = Infinit
     const f = 1 - d / R; if (q.kind === 'frost') { const br = Math.max(s.kind[p] === K.column || s.kind[p] === K.core ? 0.3 : 0.12, s.brittle[p] * (1 - Math.min(0.9, q.amount * f))); if (br < s.brittle[p] * 0.98) s.setBrittle(p, br); if (s.mat[p] !== M.glass || q.amount * f < 1.5) return; } // 光冻不会自己断，要再挨一下；冻得很猛时玻璃会炸
     const amt = q.amount * f * (q.kind === 'frost' ? 0.3 : 1), tough = s.tough[p] * s.brittle[p] * soft(p), b = s.blds[s.bldOf[p]]; const st = s.st[p];
     if (b.fixed && (s.kind[p] === K.column || s.kind[p] === K.core || s.kind[p] === K.slab || s.kind[p] === K.beam || s.kind[p] === K.stair)) return;
-    if (amt >= tough * (1 - 0.6 * Math.min(1, s.wear[p]))) breakPiece(s, p, { blow: { ...w } }); else if (st === INTACT && amt > tough * 0.25) { s.setWear(p, Math.min(1, s.wear[p] + 0.6 * amt / tough)); touch(s, p); }
+    if (amt >= tough * (1 - 0.6 * Math.min(1, s.wear[p] || 0))) breakPiece(s, p, { blow: { ...w } }); else if (st === INTACT && amt > tough * 0.25) { s.setWear(p, Math.min(1, s.wear[p] + (tall(b) && q.amount < 5 && q.kind !== 'quake' && (s.kind[p] === K.column || s.kind[p] === K.core) ? 0.15 /* 大楼的柱子、剪力墙挨小炮只掉皮：不然三炮都没打断的第二排也算伤了一半，楼有时站有时塌 */ : 0.6) * amt / tough)); touch(s, p); }
   };
   for (const b of s.blds) {
     if (!b || b.min[0] > hi[0] || b.max[0] < lo[0] || b.min[1] > hi[1] || b.max[1] < lo[1] || b.min[2] > hi[2] || b.max[2] < lo[2]) continue;

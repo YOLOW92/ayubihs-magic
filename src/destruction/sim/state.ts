@@ -3,6 +3,7 @@
 import type RAPIER from '@dimforge/rapier3d-simd-compat';
 import { HIDDEN, K, M, MAX_BODIES, REST, SINGLE, type AssetDef, type SimEvent } from '../defs';
 import type { DamageQuery, ForceField } from '../../core/contracts';
+import { KEEP } from '../../core/history';
 import { FILL, Heap, bulk } from './heap';
 import { Journal, Keys } from './history';
 import type { Fall } from './fall';
@@ -101,7 +102,7 @@ export class State {
   /** 全部写回摆好那一刻。物理世界换新的，地面和静态盒子由调用方放回去 */
   restore(rand: () => number) {
     const n = this.nParts; this.rb.fill(null); this.col.fill(null, 0, n); this.newWorld(); this.shot.clear(); this.drives.clear(); this.extOf.clear(); this.fields.clear(); this.splitQueue.clear(); this.extraKeys.clear(); this.sendOnce.clear(); this.jr.clear(); this.keys.clear(); this.ruin?.clear(); this.heap.clear(); this.falls.length = 0; this.fineKg = 0; this.eps = 0; this.wokeAny = false; this.undoing = false; this.rand = rand;
-    for (const L of [this.wops, this.dep, this.dirtyParts, this.dirtyBodies, this.ops, this.ev, this.extOps, this.disturbed, this.remass, this.empty, this.freeB, this.act]) L.length = 0;
+    for (const L of [this.wops, this.dep, this.dirtyParts, this.dirtyBodies, this.ops, this.ev, this.extOps, this.disturbed, this.remass, this.empty, this.freeB, this.act, this.later]) L.length = 0;
     this.owner.fill(HIDDEN, 0, n); this.colOwner.fill(HIDDEN, 0, n); this.attach.fill(-1, 0, n); this.st.fill(INTACT, 0, n); this.wear.fill(0, 0, n); this.over.fill(0, 0, n); this.brittle.fill(1, 0, n); this.awake.fill(0, 0, n); this.partFlag.fill(0, 0, n); this.linkOk.fill(1, 0, this.nLinks);
     for (const A of [this.alive, this.bst, this.falling, this.tipped, this.lump, this.bodyFlag, this.massDirty, this.velDirty, this.poseDirty, this.sendFlag, this.moved, this.solid, this.undone, this.ready, this.lv, this.av, this.lv1, this.av1, this.lv2, this.av2, this.still, this.quiet, this.cool, this.lively, this.nearT, this.born]) A.fill(0); this.fade.fill(Infinity); this.leanAt.fill(-1); this.actAt.fill(-1);
     // 体号从头重排：旧号可能早就让给别人用了，画面收到 reset 会把归属全清一遍，不认旧号
@@ -194,7 +195,7 @@ export class State {
   // ---------- 体 ----------
   /** frame: single=这块自己的坐标；否则整件资产的坐标 */
   newBody(bld: number, single: boolean, pose: ArrayLike<number>, pi: number, vel?: ArrayLike<number>) {
-    let b = this.freeB.pop(); if (b !== undefined) { this.falling[b] = this.tipped[b] = this.lump[b] = 0; /* 倒流撤销了出生，松手头一步 flush 之前就又用上这个号：旧刚体还没拆，不先拆干净，新的会瞬移到它那儿去，或者带着它的碰撞体 */ const r = this.rb[b]; if (r) this.scrap(b, r); } else { if (this.nb >= MAX_BODIES) return -1; b = this.nb++; this.parts[b] = []; this.rb[b] = null; }
+    if (!this.ids()) this.squeeze(RESERVE, 5); let b = this.freeB.pop(); if (b !== undefined) { this.falling[b] = this.tipped[b] = this.lump[b] = 0; /* 倒流撤销了出生，松手头一步 flush 之前就又用上这个号：旧刚体还没拆，不先拆干净，新的会瞬移到它那儿去，或者带着它的碰撞体 */ const r = this.rb[b]; if (r) this.scrap(b, r); } else { if (this.nb >= MAX_BODIES) return -1; b = this.nb++; this.parts[b] = []; this.rb[b] = null; }
     this.log(J.BORN, b, 0); this.alive[b] = 1; this.rad[b] = 0; this.bmass[b] = 0; this.hollow[b] = 0; this.nAlive++; this.single[b] = single ? 1 : 0; this.bbld[b] = bld; this.parts[b].length = 0; this.keys.last[b] = -1;
     for (let k = 0; k < 7; k++) this.pose[b * 7 + k] = this.prev[b * 7 + k] = pose[pi + k]; this.com[b * 3] = this.com[b * 3 + 1] = this.com[b * 3 + 2] = 0;
     for (let k = 0; k < 3; k++) { const v = vel ? vel[k] : 0, w = vel ? vel[3 + k] : 0; this.lv[b * 3 + k] = this.lv1[b * 3 + k] = this.lv2[b * 3 + k] = v; this.av[b * 3 + k] = this.av1[b * 3 + k] = this.av2[b * 3 + k] = w; }
@@ -289,9 +290,15 @@ export class State {
   private cellOn(c: Bld['cells'][number], v: number) { for (const p of c.parts) { this.awake[p] = v; this.touchPart(p); for (let k = this.chunk0[p]; k < this.chunk0[p] + this.chunkN[p]; k++) { this.awake[k] = v; if (this.owner[k] === REST) this.touchPart(k); } } }
 
   /** 还能多几块在动：上限只数在动的，停稳的几乎不花物理时间 */
-  slots() { return Math.min(this.maxBodies - this.act.length, TOTAL - this.nAlive); }
+  slots() { return Math.min(this.maxBodies - this.act.length, TOTAL - this.nAlive, this.ids() - RESERVE); }
+  /** 还剩几个空号 */ ids() { return MAX_BODIES - this.nb + this.freeB.length; }
+  /** 号快用完了：把最老的历史提前忘掉，一秒一秒地忘，腾够 want 个为止，至少留最近 least 秒。能倒回的时间短一点，好过整栋楼变没 */
+  private squeeze(want: number, least: number) {
+    for (let age = KEEP - 1; age >= least && this.ids() < want; age--) { const t = this.t - age; this.keys.evict(t); this.jr.evict(t, (k, i) => this.evicted(k, i)); this.heap.evict(t); this.keys.lost = Math.max(this.keys.lost, t); }
+  }
+  /** 该裂开却没拿到号的体：下一步再裂 */ later: number[] = [];
   /** 还有多少余地把撞坏的打成碎块，0..1。动着的越多越吝啬，省下来的变成细料堆，不会凭空少 */
-  spare() { return Math.max(0.04, Math.min(1, 1.7 * (1 - this.act.length / this.budget))) * Math.min(1, 3 * (1 - this.act.length / this.maxBodies)) * Math.min(1, 4 * (1 - this.nAlive / TOTAL)); }
+  spare() { return Math.max(0.04, Math.min(1, 1.7 * (1 - this.act.length / this.budget))) * Math.min(1, 3 * (1 - this.act.length / this.maxBodies)) * Math.min(1, 4 * (1 - this.nAlive / TOTAL)) * Math.min(1, Math.max(0, this.ids() - RESERVE) / LOW); }
   /** 记一笔碎料：kg 总共多少，fine 其中多少是细料。y 高就晚一点落地 */
   drop(x: number, y: number, z: number, kg: number, fine: number, R: number) { if (kg < 2) return; this.log(J.FINE, 0, this.fineKg); this.fineKg += fine; const v = bulk(kg), f = bulk(fine) * FILL; if (kg > 60) [x, z] = this.heap.slide(x, z, this.rand()); this.heap.add(this.t + this.eps, x, z, v, f, R); if (f > 0.002) this.dep.push(this.t + Math.sqrt(Math.max(0, y - this.heap.high(x, z)) / 4.9), x, z, f, R); }
   /** 体换了碰撞规则（开始塌、塌完）：已有的碰撞体跟着改组 */
@@ -304,7 +311,7 @@ export class State {
 
   // ---------- 同步给 Rapier ----------
   flush() {
-    const { R, world: w } = this;
+    const { R, world: w } = this; if (this.ids() < LOW) this.squeeze(LOW, 25); if (this.later.length) { for (const b of this.later) this.splitQueue.add(b); this.later.length = 0; }
     for (const b of this.dirtyBodies) if (this.alive[b] && this.massDirty[b]) { this.recalc(b); this.remass.push(b); }
     for (const p of this.dirtyParts) { this.partFlag[p] = 0; if (this.col[p] && this.colOwner[p] !== this.colWant(p)) { this.colPart.delete(this.col[p]!.handle); w.removeCollider(this.col[p]!, false); this.col[p] = null; this.colOwner[p] = HIDDEN; } }
     for (const b of this.dirtyBodies) {
@@ -386,4 +393,5 @@ const E3 = new Float64Array(3), C3 = new Float64Array(3), D3 = new Float64Array(
 /** 碎块相对它的构件的位姿（预切块和构件同向） */
 const R7 = new Float64Array([0, 0, 0, 0, 0, 0, 1]); const REL = (s: State, c: number) => { const p = s.parent[c], i = c * 7, j = p * 7; qrotInv(R7, 0, s.loc, j + 3, s.loc[i] - s.loc[j], s.loc[i + 1] - s.loc[j + 1], s.loc[i + 2] - s.loc[j + 2]); return R7; };
 /** 连停稳的在内最多几个体：画面实例的上限管着，到了就让镜头外、最远最小的先没 */ export const TOTAL = 6500;
+/** 体号：留给大片的几个；少于多少就开始省着用，碎块多半直接成细料 */ const RESERVE = 500, LOW = 3000;
 export { qmul, distObb, K };

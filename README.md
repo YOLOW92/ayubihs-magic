@@ -116,7 +116,7 @@ Things you can add to the address: `?q=ultra`, `high`, `medium` or `low` sets th
 - Dust is thick for a few seconds after a collapse and can hide what you cast into it.
 - The frame of a lightning strike is overexposed and the bolt itself is hard to see.
 - With the automatic quality setting, the picture can get softer during a collapse and sharpens again afterwards.
-- The three large towers only lose their skin and street side. The three smaller buildings around the crossing collapse completely.
+- All six buildings around the crossing, including the three large towers, collapse completely. Buildings farther back are scenery and cannot be destroyed.
 - You can rewind about one minute.
 - When you aim high up, the camera gets close and the character fades to a dotted silhouette.
 

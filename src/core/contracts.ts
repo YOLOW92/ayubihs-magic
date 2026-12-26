@@ -107,6 +107,8 @@ export interface Destruction extends System {
   /** 真实路面高度（人行道、放坡）。y[iz*nx+ix] * scale 是米，格点在 (x0+ix*step, z0+iz*step)。不调用就是 y=0 平地。街区模块 init 时调一次 */
   setGround?(g: { x0: number; z0: number; step: number; nx: number; nz: number; y: Int16Array | Float32Array; scale: number }): void;
   /** 不可破坏的静态盒子（远处的楼、护壁）。物理、射线、角色都会撞到 */
+  /** 地面上后来隆起来的（陨石坑的土圈）和立着的石头：只管角色脚下、射线、特效的高度，不进刚体。rise 返回比 g 高出几米 */
+  setRise?(o: { rise(x: number, z: number, g: number): number; rocks(x: number, z: number, r: number): { p: Float64Array; h: Float32Array }[] }): void;
   addStatic?(boxes: { pos: V3; half: V3; yaw?: number; mat?: MatKind }[]): void;
 }
 
@@ -198,6 +200,8 @@ export interface BuildingAsset {
     chunks: { mesh: string; pos: V3; half: V3; mass: number }[];
     /** 远处用的低面数网格名（可选，约原来的 15%），层号、颜色、包围盒和 mesh 一致，25 米外换上去看不出来 */
     lod?: string;
+    /** 主角、镜头、准星用的小盒子（可选，中心和半尺寸各三个数）：有门洞的墙拆成门垛门楣，楼梯一级一个。没有就用 half 那个外框；物理线程不看这个 */
+    solid?: number[][];
   }>;
   pieces: { p: string; t: V3; q?: Q4; floor: number; anchored?: boolean }[];
   /** 连接：[构件a, 构件b, 强度]。塌落由它和 anchored 决定 */

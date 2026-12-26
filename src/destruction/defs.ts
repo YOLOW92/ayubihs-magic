@@ -13,7 +13,8 @@ export const REST = -1, HIDDEN = -2;
 export const SINGLE = 1 << 20;
 /** 每个活动体在快照里占几个数：体号、位置 3、四元数 4、缩放（淡出用） */
 export const STRIDE = 9;
-export const MAX_BODIES = 16384;
+/** 体号一共几个。死掉的号要等历史过去（约一分钟）才能再用，九个法术轮着放一分钟要用掉两万多个，所以比同时活着的多得多。引擎里的刚体另有自己的号（上限 16384，活着的才占），和这个无关；关键帧里按 16 位存，不能超过 65535 */
+export const MAX_BODIES = 32768;
 /** 网址没写 phys= 时用哪个物理：new 是自写解算器（engine/），old 是 Rapier，留着当退路 */ export const PHYS: 'old' | 'new' = 'new';
 
 export interface ProtoDef {

@@ -1,5 +1,6 @@
 // 大招留在场上的实体：冰柱（长出来、站住、同一刻炸碎飞散）、陨石坑（翻起的土圈和烧裂的坑底）、烧红的陨石碎块。
 // 都是一次写入、按 uNow 求值；倒流时自动倒放，松手后晚于现在的写入作废。加载时就建好，运行中不建材质。
+import { addRise, CR, Pits } from './pit';
 import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import { Ring } from '../fx/ribbon';
@@ -29,7 +30,7 @@ function curtainGeo() {
     for (const [x, u] of [[x0, u0], [x0, u1], [x1, u1], [x0, u0], [x1, u1], [x1, u0]]) { P.push(x, u, 0); C.push((bi * 2 + 1) / CX - .5, one ? (bj * 2 + 1) / CU : (j + .5) / CU, id); E.push(...(one ? slab[n * 6 + q] : chip[(i & 1) * 6 + q])); q++; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => +(i % 3 === 2)), 3)); g.setAttribute('c', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('e', new THREE.Float32BufferAttribute(E, 3)); return g;
 }
-const ARC = 72, RAD = 20, CR = 1.9; // 坑的网格：半径 1 = 土圈脊线，外沿 CR
+const ARC = 72, RAD = 20; // 坑的网格：半径 1 = 土圈脊线，外沿 CR
 function craterGeo() {
   const P: number[] = [], I: number[] = []; for (let j = 0; j <= RAD; j++) for (let i = 0; i <= ARC; i++) { const r = CR * (j / RAD) ** .85, a = i / ARC * Math.PI * 2; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); } for (let j = 0; j < RAD; j++) for (let i = 0; i < ARC; i++) { const a = j * (ARC + 1) + i, b = a + ARC + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); return g;
@@ -41,7 +42,7 @@ vec4 nz(vec2 p){ return textureLod(tNoise,p,0.); }`;
 function ice(s: S) {
   s.fragmentShader = swap(s.fragmentShader, ['#include <common>', `#include <common>\nvarying vec3 vI; varying float vS; uniform sampler2D tNoise,tSky; uniform vec2 uSkyR;\nvec3 skyAt(vec3 d,float l){ return exp2(uSkyR.x+textureLod(tSky,vec2(atan(d.z,d.x)*.15915494+.5,1.-asin(clamp(d.y,.004,1.))*.63661977),l).rgb*uSkyR.y); }`],
     // 里面有裂隙和气泡：深处偏青、尖上发白、根上带霜
-    ['#include <color_fragment>', `#include <color_fragment>\n vec4 n=texture2D(tNoise,vI.xy*vec2(.16,.10)+vI.z*.09), m=texture2D(tNoise,vI.zy*vec2(.55,.21)+vS); float fr=clamp(smoothstep(.42,.02,vI.y+n.r*.35-.18)+smoothstep(.62,1.05,vI.y+m.g*.25)*.35+smoothstep(.55,.80,m.r*.6+n.g*.5)*.6,0.,1.); diffuseColor.rgb=vec3(.76,.83,.88)*mix(.05,.95,fr);`],
+    ['#include <color_fragment>', `#include <color_fragment>\n vec4 n=texture2D(tNoise,vI.xy*vec2(.16,.10)+vI.z*.09), m=texture2D(tNoise,vI.zy*vec2(.55,.21)+vS); float fr=clamp(smoothstep(.42,.02,vI.y+n.r*.35-.18)+smoothstep(.62,1.05,vI.y+m.g*.25)*.35+smoothstep(.55,.80,m.r*.6+n.g*.5)*.6,0.,1.); /* 炸碎的（vS 是负的）断面起了一层白霜，斑驳着，天暗下来也看得出是冰 */ if(vS<-.5) fr=max(fr,clamp(.30+.75*smoothstep(.30,.70,n.g*.55+m.r*.45)+.35*smoothstep(.72,.9,m.b),0.,1.)); diffuseColor.rgb=vec3(.76,.83,.88)*mix(.05,.95,fr);`],
     ['#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor=mix(.05,.6,fr);`],
     ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal=normalize(normal+(vec3(m.r,n.g,m.b)-.5)*.28);`],
     // 透过去看到的：折射方向上的天，或者脚下的雪；里面三层深浅不同的裂隙随视线错开，看得出厚度
@@ -58,7 +59,7 @@ export class Relics {
 mat3 rot(vec3 a,float t){ float c=cos(t),s=sin(t),k=1.-c; return mat3(a.x*a.x*k+c,a.y*a.x*k+a.z*s,a.z*a.x*k-a.y*s,a.x*a.y*k-a.z*s,a.y*a.y*k+c,a.z*a.y*k+a.x*s,a.x*a.z*k+a.y*s,a.y*a.z*k-a.x*s,a.z*a.z*k+c); }`],
         ['#include <beginnormal_vertex>', `float t=uNow-d0.w, b=uNow-d2.w, k=t<0.?0.:1.-exp(-t*11.)*cos(t*19.); vec3 Y=normalize(d1.xyz), X=normalize(abs(Y.y)<.9?cross(vec3(0.,1.,0.),Y):cross(vec3(1.,0.,0.),Y)), Z=cross(X,Y); float cr=cos(d2.y),sr=sin(d2.y); mat3 M=mat3(X*cr+Z*sr,Y,Z*cr-X*sr); vec3 at=d0.xyz; float sc=1.; /* 棱面各歪各的，不像车出来的 */
  if(b>0.){ vec3 v=d3.xyz; float TL=(v.y+sqrt(max(v.y*v.y+19.6*max(at.y-d3.w,0.),0.)))/9.8, T=min(b,TL); at+=v*T-vec3(0.,4.9*T*T,0.); float slide=min(b-T,.35); at.xz+=v.xz*slide*.35; at.y=max(at.y,d3.w+.02); M=rot(normalize(vec3(sin(d2.z*90.),.3,cos(d2.z*90.))),T*(3.+9.*fract(d2.z*17.)))*M; sc=.40*(1.-smoothstep(5.,9.,b))*max(smoothstep(1.2,4.,distance(at,cameraPosition)),smoothstep(TL-.12,TL,b)); }
- vec3 objectNormal=M*normalize(normal/vec3(d1.w,d2.x,d1.w));`], ['#include <begin_vertex>', `float seg=b>0.?.42:1.; vec3 q=position; { float s1=fract(d2.z*13.7), cut=.50+.5*s1+(position.x*cos(d2.z*50.)+position.z*sin(d2.z*50.))*.35; if(s1<.55) q.y=min(q.y,cut); /* 一半是断头的 */ q.xz+=vec2(sin(q.y*2.6+d2.z*40.),cos(q.y*2.1+d2.z*71.))*.22*q.y; q.xz*=1.+.12*sin(q.y*9.+d2.z*60.+position.x*3.); } q.y=(q.y-(b>0.?.45:0.))*seg; vec3 transformed=at+M*(q*vec3(d1.w,d2.x*k,d1.w)*sc*vec3(mix(.35,1.,min(k,1.)),1.,mix(.35,1.,min(k,1.)))); if(t<=0.||sc<=.001) transformed=vec3(0.,-999.,0.); vI=vec3(position.x+d2.z*7.,position.y,position.z-d2.z*3.); vS=d2.z;`]);
+ vec3 objectNormal=M*normalize(normal/vec3(d1.w,d2.x,d1.w));`], ['#include <begin_vertex>', `float seg=b>0.?.42:1.; vec3 q=position; { float s1=fract(d2.z*13.7), cut=.50+.5*s1+(position.x*cos(d2.z*50.)+position.z*sin(d2.z*50.))*.35; if(s1<.55) q.y=min(q.y,cut); /* 一半是断头的 */ q.xz+=vec2(sin(q.y*2.6+d2.z*40.),cos(q.y*2.1+d2.z*71.))*.22*q.y; q.xz*=1.+.12*sin(q.y*9.+d2.z*60.+position.x*3.); } q.y=(q.y-(b>0.?.45:0.))*seg; vec3 transformed=at+M*(q*vec3(d1.w,d2.x*k,d1.w)*sc*vec3(mix(.35,1.,min(k,1.)),1.,mix(.35,1.,min(k,1.)))); if(t<=0.||sc<=.001) transformed=vec3(0.,-999.,0.); vI=vec3(position.x+d2.z*7.,position.y,position.z-d2.z*3.); vS=b>0.?-1.-d2.z:d2.z;`]);
       ice(s);
     }), 'spell.ice');
     // 冰瀑。d0 挂点（上沿正中）,长出时刻 | d1 墙的朝外方向 xz,宽,垂多长 | d2 种子,炸碎时刻,炸飞多快,脚下高度
@@ -69,9 +70,9 @@ vec3 sheet(vec2 q,float k){ float ix=floor((q.x+.5)*${CX}.+.5), od=mod(ix,2.), g
  float th=(.05+.10*hs(g+21.)+od*(.10+.20*hs(g+33.)))*sin(min(u*2.6+.35,1.57+u*1.2))*min(1.,k*1.4)+.03*sin(q.x*31.+u*9.+d2.x*50.); vec3 N=vec3(d1.x,0.,d1.y), T=vec3(d1.y,0.,-d1.x); return d0.xyz+T*(q.x*d1.z*(1.-.06*u)+.05*sin(u*7.+ix))+vec3(0.,-u*L+.10*hs(ix+60.)*(1.-u),0.)+N*max(th,.015); }
 mat3 rot(vec3 a,float t){ float c=cos(t),s=sin(t),k=1.-c; return mat3(a.x*a.x*k+c,a.y*a.x*k+a.z*s,a.z*a.x*k-a.y*s,a.x*a.y*k-a.z*s,a.y*a.y*k+c,a.z*a.y*k+a.x*s,a.x*a.z*k+a.y*s,a.y*a.z*k-a.x*s,a.z*a.z*k+c); }`],
         ['#include <begin_vertex>', `float t=uNow-d0.w, b=uNow-d2.y, k=t<0.?0.:1.-exp(-t*4.2); vec3 transformed=sheet(position.xy,k); vI=vec3(position.x*3.+d2.x*7.,position.y*1.05+.02,d2.x*3.);
- if(b>0.){ vec3 o=sheet(c.xy,k); float r1=hs(c.z+1.),r2=hs(c.z+2.),r3=hs(c.z+3.); vec3 N=vec3(d1.x,0.,d1.y), T=vec3(d1.y,0.,-d1.x), v=N*d2.z*(.35+r1*r1)+T*(r2-.5)*d2.z*.9+vec3(0.,(r3-.25)*d2.z*.55,0.); float H=max(o.y-d2.w,.05), TL=(v.y+sqrt(v.y*v.y+19.6*H))/9.8, TT=min(b,TL); vec3 at=o+v*TT-vec3(0.,4.9*TT*TT,0.); at.xz+=v.xz*min(b-TT,.3)*.3; mat3 M=rot(normalize(vec3(r1-.5,r2-.5,r3-.5)+1e-3),min(TT,9.)*(4.+11.*r2)); /* 最长一米一；落地前一刻放平，擦着镜头飞的收没，不糊脸 */ vec3 S=vec3(.24+.82*r1*r1,.24+.82*r2*r2,.06+.15*r3), f=e*S; float lie=smoothstep(TL-.12,TL,b), a=r2*40., ca=cos(a), sa=sin(a);
+ if(b>0.){ vec3 o=sheet(c.xy,k); float r1=hs(c.z+1.),r2=hs(c.z+2.),r3=hs(c.z+3.); vec3 N=vec3(d1.x,0.,d1.y), T=vec3(d1.y,0.,-d1.x), v=N*d2.z*(.35+r1*r1)+T*(r2-.5)*d2.z*.9+vec3(0.,(r3-.25)*d2.z*.55,0.); float H=max(o.y-d2.w,.05), TL=(v.y+sqrt(v.y*v.y+19.6*H))/9.8, TT=min(b,TL); vec3 at=o+v*TT-vec3(0.,4.9*TT*TT,0.); at.xz+=v.xz*min(b-TT,.3)*.3; mat3 M=rot(normalize(vec3(r1-.5,r2-.5,r3-.5)+1e-3),min(TT,9.)*(4.+11.*r2)); /* 最长七十几厘米；落地前一刻放平，擦着镜头飞的收没，不糊脸 */ vec3 S=vec3(.18+.56*r1*r1,.18+.56*r2*r2,.05+.12*r3), f=e*S; float lie=smoothstep(TL-.12,TL,b), a=r2*40., ca=cos(a), sa=sin(a);
  vec3 g=mix(M*f,vec3(ca*f.x-sa*f.y,f.z+S.z*.4,sa*f.x+ca*f.y),lie)*(1.-smoothstep(4.+3.*r1,7.+3.*r1,b))*mix(smoothstep(1.2,4.5,distance(at,cameraPosition)),1.,lie); transformed=mix(transformed,at+g,smoothstep(0.,.05,b)); transformed.y=max(transformed.y,d2.w+.015+.02*r3); vI=vec3(f.x*5.+d2.x*7.+c.z,.55+.45*e.y,f.z*9.+f.y*4.+c.z*.3); }
- if(t<=0.) transformed=vec3(0.,-999.,0.); vS=d2.x;`]); ice(s);
+ if(t<=0.) transformed=vec3(0.,-999.,0.); vS=b>0.?-1.-d2.x:d2.x;`]); ice(s);
     }), 'spell.sheet');
     // 陨石碎块。d0 位置,出现时刻 | d1 朝向(欧拉),大小 | d2 种子,热度,-,-
     add(rockGeo(), this.rock, 'd', mat({ color: 0xffffff, roughness: .93 }, 'spell.rock', s => {
@@ -93,9 +94,11 @@ float hgt(vec2 p){ float r=length(p); vec2 q=p*d1.x; vec4 a=nz(q*.031+d1.y), b=n
         ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n { vec2 g=mix(texture(tNrm,vec3(su,30.)).rg,texture(tNrm,vec3(bu,2.)).rg,br)*2.-1.; normal=normalize(normal+(viewMatrix*vec4(g.x,0.,-g.y,0.)).xyz*1.5); }`],
         ['#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n { float cr=smoothstep(.60,.84,n0.b*.55+n1.b*.50+(n2.r-.5)*.12), cold=exp(-vA*.085), h=cr*smoothstep(.95,.1,vP.z)*cold*1.15; h=max(h,exp(-vA*1.3)*smoothstep(.9,.0,vP.z)*(.5+.6*n1.r)); totalEmissiveRadiance+=vec3(1.,.20+.28*h,.022+.2*h*h)*h*h*24.; }`]);
     }), 'spell.pit');
+    addRise(ctx, this.pits);
     ctx.bus.on('rewind', e => { if (!e.active) this.cut(ctx.time.now); }); ctx.bus.on('reset', () => this.cut(-1e9));
   }
-  private cut(now: number) { for (const [, r] of this.meshes) r.purge(now); }
+  private pits = new Pits(() => this.now.value, 4, 170);
+  private cut(now: number) { for (const [, r] of this.meshes) r.purge(now); this.pits.cut(now); }
   /** 每帧一次 */
   at(now: number) { this.now.value = now; for (const [m, r] of this.meshes) m.visible = r.live(now); }
   spike(p: V3, dir: V3, len: number, wide: number, grow: number, burst: number, fly: V3, ground: number, seed: number, made: number) { this.ice.push([p[0], p[1], p[2], 0, dir[0], dir[1], dir[2], wide, len, seed * 47, seed, burst, fly[0], fly[1], fly[2], ground], grow, burst + 9.2, made); }
@@ -103,8 +106,9 @@ float hgt(vec2 p){ float r=length(p); vec2 q=p*d1.x; vec4 a=nz(q*.031+d1.y), b=n
   chunk(p: V3, size: number, fly: V3, ground: number, seed: number, at: number, made: number) { this.ice.push([p[0], p[1], p[2], 0, Math.sin(seed * 31), .6, Math.cos(seed * 47), size * 1.3, size * 6.5, seed * 47, seed, at, fly[0], fly[1], fly[2], ground], at - .001, at + 9.2, made); }
   /** 挂在墙上的一片冰瀑：p 上沿正中，n 朝外 */
   curtain(p: V3, n: V3, wide: number, long: number, grow: number, burst: number, fly: number, ground: number, seed: number, made: number) { this.sheet.push([p[0], p[1], p[2], 0, n[0], n[2], wide, long, seed, burst, fly, ground], grow, burst + 10.2, made); }
-  boulder(p: V3, size: number, seed: number, heat: number, birth: number, made: number) { this.rock.push([p[0], p[1], p[2], 0, seed * 21, seed * 37, seed * 53, size, seed, heat, 0, 0], birth, 1e9, made); }
-  crater(p: V3, r: number, high: number, seed: number, birth: number, made: number) { this.pit.push([p[0], p[1], p[2], 0, r, seed, high, 0], birth, 1e9, made); }
+  boulder(p: V3, size: number, seed: number, heat: number, birth: number, made: number) { this.rock.push([p[0], p[1], p[2], 0, seed * 21, seed * 37, seed * 53, size, seed, heat, 0, 0], birth, 1e9, made); this.pits.rock(p, size, birth); }
+  /** p 是没有旧坑时的地面。又砸在旧土圈上时要退回去，不然新坑浮在半空 */
+  crater(p: V3, r: number, high: number, seed: number, birth: number, made: number) { p = [p[0], this.pits.base(p[0], p[1], p[2]), p[2]]; this.pits.add(p[0], p[1], p[2], r, seed, high, birth); this.pit.push([p[0], p[1], p[2], 0, r, seed, high, 0], birth, 1e9, made); }
 }
 let one: Relics | null = null;
 export const relics = (ctx: Ctx) => one ??= new Relics(ctx);

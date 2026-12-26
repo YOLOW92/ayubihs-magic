@@ -1,4 +1,5 @@
 // 加载画面、开机检查和出错提示。进度条和图片的变清都交给浏览器的合成线程（transition），主线程卡住时也照样往前走。
+import { gal } from '../core/flags';
 export interface Boot {
   /** 能不能玩。false 时已经把原因写在屏幕上了 */
   check(): Promise<boolean>;
@@ -13,7 +14,7 @@ export interface Boot {
 }
 /** 各阶段的字样和估计秒数（两核机器实测）。玩过一次后改用这台机器自己的时间 */
 const STAGES: [string, string, number][] = [
-  ['player', '穿上雨衣', 1], ['spells', '穿上雨衣', 0.1], ['destruction', '唤醒物理', 4], ['city', '摆放街区', 14], ['render', '铺开湿路面', 0.1], ['fx', '铺开湿路面，点火起尘', 13], ['lights', '收集雨声', 0.1], ['audio', '收集雨声', 0.1], ['ui', '收集雨声', 0.1], ['first', '等天色暗下来', 3.3], ['rehearse', '悄悄排练一次坍塌', 8],
+  ['player', gal ? '系好领带' : '穿上雨衣', 1], ['spells', gal ? '系好领带' : '穿上雨衣', 0.1], ['destruction', '唤醒物理', 4], ['city', '摆放街区', 14], ['render', '铺开湿路面', 0.1], ['fx', '铺开湿路面，点火起尘', 13], ['lights', '收集雨声', 0.1], ['audio', '收集雨声', 0.1], ['ui', '收集雨声', 0.1], ['first', '等天色暗下来', 3.3], ['rehearse', '悄悄排练一次坍塌', 8],
 ];
 const KEY = 'shibuya.load.1';
 

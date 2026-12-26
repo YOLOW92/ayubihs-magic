@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """大楼塌一栋、倒回去的看图场景：python3 topple.py <场景> [楼名，缺省 tower_c] > x.json，再 tools/gpu.sh play <标签> x.json（没显卡就 sw.sh）
   all 断光底层、half 断前半：街上和高处各 12 张连拍，每张之后 view.audit()，再倒回去  mid 倒到一半松手、倒回、重置  ctl 什么都不打，放到同一时刻，给倒回后的图做对照
-  scout / scoutold 完好的新楼和 towers=0 的旧楼，五个机位  perfC / perfA 实时跑量帧时间（C 是这栋大楼，A 是 zakkyo_a；名字里带 old = towers=0，带 mid、low = 画质）
+  scout 完好的楼，五个机位  perfC / perfA 实时跑量帧时间（C 是这栋大楼，A 是 zakkyo_a；名字里带 mid、low = 画质）
 机位写在楼的本地坐标里，照着 tower_c 门前那条街摆的；换楼要先 scout 看一眼有没有被别的楼挡住。画面有抗锯齿抖动，对图前先缩到四分之一。"""
 import json,sys,os
 T=sys.argv[2] if len(sys.argv)>2 else 'tower_c'
@@ -18,8 +18,7 @@ def shot(c,n,dt=1/60): s.extend([{"eval":f"cam('{c}')"},{"step":dt},{"shot":n}])
 def to(t): s.append({'eval':'(async()=>{const g=__game;while(g.ctx.time.now<%g||g.ctx.time.frame%%16)await g.step(1);return "时刻"+g.ctx.time.now.toFixed(3)})()'%t})
 def au(k): s.append({"eval":f"au('{k}')"})
 n=sys.argv[1]; Q="seed=7&q=high"
-if n in('scout','scoutold'):
-    if n=='scoutold': Q+="&towers=0"
+if n=='scout':
     for c in('eye','eye2','high','side','near'): shot(c,c,32/60)
     au('完好')
 if n in('all','half'):
@@ -39,7 +38,7 @@ if n in('all','half'):
 PROBE=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'probe.js')).read()
 SZ=[1280,720]
 if n.startswith('perf'):   # perf<c|a>[q]：实时跑，看帧时间
-    b=T if 'C' in n else 'zakkyo_a'; q='mid' if 'mid' in n else 'low' if 'low' in n else 'high'; Q=f"seed=7&q={q}"+("&towers=0" if 'old' in n else '')+("&prof=1" if 'prof' in n else ''); SZ=[1920,1080]
+    b=T if 'C' in n else 'zakkyo_a'; q='mid' if 'mid' in n else 'low' if 'low' in n else 'high'; Q=f"seed=7&q={q}"+("&prof=1" if 'prof' in n else ''); SZ=[1920,1080]
     cam=(f"W('{T}',-13,1.7,24)",f"W('{T}',2,10,0)") if b==T else ("W('zakkyo_a',-7,1.7,22)","W('zakkyo_a',1,8,0)")
     def run(k,js,tail): s.append({'eval':'(async()=>{const p=__probe,g=__game;p.start();'+js+';await p.wait('+str(tail)+');const r=p.report("'+k+'",8);r.gpu2=g.ctx.render.stats?.();return "PERF"+JSON.stringify(r)})()'})
     s[:]=[{"wait":2},{"eval":PROBE+';1'},{"eval":HELP},{"eval":"__game.stepMode(false);__game.key('KeyH',true);__game.key('KeyH',false);__game.cam={pos:%s,look:%s,fov:78};1"%cam},{"wait":4}]

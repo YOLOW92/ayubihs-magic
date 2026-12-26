@@ -2,15 +2,17 @@
 """校验 public/assets/city 下的 JSON 和 GLB。python3 check.py [目录] [资产名...]；有错退出码 1"""
 import json, struct, sys, os, glob
 import numpy as np
-D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or [f for f in sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json')) if f not in ('tower_a0', 'tower_b0', 'tower_c0')]  # 旧楼留着做退路，不查
+D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or [f for f in sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json'))]
 BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; TOWER = {'tower_a', 'tower_b', 'tower_c'}  # 三栋大楼：柱、剪力墙、楼板都能碎，单独有一套规则
 DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
+DUP = []  # 重名的网格：远处版叫“原型名_l”，原型自己要是也叫这个名，画出来就换成别人的形状
 def glb(f):
     r = open(f, 'rb').read(); jl = struct.unpack('<I', r[12:16])[0]; J = json.loads(r[20:20 + jl]); B = r[28 + jl:]; ty = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8, 5120: np.int8}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
     def a(i):
         x = J['accessors'][i]; v = J['bufferViews'][x['bufferView']]
         if v.get('byteStride') == 4 and x['componentType'] == 5120: return np.frombuffer(B, np.int8, x['count'] * 4, v['byteOffset']).reshape(-1, 4)[:, :3] / 127.
         return np.frombuffer(B, ty[x['componentType']], x['count'] * nc[x['type']], v['byteOffset']).reshape(-1, nc[x['type']])
+    ns = [m['name'] for m in J['meshes']]; DUP[:] = sorted({k for k in ns if ns.count(k) > 1})
     return {m['name']: ({k: a(i) for k, i in m['primitives'][0]['attributes'].items()}, a(m['primitives'][0]['indices']).reshape(-1, 3)) for m in J['meshes']}
 def rmat(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 def vol(P, I, L):
@@ -63,6 +65,7 @@ def looks(nm, J, G, E, W):
     return out
 for nm in names:
     J = json.load(open(f'{D}/{nm}.json')); G = glb(f'{D}/{J["glb"]}'); E, W = [], []; P, Q, K = J['protos'], J['pieces'], J['links']; n = len(Q); new = nm in TOWER
+    DUP and E.append(f'网格重名 {DUP}')
     for k in ('name', 'glb', 'size', 'protos', 'pieces', 'links'):
         if k not in J: E.append('缺字段 ' + k)
     for m, (a, I) in G.items():
@@ -125,7 +128,7 @@ for nm in names:
         if tri > 120000: E.append(f'三角形 {tri}')
     if new:
         far = sum(len(G[P[q['p']].get('lod', P[q['p']]['mesh'])][1]) for q in Q)
-        for k, v, m in (('构件数', n, 3000), ('近处三角形', tri, 300000), ('远处三角形', far, 100000)):
+        for k, v, m in (('构件数', n, 3000), ('原型数', len(P), dict(tower_a=211, tower_b=169, tower_c=137)[nm]), ('近处三角形', tri, 300000), ('远处三角形', far, 100000)):  # 原型数比旧楼最多多 30 种
             if v > m: E.append(f'{k} {v}，上限 {m}')
         S_ = {(a, b): s for a, b, s in K}; ln = lambda i, j: S_.get((i, j), S_.get((j, i), 0)); cnt = {}; weak = {}
         for i, q in enumerate(Q):
@@ -136,6 +139,7 @@ for nm in names:
             for w_, v in (('上', up), ('下', dn)):
                 if v < 150: weak[(q['p'], w_)] = min(v, weak.get((q['p'], w_), 1e9))
         cnt or E.append('没有柱也没有剪力墙'); [E.append(f'{p} {w_}端只连着 {v:.0f} 千牛') for (p, w_), v in weak.items()]; [E.append(f'第 {f} 层柱加剪力墙只有 {cnt.get(f, 0)}') for f in range(max(cnt, default=-1) + 1) if cnt.get(f, 0) < 3]
+        bp = {q['floor'] % 100 for q in Q if q['p'].startswith('bp_')}; miss = [f for f in cnt if f not in bp]; miss and E.append(f'后区没有隔墙的楼层 {sorted(miss)}')
         for p, d in P.items():
             if d['kind'] == 'slab' and d['mat'] == 'concrete' and not p.startswith('slab'): E.append(f'楼板 {p} 的名字要以 slab 开头')
         for p in sorted({q['p'] for q in Q if q['floor'] >= 100}):  # 塌楼时屋里全露出来，家具的远处版必须真省
