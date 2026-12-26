@@ -3,7 +3,7 @@
 // 2 悬挑：离最近的有效支撑太远的（板靠邻板能悬一跨，两跨不行），等一小会儿脱落。
 // 3 每层柱群：上部重量按"刚性承台"分到各柱（重心偏了，靠近的一侧多分）；超载的柱子按超载倍数在零点几秒到两秒内断掉，
 //   断了重新分摊，于是一排接一排地断；重心出了剩余柱子的范围，上部整体脱落，自然朝那边歪倒。
-import { HIDDEN, K, M, REST } from '../defs';
+import { K, M, REST } from '../defs';
 import { ACTIVE, FROZEN, GONE, INTACT, MAX_PIECES, PARTIAL, tall, type Bld, type State } from './state';
 import { dust, collapseEvent, fracture, impact } from './events';
 import { startFall, type Hinge } from './fall';
@@ -66,7 +66,7 @@ export function toBody(s: State, b: Bld, L: number[], from: number | null, state
   const fr = from === null ? b.pose : s.pose, fi = from === null ? 0 : from * 7; qrot(c, 0, fr, fi + 3, c[0], c[1], c[2]); for (let k = 0; k < 3; k++) c[k] += fr[fi + k];
   if (L.every(p => s.shape[p] === 2 && s.mat[p] === M.glass)) { for (const p of L) breakPiece(s, p, {}); return -1; } // 只剩玻璃，没有碰撞体也没有质量：直接碎
   VEL.fill(0); if (from !== null) { s.velAt(from, c[0], c[1], c[2], VEL); for (let k = 0; k < 3; k++) VEL[3 + k] = s.av[from * 3 + k]; } kick?.(c, VEL);
-  if (single) s.partPose(p0, PP); const n = s.newBody(b.id, single, single ? PP : fr, single ? 0 : fi, VEL); if (n < 0) { for (const p of L) s.setNode(p, HIDDEN); return -1; }
+  if (single) s.partPose(p0, PP); const n = s.newBody(b.id, single, single ? PP : fr, single ? 0 : fi, VEL); if (n < 0) { /* 没有空号：先留在原处，下一步再试，绝不藏掉 */ if (from === null) { b.dirty = true; b.hot = Math.max(b.hot, s.t + 0.5); } else s.later.push(from); return -1; }
   if (from === null && L.length > 60) s.wakeIn(n, L); else if (from === null) for (const p of L) s.disturbPart(p); else { s.cool[n] = s.cool[from]; s.lively[n] = s.lively[from]; }
   for (const p of L) s.setNode(p, n); if (state !== ACTIVE) { s.recalc(n); s.setBst(n, state); } return n;
 }
@@ -105,9 +105,9 @@ export function stepStructure(s: State) {
   for (const b of s.blds) {
     if (!b || b.car || b.fixed || (!b.dirty && b.hot <= s.t)) continue;
     if (b.dirty) {
-      b.dirty = false; b.hot = Math.max(b.hot, s.t + 0.5); supportDistance(s, b); const cut = new Set<number>(), late: number[] = [];
-      for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE) continue; if (dist[i] >= 1e9 || (s.kind[p] === K.prop || s.kind[p] === K.sign) && halfLoose(s, b, i)) cut.add(p); else if (dist[i] > CANTILEVER) late.push(p); }
-      if (cut.size) release(s, b, cut, cut.size > 80); /* 支撑同一步全断：没有铰链，也照塌落走 */
+      b.dirty = false; b.hot = Math.max(b.hot, s.t + 0.5); supportDistance(s, b); const cut = new Set<number>(), late: number[] = []; let hung = false;
+      for (let i = 0; i < b.nP; i++) { const p = b.base + i; if (s.owner[p] !== REST || s.st[p] === GONE) continue; if (dist[i] >= 1e9) cut.add(p); else if ((s.kind[p] === K.prop || s.kind[p] === K.sign) && halfLoose(s, b, i)) { cut.add(p); hung = true; } else if (dist[i] > CANTILEVER) late.push(p); }
+      if (cut.size) release(s, b, cut, cut.size > 80); /* 支撑同一步全断：没有铰链，也照塌落走 */ if (hung) b.dirty = true; /* 只挂在这几件上的别的件（电话亭的顶牌），下一步再查一遍 */
       if (late.length) { if (!b.pending) { b.pending = s.t + 0.15 + s.rand() * 0.3; b.hot = b.pending + 0.1; for (const p of late) if (s.rand() < 0.15) crack(s, p); } else if (s.t >= b.pending) { b.pending = 0; release(s, b, new Set(late), late.length > 12); b.dirty = true; } } else b.pending = 0;
     }
     if (b.pending && s.t >= b.pending) b.dirty = true; let tre = 0;
