@@ -11,6 +11,7 @@ custom/score.sh        定格打分：参照答案 / 现状 / 自写
 custom/seeds.sh x=st:1 collapse meteor gravity rubble   整局换四个种子，和现状四个种子比平均
 custom/web.sh '网址参数' [plain]         无头 Chrome 的 Worker 里跑，plain 不带 COOP、COEP 头
 node .run/physcustom/tests.mjs         有标准答案的小实验（含空中自转、斜面、嵌进地里的圆碎块）
+custom/test.sh [词]    自动测试，一条命令，退出码 0 过 1 不过，见下
 custom/real/                           12-25 晚补真实感时的量法：散堆（原考题和开局不重叠的）、随机形状自转、扰动五遍数还在动的件、整局汇总、测速
 ```
 
@@ -18,6 +19,13 @@ custom/real/                           12-25 晚补真实感时的量法：散�
 正式的接法在 `src/destruction/engine/`（`pool.ts` 线程池和退路，`world.ts` 包成 Rapier 的样子，`web.ts` 取文件，`helper.ts` 帮手线程），`build.sh` 编完会把两份 wasm 拷过去。C++ 只有这里一份，要改就改这里。node 里跑游戏那份接法：`SRC=work custom/bundle.sh cli`，`WASM=<目录> node cli.mjs full engine=game max=4200 budget=2940 mix=0`；破坏模块自己的断言：`ENVS="PHYS=new" src/destruction/test/run.sh check|check2|fields|link|junk`。
 - `rope`：钢筋吊板用的绳，只拉不推，主线程按编号次序解，最多 128 根。
 - 体的类型 2：按表推着走的件（电车），`setNext` 给下一步该到的位置；它推别人，别人推不动它。
+
+## 自动测试
+`test.sh` 打包 `test.ts` 再跑，测的是游戏里用的那份（`src/destruction/engine`）：线程数变了逐位相同（含边走边增删、中途换人数）、斜坡、摞、重压轻、空中自转、打墙、各种上限装满时、几个小坑、两份 wasm 和源码现编的一致。改了引擎源码、`engine/` 或测试，`.github/workflows/physics.yml` 会自动跑。
+
+- 现在就不对的记在 `test.ts` 的 `KNOWN` 里，带着当时的数：没变坏算“已知”，不算失败；比记的还差就失败；修好了会提醒，把那条删掉。
+- 改了 `src/` 就跑 `CLANG=clang-18 custom/compile.sh`，**两份 wasm 一起**提交。编译器要 clang 18.1.3（Ubuntu 24.04 自带的那版，`apt install clang-18 lld-18`），换了版本字节会对不上。
+- 同一份 wasm 每次跑出来都是同一个数（只在一台机器上反复验过），和记的不一样，多半就是引擎变了。
 
 ## 怎么算的
 | 文件 | 内容 |
