@@ -11,12 +11,17 @@ import { Marks } from './marks';
 import { rooms, wrap, DENTS, dentData, dentTex } from './skin';
 import { drivePos, type Drive } from './drive';
 import { low, on as ruinOn } from './ruin/load';
+import { params } from '../core/flags';
+import { saved } from '../ui/settings';
 const NODRV: number[] = [];
 import type { DamageQuery } from '../core/contracts';
 
-interface AssetGpu { L: Loaded; piece: Int32Array; chunk: Int32Array[]; pieceGlass: Uint8Array; cells: { geo: number; floor: number; inner: boolean }[]; cellOf: Int32Array }
+interface AssetGpu { L: Loaded; piece: Int32Array; chunk: Int32Array[]; pieceGlass: Uint8Array; cells: { geo: number; floor: number; inner: boolean; shaft?: boolean }[]; cellOf: Int32Array }
 /** 车灯跟着车走，别的街道物件（贩卖机、灯箱）一离开原地就断电 */ const VEHICLE = /^(car|taxi|bus|train|truck|van|scooter|bicycle)/;
-export interface Inst { id: number; name: string; L: Loaded; base: number; nP: number; nParts: number; pose: Float64Array; min: Float64Array; max: Float64Array; cell0: number; fixed: boolean; /** 最重的一件，整件的位置朝向按它算 */ main: number; /** 没有地基，整件是一个动体 */ loose: boolean; /** 还在原位的件数 */ still: number; /** 每层外皮缺了几件 */ open: Int32Array; /** 大楼资产（室内件的楼层加了 100） */ tower: boolean; /** 大屏的箱体，按 列*64+行 */ led: Map<number, number> | null }
+export interface Inst { id: number; name: string; L: Loaded; base: number; nP: number; nParts: number; pose: Float64Array; min: Float64Array; max: Float64Array; cell0: number; fixed: boolean; /** 最重的一件，整件的位置朝向按它算 */ main: number; /** 没有地基，整件是一个动体 */ loose: boolean; /** 还在原位的件数 */ still: number; /** 每层外皮缺了几件 */ open: Int32Array; /** 大楼资产（室内件的楼层加了 100） */ tower: boolean; /** 大屏的箱体，按 列*64+行 */ led: Map<number, number> | null; /** 有柱群、能整栋塌的大楼才有 */ frame: Frame | null }
+/** 能整栋塌的大楼另记的账。除了 dim 都只由各件现在归谁算出来，倒流、重置自动对 */
+interface Frame { /** 每层外皮一共几件（楼层号小于 100 的） */ skin: Int32Array; /** 体号 → 每层有几件外皮在这个体里，最后一格是合计 */ by: Map<number, Int32Array>; /** 每层：楼板断了要一起灭的件（屋里件、楼板、剪力墙） */ wire: number[][]; /** 每层少了几块楼板 */ gap: Int32Array; /** 每层几时停的电，1e9 是没停 */ dim: Float64Array; /** 楼上的轻家具，低画质塌楼时不画 */ light: number[] }
+/** 一层外皮有这么多还连在同一大块上，就算没破，屋里不画 */ const HELD = 0.85; /** 低画质 */ const THRIFT = params.has('q') ? params.get('q') === 'low' : !params.has('test') && saved.q === 'low';
 const RESTBODY = REST; /** 整层合并画的记号：半边长写负数，着色器据此分得清它和碎块 */ const CELL = [-1, -1, -1];
 
 export class View {
@@ -24,13 +29,13 @@ export class View {
   nParts = 0; loc = new Float64Array(0); rest = new Float64Array(0); half = new Float32Array(0); mat = new Uint8Array(0); kind = new Uint8Array(0); /** 架空电线这类：画得出来，但不挡人、不挡法术（玻璃也没有碰撞体，另算） */ thin = new Uint8Array(0); owner = new Int32Array(0); private geo = new Int32Array(0); private glass = new Uint8Array(0); private slot = new Int32Array(0); private cell = new Int32Array(0); instOf = new Uint16Array(0); parentOf = new Int32Array(0); chunk0 = new Int32Array(0); chunkN = new Uint8Array(0); aabb = new Float32Array(0);
   /** 每块的伤痕：焦黑、霜、积灰、余热 */ scar = new Float32Array(0); /** 每块挨过的四下（skin.ts 里的号），-1 空 */ hits = new Float32Array(0); /** 断电时刻 */ private off = new Float64Array(0); /** 插着电的街道物件：体 → 它的几件 */ private plug = new Map<number, number>(); private marks = new Marks(this);
   // 每个格子（一层）：里面的构件、合并网格、现在是不是整块画
-  private cells: { geo: number; parts: number[]; slot: number; owner: number; inst: number; /** 屋里的：这一层和上下层的外皮都完好时不画 */ inner: boolean; floor: number }[] = []; private dirtyCells = new Set<number>();
+  private cells: { geo: number; parts: number[]; slot: number; owner: number; inst: number; /** 屋里的：这一层和上下层的外皮都完好时不画 */ inner: boolean; floor: number; /** 大楼的楼梯井：各层的梯段、平台、轿厢算一格，哪层开了都整条露出来 */ shaft: boolean }[] = []; private dirtyCells = new Set<number>();
   // 体
   a = new Float32Array(MAX_BODIES * 8); b = new Float32Array(MAX_BODIES * 8); now = new Float64Array(MAX_BODIES * 8); private seen = new Int32Array(MAX_BODIES).fill(-9); parts: (number[] | undefined)[] = []; rad = new Float32Array(MAX_BODIES); /** 体的中心：自己坐标里的，和现在的世界位置。几件连着的体，位姿是整栋原点的，离它自己可能十几米 */ private mid = new Float32Array(MAX_BODIES * 3); cen = new Float32Array(MAX_BODIES * 3);
   private tick = 0; private carry: number[] = []; private posed = true; movers: number[] = []; private last: number[] = []; tA = 0; tB = 0; private dirtyBodies = new Set<number>(); live = new Set<number>();
 
   constructor(scene: THREE.Scene, opaque: THREE.Material, glass: THREE.Material, eye: THREE.Camera, gpu: THREE.WebGLRenderer | null = null, /** 整个街区：几何缓冲一次开够，载入线程要直接往里写，中途不许搬家。开大了不吃亏，没用到的尾巴载完就不传了 */ full = false) {
-    const so = wrap(opaque, true), sg = wrap(glass, false); this.batch = { opaque: new PartBatch(14336, full ? 8000000 : ruinOn ? 1400000 : 700000, full ? 16000000 : ruinOn ? 3800000 : 1200000, so.mat), glass: new PartBatch(3072, 72000, 120000, sg.mat) }; so.use(this.batch.opaque.inst); sg.use(this.batch.glass.inst); this.batch.opaque.castShadow = this.batch.opaque.receiveShadow = true; this.batch.glass.receiveShadow = true; this.batch.opaque.eye = this.batch.glass.eye = eye; this.batch.opaque.useGpu(gpu); this.batch.glass.useGpu(gpu); this.batch.opaque.name = 'city-opaque'; this.batch.glass.name = 'city-glass'; scene.add(this.batch.opaque, this.batch.glass);
+    const so = wrap(opaque, true), sg = wrap(glass, false); this.batch = { opaque: new PartBatch(24576, full ? 8000000 : ruinOn ? 1400000 : 700000, full ? 16000000 : ruinOn ? 3800000 : 1200000, so.mat), glass: new PartBatch(3072, 72000, 120000, sg.mat) }; so.use(this.batch.opaque.inst); sg.use(this.batch.glass.inst); this.batch.opaque.castShadow = this.batch.opaque.receiveShadow = true; this.batch.glass.receiveShadow = true; this.batch.opaque.eye = this.batch.glass.eye = eye; this.batch.opaque.useGpu(gpu); this.batch.glass.useGpu(gpu); this.batch.opaque.name = 'city-opaque'; this.batch.glass.name = 'city-glass'; scene.add(this.batch.opaque, this.batch.glass);
     if (full) { const sab = pool().shared, o = [this.batch.opaque.adopt(sab), this.batch.glass.adopt(sab)] as [Shared, Shared]; if (sab) this.shared = o; this.open = true; }
   }
   private prep(L: Loaded): AssetGpu {
@@ -42,7 +47,9 @@ export class View {
     const nP = json.pieces.length, piece = new Int32Array(nP), pieceGlass = new Uint8Array(nP), cellOf = new Int32Array(nP).fill(-1), chunk = names.map((n, k) => new Int32Array(json.protos[n].chunks.map(c => id(c.mesh, isGlass[k], low(geo, c.mesh)))));
     for (let i = 0; i < nP; i++) { const k = def.pieces[i * 9]; piece[i] = id(json.protos[names[k]].mesh, isGlass[k], json.protos[names[k]].lod); pieceGlass[i] = isGlass[k] ? 1 : 0; }
     // 玻璃和实体各自并，屋里的另并
-    const cells: AssetGpu['cells'] = []; for (const [floor, list] of C.floors) {
+    const cells: AssetGpu['cells'] = []; let shaft = -1; for (const [floor, list] of C.floors) {
+      // 大楼屋里：平时不画，露出来时外皮也破了，多半已经要拆成单件，不值得占一份整层的缓冲。只登记哪几件是一格
+      if (floor >= 400) { let c = -1; for (const i of list) { const p = json.pieces[i].p; if (json.protos[p].kind === 'stair' || p === 'lift') { if (shaft < 0) shaft = cells.push({ geo: -1, floor: 0, inner: true, shaft: true }) - 1; cellOf[i] = shaft; } else { if (c < 0) c = cells.push({ geo: -1, floor: (floor >> 2) % 100, inner: true }) - 1; cellOf[i] = c; } } continue; }
       if (list.length < 2) continue; const gl = (floor & 1) > 0, b = B(gl), full = (p: Loaded['json']['protos'][string]) => p.mesh, low = list.some(i => far(json.protos[json.pieces[i].p]) !== json.protos[json.pieces[i].p].mesh); let cell: number;
       if (pack) {
         const join = (f: typeof far, s: number) => { let nv = 0, ni = 0; for (const i of list) { const q = pack.shapes[f(json.protos[json.pieces[i].p])]; nv += q[1]; ni += q[3]; } const r = b.room(nv, ni, pack.balls[floor], s), o = b.inner._geometryInfo[r] as unknown as { vertexStart: number; start: number }; let v = o.vertexStart, x = o.start; for (const i of list) { const q = pack.shapes[f(json.protos[json.pieces[i].p])]; lays.push(gl ? 1 : 0, q[0], q[1], q[2], q[3], v, x); for (let k = 1; k < 8; k++) at.push(def.pieces[i * 9 + k]); v += q[1]; x += q[3]; } return r; };
@@ -66,15 +73,20 @@ export class View {
     g('loc', Float64Array, 7); g('rest', Float64Array, 7); g('half', Float32Array, 3); g('aabb', Float32Array, 6); g('scar', Float32Array, 4); { const n0 = this.owner.length; g('hits', Float32Array, 4); this.hits.fill(-1, n0 * 4); g('off', Float64Array); g('wear', Float32Array); this.off.fill(1e9, n0); } for (const k of ['mat', 'kind', 'thin', 'glass', 'chunkN']) g(k, Uint8Array); for (const k of ['owner', 'geo', 'slot', 'cell', 'parentOf', 'chunk0']) g(k, Int32Array); g('instOf', Uint16Array);
   }
   add(L: Loaded, id: number, pos: number[], yaw: number, fixed: boolean): Inst {
-    const G = this.prep(L), base = this.nParts, n = this.count(L), nP = L.json.pieces.length, def = L.def; this.grow(base + n); this.nParts += n; const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), inst: Inst = { id, name: L.json.name, L, base, nP, nParts: n, pose, min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), cell0: this.cells.length, fixed, main: base, loose: !L.json.pieces.some(p => p.anchored), still: 0, tower: L.json.pieces.some(p => p.floor >= 100), open: new Int32Array(104), led: null }; let heavy = -1; this.insts[id] = inst;
-    for (const c of G.cells) this.cells.push({ geo: c.geo, parts: [], slot: -1, owner: HIDDEN, inst: id, inner: c.inner, floor: c.floor }); let c = base + nP; const e = new Float64Array(3);
+    const G = this.prep(L), base = this.nParts, n = this.count(L), nP = L.json.pieces.length, def = L.def; this.grow(base + n); this.nParts += n; const pose = new Float64Array([pos[0], pos[1], pos[2], 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), inst: Inst = { id, name: L.json.name, L, base, nP, nParts: n, pose, min: new Float64Array(3).fill(1e9), max: new Float64Array(3).fill(-1e9), cell0: this.cells.length, fixed, main: base, loose: !L.json.pieces.some(p => p.anchored), still: 0, tower: L.json.pieces.some(p => p.floor >= 100), open: new Int32Array(104), led: null, frame: null }; let heavy = -1; this.insts[id] = inst;
+    for (const c of G.cells) this.cells.push({ geo: c.geo, parts: [], slot: -1, owner: HIDDEN, inst: id, inner: c.inner, floor: c.floor, shaft: !!c.shaft }); let c = base + nP; const e = new Float64Array(3);
     const init = (p: number, h: ArrayLike<number>, k: number) => { this.half[p * 3] = h[0]; this.half[p * 3 + 1] = h[1]; this.half[p * 3 + 2] = h[2]; this.mat[p] = def.protos[k].mat; this.kind[p] = def.protos[k].kind; this.thin[p] = +(def.protos[k].collider === 2 && this.kind[p] !== K.glass); this.slot[p] = -1; this.instOf[p] = id; pmul(this.rest, p * 7, pose, 0, this.loc, p * 7); obbExt(e, this.rest, p * 7 + 3, h[0], h[1], h[2]); for (let a = 0; a < 3; a++) { this.aabb[p * 6 + a] = this.rest[p * 7 + a] - e[a]; this.aabb[p * 6 + 3 + a] = this.rest[p * 7 + a] + e[a]; } };
     for (let i = 0; i < nP; i++) {
       const p = base + i, k = def.pieces[i * 9]; if (def.protos[k].mass > heavy) { heavy = def.protos[k].mass; inst.main = p; } for (let a = 0; a < 7; a++) this.loc[p * 7 + a] = def.pieces[i * 9 + 1 + a]; init(p, def.protos[k].half, k); this.geo[p] = G.piece[i]; this.glass[p] = G.pieceGlass[i]; this.parentOf[p] = -1; this.chunk0[p] = c; this.chunkN[p] = def.protos[k].chunks.length; this.owner[p] = HIDDEN; for (let a = 0; a < 3; a++) { inst.min[a] = Math.min(inst.min[a], this.aabb[p * 6 + a]); inst.max[a] = Math.max(inst.max[a], this.aabb[p * 6 + 3 + a]); }
       const lm = /^led(\d+)_(\d+)$/.exec(L.json.pieces[i].p); if (lm) (inst.led ??= new Map()).set(+lm[1] * 64 + +lm[2], p); const cl = G.cellOf[i]; this.cell[p] = cl < 0 ? -1 : inst.cell0 + cl; if (cl >= 0) this.cells[inst.cell0 + cl].parts.push(p);
       def.protos[k].chunks.forEach((ch, j) => { pmul(this.loc, c * 7, this.loc, p * 7, [...ch.pos, 0, 0, 0, 1], 0); init(c, ch.half, k); this.geo[c] = G.chunk[k][j]; this.glass[c] = G.pieceGlass[i]; this.parentOf[c] = p; this.cell[c] = -1; this.owner[c] = HIDDEN; this.chunkN[c] = 0; c++; });
     }
-    for (const q of L.json.pieces) if (q.floor < 100) inst.open[q.floor]++; this.filling = true; for (let p = base; p < base + nP; p++) this.setOwner(p, REST); this.filling = false; this.refresh(); return inst;
+    for (const q of L.json.pieces) if (q.floor < 100) inst.open[q.floor]++;
+    if (inst.tower && def.protos.some(p => p.kind === K.column)) {
+      const F: Frame = inst.frame = { skin: inst.open.slice(), by: new Map(), wire: Array.from({ length: 104 }, () => []), gap: new Int32Array(104), dim: new Float64Array(104).fill(1e9), light: [] };
+      L.json.pieces.forEach((q, i) => { const p = base + i, k = this.kind[p]; if (k !== K.sign && (q.floor >= 100 || k === K.slab || k === K.core)) F.wire[q.floor % 100].push(p); if (k === K.slab) F.gap[q.floor % 100]++; if (THRIFT && q.floor >= 100 && k === K.prop && def.protos[def.pieces[i * 9]].mass < 60) F.light.push(p); });
+    }
+    this.filling = true; for (let p = base; p < base + nP; p++) this.setOwner(p, REST); this.filling = false; this.refresh(); return inst;
   }
   /** 加载时把"整栋拆成单件、再装回去"空跑几遍，让脚本引擎先编译好；画面还没开始，看不出来 */
   warm(i: Inst) {
@@ -94,7 +106,7 @@ export class View {
   /** 全部回到初始。只碰变过的：带伤的、断过电的、离开过原位的 */
   reset() {
     const sore: number[] = []; for (let p = 0; p < this.nParts; p++) if (this.off[p] < 1e9 || this.hurt(p)) sore.push(p); this.scar.fill(0); this.wear.fill(0); this.hits.fill(-1); this.off.fill(1e9); this.plug.clear(); this.dark.length = 0; this.undent(-1); this.marks.clear(); this.shake.clear(); this.riding.clear(); this.rideAt.clear();
-    for (const i of this.insts) if (i) for (let p = i.base; p < i.base + i.nParts; p++) this.setOwner(p, p < i.base + i.nP ? REST : HIDDEN); for (const p of sore) { const c = this.cell[p]; if (c >= 0) this.dirtyCells.add(c); this.paint(p); this.stamp(p); }
+    for (const i of this.insts) i?.frame?.dim.fill(1e9); for (const i of this.insts) if (i) for (let p = i.base; p < i.base + i.nParts; p++) this.setOwner(p, p < i.base + i.nP ? REST : HIDDEN); for (const p of sore) { const c = this.cell[p]; if (c >= 0) this.dirtyCells.add(c); this.paint(p); this.stamp(p); }
     this.seen.fill(-9); this.last.length = this.movers.length = this.carry.length = 0; this.refresh();
   }
 
@@ -109,13 +121,25 @@ export class View {
   speed(b: number, dt: number): [number, number, number] { const j = b * 8, i = b * 3, A = this.a, B = this.b, m = this.mid; qrot(Q3, 0, B, j + 3, m[i], m[i + 1], m[i + 2]); const x = B[j] + Q3[0], y = B[j + 1] + Q3[1], z = B[j + 2] + Q3[2]; qrot(Q3, 0, A, j + 3, m[i], m[i + 1], m[i + 2]); return [(x - A[j] - Q3[0]) / dt, (y - A[j + 1] - Q3[1]) / dt, (z - A[j + 2] - Q3[2]) / dt]; }
   private setOwner(p: number, o: number) {
     const old = this.owner[p]; if (old === o) return; if (old >= 0) { const L = this.parts[old & ~SINGLE]!, i = L.indexOf(p); if (i >= 0) { L[i] = L[L.length - 1]; L.pop(); } if (!L.length) this.live.delete(old & ~SINGLE); this.dirtyBodies.add(old & ~SINGLE); }
-    if (this.parentOf[p] < 0 && (old === REST || o === REST)) { const n = this.insts[this.instOf[p]], f = n.L.json.pieces[p - n.base].floor; n.still += o === REST ? 1 : -1; if (f < 100) { const was = n.open[f] > 0; n.open[f] += o === REST ? -1 : 1; if (was !== n.open[f] > 0 && !this.filling) this.peek(n, f); } } this.owner[p] = o; if (o >= 0) { const b = o & ~SINGLE; (this.parts[b] ??= []).push(p); this.live.add(b); this.dirtyBodies.add(b); }
-    const c = this.cell[p]; if (c >= 0) this.dirtyCells.add(c); else this.showPart(p, o !== HIDDEN);
+    let flip: Inst | null = null; if (this.parentOf[p] < 0 && (old === REST || o === REST)) { const n = this.insts[this.instOf[p]], f = n.L.json.pieces[p - n.base].floor, up = this.down(n); n.still += o === REST ? 1 : -1; if (n.frame) { if (this.kind[p] === K.slab) n.frame.gap[f % 100] += o === REST ? -1 : 1; if (n.frame.light.length && up !== this.down(n)) flip = n; } if (f < 100) { const was = n.open[f] > 0; n.open[f] += o === REST ? -1 : 1; if (was !== n.open[f] > 0 && !this.filling) this.peek(n, f); } }
+    if (this.parentOf[p] < 0 && (old >= 0 || o >= 0)) { const n = this.insts[this.instOf[p]]; if (n.frame) { const f = n.L.json.pieces[p - n.base].floor; if (f < 100) { if (old >= 0 && !(old & SINGLE)) this.tally(n, old, f, -1); if (o >= 0 && !(o & SINGLE)) this.tally(n, o, f, 1); } } }
+    this.owner[p] = o; if (o >= 0) { const b = o & ~SINGLE; (this.parts[b] ??= []).push(p); this.live.add(b); this.dirtyBodies.add(b); }
+    const c = this.cell[p]; if (c >= 0) this.dirtyCells.add(c); else this.showPart(p, o !== HIDDEN && !this.skip(p));
+    if (flip) for (const q of flip.frame!.light) { this.dirtyCells.add(this.cell[q]); for (let k = this.chunk0[q]; k < this.chunk0[q] + this.chunkN[q]; k++) if (this.owner[k] >= 0) { this.showPart(k, !this.skip(k)); this.dirtyBodies.add(this.owner[k] & ~SINGLE); } }
   }
+  /** 某层外皮归进、脱出某个大块。跨过门槛时屋里重新决定画不画 */
+  private tally(n: Inst, b: number, f: number, d: number) { const F = n.frame!; let a = F.by.get(b); if (!a) F.by.set(b, a = new Int32Array(105)); const was = a[f] >= HELD * F.skin[f]; a[f] += d; if (!(a[104] += d)) F.by.delete(b); if (was !== a[f] >= HELD * F.skin[f]) this.peek(n, f); }
+  /** 楼已经散架了 */ private down(n: Inst) { return n.still < n.nP * 0.6; }
+  /** 低画质：楼散架以后，离开原位的轻家具和它的碎块不画。物理照算 */
+  private skip(p: number) { if (!THRIFT || this.owner[p] < 0) return false; const q = this.parentOf[p] < 0 ? p : this.parentOf[p], n = this.insts[this.instOf[p]]; return !!n.frame && this.down(n) && this.kind[q] === K.prop && n.L.json.pieces[q - n.base].floor >= 100 && n.L.def.protos[n.L.def.pieces[(q - n.base) * 9]].mass < 60; }
   private filling = false;
   /** 某层外皮破了或补上了：这层和上下层屋里的件重新决定画不画 */
-  private peek(n: Inst, f: number) { for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) if (this.cells[c].inner && Math.abs(this.cells[c].floor - f) < 2) this.dirtyCells.add(c); }
-  private shut(C: { inst: number; floor: number }) { const o = this.insts[C.inst].open, f = C.floor; return o[f] + o[f + 1] + (f ? o[f - 1] : 0) === 0; }
+  private peek(n: Inst, f: number) { for (let c = n.cell0; c < this.cells.length && this.cells[c].inst === n.id; c++) if (this.cells[c].inner && (this.cells[c].shaft || Math.abs(this.cells[c].floor - f) < 2)) this.dirtyCells.add(c); }
+  private shut(C: { inst: number; floor: number; shaft: boolean }) { const o = this.insts[C.inst].open, f = C.floor; if (C.shaft) { for (let k = 0; k < 104; k++) if (o[k]) return false; return true; } return o[f] + o[f + 1] + (f ? o[f - 1] : 0) === 0; }
+  /** 整块往下落、这层和上下层的外皮基本还在上面：里面照样看不见 */
+  private held(C: { inst: number; floor: number; shaft: boolean }, o: number) { const F = this.insts[C.inst].frame, a = F?.by.get(o); if (!a) return false; for (let f = C.shaft ? 0 : Math.max(0, C.floor - 1), e = C.shaft ? 103 : C.floor + 1; f <= e; f++) if (a[f] < HELD * F!.skin[f]) return false; return true; }
+  /** 这一格屋里是不是整格看不见。o 是整格共同归谁 */
+  private veiled(C: { inner: boolean; inst: number; floor: number; shaft: boolean }, o: number) { return C.inner && (o === REST ? this.shut(C) : this.held(C, o)); }
   private of(p: number) { return this.glass[p] ? this.batch.glass : this.batch.opaque; }
   private showPart(p: number, on: boolean) { const B = this.of(p); if (on) { if (this.slot[p] < 0) { this.slot[p] = B.take(this.geo[p]); this.stamp(p); } this.paint(p); if (this.owner[p] === REST) this.drawRest(p); } else if (this.slot[p] >= 0) { B.drop(this.slot[p]); this.slot[p] = -1; } }
   paint(p: number) { const s = this.slot[p], i = p * 4, S = this.scar; if (s >= 0) this.of(p).scar(s, S[i], S[i + 1], S[i + 2], S[i + 3]); }
@@ -132,9 +156,9 @@ export class View {
   private refresh() {
     for (const c of this.dirtyCells) {
       const C = this.cells[c], o = this.owner[C.parts[0]]; let same = o !== HIDDEN && (o < 0 || !(o & SINGLE)); for (const p of C.parts) if (this.owner[p] !== o || this.hurt(p)) { same = false; break; }
-      if (same && C.inner && o === REST && this.shut(C)) { for (const p of C.parts) this.showPart(p, false); if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; continue; }
-      if (same) { for (const p of C.parts) this.showPart(p, false); const B = this.of(C.parts[0]); if (C.slot < 0) C.slot = B.take(C.geo); B.scar(C.slot, 0, 0, 0, 0); C.owner = o; const dn = this.dents.get(C.inst); B.origin(C.slot, this.insts[C.inst].pose, 0, this.off[C.parts[0]], null, 0, dn ?? CELL, 0, dn ? dn[3] + 1 : 0); if (o >= 0) this.dirtyBodies.add(o & ~SINGLE); else { const q = this.insts[C.inst].pose; B.place(C.slot, q[0], q[1], q[2], q[3], q[4], q[5], q[6], 1); } }
-      else { if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; for (const p of C.parts) { const w = this.owner[p]; this.showPart(p, w !== HIDDEN); if (w >= 0) this.dirtyBodies.add(w & ~SINGLE); } } // 睡着的体不在每帧更新的名单里，换了槽位要补画一次
+      if (same && this.veiled(C, o)) { for (const p of C.parts) this.showPart(p, false); if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; continue; }
+      if (same && C.geo >= 0) { for (const p of C.parts) this.showPart(p, false); const B = this.of(C.parts[0]); if (C.slot < 0) C.slot = B.take(C.geo); B.scar(C.slot, 0, 0, 0, 0); C.owner = o; const dn = this.dents.get(C.inst); B.origin(C.slot, this.insts[C.inst].pose, 0, this.off[C.parts[0]], null, 0, dn ?? CELL, 0, dn ? dn[3] + 1 : 0); if (o >= 0) this.dirtyBodies.add(o & ~SINGLE); else { const q = this.insts[C.inst].pose; B.place(C.slot, q[0], q[1], q[2], q[3], q[4], q[5], q[6], 1); } }
+      else { if (C.slot >= 0) { this.of(C.parts[0]).drop(C.slot); C.slot = -1; } C.owner = HIDDEN; for (const p of C.parts) { const w = this.owner[p]; this.showPart(p, w !== HIDDEN && !this.skip(p)); if (w >= 0) this.dirtyBodies.add(w & ~SINGLE); } } // 睡着的体不在每帧更新的名单里，换了槽位要补画一次
     } this.dirtyCells.clear();
     for (const b of this.dirtyBodies) { let r = 0; const L = this.parts[b], m = this.mid, i = b * 3, l = this.loc, H = this.half; m[i] = m[i + 1] = m[i + 2] = 0; if (L?.length && !(this.owner[L[0]] & SINGLE)) { for (let k = 0; k < 3; k++) { let lo = 1e9, hi = -1e9; for (const p of L) { const v = l[p * 7 + k]; if (v < lo) lo = v; if (v > hi) hi = v; } m[i + k] = (lo + hi) / 2; } }
       if (L) for (const p of L) { const h = Math.hypot(H[p * 3], H[p * 3 + 1], H[p * 3 + 2]); r = Math.max(r, this.owner[p] & SINGLE ? h : h + Math.hypot(l[p * 7] - m[i], l[p * 7 + 1] - m[i + 1], l[p * 7 + 2] - m[i + 2])); } this.rad[b] = r; if (L?.length) this.drawBody(b); this.hop(b); } this.dirtyBodies.clear();
@@ -169,8 +193,9 @@ export class View {
     const drv = s.drv ?? NODRV; if (this.riding.size || drv.length) { for (const id of this.riding.keys()) { let on = false; for (let i = 0; i < drv.length; i += 2) if (drv[i] === id) on = true; if (!on) { this.riding.delete(id); this.rideAt.delete(id); } } for (let i = 0; i < drv.length; i += 2) if (!this.riding.has(drv[i])) this.riding.set(drv[i], drv[i + 1]); }
     this.shake.clear(); for (let i = 0; i < s.trem.length; i += 2) this.shake.set(s.trem[i], s.trem[i + 1]);
     this.last = cur.filter(b => this.seen[b] === t); if (!this.posed) this.carry.push(...this.movers); this.posed = false; this.movers = cur;
-    for (let i = 0; i < s.ops.length; i += 2) { const p = s.ops[i], o = s.ops[i + 1]; if (!s.rew && o >= 0 && o & SINGLE && this.owner[p] !== o && !(this.owner[p] === REST && this.insts[this.instOf[p]].loose)) this.marks.fell(p, s.t); /* 路锥、垃圾袋刚摆好交给物理时不算掉下来，不落灰 */ if (!s.rew) this.power(p, o, s.t); else if (o === REST && this.off[p] < 1e9 && this.off[p] >= s.t) { this.off[p] = 1e9; this.stamp(p); } const c = this.parentOf[p]; if (c >= 0) { const i = p * 4, j = c * 4, S = this.scar; if (o === HIDDEN) S[i] = S[i + 1] = S[i + 2] = S[i + 3] = 0; else if (this.owner[p] === HIDDEN) { S[i] = Math.max(S[i], S[j]); S[i + 1] = Math.max(S[i + 1], S[j + 1]); } } this.setOwner(p, o); }
+    for (let i = 0; i < s.ops.length; i += 2) { const p = s.ops[i], o = s.ops[i + 1]; if (!s.rew && o >= 0 && o & SINGLE && this.owner[p] !== o && !(this.owner[p] === REST && this.insts[this.instOf[p]].loose)) this.marks.fell(p, s.t); /* 路锥、垃圾袋刚摆好交给物理时不算掉下来，不落灰 */ if (!s.rew) this.power(p, o, s.t); else if (o === REST && this.off[p] < 1e9 && this.off[p] >= s.t) { this.off[p] = this.due(p); this.stamp(p); } const c = this.parentOf[p]; if (c >= 0) { const i = p * 4, j = c * 4, S = this.scar; if (o === HIDDEN) S[i] = S[i + 1] = S[i + 2] = S[i + 3] = 0; else if (this.owner[p] === HIDDEN) { S[i] = Math.max(S[i], S[j]); S[i + 1] = Math.max(S[i + 1], S[j + 1]); } } this.setOwner(p, o); }
     if (!s.rew && this.plug.size) this.unplug(s.t);
+    if (s.rew) for (const n of this.insts) if (n?.frame) this.relight(n);
     if (s.rew && this.dark.length) this.dark = this.dark.filter(d => { if (d.t < s.t) return true; if (this.off[d.p] >= d.t) { this.off[d.p] = 1e9; this.stamp(d.p); } return false; });
   }
   /** 归属变了：楼里的件离开原位就断电；整件的街道物件先记着，挪了窝再断 */
@@ -180,8 +205,13 @@ export class View {
   }
   /** 大楼的楼板断了：这一层的线也断了，还在原位的灯、天花、核心墙闪几下一起黑（招牌另有线路，不管） */
   private outage(n: Inst, p: number, t: number) {
+    const F = n.frame; if (F) { const f = n.L.json.pieces[p - n.base].floor % 100; if (F.dim[f] < 1e9) return; F.dim[f] = t; for (const q of F.wire[f]) if (this.owner[q] === REST) this.cutPower(q, this.due(q)); return; }
     const J = n.L.json.pieces, f0 = J[p - n.base].floor, f = f0 === 0 && this.loc[p * 7 + 1] > 1 ? 101 : f0 /* 二楼的楼板记在一层名下 */, k = f % 100; for (let i = 0; i < n.nP; i++) { const q = n.base + i, g = J[i].floor; if ((g === f || g === k && this.kind[q] === K.core) && this.kind[q] !== K.sign && this.owner[q] === REST && this.off[q] > t) { this.cutPower(q, t + 0.1 + 0.05 * (i % 5)); this.dark.push({ p: q, t }); } }
   }
+  /** 还在原位的话，这块该在几时断电：跟着它那层的线走，没停电就是 1e9 */
+  private due(p: number) { const n = this.insts[this.instOf[p]], F = n.frame; if (!F || this.parentOf[p] >= 0) return 1e9; const i = p - n.base, f = n.L.json.pieces[i].floor, k = this.kind[p]; return k !== K.sign && (f >= 100 || k === K.slab || k === K.core) ? Math.min(1e9, F.dim[f % 100] + 0.1 + 0.05 * (i % 5)) : 1e9; }
+  /** 倒流：哪层的楼板都回来了，那层就来电 */
+  private relight(n: Inst) { const F = n.frame!; for (let f = 0; f < 104; f++) if (F.dim[f] < 1e9 && !F.gap[f]) { const t = F.dim[f]; F.dim[f] = 1e9; for (const q of F.wire[f]) if (this.off[q] < 1e9 && this.off[q] >= t) { this.off[q] = 1e9; this.stamp(q); } } }
   /** 大屏的信号一块串一块，从中间往两边走：坏一块，它外侧那几块跟着花屏、熄灭 */
   private dark: { p: number; t: number }[] = [];
   private chain(n: Inst, p: number, t: number) {
@@ -230,13 +260,23 @@ export class View {
       if (this.owner[p] & SINGLE) B.placeAt(s, N, j, k); else { pmul(T, 0, N, j, this.loc, p * 7); B.placeAt(s, T, 0, k); }
     }
   }
-  /** 自检：画面上每一块的矩阵和它该在的位置差多少毫米，有没有该画没画的 */
+  /** 自检：画面上每一块的矩阵和它该在的位置差多少毫米；lost 该画没画，over 不该画却画了，book 账和从零重算对不上的格数 */
   audit() {
-    let mm = 0, lost = 0, bad = 0; const P = new Float64Array(7), q = new Float64Array(3); for (const n of this.insts) if (n) for (let p = n.base; p < n.base + n.nParts; p++) {
-      if (this.owner[p] === HIDDEN) continue; const c = this.cell[p], whole = c >= 0 && this.cells[c].slot >= 0, s = whole ? this.cells[c].slot : this.slot[p]; if (s < 0) { if (!(c >= 0 && this.cells[c].inner && this.shut(this.cells[c]))) lost++; continue; } if (this.owner[p] >= 0 && this.now[(this.owner[p] & ~SINGLE) * 8 + 7] < 0.99) continue;
+    let mm = 0, lost = 0, bad = 0, over = 0; const P = new Float64Array(7), q = new Float64Array(3), veil = this.cells.map(C => { const o = this.owner[C.parts[0]]; return C.inner && o !== HIDDEN && (o < 0 || !(o & SINGLE)) && C.parts.every(p => this.owner[p] === o && !this.hurt(p)) && this.veiled(C, o); });
+    for (const n of this.insts) if (n) for (let p = n.base; p < n.base + n.nParts; p++) {
+      const c = this.cell[p], whole = c >= 0 && this.cells[c].slot >= 0, s = whole ? this.cells[c].slot : this.slot[p], no = this.owner[p] === HIDDEN || c >= 0 && veil[c] || this.skip(p); if (s < 0) { if (!no) lost++; continue; } if (no) { over++; continue; } if (this.owner[p] >= 0 ? this.now[(this.owner[p] & ~SINGLE) * 8 + 7] < 0.99 : this.shaken.has(n.id)) continue; // 正在淡出的、楼断之前正在抖的，本来就不在原位
       this.partPose(p, P); const m = this.of(p).inner._matricesTexture.image.data as unknown as Float32Array, o = s * 16, L = this.loc, i = p * 7, x = whole ? L[i] : 0, y = whole ? L[i + 1] : 0, z = whole ? L[i + 2] : 0; for (let k = 0; k < 3; k++) q[k] = m[o + k] * x + m[o + 4 + k] * y + m[o + 8 + k] * z + m[o + 12 + k]; const d = 1000 * Math.hypot(q[0] - P[0], q[1] - P[1], q[2] - P[2]); if (d > 1) bad++; if (d > mm) mm = d;
-    } return { mm: +mm.toFixed(3), bad, lost };
+    } return { mm: +mm.toFixed(3), bad, lost, over, book: this.book() };
   }
+  /** 大楼那几本账从零重算一遍，数对不上的格子 */
+  private book() {
+    let k = 0; for (const n of this.insts) if (n?.frame) { const F = n.frame, skin = new Int32Array(104), gap = new Int32Array(104), open = new Int32Array(104), by = new Map<number, Int32Array>(); let still = 0;
+      n.L.json.pieces.forEach((q, i) => { const p = n.base + i, o = this.owner[p], f = q.floor; if (o === REST) still++; else if (this.kind[p] === K.slab) gap[f % 100]++; if (f >= 100) return; skin[f]++; if (o !== REST) open[f]++; if (o >= 0 && !(o & SINGLE)) { let a = by.get(o); if (!a) by.set(o, a = new Int32Array(105)); a[f]++; a[104]++; } });
+      if (still !== n.still) k++; if (by.size !== F.by.size) k++; for (const [b, a] of by) { const c = F.by.get(b); for (let f = 0; f < 105; f++) if (a[f] !== c?.[f]) k++; }
+      for (let f = 0; f < 104; f++) { if (skin[f] !== F.skin[f] || gap[f] !== F.gap[f] || open[f] !== n.open[f] || (F.dim[f] < 1e9) !== gap[f] > 0) k++; if (F.dim[f] < 1e9) for (const p of F.wire[f]) if (this.owner[p] === REST && this.off[p] > this.due(p)) k++; } if (gap.every(v => !v)) for (const L of F.wire) for (const p of L) if (this.owner[p] === REST && this.off[p] < 1e9) k++; } return k;
+  }
+  /** 槽位用量：实体、玻璃各用到多少、一共多少，和借不到的次数 */
+  slots() { return [this.batch.opaque, this.batch.glass].map(b => ({ used: b.peak, max: b.slots, miss: b.miss })); }
   /** 一块现在的世界位姿 */
   partPose(p: number, o: Float64Array) { const w = this.owner[p]; if (w === RESTBODY) for (let k = 0; k < 7; k++) o[k] = this.rest[p * 7 + k]; else if (w & SINGLE) { const j = (w & ~SINGLE) * 8; for (let k = 0; k < 7; k++) o[k] = this.now[j + k]; } else pmul(o, 0, this.now, w * 8, this.loc, p * 7); }
 }
