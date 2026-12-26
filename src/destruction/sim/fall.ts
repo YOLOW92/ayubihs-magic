@@ -90,7 +90,7 @@ function one(s: State, f: Fall) {
   if (TL && f.due) floorEvent(s, bl, f, C, hx, hz, vy);
   if (!TL && f.ate > bl.storeyMass * 0.5 && s.t - f.said > 0.28) { f.said = s.t; f.ate = 0; const o = bounds(s, S.slice(0, 1)); o.min[0] = C[0] - hx; o.max[0] = C[0] + hx; o.min[2] = C[2] - hz; o.max[2] = C[2] + hz; o.min[1] = s.heap.high(C[0], C[2]); puff(s, bl, o, Math.min(1, 0.45 - vy * 0.05)); s.ev.push({ k: 'shake', e: { pos: [C[0], 1, C[2]], amount: Math.min(1, s.bmass[b] / 5e5), duration: 0.45 } }); s.ev.push({ k: 'collapse', e: { pos: [C[0], o.min[1] + 1, C[2]], size: [bl.def.size[0], 3, bl.def.size[2]], mass: s.bmass[b] / 1000, building: bl.name } }); }
   const height = hi - lo, slow = f.snap <= s.t && s.t - Math.max(f.snap, f.t0) > (TL ? 2.5 : 0.7) && lv[j + 1] > -1.3 && f.res > 0.2;
-  if (f.snap <= s.t && (height < 5.4 || slow || s.t - f.t0 > (TL ? 12 : 9) || S.length < f.n0 * 0.12)) { finish(s, f); shatter(s, b, Math.max(3, Math.min(11, Math.round(S.length / 16)))); return; }
+  if (f.snap <= s.t && (height < 5.4 || slow || s.t - f.t0 > (TL ? 12 : 9) || S.length < Math.max(f.n0 * 0.12, TL ? 45 : 0) /* 大楼裂剩的小块不再一层层压，散开直接掉，不然最后几十件要拖到九秒多 */)) { finish(s, f); shatter(s, b, Math.max(3, Math.min(11, Math.round(S.length / 16)))); return; }
   if (s.t > f.cut && f.snap <= s.t) { f.cut = Infinity; if (TL) { if (S.length > 90 && height > 9) crackTall(s, bl, f); } else if (S.length > 150 && height > 9) crackApart(s, bl, f); }
 }
 const cell = (v: number, h: number) => Math.max(0, Math.min(4, Math.floor((v / h + 1) * 2.5)));
