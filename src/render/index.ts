@@ -31,6 +31,8 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const infoP = fetch('assets/mat/layers.json').then(r => r.json()) as Promise<LayerInfo[]>, early = Promise.all([pixels('assets/env/sky.avif'), fetch('assets/env/sky.json').then(r => r.json()), pixels('assets/mat/decals.avif')]), cityP = loadCity(infoP);
   const Q = ctx.quality, renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false }), scene = new THREE.Scene(), fxScene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .1, 1500);
   const gl = renderer.getContext() as WebGL2RenderingContext, _t = Raw.track(gl), gpu = new GpuTimer(gl), auto = new AutoQuality(Q), prof = ctx.params.has('prof');
+  // three 拿像素着色器的上限（Windows 上是 16）去管顶点加像素的总数，超了每帧刷十几条警告；真正的总数上限是另一个（Windows 上 32）
+  (renderer.capabilities as { maxTextures: number }).maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
   renderer.info.autoReset = false; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; scene.matrixWorldAutoUpdate = false; renderer.setPixelRatio(1);
   document.getElementById('app')!.append(renderer.domElement);
   const tune: Record<string, number> = { grey: .10, expLo: .10, expHi: .85, bloom: .055, grain: .014, sharp: .95, fog: .0024, fogFall: .022, fogSky: .7, sun: .9, wet: 1, bolt: 7, kick: 1.5, band: 0 };
