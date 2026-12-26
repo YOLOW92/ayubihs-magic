@@ -1,6 +1,6 @@
 // 主线程自己的射线和角色碰撞。只用盒子：按楼的包围盒粗筛，再逐块精算，几千块也就几十微秒，不用等物理线程
 import * as THREE from 'three';
-import type { Hit, MatKind, V3 } from '../core/contracts';
+import type { Destruction, Hit, MatKind, V3 } from '../core/contracts';
 import { HIDDEN, MATS, MAX_BODIES, REST, SINGLE } from './defs';
 import { carve, footOf, type SBox } from './carve';
 import { obbExt, pmul, qrot, qrotInv } from './sim/math';
@@ -22,7 +22,8 @@ export class Query {
   rebuild() { this.boxes.length = 0; const F = this.v.insts.filter(i => i).map(i => footOf(i.L.def, [i.pose[0], i.pose[1], i.pose[2]], 2 * Math.atan2(i.pose[4], i.pose[6]))).filter(f => f !== null); for (const o of carve(this.raw, F)) { const p = new Float64Array([...o.pos, 0, Math.sin((o.yaw ?? 0) / 2), 0, Math.cos((o.yaw ?? 0) / 2)]), e = new Float64Array(3); obbExt(e, p, 3, o.half[0], o.half[1], o.half[2]); this.boxes.push({ p, h: new Float32Array(o.half), e: [...e], mat: o.mat ?? 'concrete' }); }
     this.boxAt.fill(undefined); this.boxFar.length = 0; this.boxes.forEach((b, i) => { const x0 = b.p[0] - b.e[0], x1 = b.p[0] + b.e[0], z0 = b.p[2] - b.e[2], z1 = b.p[2] + b.e[2]; if (x0 < -128 || z0 < -128 || x1 > 128 || z1 > 128) { this.boxFar.push(i); return; } for (let z = cl(z0); z <= cl(z1); z++) for (let x = cl(x0); x <= cl(x1); x++) (this.boxAt[z * 64 + x] ??= []).push(i); }); this.stampX = new Int32Array(this.boxes.length); }
   /** 不可破坏的盒子也按 4 米一格放好，伸出 ±128 米的另列 */ private boxAt: (number[] | undefined)[] = new Array(4096); private boxFar: number[] = []; private stampX = new Int32Array(0);
-  height(x: number, z: number) { return this.land(x, z) + (this.pile ? this.pile(x, z) * 0.95 : 0); }
+  height(x: number, z: number) { const g = this.land(x, z), p = this.pile ? this.pile(x, z) * 0.95 : 0; return g + (this.rise ? Math.max(p, this.rise.rise(x, z, g)) : p); }
+  /** 陨石坑翻起来的土圈、坑里的大石头（spells/pit.ts） */ rise: Parameters<NonNullable<Destruction['setRise']>>[0] | null = null;
   /** 路面本身的高度 */
   land(x: number, z: number) {
     const g = this.ground; if (!g) return 0; const u = (x - g.x0) / g.step, w = (z - g.z0) / g.step, i = Math.floor(u), j = Math.floor(w); if (i < 0 || j < 0 || i >= g.nx - 1 || j >= g.nz - 1) return 0; const a = u - i, b = w - j, k = j * g.nx + i;
@@ -68,7 +69,7 @@ export class Query {
   private addC(p: ArrayLike<number>, i: number, h: ArrayLike<number>, j: number) { if (this.n >= 64) return; for (let k = 0; k < 7; k++) this.cp[this.n * 7 + k] = p[i + k]; for (let k = 0; k < 3; k++) this.ch[this.n * 3 + k] = h[j + k]; this.n++; }
   private gather(x: number, y: number, z: number, r: number, hgt: number) {
     const v = this.v, A = v.aabb; this.n = 0; const x0 = x - r, x1 = x + r, y0 = y - 0.6, y1 = y + hgt, z0 = z - r, z1 = z + r, hit = (i: number) => A[i] < x1 && A[i + 3] > x0 && A[i + 1] < y1 && A[i + 4] > y0 && A[i + 2] < z1 && A[i + 5] > z0;
-    const T = ++this.tick, box = (i: number) => { if (this.stampX[i] === T) return; this.stampX[i] = T; const b = this.boxes[i]; if (Math.abs(b.p[0] - x) < b.e[0] + r && Math.abs(b.p[2] - z) < b.e[2] + r && b.p[1] - b.e[1] < y1 && b.p[1] + b.e[1] > y0) this.addC(b.p, 0, b.h, 0); }; this.boxFar.forEach(box);
+    const T = ++this.tick, box = (i: number) => { if (this.stampX[i] === T) return; this.stampX[i] = T; const b = this.boxes[i]; if (Math.abs(b.p[0] - x) < b.e[0] + r && Math.abs(b.p[2] - z) < b.e[2] + r && b.p[1] - b.e[1] < y1 && b.p[1] + b.e[1] > y0) this.addC(b.p, 0, b.h, 0); }; this.boxFar.forEach(box); if (this.rise) for (const s of this.rise.rocks(x, z, r)) if (s.p[1] - s.h[1] < y1 && s.p[1] + s.h[1] > y0) this.addC(s.p, 0, s.h, 0);
      for (let cz = cl(z0), ez = cl(z1); cz <= ez; cz++) for (let cx = cl(x0), ex = cl(x1); cx <= ex; cx++) { this.boxAt[cz * 64 + cx]?.forEach(box); const C = this.cells[cz * 64 + cx]; if (C) for (const p of C) { if (this.stamp[p] === T) continue; this.stamp[p] = T; const w = v.owner[p]; if (w === REST) { if (hit(p * 6)) this.addC(v.rest, p * 7, v.half, p * 3); } else if (v.chunkN[p]) for (let c = v.chunk0[p]; c < v.chunk0[p] + v.chunkN[p]; c++) if (v.owner[c] === REST && hit(c * 6)) this.addC(v.rest, c * 7, v.half, c * 3); } }
     const near = (b: number) => { const j = b * 8, c = b * 3, R = v.rad[b] + r; if (Math.abs(v.cen[c] - x) > R || Math.abs(v.cen[c + 2] - z) > R || v.cen[c + 1] - R > y1 || v.cen[c + 1] + R < y0) return; const L = v.parts[b]!, big = L.length > 8, l = v.loc, h = v.half; if (big) qrotInv(E, 0, v.now, j + 3, x - v.now[j], (y0 + y1) / 2 - v.now[j + 1], z - v.now[j + 2]); const ex = E[0], ey = E[1], ez = E[2], reach = r + (y1 - y0) / 2;
       for (const p of L) { if (v.thin[p]) continue; if (big && !(v.owner[p] & SINGLE)) { const i = p * 7, q = p * 3, k = reach + h[q] + h[q + 1] + h[q + 2]; if ((l[i] - ex) ** 2 + (l[i + 1] - ey) ** 2 + (l[i + 2] - ez) ** 2 > k * k) continue; } v.partPose(p, P); obbExt(E, P, 3, v.half[p * 3], v.half[p * 3 + 1], v.half[p * 3 + 2]); if (Math.abs(P[0] - x) < E[0] + r && Math.abs(P[2] - z) < E[2] + r && P[1] - E[1] < y1 && P[1] + E[1] > y0) this.addC(P, 0, v.half, p * 3); } };

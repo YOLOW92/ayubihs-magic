@@ -107,6 +107,8 @@ export interface Destruction extends System {
   /** 真实路面高度（人行道、放坡）。y[iz*nx+ix] * scale 是米，格点在 (x0+ix*step, z0+iz*step)。不调用就是 y=0 平地。街区模块 init 时调一次 */
   setGround?(g: { x0: number; z0: number; step: number; nx: number; nz: number; y: Int16Array | Float32Array; scale: number }): void;
   /** 不可破坏的静态盒子（远处的楼、护壁）。物理、射线、角色都会撞到 */
+  /** 地面上后来隆起来的（陨石坑的土圈）和立着的石头：只管角色脚下、射线、特效的高度，不进刚体。rise 返回比 g 高出几米 */
+  setRise?(o: { rise(x: number, z: number, g: number): number; rocks(x: number, z: number, r: number): { p: Float64Array; h: Float32Array }[] }): void;
   addStatic?(boxes: { pos: V3; half: V3; yaw?: number; mat?: MatKind }[]): void;
 }
 

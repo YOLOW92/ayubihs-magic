@@ -67,6 +67,7 @@ export function create(ctx: Ctx): Destruction {
     reset() { cmds = [{ c: 'reset' }]; grit.clear(); heap.clear(); fields.clear(); ext.clear(); view.reset(); ruin?.reset(); view.tA = view.tB = ctx.time.now; oldest = ctx.time.now; settled = true; waiting = true; },
     get rewindDepth() { return Math.max(0, ctx.time.now - oldest); },
     setGround(g) { q.ground = g; send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'ground', ...g }] }); },
+    setRise(o) { q.rise = o; },
     addStatic(b) { q.addStatic(b); send({ k: 'frame', now: ctx.time.now, rewinding: false, det, eye: [0, 2, 0], cmds: [{ c: 'static', boxes: b }] }); },
     // 只有正在被 sync 推着走时才按固定步长；回到实时就恢复自适应
     sync() { asked = true; if (err && !queue.length) return Promise.resolve(); const id = ++syncId; return new Promise(r => { syncs.set(id, r); send({ k: 'sync', id }); }); },

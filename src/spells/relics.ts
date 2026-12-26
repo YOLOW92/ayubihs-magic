@@ -1,5 +1,6 @@
 // 大招留在场上的实体：冰柱（长出来、站住、同一刻炸碎飞散）、陨石坑（翻起的土圈和烧裂的坑底）、烧红的陨石碎块。
 // 都是一次写入、按 uNow 求值；倒流时自动倒放，松手后晚于现在的写入作废。加载时就建好，运行中不建材质。
+import { CR, Pits } from './pit';
 import * as THREE from 'three';
 import type { Ctx, V3 } from '../core/contracts';
 import { Ring } from '../fx/ribbon';
@@ -29,7 +30,7 @@ function curtainGeo() {
     for (const [x, u] of [[x0, u0], [x0, u1], [x1, u1], [x0, u0], [x1, u1], [x1, u0]]) { P.push(x, u, 0); C.push((bi * 2 + 1) / CX - .5, one ? (bj * 2 + 1) / CU : (j + .5) / CU, id); E.push(...(one ? slab[n * 6 + q] : chip[(i & 1) * 6 + q])); q++; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => +(i % 3 === 2)), 3)); g.setAttribute('c', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('e', new THREE.Float32BufferAttribute(E, 3)); return g;
 }
-const ARC = 72, RAD = 20, CR = 1.9; // 坑的网格：半径 1 = 土圈脊线，外沿 CR
+const ARC = 72, RAD = 20; // 坑的网格：半径 1 = 土圈脊线，外沿 CR
 function craterGeo() {
   const P: number[] = [], I: number[] = []; for (let j = 0; j <= RAD; j++) for (let i = 0; i <= ARC; i++) { const r = CR * (j / RAD) ** .85, a = i / ARC * Math.PI * 2; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); } for (let j = 0; j < RAD; j++) for (let i = 0; i < ARC; i++) { const a = j * (ARC + 1) + i, b = a + ARC + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); return g;
@@ -93,9 +94,11 @@ float hgt(vec2 p){ float r=length(p); vec2 q=p*d1.x; vec4 a=nz(q*.031+d1.y), b=n
         ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n { vec2 g=mix(texture(tNrm,vec3(su,30.)).rg,texture(tNrm,vec3(bu,2.)).rg,br)*2.-1.; normal=normalize(normal+(viewMatrix*vec4(g.x,0.,-g.y,0.)).xyz*1.5); }`],
         ['#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n { float cr=smoothstep(.60,.84,n0.b*.55+n1.b*.50+(n2.r-.5)*.12), cold=exp(-vA*.085), h=cr*smoothstep(.95,.1,vP.z)*cold*1.15; h=max(h,exp(-vA*1.3)*smoothstep(.9,.0,vP.z)*(.5+.6*n1.r)); totalEmissiveRadiance+=vec3(1.,.20+.28*h,.022+.2*h*h)*h*h*24.; }`]);
     }), 'spell.pit');
+    ctx.destruction.setRise?.(this.pits);
     ctx.bus.on('rewind', e => { if (!e.active) this.cut(ctx.time.now); }); ctx.bus.on('reset', () => this.cut(-1e9));
   }
-  private cut(now: number) { for (const [, r] of this.meshes) r.purge(now); }
+  private pits = new Pits(() => this.now.value, 4, 170);
+  private cut(now: number) { for (const [, r] of this.meshes) r.purge(now); this.pits.cut(now); }
   /** 每帧一次 */
   at(now: number) { this.now.value = now; for (const [m, r] of this.meshes) m.visible = r.live(now); }
   spike(p: V3, dir: V3, len: number, wide: number, grow: number, burst: number, fly: V3, ground: number, seed: number, made: number) { this.ice.push([p[0], p[1], p[2], 0, dir[0], dir[1], dir[2], wide, len, seed * 47, seed, burst, fly[0], fly[1], fly[2], ground], grow, burst + 9.2, made); }
@@ -103,8 +106,9 @@ float hgt(vec2 p){ float r=length(p); vec2 q=p*d1.x; vec4 a=nz(q*.031+d1.y), b=n
   chunk(p: V3, size: number, fly: V3, ground: number, seed: number, at: number, made: number) { this.ice.push([p[0], p[1], p[2], 0, Math.sin(seed * 31), .6, Math.cos(seed * 47), size * 1.3, size * 6.5, seed * 47, seed, at, fly[0], fly[1], fly[2], ground], at - .001, at + 9.2, made); }
   /** 挂在墙上的一片冰瀑：p 上沿正中，n 朝外 */
   curtain(p: V3, n: V3, wide: number, long: number, grow: number, burst: number, fly: number, ground: number, seed: number, made: number) { this.sheet.push([p[0], p[1], p[2], 0, n[0], n[2], wide, long, seed, burst, fly, ground], grow, burst + 10.2, made); }
-  boulder(p: V3, size: number, seed: number, heat: number, birth: number, made: number) { this.rock.push([p[0], p[1], p[2], 0, seed * 21, seed * 37, seed * 53, size, seed, heat, 0, 0], birth, 1e9, made); }
-  crater(p: V3, r: number, high: number, seed: number, birth: number, made: number) { this.pit.push([p[0], p[1], p[2], 0, r, seed, high, 0], birth, 1e9, made); }
+  boulder(p: V3, size: number, seed: number, heat: number, birth: number, made: number) { this.rock.push([p[0], p[1], p[2], 0, seed * 21, seed * 37, seed * 53, size, seed, heat, 0, 0], birth, 1e9, made); this.pits.rock(p, size, birth); }
+  /** p 是没有旧坑时的地面。又砸在旧土圈上时要退回去，不然新坑浮在半空 */
+  crater(p: V3, r: number, high: number, seed: number, birth: number, made: number) { p = [p[0], this.pits.base(p[0], p[1], p[2]), p[2]]; this.pits.add(p[0], p[1], p[2], r, seed, high, birth); this.pit.push([p[0], p[1], p[2], 0, r, seed, high, 0], birth, 1e9, made); }
 }
 let one: Relics | null = null;
 export const relics = (ctx: Ctx) => one ??= new Relics(ctx);
