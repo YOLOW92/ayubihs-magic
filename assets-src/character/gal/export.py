@@ -260,6 +260,8 @@ def job(name):
     d = load(name); d['flip'] = outward(d); p = d['p']; v = d['v']
     if 'shift' in p: d['v'] = v = v + np.array(p['shift'])
     if 'sink' in p or 'tuck' in p: c = P0[AI['neck']] if 'sink' in p else P0[AI['hips']]; a = p['sink'] if 'sink' in p else p['tuck'][2] * sm((v[:, 1] - p['tuck'][0]) / (p['tuck'][1] - p['tuck'][0])); r = (v - c) * [1, 0, 1]; d['v'] = v - norm(r) * np.broadcast_to(a, len(v))[:, None]
+    if p.get('under_') and 'grid' in p:      # 褶子压在底下的那层：比同一处最外面的布矮多少就算压着，再往里让一点，抽行、蒙皮以后不从面上那层里穿出来
+        nc = p['grid'][0]; G3 = v[:len(v) // nc * nc].reshape(-1, nc, 3); c = G3.mean(1, keepdims=True); q = G3 - c; th = np.arctan2(q[..., 0], q[..., 2]); r = np.hypot(q[..., 0], q[..., 2]); dth = np.abs((th[:, :, None] - th[:, None] + np.pi) % (2 * np.pi) - np.pi); env = np.where(dth < .030, r[:, None], 0).max(2); ex = p['under_'] * sm((env - r - .0005) / .0015); u = q * [1, 0, 1]; G3 = G3 - norm(u.reshape(-1, 3)).reshape(u.shape) * ex[..., None]; v = v.copy(); v[:len(v) // nc * nc] = G3.reshape(-1, 3); d['v'] = v; d['n'] = vnormals(v, d['t']); say('    褶子压着的点 %.0f%%，原来最多矮 %.1f 毫米' % (100 * (ex > p['under_'] / 2).mean(), 1000 * np.percentile(env - r, 99)))
     if p.get('pit'):      # 腋下：立裁姿势里挤在胳膊和身子中间的褶子熨平，不然手一抬全翻出来像撕破的布
         v = d['v'].copy(); A = adj(d['t'], len(v)); m = np.zeros(len(v))
         for q in 'LR': c = P0[AI['uparm' + q]] + np.array([.008 if q == 'L' else -.008, -.062, 0]); m = np.maximum(m, 1.25 * np.exp(-((((v - c) / [.052, .060, .085]) ** 2).sum(1)) ** 1.5))
