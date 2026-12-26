@@ -198,11 +198,13 @@ def weights(d):
             for c in range(d['wc'].max() + 1): q = np.unique(d['wv'][d['wc'] == c]); sl[q] |= np.abs(v[q, 0]).mean() > .15
             say('    袖片点', int(sl.sum()), '/', N); d['sl'] = sl; w[sl] = near(v[sl], n[sl], (gw('uparm', 'loarm') > .6) & (gw('hand', *F) < .2))
         w = merge(w, FING + ['handL', 'handR', 'footL', 'footR', 'toeL', 'toeR', 'calfL', 'calfR'], 'hips') if False else w; w = wide(w); w = merge(w, ['thighL', 'thighR'], 'hips'); w = merge(w, ['head'], 'neck'); q = [cKDTree(by[c]['v']) for c in ('cuffL', 'cuffR') if c in by]; dc = np.min([k_.query(v)[0] for k_ in q], 0) if q else np.full(N, 9.); e = np.linalg.norm(v[t[:, 0]] - v[t[:, 1]], axis=1).mean(); it = int((.060 / e) ** 2 * .9); w1 = smooth_w(w, t, N, it); w2 = smooth_w(w, t, N, max(4, it // 6)); a = sm((.045 - dc) / .035)[:, None]; w = w1 * (1 - a) + w2 * a; w /= w.sum(1, keepdims=True)
-        ia = [AI[q + z_] for q in ('uparm', 'loarm') for z_ in 'LR']; to = w[:, ia].sum(1); t2 = np.clip(to * 1.45, 0, 1); t2 = np.where(to < .5, to * (1 + .45 * sm(to / .35)), t2); g_ = (1 - t2) / np.maximum(1 - to, 1e-6); keep_ = w[:, ia] * (t2 / np.maximum(to, 1e-6))[:, None]; w *= g_[:, None]; w[:, ia] = keep_      # 腋下短袖内侧只有两三厘米长：过渡带往衣身那边推，袖口整圈跟手臂
+        ia = [AI[q + z_] for q in ('uparm', 'loarm') for z_ in 'LR']; to = w[:, ia].sum(1); t2 = np.clip(to * 1.45, 0, 1); t2 = np.where(to < .5, to * (1 + .45 * sm(to / .35)), t2); g_ = (1 - t2) / np.maximum(1 - to, 1e-6); keep_ = w[:, ia] * (t2 / np.maximum(to, 1e-6))[:, None]; w *= g_[:, None]; w[:, ia] = keep_; d['w0'] = w      # 腋下短袖内侧只有两三厘米长：过渡带往衣身那边推，袖口整圈跟手臂
         return hang(w, v)
     if k == 'belt': w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips'); return w
     if k == 'skirt':
-        nodes, rows, co = SK; w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips'); return hang(w, v)
+        nodes, rows, co = SK; w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips')
+        if 'w0' in by.get('shirt', {}): q = by['shirt']; m = np.abs(q['v'][:, 0]) < .17; di, i = cKDTree(q['v'][m]).query(v, k=6); i = np.where(m)[0][i]; a = 1 / (di + 1e-3); a /= a.sum(1, keepdims=True); w = (q['w0'][i] * a[..., None]).sum(1)      # 腰上那截藏在衬衫底下：抄衬衫的，弯腰时两层一起弯，不从衬衫里戳出来
+        return hang(w, v)
     if k == 'shorts': w = wide(near(v, n, (gw('hips', 'thigh', 'spine1') > .5) & (arm_ < .1), 8)); w = merge(w, ['spine1', 'spine2'], 'hips'); w = merge(w, ['calfL'], 'thighL'); w = merge(w, ['calfR'], 'thighR'); return smooth_w(w, t, N, 6)
     if k == 'leg': s = 'L' if v[:, 0].mean() > 0 else 'R'; w = wide(near(v, n, (gw('calf' + s, 'foot' + s, 'toe' + s, 'thigh' + s) > .9), 8)); return smooth_w(w, t, N, 4)
     if k == 'foot':
@@ -218,6 +220,7 @@ def charts(d):
     p, v, t, uv = d['p'], d['v'], d['t'], d['uv']; e1, e2 = v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]; d1, d2 = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; g = np.abs(den) > 1e-12; r = 1 / np.where(g, den, 1); du = np.linalg.norm((e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * r[:, None], axis=1)[g]; dv = np.linalg.norm((e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * r[:, None], axis=1)[g]
     mu = np.array([np.median(du), np.median(dv)]); mu = np.array([p['per']] * 2) if 'per' in p else mu; mu = np.array([1., 1.]) if p.get('uv') == 'sph' else np.array(p['share']) if 'share' in p else mu; q = uv * mu; d['mu'] = mu; sec = np.zeros(len(t), int)
     if 'split' in p: u = q[..., 0].mean(1); a, b = q[..., 0].min(), q[..., 0].max(); sec = np.minimum(((u - a) / (b - a) * p['split']).astype(int), p['split'] - 1)
+    if 'split' in p and 'grid' in p: nq = len(d['quad']); c = np.r_[np.arange(nq), np.arange(nq)][:len(t)] % p['grid'][0]; m = np.bincount(c, u, p['grid'][0]) / np.maximum(np.bincount(c, minlength=p['grid'][0]), 1); rk = np.empty(len(m), int); rk[np.argsort(m)] = np.arange(len(m)); sec = (rk * p['split'] // len(m))[c]      # 按竖列裁：布纹是斜的，按贴图坐标裁会把一列劈成两半，抽行以后拉出横跨贴图的长条（裙子上几道白印）
     key = np.stack([t.ravel(), np.round(q[..., 0].ravel() / 2e-5), np.round(q[..., 1].ravel() / 2e-5), np.repeat(sec, 3)], 1).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); FW = inv.ravel().reshape(-1, 3); wv = t.ravel()[i]; wq = q.reshape(-1, 2)[i]; wu = uv.reshape(-1, 2)[i]
     G = sp.coo_matrix((np.ones(len(FW) * 2), (np.r_[FW[:, 0], FW[:, 0]], np.r_[FW[:, 1], FW[:, 2]])), shape=(len(wv),) * 2); wc = sp.csgraph.connected_components(G, directed=False)[1]; wc = wc * 0 if p.get('part') == 1 or 'share' in p else wc; d.update(F=FW, wv=wv, wq=wq, wu=wu, wc=wc); return d
 def reduce_(d):
@@ -382,7 +385,7 @@ if __name__ == '__main__':
     cloud = [YB]
     for d in S: cloud += [d['v'], d['v'][d['t']].mean(1)]
     cloud = np.vstack(cloud); GH = .0055; GL = cloud.min(0) - .03; G_ = np.zeros(np.ceil((cloud.max(0) + .03 - GL) / GH).astype(int), bool); G_[tuple(((cloud - GL) / GH).astype(int).T)] = True; gr = np.arange(96) + .5; ph = np.arccos(1 - 2 * gr / 96); th = np.pi * (1 + 5 ** .5) * gr; DIR = np.stack([np.cos(th) * np.sin(ph), np.cos(ph), np.sin(th) * np.sin(ph)], 1); aof = lambda x, n: ao_march(np.ascontiguousarray(x, np.float64), np.ascontiguousarray(n, np.float64), G_, GL, GH, DIR, .14)
-    for d in sorted(S, key=lambda d: d['p']['w'] == 'shirt'):
+    for d in sorted(S, key=lambda d: (d['p']['w'] == 'shirt', d['p']['w'] != 'torso')):
         d['pivot'] = piv; d['w'] = weights(d); d['w'] /= d['w'].sum(1, keepdims=True); A = adj(d['t'], len(d['v'])); ao = aof(d['v'] + d['n'] * .002, d['n']); d['ao'] = A @ (A @ ao); d['n'] = d['n'] if d['gn'] is None else d['gn']; d['nh'] = d['n']; n = d['n'].copy()
         for _ in range(3 if d['gn'] is None else 0): n = norm(n * .5 + A @ n)
         d['nl'] = n

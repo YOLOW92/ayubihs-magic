@@ -8,18 +8,19 @@
   w     权重规则：torso 抄躯干和上臂 / skirt 裙子 / shorts 只胯和大腿 / leg 小腿脚 / foot 脚掌脚趾 / belt 胯腰 / tie 领带，挂在 yoke 上 / shirt 抄衬衫（钉在衬衫上的小件）/ body 身体本来的 / head 全头
   main=1 只留最大的一块（领带后面藏着的窄尾巴不要，省得戳出来）；shift 整件挪 (x, y, z) 米；sink  往里（朝身体）压多少米；tuck=(y0, y1, 米) 从 y0 到 y1 渐渐往里收，藏在外层底下的上沿用
   trim=(低, 高) 只留这段高度里的面
+  aomin 烘好的遮蔽最暗到多少：衬衫抬手时腋下、袖子里侧会翻到外面，烘深了就像汗渍，留给实时的影子去暗
   dens  贴图里占的密度倍数；split 长条裁成几段放
 )"""
 from os import environ
-SRC = dict(cloth=('sim', environ.get('CLOTH', '/content/gal/work_top/')), hair=('fxb', '/content/gal/work/'), head=('fxb', '/content/head/a/'))      # 机器别名（ssh_config 里的）、目录
+SRC = dict(cloth=('sim', environ.get('CLOTH', '/content/gal/work_final/')), hair=('fxb', '/content/gal/work/'), head=('fxb', '/content/head/a/'))      # 机器别名（ssh_config 里的）、目录
 BASE = ['body.npz', 'groups.npz']            # 身体必须和衣服是同一版，跟着 cloth 取
 LEATHER, SOLE, RUBBER = (.012, .012, .013), (.010, .010, .011), (.02, .02, .022)
 HEAD = environ.get('HEAD', 'selunae')       # 头：selunae 定稿（头组接好身体的数据，经 export_sel.py 拆件）；dummy 素色假人头 + 旧长发占位
 HEADFILES = dict(selunae=('bench', '/content/gal/st7n/pack/', ' '.join(['hd_meta.npz', 'hd_hair.npz', 'hd_hair.png', 'hd_skin.png', 'hd_skin_n.png', 'hd_skin_r.png'] + [f'hd_{k}.npz' for k in ('face', 'mouth', 'lash', 'brow', 'eye', 'collar', 'chain', 'stud', 'ear', 'gem')] + [f'hd_{k}.png' for k in ('mouth', 'lash', 'brow', 'eye')])))
 ART = environ.get('ART', 'rt')               # 上身：rl = 占位衬衫；rt = 参考图衬衫加蝴蝶结
 PARTS = {
-    'skirt': dict(npz='w_rl_skirt.npz', mesh='coat', grid=(288, (0, .04, .08, .14, .24, .36, .49, .62, .75, .88, 1)), tex='w_rl_plaid', bump='w_rl_plaid', cloth=2, rough=.82, fuzz=.04, w='skirt', split=3, per=.196, dens=.8, aomin=.55, under_=.005),
-    'waist': dict(npz='w_rl_waist.npz', mesh='coat', tri=500, color=(.397, .552, .723), cloth=5, rough=.82, fuzz=.04, w='belt'),
+    'skirt': dict(npz='w_rl_skirt.npz', mesh='coat', grid=(288, (0, .04, .08, .14, .24, .36, .49, .62, .75, .88, 1)), tex='w_rl_plaid', bump='w_rl_plaid', cloth=2, rough=.82, fuzz=.04, w='skirt', split=3, per=.196, dens=.8, aomin=.55, under_=.008),
+    'waist': dict(npz='w_rl_waist.npz', mesh='coat', tri=500, color=(.397, .552, .723), cloth=5, rough=.82, fuzz=.04, w='shirt', sink=.004),
     'sockL': dict(npz='w_rl_sockL.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
     'sockR': dict(npz='w_rl_sockR.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
     'shorts': dict(npz='w_shorts.npz', mesh='gear', tri=1300, color=(.012, .012, .014), rough=.75, kind=0, w='shorts', tuck=(.90, 1.0, .008), trim=(0, .985)),
@@ -36,10 +37,10 @@ if ART == 'rl': PARTS.update({
     'btn': dict(npz='w_rl_blousebtn.npz', mesh='gear', tri=480, color=(.82, .81, .78), rough=.25, kind=1, w='torso'),
 })
 else: PARTS.update({
-    'shirt': dict(npz='w_rt_shirt.npz', mesh='coat', tri=12000, tex='w_rt_shirt', bump='w_rt_shirt', cloth=0, rough=.75, fuzz=0, w='torso', maxlen=.05, pit=160),
-    'cuffL': dict(npz='w_rt_cuffL.npz', mesh='coat', tri=500, tex='w_rt_cuffL', bump='w_rt_cuffL', cloth=0, rough=.75, w='shirt'),
-    'cuffR': dict(npz='w_rt_cuffR.npz', mesh='coat', tri=500, tex='w_rt_cuffR', bump='w_rt_cuffR', cloth=0, rough=.75, w='shirt'),
-    'pocket': dict(npz='w_rt_pocket.npz', mesh='coat', tri=160, tex='w_rt_pocket', bump='w_rt_pocket', cloth=0, rough=.75, w='shirt'),
+    'shirt': dict(npz='w_rt_shirt.npz', mesh='coat', tri=12000, tex='w_rt_shirt', bump='w_rt_shirt', cloth=0, rough=.75, fuzz=0, w='torso', maxlen=.05, pit=160, aomin=.82),
+    'cuffL': dict(npz='w_rt_cuffL.npz', mesh='coat', tri=500, tex='w_rt_cuffL', bump='w_rt_cuffL', cloth=0, rough=.75, w='shirt', aomin=.82),
+    'cuffR': dict(npz='w_rt_cuffR.npz', mesh='coat', tri=500, tex='w_rt_cuffR', bump='w_rt_cuffR', cloth=0, rough=.75, w='shirt', aomin=.82),
+    'pocket': dict(npz='w_rt_pocket.npz', mesh='coat', tri=160, tex='w_rt_pocket', bump='w_rt_pocket', cloth=0, rough=.75, w='shirt', aomin=.82),
     'badge': dict(npz='w_rt_badge.npz', mesh='coat', tri=120, tex='w_rt_badge', bump='w_rt_badge', cloth=4, rough=.55, w='shirt', dens=3),
     'tie': dict(npz='w_rt_tie.npz', mesh='coat', tri=1200, tex='w_rt_tie', bump='w_rt_tie', cloth=4, rough=.55, fuzz=.03, w='tie', dens=1.3, shift=(0, 0, .0035), main=1),
     'knot': dict(npz='w_rt_knot.npz', mesh='coat', tri=400, tex='w_rt_knot', cloth=4, rough=.55, w='chest'),

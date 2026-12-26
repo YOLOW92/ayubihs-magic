@@ -13,11 +13,11 @@ for d in D.values(): i = np.argsort(-d['w'], 1)[:, :4]; d['i'] = i; w = np.take_
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 def tuck(x, n, sit):
     """和 look_gal.ts 的 tuck() 一样：安全裤被裙子罩住的上半截往里收。sit 左右大腿抬起几成"""
-    y = x[:, 1]; c = np.where(x[:, 0] > 0, .085, -.085); k = .45 * ss(.73, .82, y) * (1 - ss(.90, .95, y)) * np.where(x[:, 0] > 0, sit[0], sit[1]) * ss(.01, .06, np.abs(x[:, 0])); s = 1 - .40 * ss(.80, .93, y); s = s + (1.24 - s) * ss(.97, 1.08, y); e = .009 * ss(.77, .84, y); X_ = (x[:, 0] - n[:, 0] * e) * s
+    y = x[:, 1]; c = np.where(x[:, 0] > 0, .085, -.085); k = .74 * ss(.71, .80, y) * (1 - ss(.92, .97, y)) * np.where(x[:, 0] > 0, sit[0], sit[1]) * ss(.01, .06, np.abs(x[:, 0])); s = 1 - .40 * ss(.80, .93, y); s = s + (1.24 - s) * ss(.97, 1.08, y); e = .016 * ss(.70, .745, y); X_ = (x[:, 0] - n[:, 0] * e) * s
     return np.stack([X_ - (X_ - c) * k, np.minimum(y - n[:, 1] * e, .94 + .045 * ss(-.02, .08, x[:, 2])), (x[:, 2] - n[:, 2] * e) * s * (1 - k)], 1)
 def thin(x, hem):
     """faceMaterial 里那句：安全裤里面的那截腿收到最里头"""
-    c = np.where(x[:, 0] > 0, .085, -.085); k = .62 * ss(hem, hem + .035, x[:, 1]) * (np.abs(x[:, 0]) < .19) * (x[:, 1] < 1); return np.stack([x[:, 0] - (x[:, 0] - c) * k, x[:, 1], x[:, 2] * (1 - k)], 1)
+    c = np.where(x[:, 0] > 0, .085, -.085); k = .82 * ss(hem, hem + .035, x[:, 1]) * (np.abs(x[:, 0]) < .19) * (x[:, 1] < 1); return np.stack([x[:, 0] - (x[:, 0] - c) * k, x[:, 1], x[:, 2] * (1 - k)], 1)
 g_ = D['gear']; SO = slice(PT['shorts'][1], PT['shorts'][1] + PT['shorts'][2]); REST = z['gear_x'].astype(float); D['skin']['x'] = thin(D['skin']['x'], REST[SO][:, 1].min()); SIT = an.get('sit') or [[0, 0]] * len(MM)
 def rng(p): m, o, n = PT[p]; return m, np.arange(o, o + n)
 def tris(ps):
