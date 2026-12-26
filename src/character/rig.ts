@@ -1,7 +1,7 @@
 // 骨架：动作采样和混合、正向运动学、两节反解。位置都相对角色脚底点（世界轴向）。
 import { qmul, qmulInv, qrot, qnlerp, qarc, qbasis, smooth, type F32 } from './qmath';
 
-export interface ModelJson { bones: string[]; parents: number[]; bindPos: number[][]; bindRot: number[][]; hoodPivot: number[]; yokePivot: number[]; sole: number; skirt: { cols: number; rows: number[]; nodes: number[][][][]; /** 有它就是新主角：每列前 split 行是裙子，后面是头发 */ split?: number }; /** 新主角：左右眼球中心（绑定姿势），转眼珠用 */ eyes?: number[][]; /** 新主角：贴图文件名，键见 wear.ts 的 GAL，null = 没有这张 */ tex?: Record<string, string | null>; meshes: Record<string, { /** 头发内层到第几个索引为止，低画质只画到这儿 */ core?: number; attr: Record<string, { off: number; n: number; size: number; type: string; norm: boolean }> }> }
+export interface ModelJson { bones: string[]; parents: number[]; bindPos: number[][]; bindRot: number[][]; hoodPivot: number[]; yokePivot: number[]; sole: number; skirt: { cols: number; rows: number[]; nodes: number[][][][]; /** 有它就是新主角：每列前 split 行是裙子，后面是头发 */ split?: number }; /** 新主角：左右眼球中心（绑定姿势），转眼珠用 */ eyes?: number[][]; /** 新主角：贴图文件名，键见 wear.ts 的 GAL，null = 没有这张 */ tex?: Record<string, string | null>; meshes: Record<string, { /** 头发内层有几个三角，排在最前面，低画质只画这些 */ core?: number; attr: Record<string, { off: number; n: number; size: number; type: string; norm: boolean }> }> }
 export interface ClipsJson { bones: string[]; ankle: number; toeh: number; clips: Record<string, { off: number; n: number; dur: number; speed: number; loop: boolean; con?: { L: [number, number]; R: [number, number] } }> }
 /** con：左右脚 [支撑中点相位, 支撑半宽] */
 export interface Clip { n: number; dur: number; speed: number; loop: boolean; root: F32; q: Int16Array; con: number[] }

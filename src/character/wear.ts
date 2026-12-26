@@ -39,7 +39,7 @@ export class Wear {
     for (const [k, m] of Object.entries(mj.meshes)) {
       const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(m.attr)) { const [K] = T[a.type], arr = new K(mb, a.off, a.n) as never, at = new THREE.BufferAttribute(arr, a.size, a.norm); if (n === 'index') g.setIndex(at); else g.setAttribute(n === 'color' ? 'gcol' : n, at); }
       const o = new THREE.SkinnedMesh(g, M[k]); o.bindMode = THREE.DetachedBindMode; o.bind(skel, I); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.reflect = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5); o.name = 'char_' + k; group.add(o); this.meshes[k] = o;
-      if (k === 'hair' && m.core) this.core = m.core;
+      if (k === 'hair' && m.core) this.core = m.core * 3;
     }
   }
   reset() { this.cloth.reset(); }

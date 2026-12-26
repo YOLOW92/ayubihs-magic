@@ -49,7 +49,7 @@ export function clothMaterial(map: THREE.Texture, nrm: THREE.Texture, orm: THREE
 /** gcol = 颜色、遮蔽；aux = 粗糙/2、料子（0 布 .5 皮 1 鞋底） */
 export function shoeMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
-  m.onBeforeCompile = q => { const s = q as S; dress(s); vert(s, 'attribute vec4 gcol; attribute vec3 metre; attribute vec2 aux; varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;', 'vGc=gcol; vMe=metre; vAx=aux;');
+  m.onBeforeCompile = q => { const s = q as S; dress(s); vert(s, 'attribute vec4 gcol; attribute vec3 metre; attribute vec2 aux; varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;', 'vGc=gcol; vMe=metre; vAx=aux; if(aux.y<.2){ transformed-=objectNormal*.009*smoothstep(.77,.84,position.y); transformed.xz*=1.-.30*smoothstep(.83,.95,position.y); } /* 安全裤被裙子整个罩住的上半截收进去，跑起来、弯腰时不从裙子里顶出来；露得着的裤脚不动 */');
     frag(s, 'varying vec4 vGc; varying vec3 vMe; varying vec2 vAx;', {
       color_fragment: 'float cL=step(.25,vAx.y)*step(vAx.y,.75), cN=chN(vMe.xz*34.+vMe.y*21.)*.6+chN(vMe.zy*110.)*.4, cD=cL*step(vMe.y,.09)*uWet*smoothstep(.62,.80,cN+smoothstep(.05,-.02,vMe.y)*.18); diffuseColor.rgb*=vGc.rgb*(.90+.20*cN);',
       roughnessmap_fragment: 'float roughnessFactor=clamp(vAx.x*2.*mix(1.,.55,cD)+(cN-.5)*.10,.12,1.);', // 鞋面沾了点水，湿的地方更亮
