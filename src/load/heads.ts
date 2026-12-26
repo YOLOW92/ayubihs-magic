@@ -1,4 +1,4 @@
-// 全部可破坏资产的说明和形状目录，打包时由 bake.ts 写成一份 heads.json。形状数据另在 <名>.geo，由载入线程去读
+// 全部可破坏资产的说明和形状目录，打包时由 bake.ts 写成一份 heads.json。形状数据另在 <名>.geo.bin，由载入线程去读
 import type { BuildingAsset } from '../core/contracts';
 /** 顶点从哪个起、几个、索引从哪个起、几个、包围球 */
 export type Shape = [v: number, nv: number, i: number, ni: number, x: number, y: number, z: number, r: number];
