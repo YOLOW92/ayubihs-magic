@@ -21,6 +21,9 @@ B = Body(); P0, R0, YB = B.pose(rest(), sole=False); YB = YB[:B.nb]; NB_ = vnorm
 ALL = list(B.names) + ['hood', 'yoke'] + [f'sk{s}{c}_{r}' for s in 'LR' for c in range(NC) for r in range(6)]; AI = {n: i for i, n in enumerate(ALL)}; NW = len(ALL)
 gw = lambda *p: B.w[:B.nb][:, [i for i, n in enumerate(B.names) if n.startswith(p)]].sum(1)
 
+EYES = None
+if X.HEAD != 'dummy' and __name__ == '__main__':
+    import export_head as XH; os.makedirs(ROOT + 'stage/head/', exist_ok=True); EYES = getattr(XH, 'head_' + X.HEAD)(B, ROOT + 'stage/' + ''.join(X.HEADFILES[X.HEAD][:2]), ROOT + 'stage/head/'); say('换算头', X.HEAD); B.pose(rest(), sole=False)
 # ---------- 工具 ----------
 @njit(parallel=True, cache=True)
 def ao_march(p, n, G, lo, h, D, far):
@@ -116,12 +119,23 @@ def qem(v, F, wv, target, maxlen=9., minlen=0.):
     return np.array([f for f, l in zip(F, live) if l])
 
 # ---------- 读一件 ----------
+def neck_part(p, n=28):
+    """脖子：照身体脖子的截面放样一根管子，下端藏进领子，上端伸进动漫头的下巴里面"""
+    y = YB; nk, hd = P0[IDX['neck']], P0[IDX['head']]; chin = y[B.groups['chin']][:, 1].min(); w = B.w[:B.nb]; ok = (w[:, IDX['uparmL']] + w[:, IDX['uparmR']] + w[:, IDX['clavL']] + w[:, IDX['clavR']] < .5) & (w[:, IDX['neck']] + w[:, IDX['chest']] + w[:, IDX['head']] > .4); th = np.linspace(-np.pi, np.pi, n + 1)[:-1]; ax = lambda h: np.array([0, h, np.interp(h, [nk[1], hd[1]], [nk[2], hd[2]]) + .004])
+    def ring(h):
+        c = ax(h); m = ok & (np.abs(y[:, 1] - h) < .011); q = y[m] - c; a = np.arctan2(q[:, 0], q[:, 2]); r = np.hypot(q[:, 0], q[:, 2]); R = np.array([np.average(r, weights=np.exp(-(((a - t + np.pi) % (2 * np.pi) - np.pi) / .22) ** 2) + 1e-9) for t in th]); return (R + R[(-np.arange(n) + 0) % n]) / 2
+    base = ring(chin - .022); hs = np.r_[np.linspace(nk[1] - .062, chin - .022, 12), chin - .004, chin + .016, chin + .034]; V = []
+    for h in hs: R = np.minimum(ring(h), base * 1.9) if h < chin - .022 else base * (1 - .22 * sm((h - chin + .022) / .055)); R = R - .0022 * sm((nk[1] + .022 - h) / .02) - .002 * sm((nk[1] - .015 - h) / .03); c = ax(h); V.append(np.stack([R * np.sin(th), np.full(n, h), c[2] + R * np.cos(th)], 1))
+    k = len(hs); I = np.arange(k * n).reshape(k, n); f = np.stack([I[:-1], np.roll(I[:-1], -1, 1), np.roll(I[1:], -1, 1), I[1:]], 2).reshape(-1, 4); return np.vstack(V), f
 def load(name):
-    p = X.PARTS[name]; z = np.load(dirof(p) + p['npz']); v = z['v_rest'].astype(float) - [0, SOLE_, 0]; f = z['f'].astype(int); ft = z['ft'].astype(int) if 'ft' in z.files else None; vt = z['vt'].astype(float) if 'vt' in z.files else None; quad = f
+    p = X.PARTS[name]
+    if p.get('make') == 'neck': v, f = neck_part(p); s = tris(f); s = s[(s[:, 0] != s[:, 1]) & (s[:, 1] != s[:, 2]) & (s[:, 0] != s[:, 2])]; vu = v[np.unique(s)]; c = vu.mean(0); th = np.arctan2(v[:, 0] - c[0], -(v[:, 2] - c[2])) / (2 * np.pi); q = th[s]; q = np.where(np.ptp(q, axis=1)[:, None] > .5, np.where(q < 0, q + 1, q), q); return dict(name=name, p={**p, 'uv': 'sph'}, v=v, t=s, uv=np.stack([q * 2 * np.pi * .05, v[s][..., 1]], 2), n=vnormals(v, s), **{k: None for k in ('vcol', 'thk', 'gw', 'blink', 'smile', 'angry', 'open', 'gn')})
+    z = np.load(dirof(p) + p['npz']); v = z['v_rest'].astype(float) - [0, SOLE_, 0]; f = z['f'].astype(int); ft = z['ft'].astype(int) if 'ft' in z.files else None; vt = z['vt'].astype(float) if 'vt' in z.files else None; quad = f
     if 'mask' in p:
         m = z[p['mask']].astype(bool); g = p.get('grow', 0)
         for _ in range(g): t = np.zeros(len(v), bool); t[f[m]] = True; m = t[f].any(1) if g > 1 else (t[f].sum(1) >= 2)
-        f = f[m]; ft = ft[m] if ft is not None else None
+        f0 = f; f = f[m]; ft = ft[m] if ft is not None else None
+        if g: a = np.zeros(len(v), bool); a[f0[z[p['mask']].astype(bool)]] = True; b = np.zeros(len(v), bool); b[f0[~z[p['mask']].astype(bool)]] = True; e = np.zeros(len(v), bool); e[f] = True; v = v - vnormals(v, tris(f0) if f0.shape[1] == 4 else f0) * np.where(e & ~a, .004, np.where(e & b, .0015, 0))[:, None]      # 藏在布底下的一圈往里收，动起来不顶穿
     if f.shape[1] == 4:
         a, b = f[:, [0, 1, 2]], f[:, [0, 2, 3]]; s = np.vstack([a, b]); k = np.vstack([ft[:, [0, 1, 2]], ft[:, [0, 2, 3]]]) if ft is not None else None
     else: s, k = f, ft
@@ -129,17 +143,18 @@ def load(name):
     if uv is None and p['mesh'] != 'gear': p = {**p, 'uv': 'sph'}
     if p.get('uv') == 'sph' and len(s) > 6000: v, s = (np.asarray(a) for a in fast_simplification.simplify(v.astype(np.float32), s.astype(np.int32), target_reduction=1 - 4 * p['tri'] / len(s))); v = v.astype(float)
     if p.get('uv') == 'sph':      # 没有贴图坐标的件：绕竖轴展开
-        c = (v.min(0) + v.max(0)) / 2; r = np.ptp(v, axis=0).mean() / 2; d = v - c; th = np.arctan2(d[:, 0], d[:, 2]) / (2 * np.pi); q = th[s]; q = np.where(np.ptp(q, axis=1)[:, None] > .5, np.where(q < 0, q + 1, q), q); uv = np.stack([q * 2 * np.pi * r, v[s][..., 1]], 2)
-    d = dict(name=name, p=p, v=v, t=s, uv=uv, vcol=z[p['vcol']] if 'vcol' in p else None, thk=None)
+        vu = v[np.unique(s)]; c = (vu.min(0) + vu.max(0)) / 2; r = np.ptp(vu, axis=0)[[0, 2]].mean() / 2; d = v - c; th = np.arctan2(d[:, 0], d[:, 2]) / (2 * np.pi); q = th[s]; q = np.where(np.ptp(q, axis=1)[:, None] > .5, np.where(q < 0, q + 1, q), q); uv = np.stack([q * 2 * np.pi * r, v[s][..., 1]], 2)
+    d = dict(name=name, p=p, v=v, t=s, uv=uv, vcol=z[p['vcol']] if 'vcol' in p else None, thk=None, gw=z['w'] if 'w' in z.files else None, blink=z['blink'] if 'blink' in z.files else None, smile=z['smile'] if 'smile' in z.files else None, angry=z['angry'] if 'angry' in z.files else None, open=z['open'] if 'open' in z.files else None, gn=z['n'] if 'n' in z.files else None)
     if 'grid' in p: d['quad'] = quad; d['quv'] = vt[z['ft'].astype(int)]
-    n = vnormals(v, s); u = np.unique(s)
-    d['n'] = n; return d
+    if p.get('main'): cc = sp.csgraph.connected_components(sp.coo_matrix((np.ones(2 * len(s)), (np.r_[s[:, 0], s[:, 0]], np.r_[s[:, 1], s[:, 2]])), shape=(len(v),) * 2), directed=False)[1][s[:, 0]]; a = np.bincount(cc, np.linalg.norm(np.cross(v[s[:, 1]] - v[s[:, 0]], v[s[:, 2]] - v[s[:, 0]]), axis=1)); k = cc == a.argmax(); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
+    if 'trim' in p: k = (v[s][..., 1] < p['trim'][1]).any(1) & (v[s][..., 1] > p['trim'][0]).any(1); d['t'] = s = s[k]; d['uv'] = d['uv'][k] if d['uv'] is not None else None
+    d['n'] = vnormals(v, s); return d
 def outward(d):
     """面朝外：和最近的身体点的朝外方向比；整件一起翻"""
     k = cKDTree(YB).query(d['v'][d['t']].mean(1))[1]; m = np.cross(d['v'][d['t'][:, 1]] - d['v'][d['t'][:, 0]], d['v'][d['t'][:, 2]] - d['v'][d['t'][:, 0]])
-    c = d['v'].mean(0); s = (m * NB_[k]).sum() if d['p']['w'] not in ('foot', 'head', 'bow', 'chest') else (m * (d['v'][d['t']].mean(1) - c)).sum()
-    if s < 0: d['t'] = d['t'][:, ::-1].copy(); d['n'] = -d['n']; d['uv'] = d['uv'][:, ::-1].copy() if d['uv'] is not None else None
-    return s < 0
+    c = d['v'].mean(0); s = (m * NB_[k]).sum() if d['p']['w'] not in ('foot', 'head', 'tie', 'chest', 'given') else (m * (d['v'][d['t']].mean(1) - c)).sum()
+    if s < 0 and d['p']['w'] != 'given': d['t'] = d['t'][:, ::-1].copy(); d['n'] = -d['n']; d['uv'] = d['uv'][:, ::-1].copy() if d['uv'] is not None else None
+    return s < 0 and d['p']['w'] != 'given'
 
 # ---------- 权重 ----------
 def near(x, n, mask, k=10):
@@ -172,15 +187,22 @@ def bilinear(W_, a, r, L, k, r0=0, nr=3):
     c0 = np.minimum(a.astype(int), NC - 2); q0 = np.minimum(r.astype(int), nr - 2); fa, fr = a - c0, r - q0; i = np.arange(len(a))
     for dc, dr, ww in ((0, 0, (1 - fa) * (1 - fr)), (1, 0, fa * (1 - fr)), (0, 1, (1 - fa) * fr), (1, 1, fa * fr)): np.add.at(W_, (i, 52 + 2 + (np.where(L, 0, NC) + c0 + dc) * 6 + r0 + q0 + dr), ww * k)
     return W_
+def hang(w, v):
+    """腰以下交给裙子控制点。衬衫下摆和裙子走同一条规则，两层一起动，不互穿"""
+    a, r, L = SK[2](v); s = sm((1.050 - v[:, 1]) / .065); return bilinear(w * (1 - s)[:, None], a, r, L, s)
 def weights(d):
     p, v, n, t = d['p'], d['v'], d['n'], d['t']; k = p['w']; N = len(v); arm_ = gw('uparm', 'loarm', 'hand', *F); leg_ = gw('thigh', 'calf', 'foot', 'toe'); one = lambda b: (lambda w: (w.__setitem__((slice(None), AI[b]), 1.), w)[1])(np.zeros((N, NW)))
     if k in ('head', 'chest'): return one(k)
+    if k == 'shirt': q = by['shirt']; di, i = cKDTree(q['v']).query(v, k=4); a = 1 / (di + 1e-4); a /= a.sum(1, keepdims=True); return (q['w'][i] * a[..., None]).sum(1)
+    if k == 'tie': c = d['pivot']; w = near(v, n, (leg_ < .2) & (arm_ < .1), 16); w = wide(w); a = .92 * sm((c[1] - .012 - v[:, 1]) / .085); w = w * (1 - a)[:, None]; w[:, AI['yoke']] += a; return w
+    if k == 'given': return wide(d['gw'].copy())
+    if k == 'neck': w = near(v, n, gw('uparm', 'clav', 'thigh') < .2, 8); a = sm((v[:, 1] - P0[AI['head'], 1] + .045) / .05)[:, None]; w = w * (1 - a); w[:, AI['head']] += a[:, 0]; return wide(w)
     if k == 'body':      # 身体自己的点，号没变
         return wide(B.w[:B.nb].copy())
-    if k == 'torso': w = near(v, n, (leg_ < .25) & (gw('hand', *F, 'head') < .2)); w = merge(w, FING + ['handL', 'handR', 'footL', 'footR', 'toeL', 'toeR', 'calfL', 'calfR'], 'hips') if False else w; w = wide(w); w = merge(w, ['thighL', 'thighR'], 'hips'); w = merge(w, ['head'], 'neck'); return smooth_w(w, t, N, 14) if N > 1500 else w
+    if k == 'torso': w = near(v, n, (leg_ < .25) & (gw('hand', *F, 'head') < .2)); w = merge(w, FING + ['handL', 'handR', 'footL', 'footR', 'toeL', 'toeR', 'calfL', 'calfR'], 'hips') if False else w; w = wide(w); w = merge(w, ['thighL', 'thighR'], 'hips'); w = merge(w, ['head'], 'neck'); w = smooth_w(w, t, N, 14); return hang(w, v)
     if k == 'belt': w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips'); return w
     if k == 'skirt':
-        nodes, rows, co = SK; w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips'); a, r, L = co(v); s = sm((1.045 - v[:, 1]) / .06); w *= (1 - s)[:, None]; return bilinear(w, a, r, L, s)
+        nodes, rows, co = SK; w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips'); return hang(w, v)
     if k == 'shorts': w = wide(near(v, n, (gw('hips', 'thigh', 'spine1') > .5) & (arm_ < .1), 8)); w = merge(w, ['spine1', 'spine2'], 'hips'); w = merge(w, ['calfL'], 'thighL'); w = merge(w, ['calfR'], 'thighR'); return smooth_w(w, t, N, 6)
     if k == 'leg': s = 'L' if v[:, 0].mean() > 0 else 'R'; w = wide(near(v, n, (gw('calf' + s, 'foot' + s, 'toe' + s, 'thigh' + s) > .9), 8)); return smooth_w(w, t, N, 4)
     if k == 'foot':
@@ -197,14 +219,14 @@ def charts(d):
     mu = np.array([np.median(du), np.median(dv)]); mu = np.array([p['per']] * 2) if 'per' in p else mu; mu = np.array([1., 1.]) if p.get('uv') == 'sph' else mu; q = uv * mu; d['mu'] = mu; sec = np.zeros(len(t), int)
     if 'split' in p: u = q[..., 0].mean(1); a, b = q[..., 0].min(), q[..., 0].max(); sec = np.minimum(((u - a) / (b - a) * p['split']).astype(int), p['split'] - 1)
     key = np.stack([t.ravel(), np.round(q[..., 0].ravel() / 2e-5), np.round(q[..., 1].ravel() / 2e-5), np.repeat(sec, 3)], 1).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); FW = inv.ravel().reshape(-1, 3); wv = t.ravel()[i]; wq = q.reshape(-1, 2)[i]; wu = uv.reshape(-1, 2)[i]
-    G = sp.coo_matrix((np.ones(len(FW) * 2), (np.r_[FW[:, 0], FW[:, 0]], np.r_[FW[:, 1], FW[:, 2]])), shape=(len(wv),) * 2); wc = sp.csgraph.connected_components(G, directed=False)[1]; d.update(F=FW, wv=wv, wq=wq, wu=wu, wc=wc); return d
+    G = sp.coo_matrix((np.ones(len(FW) * 2), (np.r_[FW[:, 0], FW[:, 0]], np.r_[FW[:, 1], FW[:, 2]])), shape=(len(wv),) * 2); wc = sp.csgraph.connected_components(G, directed=False)[1]; wc = wc * 0 if p.get('part') == 1 else wc; d.update(F=FW, wv=wv, wq=wq, wu=wu, wc=wc); return d
 def reduce_(d):
     p = d['p']
     if 'grid' in p:      # 规整网格：按行抽
         nc, keep = p['grid']; qd, quv = d['quad'], d['quv']; nr = len(d['v']) // nc - 1; look = {}
         for i, (f, u) in enumerate(zip(qd, quv)):
             for a, b in zip(f, u): look[(i // nc, i % nc, int(a))] = b
-        rr = np.unique(np.round(np.linspace(0, nr, keep)).astype(int)); W3 = {}; key = {}; FL = []
+        rr = np.unique(np.round(np.array(keep) * nr).astype(int)); W3 = {}; key = {}; FL = []
         for (vv, q), i in zip(zip(d['wv'], d['wq']), range(len(d['wv']))): key.setdefault(int(vv), []).append(i)
         def wedge(vi, u, cu):      # 找同一点里、和这块布在同一片的那个楔
             c = key[vi]; q = u * d['mu']; return min(c, key=lambda i: np.abs(d['wq'][i] - q).sum() + (0 if d['wc'][i] == cu else 1e-3))
@@ -224,11 +246,14 @@ def reduce_(d):
         return FL
     return qem(d['v'], d['F'], d['wv'], p['tri'], p.get('maxlen', 9.))
 def job(name):
-    d = load(name); d['flip'] = outward(d); p = d['p']
-    if d['uv'] is not None: charts(d); d['L'] = reduce_(d)
+    t0 = time.time()
+    d = load(name); d['flip'] = outward(d); p = d['p']; v = d['v']
+    if 'shift' in p: d['v'] = v = v + np.array(p['shift'])
+    if 'sink' in p or 'tuck' in p: c = P0[AI['neck']] if 'sink' in p else P0[AI['hips']]; a = p['sink'] if 'sink' in p else p['tuck'][2] * sm((v[:, 1] - p['tuck'][0]) / (p['tuck'][1] - p['tuck'][0])); r = (v - c) * [1, 0, 1]; d['v'] = v - norm(r) * np.broadcast_to(a, len(v))[:, None]
+    if p['mesh'] != 'gear': charts(d); d['L'] = reduce_(d)
     elif p.get('tri'):      # 没有贴图坐标：普通减面，再从高模抄法线
-        n0 = len(d['t']); keep = min(.999, p['tri'] / n0); v2, t2 = (d['v'], d['t']) if keep > .99 else fast_simplification.simplify(d['v'].astype(np.float32), d['t'].astype(np.int32), target_reduction=1 - keep, agg=3); d['lv'], d['lt'] = np.asarray(v2, float), np.asarray(t2)
-    say('  ', name, len(d['t']), '→', len(d['L']) if 'L' in d else len(d['lt'])); return d
+        n0 = len(d['t']); keep = min(.999, p['tri'] / n0); v2, t2 = (d['v'], d['t']) if keep > .99 else fast_simplification.simplify(d['v'].astype(np.float32), d['t'].astype(np.int32), target_reduction=1 - keep, agg=3); u_, t2 = np.unique(np.asarray(t2), return_inverse=True); d['lv'], d['lt'] = np.asarray(v2, float)[u_], t2.reshape(-1, 3)
+    say('  ', name, '%.1f 秒' % (time.time() - t0), len(d['t']), '→', len(d['L']) if 'L' in d else len(d['lt'])); return d
 
 # ---------- 贴图坐标排布 ----------
 def pack(rects, g=128):
@@ -278,7 +303,14 @@ def bake(D, res):
         if p.get('bump'): im = np.asarray(Image.open(dd + p['bump'] + '_h.png'), np.float32) / 65535; hh = (texel(im, u, 'per' in p or p['w'] == 'leg') - .5) * .006
         HT[m] = hh * p.get('bumpk', 1.) * d['s']; ORM[m] = np.stack([.16 + .84 * np.clip(h[:, 3], 0, 1), np.full(len(q), p['rough']), np.full(len(q), p.get('fuzz', 0) * 4)], 1); FULL |= m
     px = res / A; hd = dilate(HT[..., None], FULL)[..., 0]; gy, gx = np.gradient(hd * px); NM[..., 0] -= gx * NM[..., 2]; NM[..., 1] -= gy * NM[..., 2]; NM = norm(dilate(norm(NM), FULL, 12)); return dilate(C, FULL, 12), NM, dilate(ORM, FULL, 12), FULL
-def save(a, name, q=90): Image.fromarray(np.uint8(np.clip(a * 255 + .5, 0, 255))).save(OUT + name + '.webp', quality=q, method=6)
+def save(a, name, q=90): Image.fromarray(np.uint8(np.clip(a * 255 + .5, 0, 255))).save(OUT + name + '.webp', quality=q, method=6, exact=True)
+
+def settle(v, w, N, gap=.007):
+    """压进衣服里的头发：先挪控制点，发丝按权重平滑地跟着，不会一根根戳出来。返回 新发丝点、新控制点"""
+    D = [d for d in S if d['p']['w'] == 'torso' and len(d['v']) > 1500]; cl = np.vstack([d['v'] for d in D]); cn = np.vstack([d['n'] for d in D]); K = cKDTree(cl); W3 = w[:, 54:]; on = W3.sum(1) > .3; N = N.copy(); T_ = 0
+    for _ in range(8):
+        d_, i = K.query(v, k=6); h = ((v[:, None] - cl[i]) * cn[i]).sum(2).min(1); hit = (d_[:, 0] < .05) & (h < gap) & on; push = norm(cn[i].mean(1)) * np.where(hit, gap - h, 0)[:, None]; dl = W3.T @ push / np.maximum(W3.T @ hit.astype(float), 1.)[:, None]; dl = dl.reshape(-1, 6, 3); dl[:, :4] = 0; dl = gaussian_filter(dl.reshape(2, NC, 6, 3), (0, .5, 0, 0), mode='nearest').reshape(-1, 3) * .7; T_ = T_ + dl; dl = dl * (np.linalg.norm(T_, axis=1) < .06)[:, None]; v = v + W3 @ dl; N += dl.reshape(2, NC, 6, 3)[:, :, 3:]
+    d_, i = K.query(v, k=4); h = ((v[:, None] - cl[i]) * cn[i]).sum(2).min(1); k = d_[:, 0] < .04; say('头发压进衣服的点 %.1f%%，最深 %.1f 毫米' % (100 * ((h < 0) & k).mean(), -1000 * h[k].min())); m0 = (N[0, 0] + N[1, 0]) / 2; m0[:, 0] = 0; N[0, 0] = N[1, 0] = m0; return v, N
 
 # ---------- 头发（占位：gal/hair.py 的长发，按头的大小换到新身体上） ----------
 def hair_part():
@@ -290,42 +322,78 @@ def hair_part():
         for f, q in zip(i, P): nodes[f // 54, f % 54 // 6, f % 6 - 3] = to(q)
     nodes[1, 0] = nodes[0, 0]; w = np.zeros((len(v), NW)); bn = [str(b) for b in z['bones']]
     for a in range(4): np.add.at(w, (np.arange(len(v)), np.array([AI[b] for b in bn])[z['wi'][:, a]]), z['ww'][:, a])
-    # 肩窄了、衣服换了：压进衣服里的发丝往外推
-    cl = np.vstack([d['v'] for d in S if d['p']['w'] in ('torso',) and len(d['v']) > 1500]); cn = np.vstack([d['n'] for d in S if d['p']['w'] in ('torso',) and len(d['v']) > 1500]); K = cKDTree(cl)
-    def out(x, g):
-        for _ in range(3): d_, i = K.query(x, k=6); h = ((x[:, None] - cl[i]) * cn[i]).sum(2).min(1); m = (d_[:, 0] < .06) & (h < g); x = x + norm(cn[i].mean(1)) * np.where(m, g - h, 0)[:, None]
-        return x
-    s = v[:, 1] < P0[AI['neck'], 1] + .03; v[s] = out(v[s], .006 + .010 * z['aux'][s, 3]); nodes[:, :, 1:] = out(nodes[:, :, 1:].reshape(-1, 3), .012).reshape(2, NC, 2, 3); nodes[1, 0] = nodes[0, 0]
+    v, nodes = settle(v, w, nodes)
     u = np.unique(t); re = -np.ones(len(v), int); re[u] = np.arange(len(u)); im = Image.open(dd + p['tex']); im.save(OUT + 'gal_hair.webp', quality=88, method=6, exact=True)
     return dict(x=v[u], n=norm(z['n'][u]), t=np.hstack([norm(z['t'][u]), np.ones((len(u), 1))]), uv=np.stack([z['uv'][u, 0], 1 - z['uv'][u, 1]], 1), w=w[u], aux=z['aux'][u], tri=re[t]), nodes, int(js['core']), to(js['hoodPivot'])
+
+def strand_part():
+    """头发片（v f uv len isl）→ 减面、控制点、权重。一片头发整条归同一列位置，不会左右撕开；行按高度分"""
+    p = X.PARTS['hair']; dd = dirof(p); z = np.load(dd + p['npz']); v, f, uv, ln, isl = z['v'] - [0, SOLE_, 0], z['f'].astype(int), z['uv'], z['len'], z['isl']; ui, sid = np.unique(isl, return_inverse=True); sid = sid.ravel(); ns = len(ui); H, Nk = P0[AI['head']], P0[AI['neck']]; YR = np.array([H[1] - .050, H[1] - .200, 0.])
+    # 减面：几十片一组并行
+    lens = np.bincount(sid[f[:, 0]], minlength=ns); g = np.minimum((np.cumsum(lens) * 12 // lens.sum()), 11); keep = p['tri'] / len(f); jobs = [(v, f[g[sid[f[:, 0]]] == q], keep) for q in range(12)]
+    if keep < .98:
+        with ProcessPoolExecutor(6) as ex: f = np.vstack(list(ex.map(strand_cut, jobs)))
+    ax_z = lambda y: np.interp(y, [Nk[1] - .10, Nk[1], H[1]], [Nk[2] - .015, Nk[2] - .005, H[2] + .015]); th = np.arctan2(np.abs(v[:, 0]), -(v[:, 2] - ax_z(v[:, 1]))); tip = np.full(ns, 9.); np.minimum.at(tip, sid, v[:, 1]); long = tip < YR[1] + .03; YR[2] = np.percentile(tip[long], 40) + .015
+    def at(y):      # 每片在高度 y 附近的中心
+        w = np.exp(-((v[:, 1] - y) / .018) ** 2) + 1e-9; o = np.zeros((ns, 3)); [np.add.at(o[:, k], sid, v[:, k] * w) for k in range(3)]; s = np.bincount(sid, w, ns); return o / s[:, None], s > .5
+    PT = [at(y) for y in YR]; mid = PT[1][0]; a0 = np.arctan2(np.abs(mid[:, 0]), -(mid[:, 2] - ax_z(YR[1]))); L = mid[:, 0] >= 0; KN = np.array([0, .30, .60, .92, 1.25, 1.62, 2.10, 2.45, 2.80]); col = np.interp(a0, KN, np.arange(NC)); gap = (col > 5) & (col < 6); col[gap] = np.round(col[gap]); N = np.zeros((2, NC, 3, 3))
+    for s_ in range(2):
+        for c in range(NC):
+            for r in range(3):
+                P, ok = PT[r]; m = long & ok & ((L == (s_ == 0)) | (c == 0)); m = m if m.any() else long; Q = P[m] * ([0, 1, 1] if c == 0 else [1, 1, 1]); w = np.exp(-((col[m] - c) / .55) ** 2) * np.where((col[m] < 5.5) == (c < 5.5), 1, 1e-4) + 1e-12; N[s_, c, r] = (Q * w[:, None]).sum(0) / w.sum(); N[s_, c, r, 1] = YR[r]
+    w = np.zeros((len(v), NW)); w[:, AI['head']] = 1; r = np.interp(-v[:, 1], -YR, [0, 1, 2]); k = sm((YR[0] + .045 - v[:, 1]) / .045) * (long[sid] | (tip[sid] < YR[0] - .02)); w[:, AI['head']] = 1 - k; bilinear(w, col[sid], r, L[sid], k, 3)
+    fr = (tip[sid] > YR[0]) & (v[:, 2] > H[2] + .03); hk = np.where(fr, np.clip((ln - .25) / .75, 0, 1) ** 1.4, 0) * w[:, AI['head']]; w[:, AI['hood']] = hk; w[:, AI['head']] -= hk
+    # 整团外形的法线、遮蔽、内外层
+    yc = np.maximum(v[:, 1] - H[1] - .06, 0); n = norm(np.stack([v[:, 0], yc * 1.0 + .012, v[:, 2] - ax_z(v[:, 1])], 1)); cn = np.zeros((ns, 3)); [np.add.at(cn[:, q], sid, v[:, q] / np.bincount(sid, minlength=ns)[sid]) for q in range(3)]; rad = np.linalg.norm((v - np.stack([0 * yc, np.minimum(v[:, 1], H[1] + .06), ax_z(v[:, 1])], 1)), axis=1); bins = (np.digitize(th, np.linspace(0, np.pi, 9)) * 40 + np.clip(((v[:, 1] - 1.0) / .02).astype(int), 0, 39)) * 2 + (v[:, 0] > 0); order = np.argsort(rad); rk = np.zeros(len(v)); 
+    for b in np.unique(bins): m = order[bins[order] == b]; rk[m] = np.linspace(0, 1, len(m)) if len(m) > 1 else 1
+    lay = np.bincount(sid, rk, ns) / np.bincount(sid, minlength=ns); ao = np.clip(.42 + .62 * rk, 0, 1) * np.clip(aof(v + n * .004, n) * .5 + .5, 0, 1)
+    if p.get('solid'): n = norm(n * .55 + z['n'] * .45)
+    e1, e2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; Bt = -(e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * np.sign(den)[:, None]; tg = np.zeros_like(v); [np.add.at(tg, f[:, q], Bt) for q in range(3)]; tg = norm(tg)
+    v, N = settle(v, w, N)
+    out = lay[sid[f[:, 0]]] > np.quantile(lay[sid[f[:, 0]]], .62); f = np.vstack([f[~out], f[out]]); u = np.unique(f); re = -np.ones(len(v), int); re[u] = np.arange(len(u)); shutil.copy(dd + p['tex'], OUT + 'h.png'); Image.open(OUT + 'h.png').save(OUT + 'gal_hair.webp', quality=88, method=6, exact=True); os.remove(OUT + 'h.png')
+    fz = v[(v[:, 1] > H[1] + .10) & (np.abs(v[:, 0]) < .02)]; hood = np.array([0, H[1] + .115, fz[:, 2].max() - .01]); rnd = np.random.RandomState(4).rand(ns)
+    return dict(x=v[u], n=n[u], t=np.hstack([tg[u], np.ones((len(u), 1))]), uv=np.stack([uv[u, 0], 1 - uv[u, 1]], 1), w=w[u], aux=np.stack([ao, ln, rnd[sid], np.where(lay[sid] > .62, 1., .4)], 1)[u], tri=re[f]), N, int((~out).sum()), hood
+def strand_cut(a): v, f, keep = a; u, F_ = np.unique(f, return_inverse=True); F_ = F_.reshape(-1, 3); return u[qem(v[u], F_, np.arange(len(u)), int(len(f) * keep))]
 
 # ---------- 主流程 ----------
 if __name__ == '__main__':
     names = [k for k in X.PARTS if k != 'hair']; say('件', len(names))
     with ProcessPoolExecutor(6) as ex: S = list(ex.map(job, names))
-    by = {d['name']: d for d in S}; SK = skirt_rig(by['skirt']); say('裙子行高', SK[1].round(3).tolist()); kn = by.get('knot') or by.get('bow'); piv = kn['v'].mean(0) if kn else np.array([0, 1.36, .07])
+    by = {d['name']: d for d in S}; SK = skirt_rig(by['skirt']); say('裙子行高', SK[1].round(3).tolist()); kn = by.get('knot'); piv = kn['v'].mean(0) if kn else np.array([0, 1.36, .07])
     cloud = [YB]
     for d in S: cloud += [d['v'], d['v'][d['t']].mean(1)]
     cloud = np.vstack(cloud); GH = .0055; GL = cloud.min(0) - .03; G_ = np.zeros(np.ceil((cloud.max(0) + .03 - GL) / GH).astype(int), bool); G_[tuple(((cloud - GL) / GH).astype(int).T)] = True; gr = np.arange(96) + .5; ph = np.arccos(1 - 2 * gr / 96); th = np.pi * (1 + 5 ** .5) * gr; DIR = np.stack([np.cos(th) * np.sin(ph), np.cos(ph), np.sin(th) * np.sin(ph)], 1); aof = lambda x, n: ao_march(np.ascontiguousarray(x, np.float64), np.ascontiguousarray(n, np.float64), G_, GL, GH, DIR, .14)
-    for d in S:
-        d['pivot'] = piv; d['w'] = weights(d); d['w'] /= d['w'].sum(1, keepdims=True); A = adj(d['t'], len(d['v'])); ao = aof(d['v'] + d['n'] * .002, d['n']); d['ao'] = A @ (A @ ao); d['nh'] = d['n']; n = d['n'].copy()
-        for _ in range(3): n = norm(n * .5 + A @ n)
+    for d in sorted(S, key=lambda d: d['p']['w'] == 'shirt'):
+        d['pivot'] = piv; d['w'] = weights(d); d['w'] /= d['w'].sum(1, keepdims=True); A = adj(d['t'], len(d['v'])); ao = aof(d['v'] + d['n'] * .002, d['n']); d['ao'] = A @ (A @ ao); d['n'] = d['n'] if d['gn'] is None else d['gn']; d['nh'] = d['n']; n = d['n'].copy()
+        for _ in range(3 if d['gn'] is None else 0): n = norm(n * .5 + A @ n)
         d['nl'] = n
+    for d in S:      # 件和身体是不是同一版：布离身体的距离
+        if d['p']['w'] in ('torso', 'skirt', 'leg', 'shorts') and len(d['v']) > 600: di, i = cKDTree(YB).query(d['v'][::3]); h = ((d['v'][::3] - YB[i]) * NB_[i]).sum(1); lo_, md = np.percentile(h, 2) * 1000, np.median(h) * 1000; say('    %-7s 离身体 中位 %.1f 毫米，最贴的 2%% %.1f%s' % (d['name'], md, lo_, '  ← 陷进身体，件和身体不是同一版？' if lo_ < -8 else ''))
     say('权重和遮蔽'); MESH = {}; TEX = {}
     for mesh, res in (('coat', RES), ('skin', SRES)):
         D = [d for d in S if d['p']['mesh'] == mesh]; A = layout(D); acc = {k: [] for k in ('x', 'n', 't', 'uv', 'w', 'q', 'aux')}; tri = []; o = 0
         for d in D:
             d['A'] = A; d['tl'] = tangents(d['v'][d['wv']], d['nl'][d['wv']], d['wuv'], d['L']); u = np.unique(d['L']); re = -np.ones(len(d['wv']), int); re[u] = np.arange(len(u)) + o; o += len(u); tri.append(re[d['L']]); i = d['wv'][u]; p = d['p']
-            aux = np.tile([.3, p.get('fuzz', 0) * 4, 0, p.get('cloth', 0) / 12], (len(u), 1)) if mesh == 'coat' else np.stack([d['ao'][i], np.zeros(len(u))], 1)
+            aux = np.tile([.3, p.get('fuzz', 0) * 4, 0, p.get('cloth', 0) / 12], (len(u), 1)) if mesh == 'coat' else np.stack([d['ao'][i], np.full(len(u), p.get('part', 0))], 1)
             for k, a in zip(acc, (d['v'][i], d['nl'][i], d['tl'][u], d['wuv'][u], d['w'][i], d['wq'][u], aux)): acc[k].append(a)
-        M = {k: np.vstack(a) for k, a in acc.items()}; M['tri'] = np.vstack(tri); MESH[mesh] = M; M['uv'] = np.clip(M['uv'], 0, 1)
+        mo = {}
+        if mesh == 'skin' and any(d['blink'] is not None for d in D):
+            for q in [q for q in ('blink', 'smile', 'angry', 'open') if any(d[q] is not None for d in D)]: mo[q] = np.vstack([(d[q] if d.get(q) is not None else np.zeros_like(d['v']))[d['wv'][np.unique(d['L'])]] for d in D])
+        M = {k: np.vstack(a) for k, a in acc.items()}; M.update(mo); M['tri'] = np.vstack(tri); MESH[mesh] = M; M['uv'] = np.clip(M['uv'], 0, 1)
         if mesh == 'coat': C, NM, ORM, full = bake(D, res); save(srgb(C), 'gal_c', 88); save(NM * .5 + .5 + np.random.RandomState(1).uniform(-.5, .5, NM.shape) / 255, 'gal_n', 91); save(ORM, 'gal_orm', 86); say('布贴图，占用 %.2f' % full.mean())
         else:
-            C, SN, full = np.zeros((res, res, 3), np.float32), np.zeros((res, res, 3), np.float32), np.zeros((res, res), bool); SN[:] = (0, 0, 1); C[:] = X.PARTS['neck']['color'] if 'neck' in X.PARTS else (.8, .56, .46)
+            C, SN, full = np.zeros((res, res, 3), np.float32), np.zeros((res, res, 3), np.float32), np.zeros((res, res), bool); SN[:] = (0, 0, 1); C[:] = (.8, .56, .46); ALF = np.ones((res, res), np.float32)
             for d in D:
-                p = d['p']; wv = d['wv']; col = np.asarray(d['vcol'], float) if d['vcol'] is not None else np.tile(np.array(p['color'], float), (len(d['v']), 1)); H, a = draw(d['wuv'], d['F'], np.hstack([d['nh'][wv], col[wv], d['wu']]), res); L, b = draw(d['wuv'], d['L'], np.hstack([d['nl'][wv], d['tl']]), res); m = a & b; h, l = H[m], L[m]; N = norm(l[:, :3]); T = l[:, 3:6]; T = norm(T - N * (N * T).sum(1, keepdims=True)); Bn = np.cross(N, T) * np.sign(l[:, 6:7]); n = norm(h[:, :3]); SN[m] = np.stack([(n * T).sum(1) * .5 + .5, (n * Bn).sum(1) * .5 + .5, np.full(len(n), p['rough'])], 1); C[m] = h[:, 3:6]; full |= m
-                if p.get('tex'): im = unsrgb(np.asarray(Image.open(dirof(p) + p['tex']).convert('RGB'), np.float32) / 255); C[m] = texel(im, h[:, 6:8])
-            C = dilate(C, full, 12); SN = np.where(full[..., None], SN, (.5, .5, .48)); SN = dilate(SN, full, 12); save(srgb(C), 'gal_skin', 90); save(SN.reshape(res // 2, 2, res // 2, 2, 3).mean((1, 3)), 'gal_skin_n', 90); say('皮贴图，占用 %.2f' % full.mean())
+                p = d['p']; wv = d['wv']; col = np.asarray(d['vcol'], float) if d['vcol'] is not None else np.tile(np.array(p.get('color', (.8, .56, .46)), float), (len(d['v']), 1)); H, a = draw(d['wuv'], d['F'], np.hstack([d['nh'][wv], col[wv], d['wu']]), res); L, b = draw(d['wuv'], d['L'], np.hstack([d['nl'][wv], d['tl']]), res); m = a & b; h, l = H[m], L[m]; N = norm(l[:, :3]); T = l[:, 3:6]; T = norm(T - N * (N * T).sum(1, keepdims=True)); Bn = np.cross(N, T) * np.sign(l[:, 6:7]); n = N if p.get('part') == 1 else norm(h[:, :3]); SN[m] = np.stack([(n * T).sum(1) * .5 + .5, (n * Bn).sum(1) * .5 + .5, np.full(len(n), p['rough'])], 1); C[m] = h[:, 3:6]; full |= m
+                if p.get('tex'):
+                    im = np.asarray(Image.open(dirof(p) + p['tex']).convert('RGBA'), np.float32) / 255; al = im[..., 3]; im = unsrgb(im[..., :3]); im = dilate(im, al > .3, 40) if p.get('alpha') else im; C[m] = texel(im, h[:, 6:8])
+                    if p.get('alpha'): ALF[a] = 0; ALF[m] = texel(al, h[:, 6:8])
+            tone = [d for d in D if d['p'].get('tone')]
+            if tone:      # 身体别处的肤色调到和脸的脖子一样
+                d = tone[0]; yv = d['v'][d['wv']]; q = d['wuv'][(yv[:, 1] < np.quantile(yv[:, 1], .30)) & (yv[:, 1] > np.quantile(yv[:, 1], .05)) & (d['n'][d['wv'], 2] > .3)] if X.HEAD == 'shino' else d['wuv'][(d['gw'][d['wv']][:, IDX['neck']] > .3) & (yv[:, 2] > P0[IDX['neck'], 2] + .02)]; at_ = lambda q: np.median(C[np.clip((q[:, 1] * res).astype(int), 0, res - 1), np.clip((q[:, 0] * res).astype(int), 0, res - 1)], 0); T_ = at_(q); 
+                for d2 in (x for x in D if x['name'] in ('legs', 'neck')): m0 = at_(d2['wuv']); H, a = draw(d2['wuv'], d2['F'], np.ones((len(d2['wv']), 1)), res); C[a] = T_ * np.clip(C[a] / m0, .5, 1.6) ** (.45 if X.HEAD == 'shino' else 1.)      # 动漫脸：身上的深浅只留一半，平涂
+                say('肤色', T_.round(3))
+            C = dilate(C, full, 12); SN = np.where(full[..., None], SN, (.5, .5, .48)); SN = dilate(SN, full, 12); save(np.dstack([srgb(C), ALF]) if any(d['p'].get('alpha') for d in D) else srgb(C), 'gal_skin', 90); save(SN.reshape(res // 2, 2, res // 2, 2, 3).mean((1, 3)), 'gal_skin_n', 90); say('皮贴图，占用 %.2f' % full.mean())
     g = {k: [] for k in ('x', 'n', 'w', 'c', 'q', 'm')}; tri = []; o = 0
     for d in S:
         p = d['p']
@@ -333,10 +401,10 @@ if __name__ == '__main__':
         x, t = d['lv'], d['lt']; k = cKDTree(d['v']); di, i = k.query(x, k=4); q = 1 / (di + 1e-5); q /= q.sum(1, keepdims=True); ln = vnormals(x, t); hn = d['n'][i]; hn = hn * (np.sign((hn * ln[:, None]).sum(2, keepdims=True)) > 0); n = norm((hn * q[..., None]).sum(1) + ln * .15); w = (d['w'][i] * q[..., None]).sum(1); ao = (d['ao'][i] * q).sum(1)
         for a, b in zip(g, (x, n, w, np.hstack([np.tile(np.array(p['color'], float), (len(x), 1)), .15 + .85 * ao[:, None]]), x, np.tile([p['rough'], p['kind']], (len(x), 1)))): g[a].append(b)
         tri.append(t + o); o += len(x)
-    MESH['gear'] = {k: np.vstack(a) for k, a in g.items()}; MESH['gear']['tri'] = np.vstack(tri); MESH['hair'], HN, core, hoodP = hair_part()
+    MESH['gear'] = {k: np.vstack(a) for k, a in g.items()}; MESH['gear']['tri'] = np.vstack(tri); MESH['hair'], HN, core, hoodP = strand_part() if X.PARTS['hair']['w'] == 'strand' else hair_part()
 
     # ---------- 写文件 ----------
-    blob = bytearray(); nodes = np.concatenate([SK[0], HN], 2); js = dict(bones=ALL, parents=[int(q) for q in B.par], bindPos=np.round(P0, 5).tolist(), bindRot=np.round(Rotation.from_matrix(R0).as_quat(), 6).tolist(), hoodPivot=np.round(hoodP, 4).tolist(), yokePivot=np.round(piv, 4).tolist(), sole=SOLE_, skirt=dict(cols=NC, rows=np.round(np.r_[SK[1], HN[0, 0, :, 1]], 4).tolist(), split=3, nodes=np.round(nodes, 4).tolist()), tex=dict(c='gal_c.webp', n='gal_n.webp', orm='gal_orm.webp', skin='gal_skin.webp', skin_n='gal_skin_n.webp', hair='gal_hair.webp'), plaid=dict(per=.196), meshes={})
+    blob = bytearray(); nodes = np.concatenate([SK[0], HN], 2); js = dict(bones=ALL, parents=[int(q) for q in B.par], bindPos=np.round(P0, 5).tolist(), bindRot=np.round(Rotation.from_matrix(R0).as_quat(), 6).tolist(), hoodPivot=np.round(hoodP, 4).tolist(), yokePivot=np.round(piv, 4).tolist(), sole=SOLE_, skirt=dict(cols=NC, rows=np.round(np.r_[SK[1], HN[0, 0, :, 1]], 4).tolist(), split=3, nodes=np.round(nodes, 4).tolist()), eyes=[(np.asarray(e) - [0, SOLE_, 0]).round(5).tolist() for e in EYES] if EYES else None, tex=dict(c='gal_c.webp', f=None, n='gal_n.webp', orm='gal_orm.webp', skin='gal_skin.webp', skin_n='gal_skin_n.webp', hair='gal_hair.webp'), plaid=dict(per=.196), meshes={})
     def put(name, attr, a, dt, nm=False):
         a = np.asarray(a); s = 1 if a.ndim == 1 else a.shape[1]
         if nm: a = np.round(np.clip(a, -1 if dt[-2] == 'i' else 0, 1) * {'|i1': 127, '|u1': 255, '<i2': 32767, '<u2': 65535}[dt])
@@ -347,7 +415,10 @@ if __name__ == '__main__':
         if k in ('coat', 'skin', 'hair'): put(k, 'tangent', M['t'], '<i2', True); put(k, 'uv', M['uv'], '<u2', True)
         if k == 'coat': put(k, 'metre', M['q'], '<f4'); put(k, 'aux', M['aux'], '|u1', True); put(k, 'fold', np.zeros((len(M['x']), 4)), '|u1', True)
         if k == 'gear': put(k, 'color', M['c'], '<u2', True); put(k, 'metre', M['q'], '<f4'); put(k, 'aux', M['m'] / 2, '<u2', True)
-        if k == 'skin': put(k, 'aux', M['aux'], '<u2', True)
+        if k == 'skin':
+            put(k, 'aux', M['aux'], '<u2', True)
+            for q in ('blink', 'smile', 'angry', 'open'):
+                if q in M: a = M[q] / .02; put(k, q, a, '<f4') if np.abs(a).max() > 1 else put(k, q, p4(a), '|i1', True)      # 单位 2 厘米；动漫眼睛大，闭眼走 2.8 厘米，超出就用浮点
         if k == 'hair': put(k, 'aux', M['aux'], '|u1', True); js['meshes'][k]['core'] = core
         assert np.isfinite(M['x']).all() and np.isfinite(M['n']).all() and M['tri'].max() < len(M['x']); say(k, '点', len(M['x']), '三角', len(M['tri']))
     open(OUT + 'gal.bin', 'wb').write(blob); json.dump(js, open(OUT + 'gal.json', 'w')); np.savez(ROOT + 'mesh.npz', **{f'{k}_{a}': M[a] for k, M in MESH.items() for a in ('x', 'tri', 'w', 'n') + (('uv',) if k != 'gear' else ('c',))}, P0=P0, nodes=nodes)
