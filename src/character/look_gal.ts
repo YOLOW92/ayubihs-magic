@@ -45,10 +45,10 @@ export function clothMaterial(map: THREE.Texture, nrm: THREE.Texture, orm: THREE
           if(cK==3.||cK==1.){ float t=1.-smoothstep(.0007,.0020,px), r=sin(vMe.x*6.2832/.0034); dG.x+=r*.18*t; c*=1.+(sin(vMe.x*6.2832/.0034+1.57)-1.)*.04*t; } } // 袜子的竖罗纹
         // 雨刚停：只有袜子脚背、裙边溅湿一点
         { float n=chN(vMe*31.)*.6+chN(vMe*90.)*.4; cWet=smoothstep(.55,1.,(cK==3.?smoothstep(.20,.02,vHi):0.)*.8+n*.5)*uWet*(1.-cIn); }
-        c*=1.-.30*cWet; c=mix(c,c*vec3(.62,.60,.60),cIn); diffuseColor.rgb=c; }`,
+        c*=1.-.30*cWet; c=mix(c,c*vec3(.84,.83,.84),cIn); diffuseColor.rgb=c; }`,
       roughnessmap_fragment: 'float roughnessFactor; { vec3 cn=texture2D(normalMap,vNormalMapUv).xyz*2.-1.; float l=clamp(length(cn),.5,1.), r=mix(cR,cR*.72,cWet); roughnessFactor=clamp(sqrt(r*r+min(.16,(1.-l)*1.1)),.12,1.); }',
       normal_fragment_maps: '{ vec3 n=texture2D(normalMap,vNormalMapUv).xyz*2.-1.; n.z=sqrt(max(.02,1.-dot(n.xy,n.xy))); n.xy+=dG*(1.-cIn); normal=normalize(tbn*n); vec3 v=normalize(vViewPosition); float nv=dot(normal,v); if(nv<.04) normal=normalize(normal+v*(.04-nv)); }',
-      aomap_fragment: shade('mix(cORM.r,cORM.r*.45,cIn)', '.30') + '\n{ float r=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.); reflectedLight.indirectDiffuse*=1.+cORM.b*(1.-uLow)*3.*r*r*r; reflectedLight.indirectSpecular*=mix(.55,1.,step(cR,.45)); }' }); };
+      aomap_fragment: shade('mix(max(cORM.r,.35),cORM.r*.5+.22,cIn)', '.30') + '\n{ float r=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.); reflectedLight.indirectDiffuse*=1.+cORM.b*(1.-uLow)*3.*r*r*r; reflectedLight.indirectSpecular*=mix(.55,1.,step(cR,.45)); }' }); };
   return mark(m, 'gal-cloth');
 }
 /** gcol = 颜色、遮蔽；aux = 粗糙/2、料子（0 布 .5 皮 1 鞋底） */
