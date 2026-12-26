@@ -34,7 +34,7 @@ export const meteor: Make = (ctx, core) => {
     const c = Math.cos(b.yaw), q = Math.sin(b.yaw), x = at[0] - b.p[0], z = at[2] - b.p[2], lx = x * c - z * q, lz = x * q + z * c, ox = Math.abs(lx) - b.size[0] / 2, oz = Math.abs(lz) - b.size[2] / 2, side = ox > oz;
     return { d: Math.hypot(Math.max(ox, 0), Math.max(oz, 0)), side, s: Math.sign(side ? lx : lz) || 1 };
   }
-  /** 塌得下来的大楼。旧的三栋（towers=0）打不倒，不算 */
+  /** 塌得下来的大楼。主体打不倒的不算 */
   const falling = (b: ReturnType<typeof buildings>[number]) => b.tall && !b.tower;
   /** 落点跟前（NEAR 米内）最近的一栋要是塌得下来的大楼，给出它朝落点那一面的柱脚：离外墙 3.4 米、和墙一样长的一条 */
   function feet(T: V3) {

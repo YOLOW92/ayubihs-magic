@@ -14,7 +14,7 @@ export const edges = new Map<string, { mesh: [string, number, number][]; rows: n
 export function keyOf(json: BuildingAsset): number {
   let c = -1; for (const b of new TextEncoder().encode(json.pieces.map(p => p.p).join(','))) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0;
 }
-/** 没有校验值的旧包：三栋大楼换过模型，当作不合格；别的（小楼、车站段、原来那三栋 tower_?0）照旧放行 */
+/** 没有校验值的旧包：三栋大楼换过模型，当作不合格；别的（小楼、车站段）照旧放行 */
 const stale = (name: string, k: number | undefined, json: BuildingAsset) => (k === undefined ? /^tower_[abc]$/.test(name) : k !== keyOf(json));
 /** 解出来的几何和 asset.ts 的 normalize() 同一种格式，可以直接进 BatchedMesh。给了 json 就先核对校验值，对不上就抛错，什么都不登记 */
 export function parse(b: ArrayBuffer, name = '', json?: BuildingAsset): Map<string, THREE.BufferGeometry> {

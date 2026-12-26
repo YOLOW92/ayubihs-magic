@@ -1,6 +1,5 @@
 // 打包时跑一次：读 public/assets/city 的 JSON 和 GLB，写 heads.json 和 <名>.geo。用的就是游戏里 asset.ts 那套读法，结果逐字节一样
 //   node 产物.mjs <public/assets/city> <输出目录>    做过断口的楼（public/assets/ruin/<名>.bin）多写一份，名字加 ~r，网址 ruin=0 时用不带的那份。断口和现在的模型对不上就告警、不写那一份
-//   原来那三栋大楼（tower_?0，网址 towers=0 才用）不进包，运行时读 GLB
 import { gunzipSync } from 'node:zlib';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import * as THREE from 'three';
@@ -14,7 +13,7 @@ import { sumOf, type Heads, type Shape } from '../src/load/heads';
 const [IN, OUT] = process.argv.slice(2), t0 = Date.now(), H: Heads = { v: 1, files: {}, assets: {} }; mkdirSync(OUT, { recursive: true }); const f32 = (x: number) => +Math.fround(x).toPrecision(9);
 const G = new Map<string, Map<string, THREE.BufferGeometry>>(), want = new Map<string, Map<string, THREE.BufferGeometry>>(); let raw = 0, made = 0, bad = 0;
 async function glb(f: string) { let m = G.get(f); if (!m) { const b = readFileSync(`${IN}/${f}`); raw += b.length; G.set(f, m = collect(await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer, ''))); } return m; }
-for (const f of readdirSync(IN).filter(f => f.endsWith('.json') && f !== 'heads.json' && !/^tower_[abc]0\.json$/.test(f)).sort()) {
+for (const f of readdirSync(IN).filter(f => f.endsWith('.json') && f !== 'heads.json').sort()) {
   const json = JSON.parse(readFileSync(`${IN}/${f}`, 'utf8')) as BuildingAsset, name = f.slice(0, -5); if (!json.protos || !json.pieces) continue; const file = (json.glb || `${name}.glb`).split('/').pop()!; if (!existsSync(`${IN}/${file}`)) { console.warn(name + ' 没有 ' + file + '，不进包'); continue; }
   const M = await glb(file), cut = `${IN}/../ruin/${name}.bin`; for (const ruin of existsSync(cut) ? [false, true] : [false]) {
   let R: Map<string, THREE.BufferGeometry> | null = null; if (ruin) try { const b = readFileSync(cut), z = b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b; R = parse(new Uint8Array(z).buffer, name, json); } catch (e) { console.warn(`！${name}: 断口不进包，用普通碎块。${e instanceof Error ? e.message : String(e)}`); bad++; continue; }

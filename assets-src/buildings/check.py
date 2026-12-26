@@ -2,7 +2,7 @@
 """校验 public/assets/city 下的 JSON 和 GLB。python3 check.py [目录] [资产名...]；有错退出码 1"""
 import json, struct, sys, os, glob
 import numpy as np
-D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or [f for f in sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json')) if f not in ('tower_a0', 'tower_b0', 'tower_c0')]  # 旧楼留着做退路，不查
+D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/city'); names = sys.argv[2:] or [f for f in sorted(os.path.basename(f)[:-5] for f in glob.glob(D + '/*.json'))]
 BIG = {'zakkyo_a', 'zakkyo_b', 'zakkyo_c'}; TOWER = {'tower_a', 'tower_b', 'tower_c'}  # 三栋大楼：柱、剪力墙、楼板都能碎，单独有一套规则
 DENS = dict(concrete=2350, tile=2100, brick=1900, steel=7850, glass=2500, wood=600, plastic=950, car=7850, fabric=300, soil=1700, asphalt=2300); bad = 0
 DUP = []  # 重名的网格：远处版叫“原型名_l”，原型自己要是也叫这个名，画出来就换成别人的形状

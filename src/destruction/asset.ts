@@ -4,7 +4,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BuildingAsset } from '../core/contracts';
 import { KINDS, MATS, type AssetDef } from './defs';
 import { testBuilding, testCar } from './testAsset';
-import { oldTowers } from '../core/flags';
 import { cut, edges, on as ruinOn, swap } from './ruin/load';
 import { bitsAsset, isBits } from './ruin/bits';
 import { CITY, heads, sumOf, type Shape } from '../load/heads';
@@ -18,7 +17,6 @@ const cache = new Map<string, Promise<Loaded>>();
 export function loadAsset(name: string, packed = false): Promise<Loaded> { const k = packed ? name + '#' : name; let p = cache.get(k); if (!p) cache.set(k, p = read(name, packed)); return p; }
 
 async function read(name: string, packed: boolean): Promise<Loaded> {
-  if (oldTowers && /^tower_[abc]$/.test(name)) name += '0'; // 原来那三栋不进载入包，下面自动去读 GLB
   // 做过断口的楼另有一份包（名字加 ~r），断口、断茬、鼓柱子的形状都在里面；geo 里只放名字，view 按名字分位置
   const H = packed ? await heads() : null, h = H && ((ruinOn && H.assets[name + '~r']) || H.assets[name]);
   if (H && h && ruinOn && !h.edge && cut(name)) console.warn(`${name}: 载入包里没有它的断口（打包时对不上或没做），用普通碎块`);
