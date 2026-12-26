@@ -101,7 +101,11 @@ if(uDeadN>0){ vec4 q4=vec4(position,1.);
 #elif defined(USE_INSTANCING)
  q4=vec4(instanceMatrix[3].xyz,1.);
 #endif
- vec3 q=(modelMatrix*q4).xyz; for(int i=0;i<uDeadN;i++){ vec4 d=uDead[i]; float a=uNow-d.w; if(a>0.&&distance(q.xz,d.xy)<d.z&&(q.y>1.6||vScar.b+vScar.r>.05)) vDead=min(vDead,a>.7?0.:step(.45+a*.5,fract(sin(floor(uNow*17.)*12.9898+floor(q.x*.4)*7.1+floor(q.y*.31)*3.3)*43758.5453))*.8); } }
+ vec3 q=(modelMatrix*q4).xyz; float hi=0.;
+#if defined(USE_BATCHING)||defined(USE_INSTANCING)
+ hi=step(6.,q.y)*6.; // 楼往下坐时上半截歪出去、墙角的窗离楼心远，圈往外放一点，不然掉着掉着又亮了
+#endif
+ for(int i=0;i<uDeadN;i++){ vec4 d=uDead[i]; float a=uNow-d.w; if(a>0.&&distance(q.xz,d.xy)<d.z+hi&&(q.y>1.6||position.y>2.6||vScar.b+vScar.r>.05)) vDead=min(vDead,a>.7?0.:step(.45+a*.5,fract(sin(floor(uNow*17.)*12.9898+floor(q.x*.4)*7.1+floor(q.y*.31)*3.3)*43758.5453))*.8); } }
 `;
 const FRAG_PARS = /* glsl */`
 #include <common>
