@@ -125,7 +125,7 @@ def neck_part(p, n=28):
     def ring(h):
         c = ax(h); m = ok & (np.abs(y[:, 1] - h) < .011); q = y[m] - c; a = np.arctan2(q[:, 0], q[:, 2]); r = np.hypot(q[:, 0], q[:, 2]); R = np.array([np.average(r, weights=np.exp(-(((a - t + np.pi) % (2 * np.pi) - np.pi) / .22) ** 2) + 1e-9) for t in th]); return (R + R[(-np.arange(n) + 0) % n]) / 2
     base = ring(chin - .022); hs = np.r_[np.linspace(nk[1] - .062, chin - .022, 12), chin - .004, chin + .016, chin + .034]; V = []
-    for h in hs: R = np.minimum(ring(h), base * 1.9) if h < chin - .022 else base * (1 - .22 * sm((h - chin + .022) / .055)); R = R - .0022 * sm((nk[1] + .022 - h) / .02) - .002 * sm((nk[1] - .015 - h) / .03); c = ax(h); V.append(np.stack([R * np.sin(th), np.full(n, h), c[2] + R * np.cos(th)], 1))
+    for h in hs: R = np.minimum(ring(h), base * 1.9) if h < chin - .022 else base * (1 - .22 * sm((h - chin + .022) / .055)); R = R - .0022 * sm((nk[1] + .022 - h) / .02) - .002 * sm((nk[1] - .015 - h) / .03) - .0012 * sm((nk[1] + .045 - h) / .02); c = ax(h); V.append(np.stack([R * np.sin(th), np.full(n, h), c[2] + R * np.cos(th)], 1))
     k = len(hs); I = np.arange(k * n).reshape(k, n); f = np.stack([I[:-1], np.roll(I[:-1], -1, 1), np.roll(I[1:], -1, 1), I[1:]], 2).reshape(-1, 4); return np.vstack(V), f
 def load(name):
     p = X.PARTS[name]
@@ -135,7 +135,7 @@ def load(name):
         m = z[p['mask']].astype(bool); g = p.get('grow', 0)
         for _ in range(g): t = np.zeros(len(v), bool); t[f[m]] = True; m = t[f].any(1) if g > 1 else (t[f].sum(1) >= 2)
         f0 = f; f = f[m]; ft = ft[m] if ft is not None else None
-        if g: a = np.zeros(len(v), bool); a[f0[z[p['mask']].astype(bool)]] = True; b = np.zeros(len(v), bool); b[f0[~z[p['mask']].astype(bool)]] = True; e = np.zeros(len(v), bool); e[f] = True; v = v - vnormals(v, tris(f0) if f0.shape[1] == 4 else f0) * np.where(e & ~a, .004, np.where(e & b, .0015, 0))[:, None]      # 藏在布底下的一圈往里收，动起来不顶穿
+        if g: a = np.zeros(len(v), bool); a[f0[z[p['mask']].astype(bool)]] = True; b = np.zeros(len(v), bool); b[f0[~z[p['mask']].astype(bool)]] = True; e = np.zeros(len(v), bool); e[f] = True; ar = np.abs(v[:, 0]) > .13; v = v - vnormals(v, tris(f0) if f0.shape[1] == 4 else f0) * np.where(e & ~a, np.where(ar, .014, .008), np.where(e & b, np.where(ar, .005, .0025), 0))[:, None]      # 藏在布底下的一圈往里收，动起来不顶穿
     if f.shape[1] == 4:
         a, b = f[:, [0, 1, 2]], f[:, [0, 2, 3]]; s = np.vstack([a, b]); k = np.vstack([ft[:, [0, 1, 2]], ft[:, [0, 2, 3]]]) if ft is not None else None
     else: s, k = f, ft
@@ -193,13 +193,21 @@ def hang(w, v):
 def weights(d):
     p, v, n, t = d['p'], d['v'], d['n'], d['t']; k = p['w']; N = len(v); arm_ = gw('uparm', 'loarm', 'hand', *F); leg_ = gw('thigh', 'calf', 'foot', 'toe'); one = lambda b: (lambda w: (w.__setitem__((slice(None), AI[b]), 1.), w)[1])(np.zeros((N, NW)))
     if k in ('head', 'chest'): return one(k)
-    if k == 'shirt': q = by['shirt']; di, i = cKDTree(q['v']).query(v, k=4); a = 1 / (di + 1e-4); a /= a.sum(1, keepdims=True); return (q['w'][i] * a[..., None]).sum(1)
+    if k == 'shirt': q = by['shirt']; pool = np.where(q['sl'])[0] if d['name'][:4] == 'cuff' and q.get('sl') is not None and q['sl'].any() else np.arange(len(q['v'])); di, i = cKDTree(q['v'][pool]).query(v, k=4); i = pool[i]; a = 1 / (di + 1e-4); a /= a.sum(1, keepdims=True); return (q['w'][i] * a[..., None]).sum(1)
     if k == 'tie': c = d['pivot']; w = near(v, n, (leg_ < .2) & (arm_ < .1), 16); w = wide(w); a = .92 * sm((c[1] - .012 - v[:, 1]) / .085); w = w * (1 - a)[:, None]; w[:, AI['yoke']] += a; return w
     if k == 'given': return wide(d['gw'].copy())
     if k == 'neck': w = near(v, n, gw('uparm', 'clav', 'thigh') < .2, 8); a = sm((v[:, 1] - P0[AI['head'], 1] + .045) / .05)[:, None]; w = w * (1 - a); w[:, AI['head']] += a[:, 0]; return wide(w)
     if k == 'body':      # 身体自己的点，号没变
         return wide(B.w[:B.nb].copy())
-    if k == 'torso': w = near(v, n, (leg_ < .25) & (gw('hand', *F, 'head') < .2)); w = merge(w, FING + ['handL', 'handR', 'footL', 'footR', 'toeL', 'toeR', 'calfL', 'calfR'], 'hips') if False else w; w = wide(w); w = merge(w, ['thighL', 'thighR'], 'hips'); w = merge(w, ['head'], 'neck'); w = smooth_w(w, t, N, 14); return hang(w, v)
+    if k == 'torso':
+        w = near(v, n, (leg_ < .25) & (gw('hand', *F, 'head') < .2) & (gw('uparm', 'loarm') < .3))
+        if 'wc' in d and N > 1500:      # 袖片只抄手臂、衣身只抄躯干，再沿布面抹匀：腋下的褶子不会一半跟手臂一半跟身子
+            sl = np.zeros(N, bool)
+            for c in range(d['wc'].max() + 1): q = np.unique(d['wv'][d['wc'] == c]); sl[q] |= np.abs(v[q, 0]).mean() > .15
+            say('    袖片点', int(sl.sum()), '/', N); d['sl'] = sl; w[sl] = near(v[sl], n[sl], (gw('uparm', 'loarm') > .6) & (gw('hand', *F) < .2))
+        w = merge(w, FING + ['handL', 'handR', 'footL', 'footR', 'toeL', 'toeR', 'calfL', 'calfR'], 'hips') if False else w; w = wide(w); w = merge(w, ['thighL', 'thighR'], 'hips'); w = merge(w, ['head'], 'neck'); q = [cKDTree(by[c]['v']) for c in ('cuffL', 'cuffR') if c in by]; dc = np.min([k_.query(v)[0] for k_ in q], 0) if q else np.full(N, 9.); e = np.linalg.norm(v[t[:, 0]] - v[t[:, 1]], axis=1).mean(); it = int((.060 / e) ** 2 * .9); w1 = smooth_w(w, t, N, it); w2 = smooth_w(w, t, N, max(4, it // 6)); a = sm((.045 - dc) / .035)[:, None]; w = w1 * (1 - a) + w2 * a; w /= w.sum(1, keepdims=True)
+        ia = [AI[q + z_] for q in ('uparm', 'loarm') for z_ in 'LR']; to = w[:, ia].sum(1); t2 = np.clip(to * 1.45, 0, 1); t2 = np.where(to < .5, to * (1 + .45 * sm(to / .35)), t2); g_ = (1 - t2) / np.maximum(1 - to, 1e-6); keep_ = w[:, ia] * (t2 / np.maximum(to, 1e-6))[:, None]; w *= g_[:, None]; w[:, ia] = keep_      # 腋下短袖内侧只有两三厘米长：过渡带往衣身那边推，袖口整圈跟手臂
+        return hang(w, v)
     if k == 'belt': w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips'); return w
     if k == 'skirt':
         nodes, rows, co = SK; w = wide(near(v, n, (leg_ < .2) & (arm_ < .1), 24)); w = merge(w, ['thighL', 'thighR'], 'hips'); return hang(w, v)
@@ -250,8 +258,19 @@ def job(name):
     d = load(name); d['flip'] = outward(d); p = d['p']; v = d['v']
     if 'shift' in p: d['v'] = v = v + np.array(p['shift'])
     if 'sink' in p or 'tuck' in p: c = P0[AI['neck']] if 'sink' in p else P0[AI['hips']]; a = p['sink'] if 'sink' in p else p['tuck'][2] * sm((v[:, 1] - p['tuck'][0]) / (p['tuck'][1] - p['tuck'][0])); r = (v - c) * [1, 0, 1]; d['v'] = v - norm(r) * np.broadcast_to(a, len(v))[:, None]
+    if p.get('pit'):      # 腋下：立裁姿势里挤在胳膊和身子中间的褶子熨平，不然手一抬全翻出来像撕破的布
+        v = d['v'].copy(); A = adj(d['t'], len(v)); m = np.zeros(len(v))
+        for q in 'LR': c = P0[AI['uparm' + q]] + np.array([.008 if q == 'L' else -.008, -.062, 0]); m = np.maximum(m, 1.25 * np.exp(-((((v - c) / [.052, .060, .085]) ** 2).sum(1)) ** 1.5))
+        m = np.clip(m, 0, 1)[:, None]; K = cKDTree(YB); 
+        for i in range(p['pit']):
+            v = v + (A @ v - v) * m * .8
+            if i % 10 == 9 or i > p['pit'] - 4: di, j = K.query(v, k=4); h = ((v[:, None] - YB[j]) * NB_[j]).sum(2).mean(1); v = v + norm(NB_[j].mean(1)) * (np.clip(.004 - h, 0, .004) * m[:, 0])[:, None]
+        d['v'] = v; d['n'] = vnormals(v, d['t'])
     if p['mesh'] != 'gear': charts(d); d['L'] = reduce_(d)
-    elif p.get('tri'):      # 没有贴图坐标：普通减面，再从高模抄法线
+    else:
+        if p.get('bump') and d['uv'] is not None:      # 鞋：没有自己的贴图，折痕和缝线按高度图直接顶到高模上，颜色、粗糙记在点上
+            dd = dirof(p); rd = lambda e: np.asarray(Image.open(dd + p['bump'] + e), np.float32); c, i = np.unique(d['t'].ravel(), return_index=True); q = d['uv'].reshape(-1, 2)[i]; q = q - np.floor(q) if q.max() > 1.001 else q; h = np.zeros(len(d['v'])); h[c] = (texel(rd('_h.png') / 65535, q) - .5) * .006; col = np.tile(np.array(p['color']), (len(h), 1)); im = rd('_c.png')[..., :3] / 255; col[c] = texel(unsrgb(im), q); ro = np.full(len(h), p['rough']); im = rd('_r.png'); im = im[..., 0] if im.ndim == 3 else im; ro[c] = texel(im / (65535 if im.max() > 256 else 255), q); d['vc'] = col; d['vr'] = ro; d['v'] = d['v'] + d['n'] * h[:, None]; d['n'] = vnormals(d['v'], d['t'])
+    if p['mesh'] == 'gear' and p.get('tri'):      # 没有贴图坐标：普通减面，再从高模抄法线
         n0 = len(d['t']); keep = min(.999, p['tri'] / n0); v2, t2 = (d['v'], d['t']) if keep > .99 else fast_simplification.simplify(d['v'].astype(np.float32), d['t'].astype(np.int32), target_reduction=1 - keep, agg=3); u_, t2 = np.unique(np.asarray(t2), return_inverse=True); d['lv'], d['lt'] = np.asarray(v2, float)[u_], t2.reshape(-1, 3)
     say('  ', name, '%.1f 秒' % (time.time() - t0), len(d['t']), '→', len(d['L']) if 'L' in d else len(d['lt'])); return d
 
@@ -305,11 +324,17 @@ def bake(D, res):
     px = res / A; hd = dilate(HT[..., None], FULL)[..., 0]; gy, gx = np.gradient(hd * px); NM[..., 0] -= gx * NM[..., 2]; NM[..., 1] -= gy * NM[..., 2]; NM = norm(dilate(norm(NM), FULL, 12)); return dilate(C, FULL, 12), NM, dilate(ORM, FULL, 12), FULL
 def save(a, name, q=90): Image.fromarray(np.uint8(np.clip(a * 255 + .5, 0, 255))).save(OUT + name + '.webp', quality=q, method=6, exact=True)
 
-def settle(v, w, N, gap=.007):
+def settle(v, w, N, sid=None, gap=.009):
     """压进衣服里的头发：先挪控制点，发丝按权重平滑地跟着，不会一根根戳出来。返回 新发丝点、新控制点"""
     D = [d for d in S if d['p']['w'] == 'torso' and len(d['v']) > 1500]; cl = np.vstack([d['v'] for d in D]); cn = np.vstack([d['n'] for d in D]); K = cKDTree(cl); W3 = w[:, 54:]; on = W3.sum(1) > .3; N = N.copy(); T_ = 0
     for _ in range(8):
         d_, i = K.query(v, k=6); h = ((v[:, None] - cl[i]) * cn[i]).sum(2).min(1); hit = (d_[:, 0] < .05) & (h < gap) & on; push = norm(cn[i].mean(1)) * np.where(hit, gap - h, 0)[:, None]; dl = W3.T @ push / np.maximum(W3.T @ hit.astype(float), 1.)[:, None]; dl = dl.reshape(-1, 6, 3); dl[:, :4] = 0; dl = gaussian_filter(dl.reshape(2, NC, 6, 3), (0, .5, 0, 0), mode='nearest').reshape(-1, 3) * .7; T_ = T_ + dl; dl = dl * (np.linalg.norm(T_, axis=1) < .06)[:, None]; v = v + W3 @ dl; N += dl.reshape(2, NC, 6, 3)[:, :, 3:]
+    if sid is not None:      # 还压着的：一缕一缕地挪，沿高度抹平，越往下挪得只多不少
+        nb_ = 40; yb = np.clip(((P0[AI['head'], 1] - .02 - v[:, 1]) / .015).astype(int), 0, nb_ - 1); ns = sid.max() + 1; key = sid * nb_ + yb
+        for _ in range(14):
+            d_, i = K.query(v, k=6); h = ((v[:, None] - cl[i]) * cn[i]).sum(2).min(1); hit = (d_[:, 0] < .06) & (h < gap) & on; push = norm(cn[i].mean(1)) * np.where(hit, np.minimum(gap - h, .02), 0)[:, None]; a = np.zeros((ns * nb_, 3)); [np.add.at(a[:, q], key, push[:, q]) for q in range(3)]; c = np.bincount(key, hit, ns * nb_); a = (a / np.maximum(c, 1)[:, None]).reshape(ns, nb_, 3); cur = np.zeros((ns, 3))
+            for b in range(nb_): m = np.linalg.norm(a[:, b], axis=1) > np.linalg.norm(cur, axis=1) * .93; cur = np.where(m[:, None], a[:, b], cur * .93); a[:, b] = cur
+            a = gaussian_filter(a, (0, 1.6, 0), mode='nearest'); f_ = np.clip((P0[AI['head'], 1] - .02 - v[:, 1]) / .015 - .5, 0, nb_ - 1.001); b0 = f_.astype(int); t_ = (f_ - b0)[:, None]; v = v + (a[sid, b0] * (1 - t_) + a[sid, b0 + 1] * t_) * sm(f_ / 3)[:, None] * .8
     d_, i = K.query(v, k=4); h = ((v[:, None] - cl[i]) * cn[i]).sum(2).min(1); k = d_[:, 0] < .04; say('头发压进衣服的点 %.1f%%，最深 %.1f 毫米' % (100 * ((h < 0) & k).mean(), -1000 * h[k].min())); m0 = (N[0, 0] + N[1, 0]) / 2; m0[:, 0] = 0; N[0, 0] = N[1, 0] = m0; return v, N
 
 # ---------- 头发（占位：gal/hair.py 的长发，按头的大小换到新身体上） ----------
@@ -349,7 +374,7 @@ def strand_part():
     lay = np.bincount(sid, rk, ns) / np.bincount(sid, minlength=ns); ao = np.clip(.42 + .62 * rk, 0, 1) * np.clip(aof(v + n * .004, n) * .5 + .5, 0, 1)
     if p.get('solid'): n = norm(n * .55 + z['n'] * .45)
     e1, e2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; den = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; Bt = -(e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * np.sign(den)[:, None]; tg = np.zeros_like(v); [np.add.at(tg, f[:, q], Bt) for q in range(3)]; tg = norm(tg)
-    v, N = settle(v, w, N)
+    v, N = settle(v, w, N, sid)
     out = lay[sid[f[:, 0]]] > np.quantile(lay[sid[f[:, 0]]], .62); f = np.vstack([f[~out], f[out]]); u = np.unique(f); re = -np.ones(len(v), int); re[u] = np.arange(len(u)); shutil.copy(dd + p['tex'], OUT + 'h.png'); Image.open(OUT + 'h.png').save(OUT + 'gal_hair.webp', quality=88, method=6, exact=True); os.remove(OUT + 'h.png')
     fz = v[(v[:, 1] > H[1] + .10) & (np.abs(v[:, 0]) < .02)]; hood = np.array([0, H[1] + .115, fz[:, 2].max() - .01]); rnd = np.random.RandomState(4).rand(ns)
     return dict(x=v[u], n=n[u], t=np.hstack([tg[u], np.ones((len(u), 1))]), uv=np.stack([uv[u, 0], 1 - uv[u, 1]], 1), w=w[u], aux=np.stack([ao, ln, rnd[sid], np.where(lay[sid] > .62, 1., .4)], 1)[u], tri=re[f]), N, int((~out).sum()), hood
@@ -369,11 +394,11 @@ if __name__ == '__main__':
         d['nl'] = n
     for d in S:      # 件和身体是不是同一版：布离身体的距离
         if d['p']['w'] in ('torso', 'skirt', 'leg', 'shorts') and len(d['v']) > 600: di, i = cKDTree(YB).query(d['v'][::3]); h = ((d['v'][::3] - YB[i]) * NB_[i]).sum(1); lo_, md = np.percentile(h, 2) * 1000, np.median(h) * 1000; say('    %-7s 离身体 中位 %.1f 毫米，最贴的 2%% %.1f%s' % (d['name'], md, lo_, '  ← 陷进身体，件和身体不是同一版？' if lo_ < -8 else ''))
-    say('权重和遮蔽'); MESH = {}; TEX = {}
+    say('权重和遮蔽'); MESH = {}; TEX = {}; PARTAT = {}
     for mesh, res in (('coat', RES), ('skin', SRES)):
         D = [d for d in S if d['p']['mesh'] == mesh]; A = layout(D); acc = {k: [] for k in ('x', 'n', 't', 'uv', 'w', 'q', 'aux')}; tri = []; o = 0
         for d in D:
-            d['A'] = A; d['tl'] = tangents(d['v'][d['wv']], d['nl'][d['wv']], d['wuv'], d['L']); u = np.unique(d['L']); re = -np.ones(len(d['wv']), int); re[u] = np.arange(len(u)) + o; o += len(u); tri.append(re[d['L']]); i = d['wv'][u]; p = d['p']
+            d['A'] = A; d['tl'] = tangents(d['v'][d['wv']], d['nl'][d['wv']], d['wuv'], d['L']); u = np.unique(d['L']); re = -np.ones(len(d['wv']), int); re[u] = np.arange(len(u)) + o; PARTAT[d['name']] = [mesh, o, len(u)]; o += len(u); tri.append(re[d['L']]); i = d['wv'][u]; p = d['p']
             aux = np.tile([.3, p.get('fuzz', 0) * 4, 0, p.get('cloth', 0) / 12], (len(u), 1)) if mesh == 'coat' else np.stack([d['ao'][i], np.full(len(u), p.get('part', 0))], 1)
             for k, a in zip(acc, (d['v'][i], d['nl'][i], d['tl'][u], d['wuv'][u], d['w'][i], d['wq'][u], aux)): acc[k].append(a)
         mo = {}
@@ -399,8 +424,8 @@ if __name__ == '__main__':
         p = d['p']
         if p['mesh'] != 'gear': continue
         x, t = d['lv'], d['lt']; k = cKDTree(d['v']); di, i = k.query(x, k=4); q = 1 / (di + 1e-5); q /= q.sum(1, keepdims=True); ln = vnormals(x, t); hn = d['n'][i]; hn = hn * (np.sign((hn * ln[:, None]).sum(2, keepdims=True)) > 0); n = norm((hn * q[..., None]).sum(1) + ln * .15); w = (d['w'][i] * q[..., None]).sum(1); ao = (d['ao'][i] * q).sum(1)
-        for a, b in zip(g, (x, n, w, np.hstack([np.tile(np.array(p['color'], float), (len(x), 1)), .15 + .85 * ao[:, None]]), x, np.tile([p['rough'], p['kind']], (len(x), 1)))): g[a].append(b)
-        tri.append(t + o); o += len(x)
+        for a, b in zip(g, (x, n, w, np.hstack([np.tile(np.array(p['color'], float), (len(x), 1)) if 'vc' not in d else (d['vc'][i] * q[..., None]).sum(1), .15 + .85 * ao[:, None]]), x, np.stack([np.full(len(x), p['rough']) if 'vr' not in d else (d['vr'][i] * q).sum(1), np.full(len(x), float(p['kind']))], 1))): g[a].append(b)
+        PARTAT[d['name']] = ['gear', o, len(x)]; tri.append(t + o); o += len(x)
     MESH['gear'] = {k: np.vstack(a) for k, a in g.items()}; MESH['gear']['tri'] = np.vstack(tri); MESH['hair'], HN, core, hoodP = strand_part() if X.PARTS['hair']['w'] == 'strand' else hair_part()
 
     # ---------- 写文件 ----------
@@ -421,6 +446,6 @@ if __name__ == '__main__':
                 if q in M: a = M[q] / .02; put(k, q, a, '<f4') if np.abs(a).max() > 1 else put(k, q, p4(a), '|i1', True)      # 单位 2 厘米；动漫眼睛大，闭眼走 2.8 厘米，超出就用浮点
         if k == 'hair': put(k, 'aux', M['aux'], '|u1', True); js['meshes'][k]['core'] = core
         assert np.isfinite(M['x']).all() and np.isfinite(M['n']).all() and M['tri'].max() < len(M['x']); say(k, '点', len(M['x']), '三角', len(M['tri']))
-    open(OUT + 'gal.bin', 'wb').write(blob); json.dump(js, open(OUT + 'gal.json', 'w')); np.savez(ROOT + 'mesh.npz', **{f'{k}_{a}': M[a] for k, M in MESH.items() for a in ('x', 'tri', 'w', 'n') + (('uv',) if k != 'gear' else ('c',))}, P0=P0, nodes=nodes)
+    open(OUT + 'gal.bin', 'wb').write(blob); json.dump(js, open(OUT + 'gal.json', 'w')); np.savez(ROOT + 'mesh.npz', parts=json.dumps(PARTAT), **{f'{k}_{a}': M[a] for k, M in MESH.items() for a in ('x', 'tri', 'w', 'n') + (('uv',) if k != 'gear' else ('c',))}, P0=P0, nodes=nodes)
     gx = MESH['gear']; mw = gx['w'][:, [AI[b] for b in ('footL', 'footR', 'toeL', 'toeR')]].sum(1); low = gx['x'][:, 1] < gx['x'][:, 1].min() + .008; so = low & (mw > .8); say('鞋底点', int(so.sum()), '前后', (gx['x'][so, 2].min() if so.any() else 0, gx['x'][so, 2].max() if so.any() else 0), '最低', gx['x'][:, 1].min())
     say('三角合计', sum(len(M['tri']) for M in MESH.values()), '字节', {f: os.path.getsize(OUT + f) for f in sorted(os.listdir(OUT))})

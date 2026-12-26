@@ -23,9 +23,9 @@ PARTS = {
     'sockL': dict(npz='w_rl_sockL.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
     'sockR': dict(npz='w_rl_sockR.npz', mesh='coat', tri=1500, tex='rib', bump='w_rl_sock', color=(.80, .80, .79), cloth=3, rough=.88, fuzz=.06, w='leg', trim=(.036, 9)),
     'shorts': dict(npz='w_shorts.npz', mesh='gear', tri=1300, color=(.012, .012, .014), rough=.75, kind=0, w='shorts', tuck=(.90, 1.0, .008), trim=(0, .985)),
-    'shoe': dict(npz='w_rl_upper.npz', mesh='gear', tri=3400, color=LEATHER, rough=.24, kind=1, w='foot'),
-    'strap': dict(npz='w_rl_strap.npz', mesh='gear', tri=700, color=LEATHER, rough=.24, kind=1, w='foot'),
-    'sole': dict(npz='w_rl_sole.npz', mesh='gear', tri=1500, color=SOLE, rough=.55, kind=2, w='foot'),
+    'shoe': dict(npz='w_rl_upper.npz', mesh='gear', tri=7000, bump='w_rl_shoe', color=LEATHER, rough=.24, kind=1, w='foot'),
+    'strap': dict(npz='w_rl_strap.npz', mesh='gear', tri=1200, bump='w_rl_shoe', color=LEATHER, rough=.24, kind=1, w='foot'),
+    'sole': dict(npz='w_rl_sole.npz', mesh='gear', tri=2200, bump='w_rl_shoe', color=SOLE, rough=.55, kind=2, w='foot'),
     'legs': dict(npz='w_skin_ref_top.npz', mesh='skin', tri=9000, mask='vis', vcol='c', rough=.48, w='body', grow=1),
     'neck': dict(npz='w_dneck.npz', mesh='skin', tri=500, mask='vis', uv='sph', color=(.80, .56, .46), rough=.48, w='body'),
     'head': dict(npz='w_dhead.npz', mesh='skin', tri=2400, uv='sph', color=(.80, .56, .46), rough=.48, w='head'),
@@ -36,7 +36,7 @@ if ART == 'rl': PARTS.update({
     'btn': dict(npz='w_rl_blousebtn.npz', mesh='gear', tri=480, color=(.82, .81, .78), rough=.25, kind=1, w='torso'),
 })
 else: PARTS.update({
-    'shirt': dict(npz='w_rt_shirt.npz', mesh='coat', tri=10000, tex='w_rt_shirt', bump='w_rt_shirt', cloth=0, rough=.75, fuzz=0, w='torso', maxlen=.05),
+    'shirt': dict(npz='w_rt_shirt.npz', mesh='coat', tri=12000, tex='w_rt_shirt', bump='w_rt_shirt', cloth=0, rough=.75, fuzz=0, w='torso', maxlen=.05, pit=160),
     'cuffL': dict(npz='w_rt_cuffL.npz', mesh='coat', tri=500, tex='w_rt_cuffL', bump='w_rt_cuffL', cloth=0, rough=.75, w='shirt'),
     'cuffR': dict(npz='w_rt_cuffR.npz', mesh='coat', tri=500, tex='w_rt_cuffR', bump='w_rt_cuffR', cloth=0, rough=.75, w='shirt'),
     'pocket': dict(npz='w_rt_pocket.npz', mesh='coat', tri=160, tex='w_rt_pocket', bump='w_rt_pocket', cloth=0, rough=.75, w='shirt'),
@@ -71,6 +71,7 @@ def files():
             if k in p: o.add((*h, p[k]))
         for k, e in (('tex', '_c.png'), ('bump', '_h.png')):
             t = p.get(k)
+            if t and k == 'bump' and p['mesh'] == 'gear': o |= {(*h, t + '_c.png'), (*h, t + '_r.png')}
             if t and t.endswith('.png'): o.add((*h, t))
             elif t and t.startswith('w_'): o.add((*h, t + e))
     return sorted(o)
