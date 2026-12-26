@@ -1,5 +1,6 @@
 // 主线程射线和角色移动的耗时，以及和暴力法结果一致
 import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
 import { toDef, normalize, type Loaded } from '../asset';
 import { Query } from '../query';
 import { mulberry } from '../sim/math';
@@ -22,3 +23,9 @@ const w = new THREE.Vector3(3, 0, B.def.size[2] / 2 + 2.5); for (let i = 0; i < 
 { // 静态盒子进网格：和不进网格（全放到"另列"里）逐条比
   const S = Array.from({ length: 700 }, () => ({ pos: [r() * 220 - 110, r() * 10, r() * 220 - 110] as [number, number, number], half: [0.5 + r() * 6, 1 + r() * 10, 0.5 + r() * 6] as [number, number, number], yaw: r() * 3 })); q.addStatic(S); const R: { o: THREE.Vector3; d: THREE.Vector3; t: number }[] = []; for (let i = 0; i < 4000; i++) { const O = new THREE.Vector3(r() * 120 - 60, r() * 8 + 0.3, r() * 120 - 60), d = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 0.4, r() - 0.5).normalize(); R.push({ o: O, d, t: q.cast(O, d, 150)?.distance ?? -1 }); }
   let k = 0; time('加七百个静态盒子的远射线', 3000, () => { const a = R[k++ % 4000]; q.cast(a.o, a.d, 150); }); const Q = q as unknown as { boxAt: unknown[]; boxFar: number[]; boxes: unknown[] }; Q.boxAt.fill(undefined); Q.boxFar = Q.boxes.map((_, i) => i); let bad = 0; for (const a of R) if (Math.abs((q.cast(a.o, a.d, 150)?.distance ?? -1) - a.t) > 1e-6) bad++; time('不用网格时', 3000, () => { const a = R[k++ % 4000]; q.cast(a.o, a.d, 150); }); console.log(bad ? '不过：盒子网格漏了 ' + bad : '通过：盒子网格和逐个查的一样'); }
+
+{ // 架空电线不挡东西：从高处落到它底下的车顶，不会停在半空
+  const read = readFileSync as unknown as (p: string, e: string) => string, dir = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env.CITY;
+  if (dir) { const J = JSON.parse(read(dir + '/rail_segment.json', 'utf8')), T = JSON.parse(read(dir + '/train_car.json', 'utf8')), V = new View(new THREE.Scene(), new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial(), new THREE.PerspectiveCamera()), Q = new Query(V), x = J.pieces.find((q: { p: string }) => q.p === 'wires').t[0]; Q.index(V.add(load(J), 0, [0, 0, 0], 0, false)); Q.index(V.add(load(T), 1, [x, 7.11, 0], 0, false));
+    const f = new THREE.Vector3(x, 14, 0.4); for (let i = 0; i < 400; i++) Q.move(f, m.set(0, -0.05, 0), 0.3, 1.7); const roof = 7.11 + T.size[1]; console.log(Math.abs(f.y - roof) < 0.4 ? '通过' : '不过', '落到车顶，不停在电线上', f.y.toFixed(2), '车顶', roof.toFixed(2)); }
+}
