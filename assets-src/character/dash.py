@@ -1,36 +1,30 @@
-"""冲刺循环 m_dash：真人加速跑（躯干前倾、摆臂往后甩过胯、肩胯反拧都在），改到 5.6 米/秒。原来的 sprint 是 cmu:16_45 慢跑放大出来的，躯干直、两手一直端在胸前。
-move.py 里 C['m_dash'] = dash('cmu:127_07')。"""
+"""冲刺循环 m_dash：两位真人的跑混在一起，再改到 5.6 米/秒。accad:Female1_C03_Run（4.9 米/秒，肩胯反拧大、甩臂开）给劲头，accad:Male2_C3_Run（3.7 米/秒，首尾几乎对得上）给稳当的脊柱弯和落脚。
+左右不匀平：两只手、两边肩的差别是真人的，留着。躯干不再整根往前搬：胯带一点、腰背一节一节弯、颈往回收。
+move.py 里 C['m_dash'] = dash()。"""
 import numpy as np
 import anim as A, pack
 from mocap import CI
-from scipy.spatial.transform import Rotation as R
-rx = lambda a: R.from_rotvec([a, 0, 0]).as_matrix()
+from scipy.spatial.transform import Rotation as R, Slerp
 def meas(L, root):
-    """前倾（胯到脖根）、前倾起伏、反拧幅、上臂前后摆幅、上臂最靠后、胯起伏"""
-    G, P = A.fk(root, L); I = lambda b: P[:, CI[b]]; n = I('neck') - I('hips'); ln = np.degrees(np.arctan2(n[:, 2], n[:, 1])); y = lambda a, b: np.degrees(np.arctan2(-(I(a) - I(b))[:, 2], (I(a) - I(b))[:, 0])); tw = y('uparmL', 'uparmR') - y('thighL', 'thighR'); arm = [np.degrees(np.arctan2((I('loarm' + s) - I('uparm' + s))[:, 2], -(I('loarm' + s) - I('uparm' + s))[:, 1])) for s in 'LR']
-    return dict(倾=round(ln.mean(), 1), 倾幅=round(np.ptp(ln), 1), 反拧=round(np.ptp(tw), 1), 摆臂=[round(np.ptp(a)) for a in arm], 臂后=[round(a.min()) for a in arm], 臂前=[round(a.max()) for a in arm], 起伏=round(np.ptp(root[:, 1]) * 100, 1))
-def even(L, root):
-    """左右匀一匀：自己和左右镜像、错半个循环的自己取中间，单次录像里的偏一边、歪一边就没了"""
-    from mocap import mirror
-    n = len(L); m, r = mirror(L, root); m = np.roll(m, n // 2, 0); r = np.roll(r, n // 2, 0); q = np.empty_like(L)
-    for i in range(L.shape[1]): a = R.from_matrix(L[:, i]); q[:, i] = (a * R.from_rotvec((a.inv() * R.from_matrix(m[:, i])).as_rotvec() * .5)).as_matrix()
-    return q, (root + r) / 2
-def lean(L, a):
-    """躯干绕胯再往前倾 a 弧度（每帧一个数也行），腿不动：胯转一大半，其余摊到腰上"""
-    a = np.broadcast_to(a, len(L))
-    for f in range(len(L)):
-        h = rx(a[f] * .6); G0 = L[f, 0].copy(); L[f, 0] = h @ G0
-        for s in 'LR': i = CI['thigh' + s]; L[f, i] = L[f, 0].T @ G0 @ L[f, i]
-        for b, k in (('spine1', .25), ('spine2', .1), ('chest', .05)): L[f, CI[b]] = rx(a[f] * k) @ L[f, CI[b]]
+    """各节和竖直线的夹角（均值±幅）、肩胯扭转、上臂前后、胯起伏和左右摆"""
+    G, P = A.fk(root, L); I = lambda b: P[:, CI[b]]; u = lambda b: G[:, CI[b], :, 1]; f = lambda x: f'{x.mean():.0f}±{np.ptp(x) / 2:.0f}'; pit = lambda b: np.degrees(np.arctan2(u(b)[:, 2], u(b)[:, 1])); rol = lambda b: np.degrees(np.arctan2(u(b)[:, 0], u(b)[:, 1])); yw = lambda b: np.degrees(np.arctan2(G[:, CI[b], 0, 2], G[:, CI[b], 2, 2])); n = I('neck') - I('hips'); arm = [np.degrees(np.arctan2((I('loarm' + s) - I('uparm' + s))[:, 2], -(I('loarm' + s) - I('uparm' + s))[:, 1])) for s in 'LR']
+    return dict(倾=f(np.degrees(np.arctan2(n[:, 2], n[:, 1]))), 俯={b: f(pit(b)) for b in ('hips', 'spine1', 'spine2', 'chest', 'neck')}, 歪={b: f(rol(b)) for b in ('hips', 'chest')}, 扭={b: f(yw(b)) for b in ('hips', 'chest')}, 臂=[f'{a.min():.0f}/{a.max():.0f}' for a in arm], 起伏=round(np.ptp(root[:, 1]) * 100, 1), 摆=round(np.ptp(root[:, 0]) * 100, 1))
+def cycle(name, mid):
+    """取一个复步，朝 +Z，左脚支撑中点滚到相位 mid。返回 L, root, 两脚支撑"""
+    c = pack.loop(name, 0, dmin=.5, dmax=.9, v=(2.5, 12)); L, r = A.turn(c['L'], c['root'], -A.yaw(c['L']).mean()); con = A.contact(dict(L=L, root=r, dur=c['dur'], speed=c['speed']), False); k = int(round((sum(con['L']) / 2 - mid) * 48)); L, r = np.roll(L, -k, 0), np.roll(r, -k, 0); return L, r, (sum(con['R']) / 2 - sum(con['L']) / 2) % 1
+def retime(L, r, half, mid):
+    """右脚支撑中点挪到正好差半圈，两段的步子才对得上"""
+    n = len(L); T = np.arange(3 * n) / n - 1; ph = np.arange(n) / n; k = np.array([-1, 0, 1]); dst = np.sort(np.r_[mid + k, mid + .5 + k]); src = np.sort(np.r_[mid + k, mid + half + k]); q = np.interp(ph, dst, src); return np.stack([Slerp(T, R.from_matrix(np.tile(L[:, i], (3, 1, 1))))(q).as_matrix() for i in range(L.shape[1])], 1), np.stack([np.interp(q, T, np.tile(r[:, i], 3)) for i in range(3)], 1)
+def mix(a, b, w):
+    o = np.empty_like(a)
+    for i in range(a.shape[1]): x = R.from_matrix(a[:, i]); o[:, i] = (x * R.from_rotvec((x.inv() * R.from_matrix(b[:, i])).as_rotvec() * np.broadcast_to(w, len(a))[:, None])).as_matrix()
+    return o
 def gain(L, bone, k):
     """绕循环均值放大"""
     i = CI[bone]; m = R.from_matrix(L[:, i]).mean(); L[:, i] = (m * R.from_rotvec((m.inv() * R.from_matrix(L[:, i])).as_rotvec() * k)).as_matrix()
-def dash(name, v=5.6, T=.58, duty=.29, want=20., arm=1.15, twist=2.0, out=12., hop=.015, sway=.016, roll=5., skip=0, mid=.2031):
-    """want 是胯到脖根的倾角，站直时这个数就有 5 度，所以 20 相当于往前倾 15 度。mid：左脚支撑的中点，和 walk、run 对齐，混合时脚不倒腾"""
-    c = pack.loop(name, 0, dmin=.52, dmax=.74, v=(3.5, 12), skip=skip); L, r = A.turn(c['L'], c['root'], -A.yaw(c['L']).mean()); L, r = L[:48], r[:48]
-    con = A.contact(dict(L=L, root=r, dur=c['dur'], speed=c['speed']), True); k = int(round((sum(con['L']) / 2 - mid) * 48)); L, r = even(np.roll(L, -k, 0), np.roll(r, -k, 0))
-    for s in 'LR': gain(L, 'uparm' + s, arm); pack.add(L, 'uparm' + s, [0, 0, 1 if s == 'L' else -1], out)     # 肘离身子远一点，从背后也看得见摆臂
-    for b in ('spine1', 'spine2', 'chest'): gain(L, b, twist)
-    lean(L, np.radians(want - meas(L, r)['倾'])); r[:, 1] -= hop * np.cos(4 * np.pi * (np.arange(48) / 48 - mid)); side = np.cos(2 * np.pi * (np.arange(48) / 48 - mid)); r[:, 0] += sway * side; pack.add(L, 'hips', [0, 0, 1], .7 * roll * side); pack.add(L, 'spine1', [0, 0, 1], -.9 * roll * side); pack.add(L, 'chest', [0, 0, 1], -.8 * roll * side); pack.add(L, 'neck', [0, 0, 1], .9 * roll * side)     # 重心移到支撑脚上，悬空那边胯往下掉，肩往支撑这边压，头不跟着歪
-    d = dict(L=L, root=r, dur=T, speed=v, loop=True)   # hop：支撑中间最低、腾空最高
+def dash(a='accad:Male2_C3_Run', b='accad:Female1_C03_Run', w=.6, v=5.6, T=.64, duty=.27, mid=.2031, out=5., sway=.012):
+    """w：第二位占几成。mid：左脚支撑的中点，和 walk、run 对齐，混合时脚不倒腾"""
+    (La, ra, ha), (Lb, rb, hb) = cycle(a, mid), cycle(b, mid); La, ra = retime(La, ra, ha, mid); Lb, rb = retime(Lb, rb, hb, mid); L = mix(La, Lb, w); r = ra + (rb - ra) * w; print('  甲', meas(La, ra)); print('  乙', meas(Lb, rb))
+    for s in 'LR': pack.add(L, 'uparm' + s, [0, 0, 1 if s == 'L' else -1], out)     # 雨衣厚，肘离身子远一点
+    r[:, [0, 2]] -= r[:, [0, 2]].mean(0); r[:, 0] += sway * np.cos(2 * np.pi * (np.arange(48) / 48 - mid)); d = dict(L=L, root=r, dur=T, speed=v, loop=True)
     A.plant(d, con={s: [q + mid - duty / 2, q + mid + duty / 2] for s, q in (('L', 0), ('R', .5))}, clr=.045); d.update(fps=48 / T, dir=0., plant=tuple([round(q[0] % 1 * T, 3), round((q[0] % 1 + q[1] - q[0]) * T, 3)] for q in (d['con']['L'], d['con']['R']))); print('  冲刺', meas(L, d['root'])); return d

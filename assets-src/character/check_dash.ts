@@ -1,8 +1,9 @@
-// 冲刺自检：游戏镜头（人背后偏上）看按住 Shift 左右跑、换向、斜冲、边冲边放、停下。CK=dash 的入口，也可以单独打包：
+// 冲刺和翻滚自检：游戏镜头（人背后偏上）看按住 Shift 左右跑、换向、斜冲、边冲边放、停下。CK=dash 的入口，也可以单独打包：
 //   node check.mjs film 场景 [隔几帧] [格数] [每行几格] [side]   连拍（真镜头；side = 从正侧面看）      node check.mjs nums [场景…]   躯干、反拧、摆臂、起伏、每帧转角、脚滑
 //   node check.mjs steps 场景 [起] [止]   逐帧       node check.mjs time   每帧耗时
 import { THREE, ctx, p, dbg, run, press, keysOnly, cam, lowest, pct, writeFileSync } from './check';
 const MODE = process.argv[2], hz = 1 / 60, SH = 'ShiftLeft', K = (...k: string[]) => () => keysOnly(...k), R = K('KeyD', SH), L = K('KeyA', SH);
+const Q = () => { press.add('KeyQ'); };
 type Ev = [number, () => void]; type Sc = { pre?: () => void; ev: Ev[]; dur: number };
 const from = (sec: number, ...k: string[]) => () => { keysOnly(...k); run(sec); };
 /** 按住左键蓄爆炎，松开打出去：和 src/spells 里一样，按住时每帧给蓄力，松手给 cast */
@@ -14,7 +15,9 @@ export const S: Record<string, Sc> = {
   WA: { pre: from(1.5, 'KeyW', SH), ev: [[0, K('KeyW', 'KeyA', SH)], [.7, K('KeyW', 'KeyD', SH)]], dur: 1.7 }, WD: { ev: [[0, K('KeyW', 'KeyD', SH)]], dur: 1.6 }, WDrun: { pre: from(2, 'KeyW', 'KeyD', SH), ev: [], dur: 1.2 }, weave: { pre: from(1.5, 'KeyW', SH), ev: Array.from({ length: 6 }, (_, i): Ev => [i * .35, i % 2 ? K('KeyW', 'KeyD', SH) : K('KeyW', 'KeyA', SH)]), dur: 2.1 }, turnD: { pre: from(1.5, 'KeyW', SH), ev: [[0, R]], dur: 1.2 },
   curve: { pre: from(2, 'KeyW', SH), ev: Array.from({ length: 84 }, (_, i): Ev => [i * hz, () => { p.yaw -= .035; }]), dur: 1.4 },
   castD: { pre: from(1.5, 'KeyD', SH), ev: fire(.1, .5), dur: 1.8 }, castA: { pre: from(1.5, 'KeyA', SH), ev: fire(.1, .5), dur: 1.8 }, castW: { pre: from(1.5, 'KeyW', SH), ev: fire(.1, .5), dur: 1.8 }, holdD: { pre: () => { keysOnly('KeyD', SH); run(1); p.pose('hold', 0); run(1); }, ev: [], dur: 1.2 },
-  stopD: { pre: from(1.5, 'KeyD', SH), ev: [[0, K()]], dur: 1.6 }, walkD: { pre: from(2, 'KeyD'), ev: [], dur: 1.1 },
+  rollD: { pre: from(1.4, 'KeyD', SH), ev: [[.05, Q]], dur: 1.5 }, rollW: { pre: from(1.4, 'KeyW', SH), ev: [[.05, Q]], dur: 1.5 }, rollS: { ev: [[.05, Q]], dur: 1.5 }, rollSD: { ev: [[.05, () => { keysOnly('KeyD'); Q(); }]], dur: 1.5 }, rollB: { ev: [[.05, () => { keysOnly('KeyS', SH); Q(); }]], dur: 1.5 }, rollstop: { pre: from(1.4, 'KeyD', SH), ev: [[.05, Q], [.3, K()]], dur: 1.5 }, rollcast: { pre: from(1.4, 'KeyD', SH), ev: [[.05, Q], ...fire(.5, .3)], dur: 1.8 }, rollrep: { pre: from(1.4, 'KeyW', SH), ev: Array.from({ length: 16 }, (_, i): Ev => [.05 + i * .13, Q]), dur: 2.2 },
+  sideD: { ev: [[0, K('KeyD')]], dur: 2.4 }, sideA: { ev: [[0, K('KeyA')]], dur: 2.4 }, sideDA: { ev: [[0, K('KeyD')], [.6, K('KeyA')], [1.2, K('KeyD')]], dur: 1.8 },
+  stopD: { pre: from(1.5, 'KeyD', SH), ev: [[0, K()]], dur: 1.6 }, stopW: { pre: from(1.5, 'KeyW', SH), ev: [[0, K()]], dur: 1.6 }, stopA: { pre: from(1.5, 'KeyA', SH), ev: [[0, K()]], dur: 1.6 }, walkD: { pre: from(2, 'KeyD'), ev: [], dur: 1.1 },
 };
 const begin = (k: string, late = 0) => { keysOnly(); p.pose('idle'); p.warp([0, 0, 0], Math.PI, -.12); run(1.2); S[k].pre?.(); if (late) run(late); };
 const play = (k: string, f: (i: number) => void) => { const s = S[k], n = Math.round(s.dur / hz); let e = 0; for (let i = 0; i < n; i++) { while (e < s.ev.length && s.ev[e][0] <= i * hz + 1e-6) s.ev[e++][1](); run(hz); f(i); } };

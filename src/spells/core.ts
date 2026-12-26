@@ -48,7 +48,7 @@ export class Core {
   constructor(readonly ctx: Ctx) {
     this.kit = new Kit(ctx);
     ctx.bus.on('rewind', e => { if (e.active) for (const a of this.acts) this.off(a); else { const n = ctx.time.now; this.acts = this.acts.filter(a => { if (a.birth > n) return false; if (a.held && a.birth + a.dur > n) { this.dead.push(a); return false; } return true; }); } });
-    ctx.bus.on('reset', () => { for (const a of this.acts) this.off(a); this.acts.length = 0; });
+    ctx.bus.on('reset', () => { for (const a of this.acts) this.off(a); this.acts.length = 0; this.eyeS.fill(0); });
   }
   private off(a: Act) { if (a.on) { a.on = false; a.stop?.(); } }
   play(a: Omit<Act, 'birth' | 'on' | 'at'> & { birth?: number }): Act { const x = a as Act; x.birth ??= this.ctx.time.now; x.at = -1e-6; this.acts.push(x); return x; }
@@ -77,17 +77,20 @@ export class Core {
   }
   private o = new THREE.Vector3();
   // ---- 镜头：演出在 draw(age) 里每帧报一次要偏多少，几处报的相加，只由 age 决定，倒流照样成立。不碰角色模块，画之前挪、下一帧角色又摆回原位 ----
-  private vu = 0; private vb = 0; private vf = 0; private vp = 0; private eyeP = new THREE.Vector3(); private eyeD = new THREE.Vector3();
+  private vu = 0; private vb = 0; private vf = 0; private vp = 0; private eyeP = new THREE.Vector3(); private eyeD = new THREE.Vector3(); private eyeS = [0, 0, 0, 0];
   /** up 抬高几米，back 后退几米（负 = 推近），fov 视角加几度，pitch 往上仰几弧度 */
   eye(up: number, back: number, fov = 0, pitch = 0) { this.vu += up; this.vb += back; this.vf += fov; this.vp += pitch; }
   late() {
-    const c = this.ctx.render.camera, u = this.vu, b = this.vb, f = this.vf, p = this.vp; this.vu = this.vb = this.vf = this.vp = 0; if (!this.ctx.player.enabled || Math.abs(u) + Math.abs(b) + Math.abs(f) + Math.abs(p) < 2e-3) return;
+    // 出手的冲击一帧就到顶，人会忽然大一圈或小一圈。镜头追着它走，两三帧推出去，峰值小一点、劲还在
+    const c = this.ctx.render.camera, w = this.eyeS, k = 1 - Math.exp(-18 * this.ctx.time.realDt), u = w[0] += (this.vu - w[0]) * k, b = w[1] += (this.vb - w[1]) * k, f = w[2] += (this.vf - w[2]) * k, p = w[3] += (this.vp - w[3]) * k; this.vu = this.vb = this.vf = this.vp = 0; if (!this.ctx.player.enabled || Math.abs(u) + Math.abs(b) + Math.abs(f) + Math.abs(p) < 2e-3) return;
     c.getWorldDirection(this.eyeD); const d = this.eyeP.set(-this.eyeD.x * b, u - this.eyeD.y * b, -this.eyeD.z * b), l = d.length(); if (l > .02) { d.multiplyScalar(1 / l); const h = u > 0 || b > 0 ? this.ctx.destruction.raycast(c.position, d, l + .3) : null; c.position.addScaledVector(d, h ? Math.max(0, Math.min(l, h.distance - .3)) : l); }
     if (p) c.rotateX(p); if (f) { c.fov += f; c.updateProjectionMatrix(); } c.updateMatrixWorld();
   }
   /** 准星点，已拷贝 */
   aim(max = 140) { const a = this.ctx.player.aim(max); return { point: a.point.clone(), normal: a.normal.clone(), hit: a.hit }; }
   hand() { return this.ctx.player.hand(new THREE.Vector3()); }
+  /** 掌心正前方 ahead 米处，写进 out：火团贴着掌心托着，不把手吞进去 */
+  palm(out: THREE.Vector3, ahead: number) { const p = this.ctx.player as unknown as { palm?(o: THREE.Vector3, a: number): THREE.Vector3; hand(o: THREE.Vector3): THREE.Vector3 }; return p.palm ? p.palm(out, ahead) : p.hand(out); }
   /** 登记一个手感旋钮，界面会自动列出来 */
   knob(k: string, value: number, min: number, max: number, label = k) { this.ctx.tuning[k] ??= { value, min, max, label }; }
   /** 调节面板里的倍率，缺省 1。键名如 '爆炸力度' */

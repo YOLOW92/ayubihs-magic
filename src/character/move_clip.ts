@@ -13,6 +13,13 @@ export function turnBone(p: Pose, i: number, x: number, y: number, z: number, a:
 /** 整个人倾倒：fwd 向前、left 向左（弧度）。pivot 1 = 绕脚下的地面（双脚留在原地），0 = 绕胯 */
 export function tilt(p: Pose, fwd: number, left: number, pivot: number) { if (Math.abs(fwd) + Math.abs(left) < 1e-5) return; const a = Math.sin(fwd / 2), b = Math.cos(fwd / 2), c = Math.sin(-left / 2), d = Math.cos(-left / 2); t[0] = 0; t[1] = 0; t[2] = c; t[3] = d; t[4] = a; t[5] = 0; t[6] = 0; t[7] = b; qmul(t, 8, t, 0, t, 4); qmul(t, 12, t, 8, p, 3); for (let q = 0; q < 4; q++) p[3 + q] = t[12 + q]; qrot(t, 0, t, 8, p[0], p[1], p[2]); for (let k = 0; k < 3; k++) p[k] += (t[k] - p[k]) * pivot; }
 
+/** 上身歪得太厉害时，腰背一节一节往竖直方向弯回来：胸口歪过 lim 弧度的那部分收掉 k 成。人是弯的，不是一根斜棍 */
+export function arch(p: Pose, lim: number, k: number) {
+  for (let q = 0; q < 4; q++) t[q] = p[3 + q]; for (let i = 1; i < 4; i++) { qmul(t, i * 4, t, i * 4 - 4, p, 3 + i * 4); } qrot(t, 16, t, 12, 0, 1, 0); const a = Math.acos(Math.min(1, Math.max(-1, t[17]))); if (a < lim + .01 || a > 1.6) return; const l = Math.hypot(t[16], t[18]) || 1, ax = -t[18] / l, az = t[16] / l, d = (a - lim) * k; /* 绕水平轴把胸口的“上”转回去 */
+  for (let i = 1; i < 4; i++) { const b = (i - 1) * 4; qrot(rA, 0, INV(b), 0, ax, 0, az); turnBone(p, i, rA[0], rA[1], rA[2], d * (i === 1 ? .4 : i === 2 ? .38 : .22)); }
+}
+const rA = new Float32Array(3), rB = new Float32Array(4), INV = (o: number) => { rB[0] = -t[o]; rB[1] = -t[o + 1]; rB[2] = -t[o + 2]; rB[3] = t[o + 3]; return rB; };
+
 /** 手臂反解：把一只手（side 0 左 1 右）拉到身体坐标系里的一点（脚下为原点、朝 +Z），肘保持原来弯的方向。在 Pose 上直接做，w 是权重 */
 const g = new Float32Array(64);
 export function reach(rig: Rig, p: Pose, side: 0 | 1, x: number, y: number, z: number, w: number) {

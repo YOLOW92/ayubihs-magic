@@ -12,13 +12,15 @@ const grow = (age: number) => { const c = clamp((age - CLICK) / FULL, 0, 1); ret
 const jump = (age: number) => (ss(STEP[0], STEP[0] + .07, age) + ss(STEP[1], STEP[1] + .07, age) + ss(STEP[2], STEP[2] + .07, age)) / 3;
 /** 每一级刚跳上去那一下的冲劲 */
 const punch = (age: number) => { let p = 0; for (const t of STEP) if (age > t) p += Math.exp(-(age - t) * 9); return p; };
+/** 按住时掌上那团火多大：蓄满直径四十来厘米，一只手托得住 */
+const held = (age: number) => (.040 + .045 * grow(age) + .055 * jump(age) + .035 * punch(age)) * ss(0, .06, age);
 export const blast: Make = (ctx, core) => {
   core.knob('爆炸力度', 1, 0.3, 3); core.knob('蓄力倍数', 2.2, 1, 3);
   const hv = new THREE.Vector3(), dl = new THREE.Vector3(), P: V3 = [0, 0, 0]; let cur: Act | null = null, lastT = -99; const lastP: V3 = [0, 0, 0];
 
   /** 按住时掌心那团火 */
   function hold() {
-    const track = new Track(), P0: V3 = v3(core.hand()), hum: V3 = [...P0], foot: V3 = [0, 0, 0]; let light: { stop(): void } | null = null, told = false; const hums: { stop(f?: number): void }[] = [];
+    const track = new Track(), P0: V3 = v3(core.palm(hv, .04)), hum: V3 = [...P0], foot: V3 = [0, 0, 0]; let light: { stop(): void } | null = null, told = false; const hums: { stop(f?: number): void }[] = [];
     /** 上一级：脚边的积水被压出一圈，碎石蹦起来，镜头一顿，低频加厚 */
     const up = (n: number) => () => {
       const p = ctx.player.pos, g = ctx.destruction.groundHeight(p.x, p.z); foot[0] = p.x; foot[1] = g; foot[2] = p.z; if (p.y - g < .5) { ctx.fx.spawn('shockwave', { pos: [p.x, g + .05, p.z], radius: 1.7 + .9 * n, intensity: .30 + .10 * n }); ctx.fx.spawn('groundDust', { pos: [p.x, g, p.z], radius: 1.4 + .5 * n, intensity: .16 }); }
@@ -32,8 +34,8 @@ export const blast: Make = (ctx, core) => {
       stop() { light?.stop(); for (const h of hums) h.stop(.12); if (told) ctx.bus.emit('spell', { id: 'blast', phase: 'end', pos: hum }); },
       tick(age) { const c = grow(age); if (age > CLICK) { if (!told) { told = true; ctx.bus.emit('spell', { id: 'blast', phase: 'charge', pos: hum }); } ctx.player.pose('hold', c * .55); } },
       draw(age) {
-        const now = ctx.time.now; if (!ctx.time.rewinding) { core.ctx.player.hand(hv); track.put(now, hv.x, hv.y + .03, hv.z); } track.at(now, P0); hum[0] = P0[0]; hum[1] = P0[1]; hum[2] = P0[2];
-        const c = grow(age), j = jump(age), k = punch(age), r = (.045 + .06 * c + .09 * j + .05 * k) * ss(0, .06, age) * (1 + (.05 + .05 * j) * Math.sin(age * (39 + 26 * j))); core.kit.fire(P0[0], P0[1] + r * .5, P0[2], r, .6 + .3 * c + 1.1 * j + .8 * k, 0, 1, 0, .5 + c * .5, .37);
+        const now = ctx.time.now; if (!ctx.time.rewinding) { core.palm(hv, .02 + held(age) * .95); track.put(now, hv.x, hv.y, hv.z); } track.at(now, P0); hum[0] = P0[0]; hum[1] = P0[1]; hum[2] = P0[2];
+        const c = grow(age), j = jump(age), k = punch(age), r = held(age) * (1 + (.05 + .05 * j) * Math.sin(age * (39 + 26 * j))); core.kit.fire(P0[0], P0[1], P0[2], r, .6 + .3 * c + 1.1 * j + .8 * k, 0, 1, 0, .5 + c * .5, .37);
         if (c > .01) { const g = ctx.destruction.groundHeight(P0[0], P0[2]); core.kit.motes(0, { pos: P0, radius: 1.5 + 1.6 * c + 1.6 * j, amount: ss(0, .35, c) * (.5 + .5 * j), ground: g, size: 1 + .5 * j, warm: 1, since: a.birth + CLICK, period: .75 - .2 * j, stop: r * 1.4 }); ctx.render.distort({ pos: P0, radius: .5 + 1.2 * c, strength: 1.1 * ss(0, .4, c) + .6 * j, kind: 'haze' }); ctx.render.distort({ pos: P0, radius: .30 + .40 * c, strength: -.30 * c, kind: 'lens' }); }
         core.eye(0, -.22 * c - .16 * j + .05 * k, -1.5 * c - 3 * j + 1.2 * k); // 镜头慢慢凑近，每一级往里一顿
       } }); return a;
@@ -41,11 +43,11 @@ export const blast: Make = (ctx, core) => {
 
   /** 出手：缩一下 → 飞出去 → 炸。s 是半径倍数 */
   function fire(s: number) {
-    const from: V3 = [0, 0, 0], to: V3 = [0, 0, 0], n: V3 = [0, 1, 0], lamp: V3 = [0, 0, 0], palm = new Track(), dir: V3 = [0, 0, 0], r = .16 + .14 * (s - 1), big = clamp((s - 1) / 1.2, 0, 1); let wall = false, solid = false, fly = -1;
+    const from: V3 = [0, 0, 0], to: V3 = [0, 0, 0], n: V3 = [0, 1, 0], lamp: V3 = [0, 0, 0], palm = new Track(), dir: V3 = [0, 0, 0], r = .16 + .14 * (s - 1), big = clamp((s - 1) / 1.2, 0, 1), r0 = .085 + .08 * big; /* r 是飞出去以后的大小，r0 是还在掌前压着的大小 */ let wall = false, solid = false, fly = -1;
     ctx.player.pose('cast');
     core.play({ id: 'blast', dur: 3, cues: [[WIND, function (this: void) {
       if (fly < 0) { // 目标只定一次：倒流回来再放，还是这一发
-        const h = core.hand(); let t = core.aim(90); if (!t.hit) t = core.aim(48); /* 朝天打：近一点炸，看得清 */ v3to(from, h); v3to(to, t.point); v3to(n, t.normal); solid = !!t.hit; wall = solid && Math.abs(n[1]) < .5; const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1; for (let k = 0; k < 3; k++) dir[k] = (to[k] - from[k]) / d; fly = d / SPEED; const T = WIND + fly;
+        const h = core.palm(hv, .02 + r0 * .9); let t = core.aim(90); if (!t.hit) t = core.aim(48); /* 朝天打：近一点炸，看得清 */ v3to(from, h); v3to(to, t.point); v3to(n, t.normal); solid = !!t.hit; wall = solid && Math.abs(n[1]) < .5; const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1; for (let k = 0; k < 3; k++) dir[k] = (to[k] - from[k]) / d; fly = d / SPEED; const T = WIND + fly;
          // 玻璃分四圈碎。刚在同一处炸过的，近圈早碎光了，只补最外一圈，省得物理线程白扫几遍
         const again = ctx.time.now - lastT < 1.5 && Math.hypot(to[0] - lastP[0], to[1] - lastP[1], to[2] - lastP[2]) < 7; lastT = ctx.time.now; cp(lastP, to); burst(a.cues, T, s, to, n, wall, solid, again); for (const q of again ? [24] : [8, 13.5, 20.5, 30]) { const R = q * Math.pow(s, .55); a.cues.push([T + (R - 4) / WAVE, () => ctx.destruction.damage({ shape: 'sphere', pos: [to[0] + n[0], to[1] + n[1], to[2] + n[2]], radius: R * 2, amount: .2, kind: 'crush', impulse: 0 })]); } a.cues.sort((x, y) => x[0] - y[0]);
       }
@@ -58,9 +60,9 @@ export const blast: Make = (ctx, core) => {
       },
       draw(age) {
         { const u = age - WIND, k = (.35 + .65 * big) * (u < 0 ? 0 : ss(0, .035, u) * Math.exp(-u * 7)); core.eye(.02 * k, .55 * k, 5.5 * k, .012 * k); } // 出手的后坐：镜头往后一弹，视角张开再收
-        if (age < WIND) { if (!ctx.time.rewinding) { ctx.player.hand(hv); palm.put(ctx.time.now, hv.x, hv.y, hv.z); } palm.at(ctx.time.now, P); const u = age / WIND; core.kit.fire(P[0], P[1], P[2], r * (1.25 - .75 * u), .9 + 2.4 * u * u, 0, 1, 0, .3, .37); ctx.render.distort({ pos: P, radius: 1.1 * s * (1.15 - u), strength: .55 * u, kind: 'ring' }); return; }
-        const u = age - WIND; if (u < .16 && fly >= 0) { const q = u / .16; ctx.render.distort({ pos: from, radius: .3 + 2.2 * s * q, strength: .42 * (1 - q) * (1 - q), kind: 'ring' }); core.kit.fire(from[0], from[1], from[2], r * (1 + 2 * q), 1.7 * (1 - q) ** 3, dir[0], dir[1], dir[2], .2, .7); }
-        if (u > fly || fly < 0) return; const d = u * SPEED; for (let k = 0; k < 3; k++) P[k] = lamp[k] = from[k] + dir[k] * d; const g = r * (1.2 + 1.5 * ss(0, .22, u) + .1 * Math.sin(age * 90)) + Math.min(.5, d * .009); /* 越飞越胀，远处也看得见一团火，不是一个亮点 */ core.kit.fire(P[0], P[1], P[2], g, 2, dir[0], dir[1], dir[2], Math.min(8, d / g), .37); ctx.render.distort({ pos: P, radius: 1.1 * s, strength: .9, kind: 'haze' });
+        if (age < WIND) { if (!ctx.time.rewinding) { core.palm(hv, .02 + r0 * (1.3 - .5 * age / WIND)); palm.put(ctx.time.now, hv.x, hv.y, hv.z); } palm.at(ctx.time.now, P); const u = age / WIND; core.kit.fire(P[0], P[1], P[2], r0 * (1.3 - .5 * u), .9 + 2.4 * u * u, 0, 1, 0, .3, .37); ctx.render.distort({ pos: P, radius: .6 * s * (1.15 - u), strength: .55 * u, kind: 'ring' }); return; }
+        const u = age - WIND; if (u < .16 && fly >= 0) { const q = u / .16; ctx.render.distort({ pos: from, radius: .3 + 2.2 * s * q, strength: .42 * (1 - q) * (1 - q), kind: 'ring' }); const e = r0 * (1 + 1.6 * q), f = e * 1.4 * q; /* 掌前那口火往前喷着散，不往后裹住手 */ core.kit.fire(from[0] + dir[0] * f, from[1] + dir[1] * f, from[2] + dir[2] * f, e, 1.7 * (1 - q) ** 3, dir[0], dir[1], dir[2], .2, .7); }
+        if (u > fly || fly < 0) return; const d = u * SPEED; for (let k = 0; k < 3; k++) P[k] = lamp[k] = from[k] + dir[k] * d; const g = (r0 + (r - r0) * ss(0, .07, u)) * (1.2 + 1.5 * ss(0, .22, u) + .1 * Math.sin(age * 90)) + Math.min(.5, d * .009); /* 越飞越胀，远处也看得见一团火，不是一个亮点 */ core.kit.fire(P[0], P[1], P[2], g, 2, dir[0], dir[1], dir[2], Math.min(8, d / g), .37); ctx.render.distort({ pos: P, radius: 1.1 * s, strength: .9, kind: 'haze' });
       } }); const a = core.acts[core.acts.length - 1];
   }
 

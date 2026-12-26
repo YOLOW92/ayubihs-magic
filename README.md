@@ -63,6 +63,7 @@ Click once to start.
 | 1 to 9, mouse wheel | Choose a spell |
 | W A S D, Shift | Walk, run |
 | Space | Jump |
+| Q | Roll in the direction you are moving (forward if standing still) |
 | E (hold) | Hover for about three seconds, recovers on the ground |
 | **R (hold)** | **Rewind time.** Glass flies back into its frames, buildings rise out of the rubble. You stay in the present and can walk around while it happens. Let go and time continues from there |
 | Backspace | Reset the street |
