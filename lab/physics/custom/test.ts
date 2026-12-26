@@ -42,7 +42,7 @@ type Opt = { rot?: Q4; vel?: V3; spin?: V3; mu?: number; groups?: number; fixed?
 const boxI = (h: V3, m: number): V3 => [m / 3 * (h[1] ** 2 + h[2] ** 2), m / 3 * (h[0] ** 2 + h[2] ** 2), m / 3 * (h[0] ** 2 + h[1] ** 2)];
 /** 一个空世界，加上建东西和读数的短写法 */
 class Lab {
-  w: World; q: InstanceType<Mod['EventQueue']>; /** 引擎的计数从不清零，记下开头的 */ private over0: number;
+  w: World; q: InstanceType<Mod['EventQueue']>; /** 记下开头的计数 */ private over0: number;
   constructor(public m: Mod, public pool: Pool) { this.w = new m.World({ x: 0, y: -G, z: 0 }); this.q = new m.EventQueue(true); this.over0 = pool.x.info(6); }
   private put(d: InstanceType<Mod['ColliderDesc']>, at: V3, mass: number, I: V3, o: Opt) {
     const R = this.m.RigidBodyDesc, b = (o.fixed ? R.fixed() : R.dynamic()).setTranslation(...at).setRotation(quat(o.rot ?? ID)).setLinvel(...(o.vel ?? [0, 0, 0] as V3)).setAngvel(xyz(o.spin ?? [0, 0, 0]));
@@ -65,7 +65,7 @@ class Lab {
 // ———— 池子：不带线程的一份，带线程的一份，都一直留着重复用（游戏里重来一局也是这样） ————
 let st: Pool, mt: Pool;
 const single = () => new Lab(engine(st), st);
-/** 换一个从没用过的池子：凸包表和几处缓存重来一局也不清，要从头干净的才用 */ const clean = async () => { st.close(); st = await open(node, 1); return single(); };
+/** 换一个从没用过的池子：凸包表和几处缓存重来一局不清（凸包过了 512 种才清），要从头干净的才用 */ const clean = async () => { st.close(); st = await open(node, 1); return single(); };
 /** 用不着那么多人时，多出来的帮手停在内存里的这个地方等叫。threads() 只改人数、不叫醒，只有引擎自己加减人那段会叫，所以测试里换了人数要自己叫一声 */
 let park = -1;
 const wake = (p: Pool) => Atomics.notify(new Int32Array(p.mem.buffer), park);
@@ -207,8 +207,6 @@ const KNOWN: Record<string, Known> = {
   '空中自转 10 秒：每秒 15 到 30 弧度': { at: '动能多 34%，方向偏 7.2 度', max: 37 },
   '打墙：球，半径 10 到 30 厘米': { at: '12000 发穿 1', max: 3 }, '打墙：小球，半径 5 到 10 厘米': { at: '12000 发穿 1330', max: 1450 },
   '打墙：盒子，半边长 3 到 40 厘米': { at: '24000 发穿 2', max: 5 }, '打墙：圆凸包，半径 10 到 40 厘米': { at: '12000 发穿 107', max: 130 }, '打墙：扁凸包，半厚 4 到 15 厘米': { at: '12000 发穿 569', max: 630 },
-  '装满：丢哪几片接触和线程数无关': { at: '8 线程的两遍都不同', max: 3 }, '装满：丢哪几个候选对和线程数无关': { at: '8 线程的两遍都不同', max: 3 },
-  '装满：world.ts 要报警': { at: '不吭声', max: 1 }, '装满：体超过 16384': { at: '多出来的件变成原点上一块看不见的不动的东西', max: 1 }, '装满：凸包超过 768 种': { at: '132 种悄悄变成盒子', max: 132 },
 };
 const cases: Case[] = [
   { name: '线程：单线程版走两遍', want: '逐位相同', run: () => { const a = reference(), b = churn(single(), ...CHURN), k = firstDiff(a, b); return { ok: k < 0, bad: k < 0 ? 0 : 1, text: k < 0 ? `${a.length} 步，${CHURN[1]} 件边走边增删，单线程连测试自己的开销每步 ${num(stepMs)} 毫秒` : `第 ${k} 步开始不同` }; } },
@@ -222,9 +220,9 @@ const cases: Case[] = [
   ...([['球', '半径 10 到 30 厘米', 12000], ['小球', '半径 5 到 10 厘米', 12000], ['盒子', '半边长 3 到 40 厘米', 24000], ['圆凸包', '半径 10 到 40 厘米', 12000], ['扁凸包', '半厚 4 到 15 厘米', 12000]] as const).map(([k, size, n]): Case => ({ name: `打墙：${k}，${size}`, want: '每秒 60 米打 10 厘米的墙，一个都不穿', run: () => { const s = pierce(k, n); return { ok: !s.through, bad: s.through, text: `${s.shots} 发穿 ${s.through}` }; } })),
   ...(['片', '对'] as const).map((o): Case => ({ name: `装满：${o === '片' ? '接触片超过 32768' : '候选对超过 131072'}`, want: '不崩、没有坏数、丢了要计数', run: () => { const L = single(), { ids } = crowd(L, 5, o), ok = finite(L, ids); return { ok: ok === ids.length && L.over() > 0, bad: ids.length - ok + (L.over() ? 0 : 1), text: `${ids.length} 件，对 ${L.pool.x.info(0)}、片 ${L.pool.x.info(1)}，坏数 ${ids.length - ok}，计了 ${L.over()} 次` }; } })),
   ...(['片', '对'] as const).map((o): Case => ({ name: `装满：丢哪几${o === '片' ? '片接触' : '个候选对'}和线程数无关`, want: '带线程版和单线程版逐位相同', run: () => { const a = crowd(single(), 3, o).out, T = [1, MOST, MOST], d = T.map(n => firstDiff(a, crowd(multi(n), 3, o).out)), bad = d.filter(v => v >= 0).length; return { ok: !bad, bad, text: `${T.join('、')} 线程各跑一遍，${bad ? `${bad} 遍不同，最早第 ${Math.min(...d.filter(v => v >= 0))} 步` : '都相同'}` }; } })),
-  { name: '装满：world.ts 要报警', want: '丢了接触就往控制台说一声', run: () => { const L = single(), warn = console.warn, error = console.error; let said = 0; console.warn = console.error = () => { said++; }; try { crowd(L, 2, '片'); L.w.info({}); } finally { console.warn = warn; console.error = error; } return { ok: L.over() > 0 && said > 0, bad: said ? 0 : 1, text: `计了 ${L.over()} 次，报警 ${said} 次` }; } },
-  { name: '装满：体超过 16384', want: '多的建不出来，不变成一块看不见的不动的东西，要计数', run: () => {
-    const L = single(), a = L.box([0.3, 0.3, 0.3], [0, 3, 0], 10); for (let i = 1; i < 16384; i++) L.w.createRigidBody(L.m.RigidBodyDesc.fixed().setTranslation(500, 0, 0));
+  { name: '装满：world.ts 要报警', want: '丢了接触就往控制台说一声，只说一次，写明丢了多少', run: () => { const L = single(), warn = console.warn, error = console.error; let said = 0, text = ''; console.warn = console.error = (s: string) => { said++; text = s; }; try { crowd(L, 4, '片'); L.w.info({}); } finally { console.warn = warn; console.error = error; } return { ok: L.over() > 0 && said === 1 && /接触片 \d+ 片/.test(text), bad: said ? 0 : 1, text: `四步计了 ${L.over()} 次，报警 ${said} 次：${text}` }; } },
+  { name: '装满：体超过 16383', want: '多的建不出来，不变成一块看不见的不动的东西，要计数', run: () => {
+    const L = single(), a = L.box([0.3, 0.3, 0.3], [0, 3, 0], 10); for (let i = 1; i < 16383; i++) L.w.createRigidBody(L.m.RigidBodyDesc.fixed().setTranslation(500, 0, 0));
     let threw = ''; try { L.box([1, 0.2, 1], [0, 400, 0], 10); } catch (e) { threw = String(e); } L.run(90); const y = L.pos(a)[1], ghost = y > -5, counted = L.over() > 0; return { ok: !ghost && counted, bad: (ghost ? 1 : 0) + (counted ? 0 : 1), text: `${ghost ? `多出来的那件留在原点挡东西（落下的方块停在 ${num(y)} 米）` : '没有多出东西'}，${counted ? '记了数' : '没记数'}${threw && `，抛错 ${threw}`}` };
   } },
   { name: '装满：形状超过 49152', want: '不崩，已有的照走，要计数', run: () => {
@@ -243,14 +241,14 @@ const cases: Case[] = [
   } },
   { name: '小坑：点多的凸包不漏面', want: '小球都在离面 1.5 厘米以内才被挡住，也不钻进去', run: async () => { await clean(); const n = [40, 48, 56, 60, 64].map(k => ({ k, ...leaky(k) })), bad = Math.max(...n.map(v => v.far)) - 1.03, ok = bad < 0.015 && n.every(v => !v.inside); return { ok, bad: ok ? 0 : bad * 100, text: `半径一米的圆凸包，球最远隔着几厘米就被挡住：${n.map(v => `${v.k} 点 ${num(Math.max(0, v.far - 1.03) * 100, 2)}${v.inside ? `（钻进去 ${v.inside} 个）` : ''}`).join('、')}` }; } },
   { name: '小坑：同一个体删两次', want: '后来两个新体不同号', run: () => { const L = single(), x = st.x; L.floor(); const a = L.box([0.5, 0.5, 0.5], [0, 5, 0], 100).handle; x.dropBody(a); x.dropBody(a); const p = x.body(1, 0, 0), q = x.body(1, 0, 0); return { ok: p !== q, bad: p === q ? 1 : 0, text: `直接调底层接口，两个新体的号：${p}、${q}（world.ts 那层自己会拦第二次）` }; } },
-  { name: '装满：凸包超过 768 种', want: '变成盒子的要计数', run: async () => { const L = await clean(), r = new Rnd(9); for (let i = 0; i < 900; i++) L.hull(blob(r, 12, 0.3), [(i % 30) * 2, 5, Math.floor(i / 30) * 2], 20); const n = 900 - st.x.info(7), counted = L.over(); return { ok: n > 0 && counted >= n, bad: n - counted, text: `900 种里 ${n} 种变成了盒子，计了 ${counted} 次（表整局共用，重来也不清）` }; } },
+  { name: '装满：凸包超过 768 种', want: '变成盒子的要计数', run: async () => { const L = await clean(), r = new Rnd(9); for (let i = 0; i < 900; i++) L.hull(blob(r, 12, 0.3), [(i % 30) * 2, 5, Math.floor(i / 30) * 2], 20); const n = 900 - st.x.info(7), counted = L.over(); return { ok: n > 0 && counted >= n, bad: n - counted, text: `900 种里 ${n} 种变成了盒子，计了 ${counted} 次（表整局共用）` }; } },
 ];
 
 // ———— 跑 ————
 const t0 = performance.now(), secs = (t: number) => ((performance.now() - t) / 1000).toFixed(1);
 const wasmTest = '仓库里的 wasm 和源码现编的一致', build = wasmTest.includes(only) ? compiled() : null;
 st = await open(node, 1); mt = await open(node, MOST); if (mt.why) { console.log(`多线程起不来：${mt.why}`); process.exit(1); } await findPark();
-let fail = 0, known = 0, skip = 0, passed = 0; const fixed: string[] = [];
+let fail = 0, known = 0, skip = 0, passed = 0; const fixed: string[] = []; /* 装满的几项本来就会报警，不让它们刷屏；报没报另有一项查 */ console.warn = () => {};
 function tell(name: string, want: string, got: Got, k?: Known, t = '') {
   const tag = got.ok ? '过  ' : k && got.bad <= k.max ? '已知' : '失败'; if (got.ok) passed++; else if (tag === '已知') known++; else fail++; if (got.ok && k) fixed.push(name);
   console.log(`${tag} ${name}：${got.text}${got.ok ? '' : `（该${want}${k ? `；记的是 ${k.at}${tag === '失败' ? '，比那时更差了' : ''}` : ''}）`}${t && ` ${t}s`}`);

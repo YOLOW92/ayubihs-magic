@@ -12,7 +12,7 @@ INL f4 hv(const Hull& h, int i) { return V(h.x[i], h.y[i], h.z[i]); } INL f4 hn(
 /** 点数补到 4 的倍数，补的是最后一个点的重复 */ static void padv(Hull& h) { for (int i = h.nv; i & 3 || i == 0; i++) { h.x[i] = h.x[h.nv - 1]; h.y[i] = h.y[h.nv - 1]; h.z[i] = h.z[h.nv - 1]; } }
 static void padf(Hull& h) { for (int i = h.nf; i & 3; i++) { h.nx[i] = h.ny[i] = h.nz[i] = 0; h.nd[i] = 1e30f; } }
 static int makeHull(const float* p, int n) {
-  if (n > HV) n = HV; u64 k = 1469598103934665603ull; for (int i = 0; i < n * 3; i++) k = (k ^ *(const u32*)&p[i]) * 1099511628211ull; for (int i = 0; i < gHulls; i++) if (gHull[i].hash == k) return i; if (gHulls == 768) return -1;
+  if (n > HV) n = HV; u64 k = 1469598103934665603ull; for (int i = 0; i < n * 3; i++) k = (k ^ *(const u32*)&p[i]) * 1099511628211ull; for (int i = 0; i < gHulls; i++) if (gHull[i].hash == k) return i; if (gHulls == 768) return -2; /* 表满了；-1 是这些点搭不成凸包 */
   Hull& h = gHull[gHulls]; h.hash = k; h.nv = 0; h.nf = 0; h.ne = 0; f4 lo = S(1e30f), hi = S(-1e30f); for (int i = 0; i < n; i++) { lo = vmin(lo, L3(p + i * 3)); hi = vmax(hi, L3(p + i * 3)); } const float size = len(hi - lo), eps = maxF(0.0006f, size * 0.0015f);
   for (int i = 0; i < n; i++) { f4 v = L3(p + i * 3); bool dup = false; for (int j = 0; j < h.nv && !dup; j++) dup = len(v - hv(h, j)) < eps; if (!dup) { h.x[h.nv] = v[0]; h.y[h.nv] = v[1]; h.z[h.nv] = v[2]; h.nv++; } } if (h.nv < 4) return -1; padv(h);
   h.fs[0] = 0; for (int i = 0; i < h.nv; i++) for (int j = i + 1; j < h.nv; j++) for (int q = j + 1; q < h.nv; q++) {

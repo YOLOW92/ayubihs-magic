@@ -15,8 +15,8 @@ struct alignas(16) MPt { float la[3], lam, lb[3], sep; };
 static Body B[MB]; static Shape Sh[MS]; static XF X[MS]; static Box Bx[MS]; static SB sb[MB + 1]; static SX sx[MB + 1]; static int si[MB];
 static float gV[MB * 8], gP[MB * 8]; /* 和 JS 交换用 */ static int act[MB], nAct, actDirty = 1; static int freeS[MS], nFreeS, topS, freeB[MB], nFreeB, topB; static int shDyn[MS], nDyn; static u32 key[MS];
 static Pair prBuf[2][MP], *pr = prBuf[0], *pr0 = prBuf[1]; static Mani maBuf[2][MM], *ma = maBuf[0], *ma0 = maBuf[1]; static int table[HT], tmask; static int nPr, nPr0, nMa, nMa0; static Line aPr, aMa;
-static float gDt, gG = -9.81f; static int gOver;
-/** 每块（一小撮形状）找到的对放在哪 */ struct Chunk { int at, n; }; static Chunk ck[MS]; static int nCk; struct Range { int cls, from, to; }; static Range rg[MS];
+static float gDt, gG = -9.81f; /** 装不下丢掉的个数，重来时清零：接触片、候选对（每步都算）、体、形状、凸包变盒子、绳 */ enum { L_MA, L_PR, L_BODY, L_SHAPE, L_HULL, L_ROPE, L_N }; static int gLost[L_N]; INL void lose(int k, int n = 1) { gLost[k] += n; }
+/** 每块（一小撮形状）找到的对放在哪；want 要几片接触，m0 到 m1 是重排时分给它的位置，lost 单块就装不下的对 */ struct Chunk { int at, n, want, m0, m1, lost; }; static Chunk ck[MS]; static int nCk; struct Range { int cls, from, to; }; static Range rg[MS];
 
 // ———— 树：先按格子次序排，再每四个并一个包围盒，一层层上去。不用指针，建一遍几十微秒 ————
 struct alignas(16) N4 { f4 lx, hx, ly, hy, lz, hz; };
