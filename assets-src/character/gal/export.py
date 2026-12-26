@@ -1,4 +1,4 @@
-"""导出运行时模型（在云上跑，由 export.sh 调用）：件表见 export_parts.py，约定见 RUNTIME.md §1。
+"""导出运行时模型（在云上跑，由 export.sh 调用）：件表见 export_parts.py，约定见 README.md §1。
 产物 out/gal.json gal.bin 和贴图：gal_c 布的颜色、gal_n 布法线（rg 切线空间）、gal_orm 遮蔽/粗糙/绒、gal_skin 皮肤色、gal_skin_n rg 法线 b 粗糙、gal_hair 发丝。
 坐标：立裁姿势、不含鞋底，鞋底在 y = -sole。"""
 import os, sys, json, heapq, time, shutil
