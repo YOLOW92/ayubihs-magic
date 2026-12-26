@@ -25,7 +25,7 @@ const SHOW: Record<SpellId, Set> = {
   wind: { swap: false, hold: { clip: 'c_windl', cut: .07, back: 99, foot: 1, hands: [[0, 'soft', 'soft']], at: a => a, stay: 1.0 }, go: { clip: 'c_windr', from: 0, cut: .075, back: .55, foot: 2, hands: [[0, 'open', 'soft'], [.6, 'rest', 'rest']], snap: [0, .4], walk: .8 } },
   frost: { swap: true, go: { clip: 'c_frost', from: 0, cut: .028, back: .62, ik: [.04, .125, .36, .62], foot: 1, hands: [[0, 'open', 'soft'], [.75, 'rest', 'rest']], snap: [0, .4], pitch: .25 } },
   firestorm: { swap: false, hold: { clip: 'c_firel', cut: .06, back: 99, foot: 1, hands: [[0, 'claw', 'claw']], at: a => a < .75 ? a : .75 + (a - .75) * .82, stay: 0 }, go: { clip: 'c_firer', from: 0, cut: .05, back: .5, foot: 1, hands: [[0, 'flat', 'flat'], [.13, 'open', 'open'], [.6, 'rest', 'rest']], snap: [.12, .5] } },
-  shatter: { swap: false, hold: { clip: 'c_lift', cut: .09, back: 99, foot: 1, hands: [[0, 'cup', 'cup'], [.3, 'open', 'open'], [1.0, 'claw', 'claw']], at: a => a, stay: 1.3 }, slam: { clip: 'c_smash', from: 0, cut: .03, floor: [.20, .29, .44, .53], eyes: [[0, 1, 0], [.12, 1, 0], [.20, .1, 0], [.36, .1, 0], [.52, 1, 0], [1.1, 1, 0], [1.5, 0, 0]], both: true, back: 1.08, foot: 2, hands: [[0, 'open', 'open'], [.2, 'flat', 'flat'], [.52, 'claw', 'claw'], [.62, 'open', 'open'], [1.1, 'rest', 'rest']], snap: [.2, .5], walk: .55 } },
+  shatter: { swap: false, hold: { clip: 'c_lift', cut: .09, back: 99, foot: 1, hands: [[0, 'cup', 'cup'], [.3, 'open', 'open'], [1.0, 'claw', 'claw']], at: a => a, stay: 1.3 }, slam: { clip: 'c_smash', from: 0, cut: .03, floor: [.20, .29, .42, .50], eyes: [[0, 1, 0], [.12, 1, 0], [.20, .1, 0], [.36, .1, 0], [.52, 1, 0], [1.0, 1, 0], [1.35, 0, 0]], both: true, back: 1.0, foot: 2, hands: [[0, 'open', 'open'], [.2, 'flat', 'flat'], [.52, 'claw', 'claw'], [.62, 'open', 'open'], [1.0, 'rest', 'rest']], snap: [.2, .5], walk: .55 } },
   meteor: { swap: false, raise: { clip: 'c_meteor', from: 0, cut: .07, back: 3.32, foot: 1, eyes: [[0, 1, 0], [.18, 1, .15], [.5, 1, .46], [1.7, 1, .50], [2.2, 1, .45], [2.9, .9, .25], [3.15, 0, 0]], hands: [[0, 'cup', 'cup'], [.3, 'open', 'open'], [.95, 'claw', 'claw'], [1.6, 'fist', 'fist'], [2.4, 'soft', 'soft'], [3.5, 'rest', 'rest']], walk: .8 } },
 };
 const IDS = Object.keys(SHOW) as SpellId[];
@@ -35,6 +35,7 @@ const ALT: string[][] = [['c_blast', 'c_jab'], [], [], ['c_bolt', 'c_bolt2', 'c_
 const SLAM = 1.12, PULLED = 3.2;
 /** 左右互换：第 i 根骨头对面是谁 */
 const MIR = [0, 1, 2, 3, 4, 5, 14, 15, 16, 17, 18, 19, 20, 21, 6, 7, 8, 9, 10, 11, 12, 13];
+const THIGHS = [BI.thighL, BI.thighR];
 const win = (w: Win | undefined, t: number) => w ? smooth(w[0], w[1], t) * (1 - smooth(w[2], w[3], t)) : 0;
 const OFF = 0, HOLD = 1, GO = 2;
 
@@ -121,7 +122,10 @@ export function createCast(k: Kit): Cast | null {
       // 左手推出去的那几下镜头在右边，会被头挡住：手往左上让，上身也让开
       if (mir && (id === 0 && mode === GO || id === 5)) { const f = id === 0, e = f ? smooth(.48, .54, u) * (1 - smooth(.72, .95, u)) : smooth(.0, .06, u) * (1 - smooth(.13, .24, u)); x[10] -= (f ? .22 : .27) * e; x[11] += (f ? .12 : .05) * e; if (f) { o.side += .16 * e; o.twist += .15 * e; nudge(o.p, BI.neck, 0, 0, -.15 * e); nudge(o.p, BI.clavL, 0, 0, -.15 * e); } }
       // 按住时不许定住。引力：两掌抱着那一团越搓越快，胯和肩带着晃；爆炎：弓越拉越满，肩往后拧
-      if (held && id === 2) { const w = g.weight, c = smooth(0, .4, g.age - a0), a = swirl += dt * (3.4 + 7 * w), e = (.115 - .045 * w) * c, sx = Math.sin(a), cx = Math.cos(a); x[0] += sx * e * .6; x[1] += cx * e * .55; x[2] += cx * e * .8; x[10] -= sx * e * .55; x[11] -= cx * e * .5; x[12] -= cx * e * .7; o.twist += sx * .095 * c; o.side += Math.cos(a * .5) * .06 * c; o.lean += cx * .03 * c; o.drop += (.5 - .5 * Math.cos(a)) * .022 * c; if (legs > .5) o.p[0] += Math.sin(a * .5) * .03 * c; const z1 = Math.sin(a * .7) * .24 * c, z2 = Math.sin(a * .7 + 1.1) * .22 * c; for (let i = 3; i < 9; i += 3) { spinF(x, i, z1); spinF(x, 10 + i, z2); } if (legs > .5) shift(o, Math.sin(a * .31) * c * .8); }
+      if (held && id === 2) { const w = g.weight, c = smooth(0, .4, g.age - a0), a = swirl += dt * (3.4 + 7 * w), e = (.075 - .03 * w) * c, sx = Math.sin(a), cx = Math.cos(a); x[0] += sx * e * .6; x[1] += cx * e * .55; x[2] += cx * e * .8; x[10] -= sx * e * .55; x[11] -= cx * e * .5; x[12] -= cx * e * .7; o.lean += cx * .02 * c; const z1 = Math.sin(a * .7) * .24 * c, z2 = Math.sin(a * .7 + 1.1) * .22 * c; for (let i = 3; i < 9; i += 3) { spinF(x, i, z1); spinF(x, 10 + i, z2); }
+        // 不到一秒换一次重心，胸跟着拧；两掌像压着一团往外撑的东西：慢慢压拢，又被一下顶开。身子往哪边走，那一团跟着往哪边让
+        const t0 = smooth(.15, .7, g.age - a0) * (legs > .5 ? 1 : .55), h = knead += dt * (3.3 + .6 * noise1(s.clock * .9, 63)), S = Math.sin(h) * t0, q = Math.sin(h * 1.31 + .7 * Math.sin(h * 1.31)) * t0; let dx = x[0] - x[10], dy = x[1] - x[11], dz = x[2] - x[12]; const d = Math.hypot(dx, dy, dz) || 1, m = (clamp(d + q * .10, .20, .42) - d) * t0 / d / 2; dx *= m; dy *= m; dz *= m; const sy = -S * .035 + q * .015;
+        x[0] += dx + S * .04; x[1] += dy + sy; x[2] += dz - S * .03; x[10] += S * .04 - dx; x[11] += sy - dy; x[12] -= dz + S * .03; o.twist += S * .17 + sx * .03 * c; o.lean -= q * .035; if (legs > .5) { shift(o, S * .8); slide(o.p, 0, -S * .025); } }
       if (held && id === 0) { const w = Math.min(1, g.weight / .55), c = s.clock; o.twist += (mir ? .13 : -.13) * w + Math.sin(c * 1.7) * .03; o.drop += .03 * w + Math.sin(c * 1.9) * .008; o.lean += Math.sin(c * 1.3 + 1) * .012;
         // 从背后看得见的：重心左右换脚，胯一边高一边低，肩反着来，右肘往上顶；隔一阵压不住，整个人一抖
         const t0 = smooth(.35, .9, g.age - a0); if (legs > .5) { wob += dt * (2.5 + 1.7 * noise1(c * .8, 61)); shift(o, Math.sin(wob) * t0 * (mir ? -1 : 1)); } const el = Math.max(0, Math.sin(wob * 1.9 + 1)) * t0; nudge(o.p, mir ? BI.uparmL : BI.uparmR, -.10 * el, 0, (mir ? 1 : -1) * .17 * el); burst = Math.max(burst - dt * 3.2, smooth(.42, .62, noise1(c * 1.1, 62)) * t0); if (burst > .01) { const q = burst * Math.sin(c * 31); o.lean += .022 * q; o.twist += .02 * burst * Math.sin(c * 27 + 1); o.drop += .014 * burst; nudge(o.p, mir ? BI.loarmL : BI.loarmR, .05 * q, .04 * q, 0); } }
@@ -146,16 +150,18 @@ export function createCast(k: Kit): Cast | null {
   function nudge(p: Pose, b: number, x: number, y: number, z: number) { const q = 3 + b * 4, l = 1 / Math.sqrt(1 + (x * x + y * y + z * z) / 4); tq[0] = x / 2 * l; tq[1] = y / 2 * l; tq[2] = z / 2 * l; tq[3] = l; qmul(tq, 4, tq, 0, p, q); for (let i = 0; i < 4; i++) p[q + i] = tq[4 + i]; }
   /** 弯着的关节再弯一点（d 正）或者松一点：照它现在弯的方向，按比例 */
   function flex(p: Pose, b: number, d: number) { ID[0] = ID[1] = ID[2] = 0; ID[3] = 1; qnlerp(p, 3 + b * 4, ID, 0, p, 3 + b * 4, 1 + d); }
+  /** 胯水平挪一点，脚留在原地：带着脚走的那份由大腿抵掉，不然踩着的脚以为被拉远了，会来回倒步。more：胯歪一下另外带着脚横走多少，也抵掉 */
+  function slide(p: Pose, x: number, z: number, more = 0) { p[0] += x; p[2] += z; const a = 2 * Math.atan2(p[4], p[6]), c = Math.cos(a), n = Math.sin(a), u = x + more, lx = (u * c - z * n) * 1.18, lz = (u * n + z * c) * 1.18; for (const b of THIGHS) nudge(p, b, lz, 0, -lx); }
   /** 重心压到一只脚上：k 正 = 往右。胯横着挪、一边高一边低，腰和肩反着弯回来，头不歪 */
-  function shift(o: Out, k: number) { const p = o.p; p[0] -= .052 * k; o.drop += .010 * k * k; nudge(p, BI.hips, 0, 0, -.085 * k); nudge(p, BI.spine1, 0, 0, .10 * k); nudge(p, BI.spine2, 0, 0, .06 * k); nudge(p, BI.chest, 0, 0, .03 * k); nudge(p, BI.clavL, 0, 0, .07 * k); nudge(p, BI.clavR, 0, 0, .07 * k); nudge(p, BI.neck, 0, 0, -.06 * k); }
+  function shift(o: Out, k: number) { const p = o.p; slide(p, -.052 * k, 0, -.072 * k); o.drop += .010 * k * k; nudge(p, BI.hips, 0, 0, -.085 * k); nudge(p, BI.spine1, 0, 0, .10 * k); nudge(p, BI.spine2, 0, 0, .06 * k); nudge(p, BI.chest, 0, 0, .03 * k); nudge(p, BI.clavL, 0, 0, .07 * k); nudge(p, BI.clavR, 0, 0, .07 * k); nudge(p, BI.neck, 0, 0, -.06 * k); }
   /** 通道里的一个方向（右、上、前）绕前后轴转 a 弧度 */
   function spinF(x: F32, i: number, a: number) { const c = Math.cos(a), n = Math.sin(a), r = x[i], u = x[i + 1]; x[i] = r * c - u * n; x[i + 1] = r * n + u * c; }
-  let wob = 0, burst = 0, bobY = 0, bobP = 0; const r2 = (v: number) => Number.isFinite(v) ? v : 0;
+  let wob = 0, knead = 0, burst = 0, bobY = 0, bobP = 0; const r2 = (v: number) => Number.isFinite(v) ? v : 0;
   /** 端着的时候人是活的：喘气带着肩，重心在两脚之间慢慢挪，两臂沉下去又顶回来，越吃力越粗、越抖。k 有多明显，e 多吃力 */
   function alive(dt: number, s: Sense, o: Out, x: F32, k: number, e: number) {
     eff = damp(eff, e, 5, dt); br += dt * 6.2832 * (.55 + .75 * eff); if (k < .01) return; const p = o.p, c = s.clock, b = Math.sin(br) * k, on = legs > .5 ? 1 : 0, wx = (Math.sin(c * 3.1) * .7 + noise1(c * 1.7, 70) * .9) * k, wz = (Math.sin(c * 2.3 + 1) * .4 + noise1(c * 1.5, 71) * .8) * k;
     o.lean -= b * (.020 + .022 * eff); o.drop -= b * (.005 + .006 * eff); const sh = b * (.035 + .045 * eff); nudge(p, BI.clavL, 0, 0, sh); nudge(p, BI.clavR, 0, 0, -sh);
-    p[0] += wx * .046 * on; p[2] += wz * .034 * on; o.side += wx * .055 * on; o.twist += noise1(c * 1.6, 72) * (.08 + .07 * eff) * k; o.drop += eff * (.016 + .020 * noise1(c * 1.9, 73)) * k * on;
+    slide(p, wx * .046 * on, wz * .034 * on); o.side += wx * .055 * on; o.twist += noise1(c * 1.6, 72) * (.08 + .07 * eff) * k; o.drop += eff * (.016 + .020 * noise1(c * 1.9, 73)) * k * on;
     for (let h = 0; h < 2; h++) { const q = h ? 80 : 90, g = h ? 1 : -1, u = h ? BI.uparmL : BI.uparmR, a = noise1(c * 2.1, q), d = noise1(c * 1.9, q + 1), t1 = noise1(c * 21, q + 2) * eff, t2 = noise1(c * 24, q + 3) * eff, w = (.075 + .07 * eff) * k; nudge(p, u, a * w + t1 * .008 * k, d * w, g * noise1(c * 1.7, q + 4) * w); nudge(p, u + 1, t2 * .014 * k, d * w * .8 + t1 * .016 * k, 0); nudge(p, u + 2, a * .10 * k + t1 * .03 * k, 0, g * (d * .08 + t2 * .03) * k); const z = h ? 10 : 0; x[z] += a * .012 * k + t1 * .0025 * k; x[z + 1] += d * .016 * k + t2 * .004 * k; x[z + 2] += noise1(c * 1.4, q + 5) * .012 * k; }
   }
   /** 跑的方向和准星差得多时，胯也往准星拧过去一份，腰不必一个人全拧；大腿在世界里不动，步子照旧 */
