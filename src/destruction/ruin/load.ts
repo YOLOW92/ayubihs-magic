@@ -17,8 +17,8 @@ export function keyOf(json: BuildingAsset): number {
 /** 没有校验值的旧包：三栋大楼换过模型，当作不合格；别的（小楼、车站段）照旧放行 */
 const stale = (name: string, k: number | undefined, json: BuildingAsset) => (k === undefined ? /^tower_[abc]$/.test(name) : k !== keyOf(json));
 /** 解出来的几何和 asset.ts 的 normalize() 同一种格式，可以直接进 BatchedMesh。给了 json 就先核对校验值，对不上就抛错，什么都不登记 */
-export function parse(b: ArrayBuffer, name = '', json?: BuildingAsset): Map<string, THREE.BufferGeometry> {
-  const hl = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))) as { v: number; m: [string, number, number][]; e?: [string, number, number][]; r?: number[]; k?: number }, out = new Map<string, THREE.BufferGeometry>(); if (H.v !== 2) throw new Error('版本不对'); if (json && stale(name, H.k, json)) throw new Error(`断口是照旧模型做的（包里 ${H.k ?? '没有校验值'}，现在 ${keyOf(json)}），整包不用，要重跑 assets-src/ruin/build.sh`); if (H.e && H.r) edges.set(name, { mesh: H.e, rows: H.r });
+export function parse(b: ArrayBuffer, pack = '', json?: BuildingAsset): Map<string, THREE.BufferGeometry> {
+  const hl = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))) as { v: number; m: [string, number, number][]; e?: [string, number, number][]; r?: number[]; k?: number }, out = new Map<string, THREE.BufferGeometry>(); if (H.v !== 2) throw new Error('版本不对'); if (json && stale(pack, H.k, json)) throw new Error(`断口是照旧模型做的（包里 ${H.k ?? '没有校验值'}，现在 ${keyOf(json)}），整包不用，要重跑 assets-src/ruin/build.sh`);
   let nv = 0, ni = 0; for (const m of H.m) { nv += m[1]; ni += m[2]; } let o = 4 + hl; const cut = (bytes: number) => { const at = o; o += (bytes + 3) & ~3; return at; };
   const P = new Int16Array(b, cut(nv * 6), nv * 3), N = new Int8Array(b, cut(nv * 3), nv * 3), U = new Int16Array(b, cut(nv * 4), nv * 2), L = new Uint8Array(b, cut(nv), nv), S = new Uint16Array(b, cut(nv * 2), nv), C = new Uint8Array(b, cut(nv * 4), nv * 4), I = new Uint16Array(b, cut(ni * 2), ni);
   let v = 0, i = 0; for (const [name, n, k] of H.m) {
@@ -33,7 +33,7 @@ export function parse(b: ArrayBuffer, name = '', json?: BuildingAsset): Map<stri
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(l, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); g.setIndex(new THREE.BufferAttribute(x, 1));
     out.set(name, g); v += n; i += k;
   }
-  return out;
+  if (H.e && H.r) edges.set(pack, { mesh: H.e, rows: H.r }); /* 全解完了才登记：包截断的话上面就抛错，整包都不用 */ return out;
 }
 
 /** 取一个包，解开 gzip；没有就给 null */
@@ -46,6 +46,6 @@ export async function fetchBin(name: string): Promise<ArrayBuffer | null> {
 export async function swap(name: string, geo: Map<string, THREE.BufferGeometry>, json: BuildingAsset) {
   if (!on || !cut(name)) return; try { const b = await fetchBin(name); if (b) for (const [n, g] of parse(b, name, json)) geo.set(n, g); } catch (e) { console.warn(`断口网格 ${name} 读不了，用原来的：${String(e)}`); }
 }
-/** 做过断口的楼。别的资产（车、招牌、街道物件）不去问，省得控制台一排 404 */ export const cut = (name: string) => /^(zakkyo|tower)_[abc]$|^tower_[abc]0$|^rail_segment$/.test(name);
+/** 做过断口的楼。别的资产（车、招牌、街道物件）不去问，省得控制台一排 404 */ export const cut = (name: string) => /^(zakkyo|tower)_[abc]$|^rail_segment$/.test(name);
 /** 有远处版就给出名字 */
 export const low = (geo: Map<string, unknown>, mesh: string) => (on && geo.has(mesh + '_l') ? mesh + '_l' : undefined);
