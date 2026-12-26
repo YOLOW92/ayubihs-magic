@@ -17,6 +17,7 @@ import { dropTargets, fitTarget } from './pool';
 import { mergeStatics } from './merge';
 import { Pass, Raw, AO, FXDEPTH, REFLZ, COMP, TAA, DOWN, UP, EXPO, FINAL, VIS, LVIS } from './post';
 import { GpuTimer, AutoQuality, STEPS, MAXW } from './quality';
+import layoutJson from '../city/layout.json';
 
 export { U, SKY, LIGHTS_PARS, SKYVIS, HASH } from './shared';
 export { patchStandard } from './material';
@@ -24,6 +25,7 @@ export { patchStandard } from './material';
 const HF = THREE.HalfFloatType, KIND = { scorch: 0, frost: 1, crack: 2, dust: 3, wet: 4, bolt: 5 } as const;
 interface Decal { pos: V3; n: V3; r: number; kind: number; birth: number; grow: number; seed: number }
 type Cam = { pos: V3; look: V3; fov?: number } | null;
+const TOWERS = layoutJson.buildings.filter(b => b.a.startsWith('tower')) as { a: string; front: number[]; yaw: number; want: number[] }[];
 
 export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[]; tune: Record<string, number>; refreshSkyVis(): void; resetLights(): void } {
   installStandardPatch();
@@ -166,12 +168,15 @@ export function create(ctx: Ctx): Render & { bakeEnv(): void; layers: LayerInfo[
   const zones: { x: number; z: number; r: number; l: number }[] = [], opaque = makeCityMaterial('opaque'), glass = makeCityMaterial('glass'), opaqueI = makeCityMaterial('opaque'), glassI = makeCityMaterial('glass'), opaqueB = makeCityMaterial('opaque'), glassB = makeCityMaterial('glass'); let nd = 0, fr = 0, hi = 0, ei = 0; const layers: LayerInfo[] = [], jv = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }, lastPos = new THREE.Vector3(), lastP = new THREE.Vector3(), lastC = new THREE.Vector3(1e9, 0, 0); let lastFov = 0, activeVis = 0, busyMs = 0, reflK = 1;
   const warps = Array.from({ length: 8 }, () => ({ p: new THREE.Vector3(), r: 1, s: 0, k: 0 })), projectWarps = () => { let n = 0; const f = camera.projectionMatrix.elements; for (let i = 0; i < nd; i++) { const w = warps[i], p = s2.copy(w.p).applyMatrix4(camera.matrixWorldInverse), z = -p.z; if (z < .2) continue; da[n].set(p.x * f[0] / z * .5 + .5, p.y * f[5] / z * .5 + .5, w.r * f[5] / z * .5, z); db[n].set(w.s, w.r, w.k, 0); n++; } nd = 0; return n; }; // 扭曲源投到屏幕
   // 倒流松手、重置：当帧就把不该在的东西清掉，不等周期清理
-  const dead: { x: number; z: number; r: number; t: number }[] = [], putDead = () => { for (let i = 0; i < 4; i++) { const d = dead[dead.length - 1 - i]; U.uDeadN.value = Math.min(4, dead.length); U.uDead.value.set([d?.x ?? 0, d?.z ?? 0, d?.r ?? 0, d?.t ?? 1e9], i * 4); } };
+  /** 断电的圈，着色器里只有四个。大楼又长又扁，一个圆要么盖不住两头、要么把隔壁铺面也灭了：沿长边放两个（dx、dz 是离楼心多远，q 是各自的半径）；楼塌得多、圈不够时，早塌的退回一个 */
+  const dead: { x: number; z: number; r: number; t: number; dx: number; dz: number; q: number }[] = [], putDead = () => { const n = Math.min(4, dead.length); let spare = 4 - n, k = 0; for (let i = 0; i < n; i++) { const d = dead[dead.length - 1 - i]; if (d.q && spare > 0) { spare--; U.uDead.value.set([d.x + d.dx, d.z + d.dz, d.q, d.t, d.x - d.dx, d.z - d.dz, d.q, d.t], k * 4); k += 2; } else U.uDead.value.set([d.x, d.z, d.r, d.t], k++ * 4); } U.uDeadN.value = k; for (; k < 4; k++) U.uDead.value.set([0, 0, 0, 1e9], k * 4); };
   const putPower = () => { U.uPowerN.value = zones.length; zones.forEach((z, k) => U.uPower.value.set([z.x, z.z, z.r, z.l], k * 4)); };
   ctx.bus.on('rewind', e => { if (e.active) return; const now = ctx.time.now + 1e-6; for (let i = decals.length - 1; i >= 0; i--) if (decals[i].birth > now) decals.splice(i, 1); decalDirty = true; for (let i = dead.length - 1; i >= 0; i--) if (dead[i].t > now) dead.splice(i, 1); putDead(); visAt = -1; activeVis = 3; });
   ctx.bus.on('reset', () => { decals.length = 0; decalDirty = true; zones.length = 0; putPower(); dead.length = 0; putDead(); visAt = -1; activeVis = 4; reset = Math.max(reset, 1); });
   // 楼一开始塌，屋里的电先断：窗灯闪几下灭掉（按 now 求值，倒流会亮回来）
-  ctx.bus.on('collapse', e => { if (e.size[1] < 3.7 || ctx.time.rewinding) return; const r = Math.max(e.size[0], e.size[2]) * .62; if (dead.some(d => Math.hypot(d.x - e.pos[0], d.z - e.pos[2]) < 6 && d.t <= ctx.time.now)) return; dead.push({ x: e.pos[0], z: e.pos[2], r, t: ctx.time.now }); if (dead.length > 16) dead.shift(); putDead(); });
+  ctx.bus.on('collapse', e => { if (e.size[1] < 3.7 || ctx.time.rewinding) return; if (dead.some(d => Math.hypot(d.x - e.pos[0], d.z - e.pos[2]) < 6 && d.t <= ctx.time.now)) return; const o = { x: e.pos[0], z: e.pos[2], r: Math.max(e.size[0], e.size[2]) * .62, t: ctx.time.now, dx: 0, dz: 0, q: 0 }, L = /^tower/.test(e.building) ? TOWERS.find(b => e.building.startsWith(b.a)) : undefined;
+    if (L) { const [w, , d] = L.want, c = Math.cos(L.yaw), s = Math.sin(L.yaw), a = w / 2, h = d / 2; o.x = L.front[0] - s * h; o.z = L.front[1] - c * h; o.r = Math.min(Math.max(w, d) * .62, Math.min(w, d) * .5 + 4); if (w > d * 1.2) { const m = a * .48; o.dx = c * m; o.dz = -s * m; o.q = Math.hypot(a - m, h) + .5; } else o.r = Math.hypot(a, h) + .3; }
+    dead.push(o); if (dead.length > 16) dead.shift(); putDead(); });
   const mvA = pTAA.u.uMvA.value as THREE.Vector4, mvB = pTAA.u.uMvB.value as THREE.Vector4, cpu: Record<string, number> = {}, cpuOn = ctx.params.has('cpu') || ctx.params.has('test');
   const trace = ctx.params.has('trace'); const pass = (n: string, f: () => void) => { if (prof) gpu.begin(n); const a = trace && fr < 6 ? performance.now() : 0, c = cpuOn ? performance.now() : 0; f(); if (cpuOn) cpu[n] = (cpu[n] ?? 0) + (performance.now() - c - (cpu[n] ?? 0)) * .06; if (prof) gpu.end(); if (a) { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); const t = performance.now() - a; if (t > 30) console.log(`@帧${fr} ${n} ${t.toFixed(0)}ms`); } };
 
