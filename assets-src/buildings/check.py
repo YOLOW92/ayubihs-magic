@@ -125,7 +125,7 @@ for nm in names:
         if tri > 120000: E.append(f'三角形 {tri}')
     if new:
         far = sum(len(G[P[q['p']].get('lod', P[q['p']]['mesh'])][1]) for q in Q)
-        for k, v, m in (('构件数', n, 3000), ('近处三角形', tri, 300000), ('远处三角形', far, 100000)):
+        for k, v, m in (('构件数', n, 3000), ('原型数', len(P), dict(tower_a=211, tower_b=169, tower_c=137)[nm]), ('近处三角形', tri, 300000), ('远处三角形', far, 100000)):  # 原型数比旧楼最多多 30 种
             if v > m: E.append(f'{k} {v}，上限 {m}')
         S_ = {(a, b): s for a, b, s in K}; ln = lambda i, j: S_.get((i, j), S_.get((j, i), 0)); cnt = {}; weak = {}
         for i, q in enumerate(Q):
@@ -136,6 +136,7 @@ for nm in names:
             for w_, v in (('上', up), ('下', dn)):
                 if v < 150: weak[(q['p'], w_)] = min(v, weak.get((q['p'], w_), 1e9))
         cnt or E.append('没有柱也没有剪力墙'); [E.append(f'{p} {w_}端只连着 {v:.0f} 千牛') for (p, w_), v in weak.items()]; [E.append(f'第 {f} 层柱加剪力墙只有 {cnt.get(f, 0)}') for f in range(max(cnt, default=-1) + 1) if cnt.get(f, 0) < 3]
+        bp = {q['floor'] % 100 for q in Q if q['p'].startswith('bp_')}; miss = [f for f in cnt if f not in bp]; miss and E.append(f'后区没有隔墙的楼层 {sorted(miss)}')
         for p, d in P.items():
             if d['kind'] == 'slab' and d['mat'] == 'concrete' and not p.startswith('slab'): E.append(f'楼板 {p} 的名字要以 slab 开头')
         for p in sorted({q['p'] for q in Q if q['floor'] >= 100}):  # 塌楼时屋里全露出来，家具的远处版必须真省

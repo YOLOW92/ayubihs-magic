@@ -1,6 +1,6 @@
 """围住路口的三栋大楼。用法：python3 tower.py tower_a|tower_b|tower_c
 a 深色玻璃幕墙带大屏（路口正北，正面和东侧临街）；b 褐砖格子窗加白横线玻璃体（西南）；c 米色砖百货（东北）。
-做法：整栋都是能碎能塌的真结构。临街一进深（5.6 米）是条板、柱、边梁、吊顶、隔墙、家具；后面是柱网、满铺楼板、剪力墙井筒（楼梯和电梯）、侧墙背墙；外皮挂在最外面。
+做法：整栋都是能碎能塌的真结构。临街一进深（5.6 米）是条板、柱、边梁、吊顶、隔墙、家具；后面是柱网、满铺楼板、剪力墙井筒（楼梯和电梯）、侧墙背墙，用隔墙分成房间（back）；外皮挂在最外面。
 只有贴地那层地板钉死。floor 小于 100 是外皮和真实层号的板、剪力墙、侧背墙；100 加层号是平时被外皮挡住的室内（外皮完好时画面可以不画），临街柱梁一层写 0。
 柱的 kind 是 column、剪力墙是 core：结构模块按每层柱群判断整楼塌不塌。LOW 层以下家具摆得满，往上越来越稀。"""
 from bld import *
@@ -112,14 +112,14 @@ cx_, cz_ = (XS[HOLE[0]] + XS[HOLE[0] + 1]) / 2, (ZS[HOLE[1]] + ZS[HOLE[1] + 1]) 
 def stairs(name, hh):
     """一层一件的双跑梯段：左边一跑上到后墙的半层平台，右边一跑折回来，接住上一层门口的踏板。原点在左前角的本层楼面"""
     w = min(1.15, (SW - .12) / 2); up = hh / 2; k = round(up / .2 - .01); run = (SD - 2 * LAND - .02) / k; L_ = k * run
-    A.proto(name, 'stair', 'steel', [[q.xf(t=(.01, 0, -LAND)) for q in flight(w, up, k, run)], [q.xf(rot('y', 180), (SW - .01, up, -LAND - L_)) for q in flight(w, up, k, run)], [q.xf(t=(.01, hh, -.01)) for q in landing(SW - .02, LAND - .01, 0, rail='', posts=0)]], 1., 'box', 3, mass=380)
+    A.proto(name, 'stair', 'steel', [[q.xf(t=(.01, 0, -LAND)) for q in flight(w, up, k, run)], [q.xf(rot('y', 180), (SW - .01, up, -LAND - L_)) for q in flight(w, up, k, run)], [q.xf(t=(.01, hh, -.01)) for q in landing(SW - .02, LAND - .01, 0, rail='', posts=0)] + [box(SW / 2 - .3, SW / 2 + .3, hh - .17, hh - .13, -.62, -.50, PLASTIC, 0, {'-y': S(None, 1., BLANK, [0, 0, .6, .12])}, seed=sd(0), hide='+y').detail()]], 1., 'box', 3, mass=380)
 for q, hh in (('0', H1), ('', H)):
     shear('core_d' + q, lx, hh, ((SX0 + SW / 2 - cx_, .9, 0), (LX - cx_, 1., 1))); shear('core_x' + q, lx, hh); shear('core_m' + q, SD, hh, out=ROUGH); stairs('stair' + q, hh)
     if abs(lx - lz) > .005: shear('core_z' + q, lz, hh)
 A.proto('stair_l', 'stair', 'steel', landing(SW - .02, LAND - .01, 0, rail='-z', posts=0), 1., 'box', 1, mass=130)
 for f in range(n):
     q = '0' if f == 0 else ''; z_ = ('core_z' if abs(lx - lz) > .005 else 'core_x') + q; A.put('core_d' + q, (cx_, F[f], hz1), 0, f); A.put('core_x' + q, (cx_, F[f], hz0), 180, f); A.put(z_, (hx0, F[f], cz_), -90, f); A.put(z_, (hx1, F[f], cz_), 90, f); A.put('core_m' + q, (mx + TW / 2, F[f], hmz), 90, f)
-    if f < n - 1: A.put('stair' + q, (SX0, F[f], hz1 - TW), 0, 100 + f); A.put('stair_l', (SX0 + .01, F[f] + SH_(f) / 2, hz0 + TW + LAND - .01), 0, 100 + f)  # 顶层上面是满铺的屋面，没有梯段
+    if f < n - 1: A.put('stair' + q, (SX0, F[f], hz1 - TW), 0, 100 + f); A.put('stair_l', (SX0 + .01, F[f] + SH_(f) / 2, hz0 + TW + LAND - .01), 0, 100 + f); A.lamps.append(((SX0 + SW / 2, F[f + 1] - .24, hz1 - TW - .56), .5))  # 顶层上面是满铺的屋面，没有梯段
 cw_ = min(1.9, SW - .3) / 2; cab = dict(lay=PANEL, bev=0, seed=sd(0)); A.proto('lift', 'prop', 'steel', [box(-cw_, cw_, 0, .08, -1.8, 0, IFLOOR, 0, {'-y': GALV}, seed=sd(6)), box(-cw_, cw_, 2.3, 2.42, -1.8, 0, GALV, 0, {'-y': S(None, .5, BLANK, [0, 0, 1, 1])}), box(-cw_, cw_, .08, 2.3, -1.8, -1.76, **cab, faces={'-z': GALV})] + [box(s_ * cw_, s_ * (cw_ - .04), .08, 2.3, -1.76, 0, **cab, faces={'+x' if s_ > 0 else '-x': GALV}) for s_ in (-1, 1)] + [tube([(-cw_ + .1, .9, -1.7), (cw_ - .1, .9, -1.7)], .02, 5, CAR, sd(2))], .8, 'box', 3, mass=650, bend=10); A.put('lift', (LX, F[0], hz1 - TW - .04), 0, 100)
 
 # ================= 侧墙、背墙、临街屋子的后墙 =================
@@ -131,12 +131,18 @@ for f in range(EXP):
     for s in ('l',) if two else ('l', 'r'):
         for k in range(gm): P('gab' + q, s, (-.14 if s == 'l' else DP) + gw * k, F[f], f, .14)
     for k in range(rm_): P('rear' + q, 'b', ru + rw * k, F[f], f, .14)
-def fwall(name, w, hh):
-    """临街屋子和后区之间的墙，嵌在后区第一排柱子中间，前脸 z=0"""
-    c = box(-w / 2, w / 2, 0, hh, -.1, 0, IWALL, 0, seed=CT[1]).split('x', np.arange(-w / 2 + 1.2, w / 2 - .5, 1.4)).split('y', [.5, hh - .52]); bare(c, hh - .52); A.proto(name, 'wall', 'wood', [c, box(-w / 2 + .01, w / 2 - .01, 0, .1, 0, .012, PLASTIC, 0, seed=sd(2), hide='-z -y +x -x').detail()], .35, 'box', 3, mass=260, cap=IWALL)
-FW = [('f', (XS[i] + XS[i + 1]) / 2 + W / 2) for i in range(len(XS) - 1)] + ([('r', D / 2 - (ZS[i] + ZS[i + 1]) / 2) for i in range(len(ZS) - 1)] if two else []); fwall('fw0', XS[1] - XS[0] - CW_, H1 - ST_); fwall('fw', XS[1] - XS[0] - CW_, H - ST_)
-for f in range(n):
-    for s, u in FW: P('fw0' if f == 0 else 'fw', s, u, F[f], IN(f), -DP)
+FWW = XS[1] - XS[0] - CW_
+def fwall(name, hh, on=(), holes=()):
+    """临街屋子和后区之间的墙，嵌在后区第一排柱子中间，前脸 z=0。on 挂在墙上的东西，跟着墙一起碎；holes [(中心, 宽)] 门洞高 2.1"""
+    w = FWW; k = dict(lay=IWALL, bev=0, seed=CT[1]); c = []; ex = []; x = -w / 2; sk = lambda a, b: box(a, b, 0, .1, 0, .012, PLASTIC, 0, seed=sd(2), hide='-z -y +x -x').detail()
+    for m, q in list(holes) + [(w / 2 + 9, 18)]:
+        b = min(m - q / 2, w / 2); c.append(box(x, b, 0, hh, -.1, 0, **k).split('y', [.5, hh - .52])); ex.append(sk(x + .01, b - .01)); x = m + q / 2
+        if m > w / 2: break
+        c.append(box(b, x, 2.1, hh, -.1, 0, **k).split('y', [hh - .52])); ex += [box(a, a + .06, 0, 2.1, -.115, .015, WOOD, 0, seed=sd(4)) for a in (b, x - .06)] + [box(b + .06, x - .06, 2.04, 2.1, -.115, .015, WOOD, 0, seed=sd(4))]
+    for q in c: q.split('x', np.arange(-w / 2 + 1.2, w / 2 - .5, 1.4))
+    for q in c: bare(q, hh - .52)
+    A.proto(name, 'wall', 'wood', c + ex + list(on), .35, 'box', 3, mass=260, cap=IWALL)
+FW = [('f', (XS[i] + XS[i + 1]) / 2 + W / 2) for i in range(len(XS) - 1)] + ([('r', D / 2 - (ZS[i] + ZS[i + 1]) / 2) for i in range(len(ZS) - 1)] if two else []); fwall('fw0', H1 - ST_); fwall('fw', H - ST_)
 
 # ================= 窗后的假室内：谁租了哪几格 =================
 RID = {'a': (2, 8, 4, 9, 7, 5, 13), 'b': (4, 2, 6, 9, 5, 8), 'c': (2, 7, 4, 5, 6, 13)}[T_]
@@ -387,6 +393,90 @@ def ends(sides, to):
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), NAME + '.py')).read(), NAME + '.py', 'exec'))
 if os.environ.get('COUNT'): print(len(A.pieces), len(A.protos))
 upper()
+
+# ================= 后区的房间 =================
+def mtab():
+    """会议桌带六把椅子"""
+    ch = lambda x, a: [k.xf(rot('y', a), (x, 0, .95 if a else -.95)) for k in (box(-.22, .22, .42, .47, -.21, .21, FABRIC, 0, seed=sd(5)), box(-.20, .20, .53, .94, -.24, -.19, FABRIC, 0, seed=sd(5)), box(-.03, .03, .03, .42, -.03, .03, PLASTIC, 0, seed=sd(2), hide='+y -y'), box(-.21, .21, .0, .03, -.21, .21, PLASTIC, 0, seed=sd(2), hide='-y'))]
+    t = [box(-1.2, 1.2, .70, .74, -.55, .55, WOOD, .006, seed=sd(4))] + [box(x - .03, x + .03, 0, .70, -.42, .42, PAINT, 0, seed=sd(5), hide='+y -y') for x in (-.9, .9)] + [box(x, x + .3, .74, .75, z, z + .21, PLASTIC, 0, seed=sd(s_), hide='-y') for x, z, s_ in ((-.9, .22, 2), (-.12, -.45, 0), (.55, .24, 0), (.6, -.44, 2))] + [box(-.05, .13, .74, .80, .05, .18, PLASTIC, 0, seed=sd(2), hide='-y')]
+    return [t, [ch(x, 0) for x in (-.76, .02, .78)], [ch(x, 180) for x in (-.8, 0, .74)]]
+def wcs():
+    """厕所：两个隔间加一段洗手台，背靠墙（z=0），朝 +Z"""
+    P_ = dict(lay=PANEL, bev=0, seed=sd(6)); o = lambda c, x: [k.xf(t=(x - 1.7, 0, 0)) for k in c]
+    st = lambda op: [box(0, .03, .1, 2., .02, 1.35, **P_), box(.03, .18, .1, 2., 1.32, 1.35, **P_), box(.80, .95, .1, 2., 1.32, 1.35, **P_), box(-.31, .31, .12, 1.96, -.012, .012, **dict(P_, seed=sd(1))).xf(rot('y', op), (.49 - .31 * (1 - math.cos(math.radians(op))), 0, 1.335 - .31 * math.sin(math.radians(op)))),
+        box(.30, .68, .38, .80, .02, .20, PLASTIC, 0, seed=sd(0)), lathe([(.12, 0), (.13, .2), (.20, .38), (.20, .42), (.0, .425)], (.49, 0, .42), n=8, lay=PLASTIC, seed=sd(0)), box(.33, .65, .43, .80, .20, .24, PLASTIC, 0, seed=sd(0))]
+    ba = [box(0, 1.45, .74, .84, .0, .52, PANEL, 0, seed=sd(0)), box(.04, 1.41, .30, .74, .0, .44, PAINT, 0, seed=sd(7), hide='+y'), box(.05, 1.40, 1.05, 1.9, .0, .02, CAR, 0, seed=sd(0), hide='-z')] + [k for x in (.38, 1.07) for k in (box(x - .2, x + .2, .84, .846, .12, .44, PLASTIC, 0, seed=sd(1), hide='-y'), box(x - .015, x + .015, .84, 1.0, .06, .18, CAR, 0, seed=sd(2), hide='-y'))]
+    return [o(st(0), 0), o(st(38), .95), o([box(0, .03, .1, 2., .02, 1.35, **P_)], 1.9) + o(ba, 1.95)]
+MT_, WC_ = mtab(), wcs(); A.proto('mtab', 'prop', 'wood', MT_, .5, 'box', 3, mass=120, brk='g', groups=MT_); A.proto('wcs', 'prop', 'wood', WC_, .5, 'box', 3, mass=200, brk='g', groups=WC_)
+HB = 2.46; cw_b, cd_b = TX[1] - TX[0] - .02, TZ[0] - TZ[1] - .02; A.proto('ceil_b', 'prop', 'concrete', ceiling(cw_b, cd_b, ((0, 0),), seed=sd(0)), .34, 'box', 2, mass=95)
+A.proto('lampb', 'prop', 'steel', [box(-.62, .62, 0, .05, -.05, .05, PAINT, 0, {'-y': S(None, 1., BLANK, [0, 0, 1.2, .1])}, seed=sd(0))] + [box(x - .006, x + .006, .05, .40, -.006, .006, GALV, 0, hide='+y -y') for x in (-.45, .45)], .3, 'box', 1, mass=4, bend=20)  # 没吊顶的屋子：板底挂一根日光灯
+LXP, LZP = XS[1] - XS[0] - CW_, ZS[0] - ZS[1] - CW_; partition('bp_s', LXP, False, CT[1], HB); partition('bp_d', LXP, True, CT[1], HB); ZP = '' if abs(LXP - LZP) < .005 else 'z'
+if ZP: partition('bp_sz', LZP, False, CT[1], HB); partition('bp_dz', LZP, True, CT[1], HB)
+# 每层的用途：先前排从左到右，再下一排，跳过井筒那格。办公 会议 机房 仓库 厕所 卖场 空着 走廊
+PLAN = dict(a=('会廊办办办仓厕机', '办廊会办会仓厕办', '仓廊空仓仓空厕机', '仓廊仓仓机仓厕仓'), b=('办办廊会办办仓仓办会仓厕机办', '会办廊办办仓办办仓办机厕仓会', '仓仓廊空仓空仓仓空仓机厕仓仓', '仓仓廊空仓空仓仓空仓机厕仓仓'), c=('办会办办仓厕廊机办', '仓空办仓仓厕廊仓空', '', '仓仓仓仓仓厕廊机仓'))[T_]
+def plan(f): return PLAN[3] if f == 0 else ('卖卖卖卖仓厕廊仓仓' if f < 6 else PLAN[f % 2]) if T_ == 'c' else PLAN[(f - 1) % 3]
+def back():
+    """后区一层层摆：隔墙、吊顶、灯、家具。一到三楼摆得像样，往上越来越稀，顶上几层多半空着"""
+    r = np.random.default_rng(ord(T_) * 29); nx, nz = len(XS) - 1, len(ZS) - 1; cs = [(i, j) for j in range(nz) for i in range(nx) if (i, j) != HOLE]
+    for f in range(n):
+        q_ = 1. if f < 3 else .4 if f < LOW else .2; use = dict(zip(cs, plan(f))); y = F[f]; fl = 100 + f; par = {c: c for c in cs}
+        for c in cs:
+            if f >= LOW and use[c] not in '廊厕' and r.random() < .15 + .10 * (f - LOW): use[c] = '空'
+        def root(c):
+            while par[c] != c: c = par[c]
+            return c
+        E_ = [(c, d) for c in cs for d in ((c[0] + 1, c[1]), (c[0], c[1] + 1)) if d in use]; wall = {}
+        for c, d in E_:
+            if use[c] == use[d]: par[root(c)] = root(d)
+        for c, d in sorted((e for e in E_ if use[e[0]] != use[e[1]]), key=lambda e: (0 if '廊' in use[e[0]] + use[e[1]] else 2 if '厕' in use[e[0]] + use[e[1]] else 1, e)):  # 挨着走廊的都开门；别处只在还走不通的时候开
+            dr = '廊' in (use[c], use[d]) or root(c) != root(d); par[root(c)] = root(d); wall[c, d] = wall[d, c] = dr; k = 'bp_d' if dr else 'bp_s'
+            if c[1] == d[1]: A.put(k + ZP, (XS[d[0]], y, ZS[c[1]] - CW_ / 2), 90, fl)
+            else: A.put(k, (XS[c[0]] + CW_ / 2, y, ZS[d[1]]), 0, fl)
+        for c in cs:
+            i, j = c; u = use[c]; cx, cz = (XS[i] + XS[i + 1]) / 2, (ZS[j] + ZS[j + 1]) / 2
+            fx = {'l': -W / 2 if i == 0 else hx1 if (i - 1, j) == HOLE else XS[i] + .05, 'r': (W / 2 - DP - .1 if two else W / 2) if i == nx - 1 else hx0 if (i + 1, j) == HOLE else XS[i + 1] - .05, 'f': D / 2 - DP - .1 if j == 0 else hz0 if (i, j - 1) == HOLE else ZS[j] - .05, 'b': -D / 2 if j == nz - 1 else hz1 if (i, j + 1) == HOLE else ZS[j + 1] + .05}
+            nb = dict(l=(i - 1, j), r=(i + 1, j), f=(i, j - 1), b=(i, j + 1)); free = [s for s in 'brlf' if nb[s] not in use or wall.get((c, nb[s])) is False]; order = [free[k] for k in r.permutation(len(free))]
+            if c == (HOLE[0], HOLE[1] - 1) and 'b' in order: order.remove('b')  # 井筒的门前面不摆东西
+            def lean(p, s, dist, o=0.):
+                yaw = dict(b=0, f=180, l=90, r=-90)[s]; A.put(p, (cx + o, y, fx[s] + dist * (1 if s == 'b' else -1)) if s in 'bf' else (fx[s] + dist * (1 if s == 'l' else -1), y, cz + o), yaw, fl)
+            def against(p, dist, pr=1.): order and r.random() < pr and lean(p, order.pop(0), dist, float(r.uniform(-.5, .5)) if p == 'f_shelf' else 0.)
+            mid = lambda p, x=0., z=0., yaw=0.: A.put(p, (cx + x, y, cz + z), yaw, fl)
+            if u in '仓机空':
+                if u != '空' or f < LOW or r.random() < .4: A.put('lampb', (cx, F[f + 1] - ST_ - .40, cz), 0, fl); A.lamps.append(((cx, F[f + 1] - ST_ - .46, cz), .75))
+            else: A.put('ceil_b', ((TX[i] + TX[i + 1]) / 2, y + (HB + .01), (TZ[j] + TZ[j + 1]) / 2), 0, fl); A.lamps.append((((TX[i] + TX[i + 1]) / 2, y + HB - .06, (TZ[j] + TZ[j + 1]) / 2), .75))
+            if u == '办': mid('cluster', yaw=90. if XS[1] - XS[0] < 5. else 0.); against('cab_u' if r.random() < .5 else 'f_shelf', .42, q_)
+            elif u == '会': mid('mtab', yaw=0. if r.random() < .6 else 90.)
+            elif u == '机': against('cab_u', .42); against('cab_u', .42, q_)
+            elif u == '仓': against('f_shelf', .19, .4 + .6 * q_); against('f_shelf', .19, q_); r.random() < q_ and mid('stack', float(r.uniform(-.9, .9)), float(r.uniform(-.7, .7)), float(r.integers(-20, 21)))
+            elif u == '厕': s = 'b' if 'b' in order or not order else order[0]; lean('wcs', s, .01)
+            elif u == '卖': mid('rack', -1.1, .5, 90.); mid('rack', 1.2, .7); f < 3 and mid('display', .2, -.9)
+            elif u == '空' and r.random() < (.5 if f < LOW else .25): mid('stack', float(r.uniform(-1.2, 1.2)), float(r.uniform(-.9, .9)), float(r.integers(-30, 31)))
+back()
+FO = {}; rf = np.random.default_rng(ord(T_) * 31)
+for k, hh in (('fw_a', H - ST_), ('fw_b', H - ST_), ('fw0_a', H1 - ST_)):
+    for _ in range(40):  # 每种至少挂两样东西
+        on = onwall(-FWW / 2, FWW / 2, 0., rf)
+        if len(on) >= 3: break
+    fwall(k, hh, on); FO[k] = [(P_[:, 0].min(), P_[:, 0].max(), P_[:, 1].min(), P_[:, 1].max()) for P_ in (q.pts() for q in on)]
+DO = ((SX0 + SW / 2 - cx_, 1.), (LX - cx_, 1.1)) if HOLE[1] == 0 else ((0., 1.),); fwall('fw_d', H - ST_, holes=DO)  # 井筒那一跨开门洞：c 的井筒就贴在后面，洞对着楼梯门和电梯门；a、b 通走廊
+def fronts():
+    """临街屋子的后墙：墙上挂的东西不许和靠墙的家具、假门、隔墙叠在一起，叠了就换一种，都不行就用素墙"""
+    for f in range(n):
+        for i, (s, u) in enumerate(FW):
+            yw, fn = SIDE[s]; o = np.array(fn(u, F[f], -DP)); ex, ez = rot('y', yw) @ (1, 0, 0), rot('y', yw) @ (0, 0, 1); ob = []
+            for q in A.pieces:
+                if q['floor'] != IN(f) or q['p'].startswith(('ceil', 'beam', 'col', 'fw')) or A.protos[q['p']].kind not in ('prop', 'wall'): continue
+                h = np.abs(q['R']) @ A.protos[q['p']].half; c = q['t'] - o; a, z = c @ ex, c @ ez; ha, hz = np.abs(ex) @ h, np.abs(ez) @ h
+                if z - hz < .3 and z + hz > .0 and abs(a) - ha < FWW / 2: ob.append((a - ha, a + ha, c[1] - h[1], c[1] + h[1], q))
+            hit = lambda R: [q for q in ob if any(q[0] < b + .03 and q[1] > a - .03 and q[2] < d and q[3] > c_ for a, b, c_, d in R)]; k = 'fw0' if f == 0 else 'fw'
+            if f and s == 'f' and i == HOLE[0] and all(q[4]['p'] in ('door', 'f_shelf') for q in hit([(m - w / 2, m + w / 2, 0, 2.1) for m, w in DO])):
+                for q in hit([(m - w / 2, m + w / 2, 0, 2.1) for m, w in DO]): A.pieces[:] = [v for v in A.pieces if v is not q[4]]
+                k = 'fw_d'
+            else:
+                v = ['fw0_a'] if f == 0 else ['fw_a', 'fw_b'] if rf.random() < .5 else ['fw_b', 'fw_a']; v = [x for x in v if not hit(FO[x])]
+                if v and (f < LOW or rf.random() < .6): k = v[0]
+            P(k, s, u, F[f], IN(f), -DP)
+fronts()
 def front(p):
     """外皮的远处版：只留朝外的面和凸出来那些条的侧面；实墙再留一张朝里的，不然从破口看进去，对面的外皮是透的"""
     out = []; o = p.c[2]; back = (0, None)  # 外皮件的外表面在 z=0
@@ -427,5 +517,7 @@ for k, q in A.protos.items():
     if q.kind in ('prop', 'stair') and k in SEEN and not k.startswith(('ceil', 'lift')) and sum(len(f.A) - 2 for f in q.faces()) >= 40 and np.linalg.norm(np.ptp(np.concatenate([c.pts() for c in q.comps]), axis=0)) >= 1.: q.lowf = spare
 def far_v(p): return [f for c in p.comps for f in (lodbox(c) if c.convex else [q.copy() for q in c.f if not q.hide] if float(np.linalg.norm(np.ptp(c.pts(), axis=0))) > .8 and len(c.f) < 7 else [])]
 A.protos['slab_iv'].lowf = far_v
+for k in ('ceil', 'ceil_c', 'ceil_b'):
+    if k in A.protos: A.protos[k].lowf = lambda p: [f for c in p.comps for f in lodbox(c) if abs(f.A[0, 4]) > .9]  # 吊顶的远处版：只留上下两面，边只有 3.5 厘米厚
 u_ = {q['p'] for q in A.pieces}; [A.protos.pop(k) for k in list(A.protos) if k not in u_]
 A.small = A.weld = True; A.aofab = .2; A.finish(ord(T_))
