@@ -3,6 +3,7 @@
 #   check   全套断言，不过退出码 1      check2  第二组断言：倒的方向、质量守恒、不悬空、远历史、陨石重放、霜、多栋（后面可跟单项名 dir all hang old meteor frost three）
 #   hot     塌一栋的逐步耗时，ENVS="GROUND=1" 用真街区的地面和静态盒子（先把 public/assets/skyline 的 height.bin、colliders.json 推到 /content/destr）   shot.sh 另有：塌落形状连拍
 #   modes   九种打法各塌一遍     fields  力场、伤害、陨石      assets  所有资产自检
+#   replay  物理线程的记带：不给文件就自己录一盘再放（A=zakkyo_a 用真资产）；给浏览器里 __destr.tape() 存下的文件（先推到 /content/destr）就照着重放，逐步比指纹
 #   prof    每步耗时和堆里的状态        view    主线程那一半耗时     query   射线和角色移动       spike   找慢的那几步   grab 引力抓取
 #   fell    大楼各种打法各塌一遍，带断言；A=tower_c，或 A=proto_c 用盒子替身（proto.py 在云机器上现拼）；A 写成 proto_a 而打法写 city 就是六栋全塌
 # 浏览器里的断言：tools/gpu.sh play destr-check src/destruction/test/specs/check.json

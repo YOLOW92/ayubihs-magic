@@ -4,10 +4,11 @@ import { K, M, REST } from '../defs';
 import { breakPiece, loose } from './damage';
 import { ACTIVE, FROZEN, GONE, INTACT, PARTIAL, type State } from './state';
 
-const C = new Float64Array(3), P = new Float64Array(7), clump = new Map<number, number>();
+const C = new Float64Array(3), P = new Float64Array(7), /** 每局各记各的：预热那几局也用一号力场，留下的数会带进正式那局，重放就对不上 */ clumps = new WeakMap<State, Map<number, number>>();
 const sm = (x: number) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
 export function stepFields(s: State, step: number) {
+  let clump = clumps.get(s)!; if (!clump) clumps.set(s, clump = new Map());
   for (const [id, f] of s.fields) {
     const R = f.radius, h = f.height ?? R; let vol = 0, woke = 0; const H = Math.max(f.hold ?? Math.min(2.5, R * 0.2), clump.get(id) ?? 0), wake: number[] = [];
     for (let b = 0; b < s.nb; b++) {

@@ -18,6 +18,7 @@ custom/real/                           12-25 晚补真实感时的量法：散�
 ## 在游戏里
 正式的接法在 `src/destruction/engine/`（`pool.ts` 线程池和退路，`world.ts` 包成 Rapier 的样子，`web.ts` 取文件，`helper.ts` 帮手线程），`build.sh` 编完会把两份 wasm 拷过去。C++ 只有这里一份，要改就改这里。node 里跑游戏那份接法：`SRC=work custom/bundle.sh cli`，`WASM=<目录> node cli.mjs full engine=game max=4200 budget=2940 mix=0`；破坏模块自己的断言：`ENVS="PHYS=new" src/destruction/test/run.sh check|check2|fields|link|junk`。
 - `rope`：钢筋吊板用的绳，只拉不推，主线程按编号次序解，最多 128 根。
+- 装不下就丢，按固定次序，几条线程丢的都一样；`world.ts` 每局在控制台说一次，写明丢了什么、多少，总数在 `phys_over`。
 - 体的类型 2：按表推着走的件（电车），`setNext` 给下一步该到的位置；它推别人，别人推不动它。
 
 ## 自动测试
@@ -26,6 +27,12 @@ custom/real/                           12-25 晚补真实感时的量法：散�
 - 现在就不对的记在 `test.ts` 的 `KNOWN` 里，带着当时的数：没变坏算“已知”，不算失败；比记的还差就失败；修好了会提醒，把那条删掉。
 - 改了 `src/` 就跑 `CLANG=clang-18 custom/compile.sh`，**两份 wasm 一起**提交。编译器要 clang 18.1.3（Ubuntu 24.04 自带的那版，`apt install clang-18 lld-18`），换了版本字节会对不上。
 - 同一份 wasm 每次跑出来都是同一个数（只在一台机器上反复验过），和记的不一样，多半就是引擎变了。
+
+## 照着重放一局
+物理线程按机器快慢调在动上限和步长，同样的操作两回结果会不同，这是为流畅留的。要复现毛病：
+- 网址带 `test=1`，出了毛病在控制台 `t = await __destr.tape()`，再 `await __destr.replay(t)`：当场另起一局照着走，逐步比指纹，`bad` 是第几步开始不同，-1 是全同。
+- `copy(t)` 存成文件也能拿到 node 里放：`src/destruction/test/run.sh replay 文件`。但 Chrome 和 node 的 `sin`、`exp`、`cbrt` 这些最后一位就不同（Chrome 159 对 node 24、26 量过），浏览器录的到 node 里走一段会岔开，只能看个大概；node 录 node 放才逐位相同。引擎、资产要是同一版。
+- 记的是每步的步长、上限、镜头和收到的命令（`src/destruction/tape.ts`），一圈一万八千步（每秒 60 步时五分钟），写满会盖掉开头，那就没法重放。网址不带 `test` 时什么都不记。
 
 ## 怎么算的
 | 文件 | 内容 |

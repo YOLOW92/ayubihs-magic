@@ -18,8 +18,8 @@ export function create(ctx: Ctx): Destruction {
   let ruin: Ruin | null = null, pooled = false, view!: View, grit!: ReturnType<typeof createGrit>, heap!: Rubble, q!: Query, cmds: Cmd[] = [], nInst = 0, nField = 0, nShot = 1000000, det = false, delay = 1 / 60, oldest = 0, settled = true, err = '', phys = '', syncId = 0, wasRew = false, trace: number[][] | null = null, lastStats: Record<string, number> = {}, underrun = 0, guessed = 0, mainMax = 0, mainSum = 0, mainN = 0, evSum = 0, evFrame = 0, evMax = 0, lift = 0, workMax = 0, warmed = false, asked = false, hotInfo = { per: 0, ms: 0 }; const nAsset = new Map<unknown, number>(), queue: Snap[] = [], syncs = new Map<number, () => void>(), fields = new Map<number, ForceField>(), nearP = new Map<string, number>(), ext = new Map<number, number>();
   /** 快照隔多久来一个（秒，平滑过）：弱机器一步要一两百毫秒，画面得多等一会儿，不然没有新位置可用就一顿一顿的 */ let gap = 0, came = 0;
   /** 整个街区：几何总缓冲一次开够，内容由载入线程填 */ const sc = ctx.params.get('scene'), full = !sc || /^(game|city)$/.test(sc);
-  let hot!: () => void; const hotP = new Promise<void>(r => { hot = r; }); const mats = MATS as MatKind[];
-  worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') { queue.push(m); const n = performance.now(), d = m.settled ? 0 : Math.min(0.5, (n - came) / 1000); came = n; gap += (d - gap) * (d > gap ? 0.2 : 0.06); } else if (m.k === 'ready') phys = m.phys; else if (m.k === 'warm') { hotInfo = m; hot(); } else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
+  let taped: ((s: string) => void) | null = null; let hot!: () => void; const hotP = new Promise<void>(r => { hot = r; }); const mats = MATS as MatKind[];
+  worker.onmessage = (e: MessageEvent<FromWorker>) => { const m = e.data; if (m.k === 'snap') { queue.push(m); const n = performance.now(), d = m.settled ? 0 : Math.min(0.5, (n - came) / 1000); came = n; gap += (d - gap) * (d > gap ? 0.2 : 0.06); } else if (m.k === 'ready') phys = m.phys; else if (m.k === 'warm') { hotInfo = m; hot(); } else if (m.k === 'sync') { syncs.get(m.id)?.(); syncs.delete(m.id); } else if (m.k === 'tape') { taped?.(m.text); taped = null; } else if (m.k === 'error') { if (!err) console.error('物理线程出错：' + m.msg); err = m.msg; } };
   worker.onerror = e => { err = e.message; console.error('物理线程起不来：' + e.message); hot(); for (const f of syncs.values()) f(); syncs.clear(); };
   send({ k: 'init', maxBodies: ctx.quality.maxBodies, seed: 7, log: ctx.params.has('test'), ruin: ruinOn, fast: (ctx.params.get('phys') ?? PHYS) === 'new', threads: +(ctx.params.get('threads') ?? 0) });
   // 预热和别的模块的加载并行：先拿第一栋楼去物理线程里塌几遍，摆楼的时候等它跑完
@@ -91,7 +91,7 @@ export function create(ctx: Ctx): Destruction {
     if (log && mk[5] - mk[0] - evFrame > 12 && t.frame > 60 && said++ < 20) console.log(`@慢帧 ${t.now.toFixed(2)} 伤痕 石堆 碎石 收快照(${n}，其中事件 ${evFrame.toFixed(0)}) 摆放 = ${[1, 2, 3, 4, 5].map(k => (mk[k] - mk[k - 1]).toFixed(0)).join(' ')}`);
   }
   // 自动检查要看里面：每块离原位多远、归谁
-  (window as unknown as Record<string, unknown>).__destr = { rehearse, detail, get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, get last() { return lastStats; }, set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
+  (window as unknown as Record<string, unknown>).__destr = { rehearse, detail, get view() { return view; }, THREE, get q() { return q; }, get heap() { return heap; }, send, get last() { return lastStats; }, /** 网址带 test 时：这一局每一步的上限、步长和命令，拿去 node 里重放（tape.ts） */ tape: () => new Promise<string>(r => { taped = r; send({ k: 'tape' }); }), /** 照着带子另走一局，回来的 bad 是第几步开始不同，-1 是全同 */ replay: (text: string) => new Promise<string>(r => { taped = r; send({ k: 'replay', text }); }), set trace(v: number[][] | null) { trace = v; }, get trace() { return trace; } };
   return D;
 }
 /** 加载收尾时把第一栋楼真塌一遍再重来：脚本、特效、声音、画面一起跑热。不做这个，低核数的机器上第一次塌楼会一顿一顿的。
